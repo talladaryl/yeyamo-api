@@ -1,0 +1,484 @@
+# ============================================================================
+# docker-compose.override.yml  --  COUCHE LOCALE UNIQUEMENT
+# ============================================================================
+# POURQUOI CE FICHIER EXISTE
+#
+# docker-compose.production.yml etend chaque service de docker-compose.yml
+#   (extends: { file: docker-compose.yml, service: <nom> }).
+# Verification faite sur la config resolue de la prod :
+#   - `deploy`   : TOUJOURS surcharge par la prod            -> pas de fuite
+#   - `profiles` : TOUJOURS surcharge par la prod            -> pas de fuite
+#   - `ports`    : neutralise par la prod (`ports: !reset []`) -> pas de fuite
+#   - `environment` : FUSIONNE  -> toute cle ajoutee dans docker-compose.yml
+#                     que la prod ne redefinit pas APPARAIT en production
+#   - `healthcheck` : HERITE TEL QUEL -> un healthcheck ajoute dans
+#                     docker-compose.yml APPARAIT en production
+#
+# Les reglages ci-dessous (healthchecks a start_period long, threads Tomcat,
+# URLs inter-services, racine de stockage media) ne doivent PAS partir en
+# production. Ils sont donc isoles ici.
+#
+# Docker Compose charge docker-compose.yml + docker-compose.override.yml
+# automatiquement quand on n'utilise AUCUN `-f`. Des que `-f` est fourni
+# (`docker compose -f docker-compose.production.yml ...`), la decouverte
+# automatique de l'override est desactivee, et `extends` ne lit que le seul
+# fichier qu'il cite. La production n'herite donc rien de ce fichier.
+#
+# => commandes locales : `docker compose ...` (sans -f)
+# => production        : `docker compose -f docker-compose.production.yml ...`
+# ============================================================================
+
+# Tomcat garde son defaut de 200 threads par service, soit ~6800 threads pour
+# 34 JVM : ~7 Go de piles a elles seules. 50 threads suffisent en local.
+x-local-java-env: &local-java-env
+  SERVER_TOMCAT_THREADS_MAX: "50"
+  SERVER_TOMCAT_ACCEPT_COUNT: "100"
+  # Empreinte JVM reduite, LOCAL UNIQUEMENT.
+  # Mesure sur la stack locale : ~400 a 460 Mio de RSS par service avec
+  # -Xmx256m seul (place-service a 462 Mio sur une limite de 640 Mio, soit 72%).
+  # Le hors-heap domine : code cache JIT, metaspace et piles de threads.
+  #   -XX:TieredStopAtLevel=1  : pas de compilation C2 -> code cache bien plus
+  #                              petit ET demarrage plus rapide (le debit de
+  #                              pointe n'a aucun interet en local)
+  #   -Xss512k                 : 50 threads Tomcat x 512k au lieu de 1 Mio
+  #   -XX:MaxMetaspaceSize     : borne le metaspace au lieu de le laisser croitre
+  #   -XX:ReservedCodeCacheSize: borne le code cache
+  # La production conserve son propre JAVA_TOOL_OPTIONS
+  # (x-production-java-env) : ce fichier n'est jamais lu avec -f.
+  #   -XX:MaxDirectMemorySize=64m : borne les buffers directs Netty/NIO.
+  #                              Ils comptent dans la RSS du conteneur mais
+  #                              PAS dans -Xmx : sans borne, la valeur par
+  #                              defaut vaut -Xmx, soit 192 Mio invisibles.
+  #   -XX:+ExitOnOutOfMemoryError : un service a court de memoire sort
+  #                              immediatement au lieu de ramer et
+  #                              d'entrainer ses voisins ; le script de
+  #                              demarrage le voit tout de suite au lieu
+  #                              d'attendre son timeout.
+  #   -XX:ActiveProcessorCount=1 : deja pose par l'ENTRYPOINT de
+  #                              deploy/service.Dockerfile (la ligne de
+  #                              commande gagne sur JAVA_TOOL_OPTIONS) ;
+  #                              garde ici pour que la valeur soit lisible
+  #                              dans les logs "Picked up".
+  # Surchargeable via LOCAL_JAVA_TOOL_OPTIONS (cf. .env.example). NE PAS
+  # utiliser JAVA_TOOL_OPTIONS pour cela : cette cle est aussi lue par
+  # docker-compose.yml (ancre *java-service-env) ET par
+  # docker-compose.production.yml (ancre *production-java-env), donc la
+  # poser dans .env changerait la valeur resolue de la PRODUCTION.
+  JAVA_TOOL_OPTIONS: "${LOCAL_JAVA_TOOL_OPTIONS:--Xms64m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError}"
+  # BLOQUANT : cloud-conf-yeyamo/application.properties:13 contient
+  #   eureka.client.service-url.defaultZone=${EUREKA_SERVER_URL}
+  # SANS valeur par defaut. Plusieurs <service>.properties retombent par
+  # ailleurs sur des defauts errones : localhost:8081 (admin, analytics),
+  # discovery-service:8761 (discovery, feed), localhost:8761 (culture, support).
+  # La production fournit EUREKA_SERVER_URL / EUREKA_SERVER ; le local ne les
+  # fournissait pas. Place ici (et non dans docker-compose.yml) parce que le
+  # bloc config-server de la prod herite de l'ancre locale sans la surcharger.
+  # ATTENTION - valeurs LITTERALES volontaires, ne pas remettre ${EUREKA_...}.
+  # .env contient les identifiants Eureka de PRODUCTION. Ecrire
+  # `${EUREKA_PASSWORD:-eureka123}` ici importe donc la valeur de production
+  # dans registry-service (qui est le SERVEUR Eureka), alors que les URLs
+  # clientes ci-dessous s'authentifient avec eureka:eureka123 -> 401 sur
+  # chaque enregistrement, aucune instance dans le registre, et toutes les
+  # routes `lb://` de la gateway en 503. C'est exactement la meme classe de
+  # bug que les identifiants Postgres (cf. RAPPORT_10 B-1) : en local, le
+  # serveur et les clients doivent partager une valeur fixee ici, pas une
+  # valeur heritee de .env.
+  EUREKA_USERNAME: "eureka"
+  EUREKA_PASSWORD: "eureka123"
+  EUREKA_SERVER_URL: "http://eureka:eureka123@registry-service:8761/eureka/"
+  EUREKA_SERVER: "http://eureka:eureka123@registry-service:8761/eureka/"
+  # BLOQUANT : discovery-service.properties et feed-service.properties lisent
+  # DISCOVERY_DB_* / FEED_DB_* sans valeur par defaut (absents en local).
+  DISCOVERY_DB_USERNAME: postgres
+  DISCOVERY_DB_PASSWORD: postgres
+  FEED_DB_USERNAME: postgres
+  FEED_DB_PASSWORD: postgres
+
+# Les services mettent 290 s (gateway) a 470 s (user-service) a demarrer.
+# Le HEALTHCHECK de l'image (deploy/service.Dockerfile) utilise
+# --start-period=60s --interval=15s --retries=10, soit un verdict "unhealthy"
+# au bout de ~210 s : les services etaient declares unhealthy AVANT d'avoir
+# fini de demarrer, et `depends_on: service_healthy` echouait en cascade.
+# 300 s de grace + 20 essais couvrent le pire cas observe.
+x-local-healthcheck-timing: &local-healthcheck-timing
+  interval: 15s
+  timeout: 5s
+  start_period: 300s
+  retries: 20
+
+# Limite memoire LOCALE par conteneur Java. Declaree ICI et non dans
+# docker-compose.yml : ce fichier n'est jamais lu avec `-f`, donc la
+# production ne peut pas en heriter, meme par accident.
+# 512 Mio au lieu de 640 Mio, soit 128 Mio x 34 services = 4,3 Gio rendus
+# a l'hote. La marge hors-heap reste confortable :
+#   512 - 192 (-Xmx) = 320 Mio pour le metaspace (160 max), le code cache
+#   (64 max), les buffers directs (64 max) et les piles de threads
+#   (50 threads Tomcat x 512k = 25 Mio).
+x-java-limits-local-override: &java-limits-local-override
+  resources:
+    limits:
+      cpus: "${JAVA_CPU_LIMIT:-1.0}"
+      memory: "${JAVA_LOCAL_MEMORY_LIMIT:-512M}"
+
+services:
+  config-server:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  registry-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  country-config-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8117/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  api-gateway:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  auth-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  user-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  partner-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8087/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  campaign-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8110/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  ads-delivery-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8111/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  ticket-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8112/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  commerce-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8113/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  admin-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+      ANALYTICS_SERVICE_URL: "http://analytics-service:8097"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8096/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  catalog-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8088/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  place-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+      CATALOG_SERVICE_URL: "http://catalog-service:8088/api/v1/catalog/assets"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  content-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8090/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  interaction-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8091/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  feed-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8092/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  media-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+      MEDIA_STORAGE_ROOT: "/app/data/media"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8101/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  moderation-trust-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8100/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  event-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  booking-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8102/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  payment-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8103/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  messaging-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8104/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  notification-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+      CONTENT_SERVICE_URL: "http://content-service:8090"
+      USER_SERVICE_URL: "http://user-service:8086"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8094/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  support-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8114/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  culture-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8115/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  gamification-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8105/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  mission-reward-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8098/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  recommendation-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8095/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  referral-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8099/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  analytics-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8097/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  ingestion-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8089/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  discovery-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8093/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  graph-service:
+    deploy: *java-limits-local-override
+    environment:
+      <<: *local-java-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8116/actuator/health/readiness"]
+      <<: *local-healthcheck-timing
+
+  # ========================================================================
+  # INFRASTRUCTURE - reglages LOCAUX
+  # ========================================================================
+  # docker-compose.production.yml etend ces quatre services mais surcharge
+  # TOUJOURS `deploy` (*postgres-limits, *redis-limits, *kafka-limits,
+  # *opensearch-limits) et ne lit jamais ce fichier : `command` et
+  # `environment` ci-dessous restent donc strictement locaux.
+
+  postgres:
+    # `command` est une SEQUENCE : l'override la REMPLACE en entier, il faut
+    # donc reprendre les options de docker-compose.yml (max_connections,
+    # shared_buffers) en plus des nouvelles.
+    # max_connections=150 : 26 services x Hikari maximum-pool-size=5 = 130
+    # connexions au pire, plus les taches d'init. 300 reservait deux fois
+    # plus de structures partagees pour rien.
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=150"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "maintenance_work_mem=64MB"
+      - "-c"
+      - "effective_cache_size=256MB"
+    deploy:
+      resources:
+        limits:
+          memory: "${POSTGRES_LOCAL_MEMORY_LIMIT:-768M}"
+
+  redis:
+    # `--maxmemory 200mb --maxmemory-policy allkeys-lru` est deja pose par
+    # docker-compose.yml et suffit : seule la limite de conteneur est
+    # ajoutee ici.
+    deploy:
+      resources:
+        limits:
+          memory: "${REDIS_LOCAL_MEMORY_LIMIT:-256M}"
+
+  kafka:
+    # Redpanda/Seastar reserve sa memoire au demarrage : --memory est une
+    # allocation, pas un plafond. 512M -> 384M rend donc 128 Mio reels.
+    # Verifie sur redpandadata/redpanda:v24.3.6 : la ligne de commande
+    # generee est bien --memory=384M --smp=1 --reserve-memory=0M
+    # --overprovisioned, et le demarrage aboutit. `--check=false` (deja
+    # present) desactive le controle de memoire minimale de Seastar, qui
+    # recommande 1 Gio par coeur.
+    # `--node-id` est ignore par Redpanda v24 (il ne figure pas dans la
+    # ligne de commande generee) mais est conserve a l_identique.
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - "1"
+      - --memory
+      - 384M
+      - --reserve-memory
+      - 0M
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - 0.0.0.0:9092
+      - --advertise-kafka-addr
+      - kafka:9092
+    deploy:
+      resources:
+        limits:
+          memory: "${KAFKA_LOCAL_MEMORY_LIMIT:-640M}"
+
+  opensearch:
+    environment:
+      # -Xms256m different de -Xmx384m declencherait le bootstrap check
+      # "initial heap size not equal to maximum heap size" avec
+      # bootstrap.memory_lock=true, mais discovery.type=single-node
+      # (docker-compose.yml) desactive les bootstrap checks.
+      OPENSEARCH_JAVA_OPTS: "-Xms256m -Xmx384m"
+    deploy:
+      resources:
+        limits:
+          memory: "${OPENSEARCH_LOCAL_MEMORY_LIMIT:-1G}"

@@ -10,12 +10,35 @@ x-java-service-env: &java-service-env
   # les ConfigClientFailFastException observées au premier démarrage.
   SPRING_CLOUD_CONFIG_REQUEST_CONNECT_TIMEOUT: "30000"
   SPRING_CLOUD_CONFIG_REQUEST_READ_TIMEOUT: "180000"
+  # P-002 : sans ces deux variables, les appels navigateur sont rejetes en 403
+  # ORIGIN_NOT_ALLOWED et tous les endpoints /internal/** repondent 401.
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+  # NOTE : les variables EUREKA_SERVER_URL / EUREKA_SERVER / DISCOVERY_DB_* /
+  # FEED_DB_* sont indispensables en local mais sont definies dans
+  # docker-compose.override.yml et NON ici : le bloc `config-server` de
+  # docker-compose.production.yml n'utilise pas son ancre *production-java-env,
+  # il herite donc integralement de cette ancre locale. Toute cle ajoutee ici
+  # apparaitrait dans la config resolue de la production.
 
 x-java-limits: &java-limits
   resources:
     limits:
       cpus: "${JAVA_CPU_LIMIT:-1.0}"
       memory: "${JAVA_MEMORY_LIMIT:-512M}"
+
+# Limite memoire LOCALE. 512M etait trop juste : les JVM se faisaient tuer
+# (OOM) pendant la phase de demarrage Spring, ce qui a contribue aux
+# Exited (255) en cascade. 640M laisse la marge hors-heap (metaspace, threads,
+# code cache) au-dessus du -Xmx256m de JAVA_TOOL_OPTIONS.
+# NOTE PRODUCTION : docker-compose.production.yml surcharge toujours la cle
+# `deploy` (via *java-limits de son propre fichier ou *spring-infra-limits),
+# donc cette ancre locale n'est JAMAIS heritee par la production.
+x-java-limits-local: &java-limits-local
+  resources:
+    limits:
+      cpus: "${JAVA_CPU_LIMIT:-1.0}"
+      memory: "${JAVA_LOCAL_MEMORY_LIMIT:-640M}"
 
 services:
   # ============================================
@@ -80,6 +103,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    # P-130 : borne la memoire et definit une politique d'eviction.
+    command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "6379:6379"
     volumes:
@@ -130,6 +155,7 @@ services:
     networks:
       - yeyamo-network
   neo4j:
+    profiles: ["advanced"]
     image: neo4j:5.24-community
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-CHANGE_ME_LOCAL}
@@ -191,6 +217,7 @@ services:
       args:
         SERVICE_MODULE: config-server
         SERVICE_PORT: "8080"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SPRING_PROFILES_ACTIVE: native
@@ -217,6 +244,7 @@ services:
       args:
         SERVICE_MODULE: registry-service
         SERVICE_PORT: "8761"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -226,6 +254,8 @@ services:
       EUREKA_USERNAME: eureka
       EUREKA_PASSWORD: eureka123
       SERVER_PORT: 8761
+      # Idem : application.properties expose jwt.secret=${JWT_SECRET} sans defaut.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     ports:
       - "8761:8761"
     depends_on:
@@ -247,7 +277,7 @@ services:
       args:
         SERVICE_MODULE: country-config-service
         SERVICE_PORT: "8117"
-    deploy: *java-limits
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8117"
@@ -258,13 +288,21 @@ services:
       EUREKA_SERVER: http://eureka:eureka123@registry-service:8761/eureka/
       DB_HOST: postgres
       DB_PORT: "5432"
-      DB_USERNAME: ${POSTGRES_USER:-postgres}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      JWT_ISSUER_URI: http://api-gateway:8083/auth/realms/yeyamo
-      JWT_JWK_SET_URI: http://api-gateway:8083/auth/realms/yeyamo/protocol/openid-connect/certs
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_country_config
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      # cloud-conf-yeyamo/application.properties contient jwt.secret=${JWT_SECRET}
+      # sans valeur par defaut, et ce service valide des JWT sur ses endpoints
+      # /api/v1/admin/countries/**. La prod le fournit via x-production-java-env.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      # P-003 : JWT_JWK_SET_URI pointait sur une route Keycloak inexistante
+      # (/auth/realms/...), ce qui cassait toute requete authentifiee.
+      # JWT_ISSUER_URI etait une variable morte (la propriete lue est jwt.issuer).
     ports:
       - "8117:8117"
     depends_on:
@@ -294,6 +332,7 @@ services:
       args:
         SERVICE_MODULE: api-gateway
         SERVICE_PORT: "8083"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -327,6 +366,7 @@ services:
         SERVICE_MODULE: auth-service
         SERVICE_PORT: "8082"
     restart: unless-stopped
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -387,6 +427,7 @@ services:
       args:
         SERVICE_MODULE: user-service
         SERVICE_PORT: "8086"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -425,6 +466,7 @@ services:
       args:
         SERVICE_MODULE: partner-service
         SERVICE_PORT: "8087"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -453,13 +495,14 @@ services:
       - yeyamo-network
 
   campaign-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: campaign-service
         SERVICE_PORT: "8110"
-    deploy: *java-limits
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8110"
@@ -468,8 +511,8 @@ services:
       CONFIG_SERVER_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD is required}"
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:eureka123@registry-service:8761/eureka
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_campaign
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     ports: ["8110:8110"]
@@ -481,13 +524,14 @@ services:
     networks: [yeyamo-network]
 
   ads-delivery-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: ads-delivery-service
         SERVICE_PORT: "8111"
-    deploy: *java-limits
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8111"
@@ -499,8 +543,8 @@ services:
       SPRING_CONFIG_IMPORT: configserver:http://config-server:8080
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:eureka123@registry-service:8761/eureka
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_ads
-      ADS_DB_USERNAME: ${POSTGRES_USER:-postgres}
-      ADS_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      ADS_DB_USERNAME: postgres
+      ADS_DB_PASSWORD: postgres
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SPRING_DATA_REDIS_HOST: redis
       ADS_TOKEN_SECRET: ${ADS_TOKEN_SECRET:-local-ads-token-secret-change-me-1234567890}
@@ -521,7 +565,7 @@ services:
       args:
         SERVICE_MODULE: ticket-service
         SERVICE_PORT: "8112"
-    deploy: *java-limits
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8112"
@@ -530,8 +574,8 @@ services:
       CONFIG_SERVER_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD is required}"
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:eureka123@registry-service:8761/eureka
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_ticket
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SPRING_KAFKA_CONSUMER_GROUP_ID: ticket-service
       REDIS_HOST: redis
@@ -556,7 +600,7 @@ services:
       args:
         SERVICE_MODULE: commerce-service
         SERVICE_PORT: "8113"
-    deploy: *java-limits
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8113"
@@ -565,8 +609,8 @@ services:
       CONFIG_SERVER_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD is required}"
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:eureka123@registry-service:8761/eureka
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_commerce
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SPRING_KAFKA_CONSUMER_GROUP_ID: commerce-service
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -579,12 +623,14 @@ services:
     networks: [yeyamo-network]
 
   admin-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: admin-service
         SERVICE_PORT: "8096"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -627,6 +673,7 @@ services:
       args:
         SERVICE_MODULE: catalog-service
         SERVICE_PORT: "8088"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -661,6 +708,7 @@ services:
       args:
         SERVICE_MODULE: place-service
         SERVICE_PORT: "8084"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -702,6 +750,7 @@ services:
       args:
         SERVICE_MODULE: content-service
         SERVICE_PORT: "8090"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -736,6 +785,7 @@ services:
       args:
         SERVICE_MODULE: interaction-service
         SERVICE_PORT: "8091"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -773,6 +823,7 @@ services:
       args:
         SERVICE_MODULE: feed-service
         SERVICE_PORT: "8092"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -814,6 +865,7 @@ services:
       args:
         SERVICE_MODULE: media-service
         SERVICE_PORT: "8101"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -825,6 +877,28 @@ services:
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 5
       SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: 0
+      # BLOQUANT (resolu) : R2StorageConfiguration.r2S3Client construit
+      # "https://" + r2.account-id + ".r2.cloudflarestorage.com" au demarrage.
+      # media-service.properties lit R2_ACCOUNT_ID / R2_ACCESS_KEY_ID /
+      # R2_SECRET_ACCESS_KEY / R2_PUBLIC_BUCKET_NAME / R2_PRIVATE_BUCKET_NAME
+      # SANS valeur par defaut : les placeholders non resolus restaient
+      # litteraux -> "Illegal character in authority".
+      # Le code offre un adaptateur local (LocalObjectStorageAdapter,
+      # @ConditionalOnProperty media.storage.local.enabled=true) : on l'active
+      # et on desactive R2 (r2.enabled=false coupe R2StorageConfiguration,
+      # R2StorageAdapter et RoutedObjectStorageAdapter).
+      # R2_ENABLED et MEDIA_STORAGE_LOCAL_ENABLED sont tous deux definis
+      # explicitement par docker-compose.production.yml -> aucun impact prod.
+      R2_ENABLED: "false"
+      MEDIA_STORAGE_LOCAL_ENABLED: "true"
+      # Valeurs factices : evitent tout placeholder litteral si R2_ENABLED
+      # repasse a true par erreur. Surchargees par la prod (variables :?).
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-local-dev-account}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-local-dev-access-key}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-local-dev-secret-key}
+      R2_PUBLIC_BUCKET_NAME: ${R2_PUBLIC_BUCKET_NAME:-local-dev-public}
+      R2_PRIVATE_BUCKET_NAME: ${R2_PRIVATE_BUCKET_NAME:-local-dev-private}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     ports:
@@ -844,12 +918,14 @@ services:
       - yeyamo-network
 
   moderation-trust-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: moderation-trust-service
         SERVICE_PORT: "8100"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -888,6 +964,7 @@ services:
       args:
         SERVICE_MODULE: event-service
         SERVICE_PORT: "8085"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -922,6 +999,7 @@ services:
       args:
         SERVICE_MODULE: booking-service
         SERVICE_PORT: "8102"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -956,6 +1034,7 @@ services:
       args:
         SERVICE_MODULE: payment-service
         SERVICE_PORT: "8103"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -969,6 +1048,25 @@ services:
       SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: 0
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      # BLOQUANT (resolu) : "Parameter 2 of constructor in
+      # PaymentApplicationService required a bean of type PaymentProviderPort".
+      # Les deux seules implementations sont conditionnelles :
+      #   SimulatedPaymentProvider : @Profile({"local","dev","test"})
+      #                            + @ConditionalOnProperty(payment.provider.name=simulated)
+      #   HrSkillsPayProvider      : @ConditionalOnProperty(payment.provider.name=hr-skills-pay)
+      # En local, SPRING_PROFILES_ACTIVE n'etait pas defini ET
+      # PAYMENT_PROVIDER_NAME n'etait pas transmis au conteneur (il n'existe
+      # que dans .env, pour la prod) -> aucun bean cree.
+      # On active ici l'implementation prevue pour le developpement.
+      # La prod definit SPRING_PROFILES_ACTIVE=prod et PAYMENT_PROVIDER_NAME
+      # explicitement -> aucun impact prod. ProductionPaymentProviderGuard
+      # (@Profile("prod")) continue d'interdire "simulated" en production.
+      SPRING_PROFILES_ACTIVE: local
+      PAYMENT_PROVIDER_NAME: simulated
+      PAYMENT_AGGREGATOR_BASE_URL: ${PAYMENT_AGGREGATOR_BASE_URL:-http://localhost:9999}
+      PAYMENT_AGGREGATOR_KEY_A: ${PAYMENT_AGGREGATOR_KEY_A:-local-dev-key-a}
+      PAYMENT_AGGREGATOR_KEY_B: ${PAYMENT_AGGREGATOR_KEY_B:-local-dev-key-b}
+      PAYMENT_CASH_IN_CAPABILITIES: ${PAYMENT_CASH_IN_CAPABILITIES:-}
       PAYMENT_AGGREGATOR_WEBHOOK_SECRET: webhook-secret-change-me
     ports:
       - "8103:8103"
@@ -995,6 +1093,7 @@ services:
       args:
         SERVICE_MODULE: messaging-service
         SERVICE_PORT: "8104"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1027,6 +1126,7 @@ services:
       args:
         SERVICE_MODULE: notification-service
         SERVICE_PORT: "8094"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1088,12 +1188,14 @@ services:
       - yeyamo-network
 
   support-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: support-service
         SERVICE_PORT: "8114"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8114"
@@ -1126,6 +1228,7 @@ services:
       args:
         SERVICE_MODULE: culture-service
         SERVICE_PORT: "8115"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8115"
@@ -1159,12 +1262,14 @@ services:
   # ============================================
 
   gamification-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: gamification-service
         SERVICE_PORT: "8105"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1196,12 +1301,14 @@ services:
       - yeyamo-network
 
   mission-reward-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: mission-reward-service
         SERVICE_PORT: "8098"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1230,12 +1337,14 @@ services:
       - yeyamo-network
 
   recommendation-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: recommendation-service
         SERVICE_PORT: "8095"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1271,12 +1380,14 @@ services:
   # ============================================
 
   referral-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: referral-service
         SERVICE_PORT: "8099"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1308,13 +1419,14 @@ services:
       - yeyamo-network
 
   analytics-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: analytics-service
         SERVICE_PORT: "8097"
-    deploy: *java-limits
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1323,8 +1435,8 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:eureka123@registry-service:8761/eureka
       OPENSEARCH_URIS: http://opensearch:9200
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_analytics
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATA_REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -1351,12 +1463,14 @@ services:
   # ============================================
 
   ingestion-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: ingestion-service
         SERVICE_PORT: "8089"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1391,6 +1505,7 @@ services:
       args:
         SERVICE_MODULE: discovery-service
         SERVICE_PORT: "8093"
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       CONFIG_SERVER_URL: http://config-server:8080
@@ -1455,13 +1570,14 @@ services:
   #     - yeyamo-network
 
   graph-service:
+    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
       args:
         SERVICE_MODULE: graph-service
         SERVICE_PORT: "8116"
-    deploy: *java-limits
+    deploy: *java-limits-local
     environment:
       <<: *java-service-env
       SERVER_PORT: "8116"

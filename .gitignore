@@ -13,3 +13,8 @@
 
 # The mobile application is maintained in its own Git repository.
 yeyamo-mobile/
+
+# Logs de bootstrap local (non versionnes)
+build.log
+build-*.log
+startup-*.log
