@@ -68,6 +68,19 @@ RUN apt-get update \
     && mkdir -p /app/data \
     && chown -R spring:spring /app/data
 
+# This Dockerfile builds all 34 services, so ffmpeg is opt-in rather than
+# installed everywhere: it adds roughly 70 to 110 MB to an image. Only
+# media-service needs it, to extract a video thumbnail frame
+# (VideoThumbnailStrategy). The ARG is declared in this stage on purpose — an
+# ARG declared before FROM is not visible after it. Installed before the
+# USER switch below, since apt-get needs root.
+ARG INSTALL_FFMPEG=false
+RUN if [ "$INSTALL_FFMPEG" = "true" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends ffmpeg \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 WORKDIR /app
 COPY --from=build --chown=spring:spring "/workspace/${SERVICE_MODULE}/target/${SERVICE_MODULE}-0.0.1-SNAPSHOT.jar" app.jar
 USER spring

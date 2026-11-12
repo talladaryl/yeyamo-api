@@ -18,3 +18,6 @@ yeyamo-mobile/
 build.log
 build-*.log
 startup-*.log
+
+# Journaux de plantage de la JVM (sans valeur, regeneres a chaque crash)
+hs_err_pid*.log

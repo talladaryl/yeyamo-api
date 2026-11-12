@@ -137,34 +137,125 @@ services:
       test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health/readiness"]
       <<: *local-healthcheck-timing
 
+  # LOCAL UNIQUEMENT - voir RAPPORT_12 ; la production recevra P-001 (code) et le lot 2 (timeouts)
   country-config-service:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # Prechauffage du pool : docker-compose.yml pose MINIMUM_IDLE=0, donc le
+      # premier appel apres demarrage paye l'ouverture de la connexion TCP +
+      # l'authentification Postgres, pendant que la Gateway n'attend que 1 s une
+      # connexion libre puis 4,5 s la reponse -> 503 UPSTREAM_READ_TIMEOUT.
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "2"
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: "600000"
+      SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME: "120000"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8117/actuator/health/readiness"]
       <<: *local-healthcheck-timing
 
+  # LOCAL UNIQUEMENT - voir RAPPORT_12 ; la production recevra P-001 (code) et le lot 2 (timeouts)
   api-gateway:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # --- Delais du pool HttpClient5 (prefixe yeyamo.gateway.httpclient) ---
+      # Ces proprietes n'existent NULLE PART dans cloud-conf-yeyamo : seules les
+      # valeurs par defaut du code s'appliquaient (1s / 2s / 4,5s). Liaison
+      # relachee de Spring Boot : connection-request-timeout ->
+      # CONNECTION_REQUEST_TIMEOUT.
+      YEYAMO_GATEWAY_HTTPCLIENT_CONNECTION_REQUEST_TIMEOUT: "500ms"
+      YEYAMO_GATEWAY_HTTPCLIENT_CONNECT_TIMEOUT: "1500ms"
+      YEYAMO_GATEWAY_HTTPCLIENT_READ_TIMEOUT: "10s"
+      # --- TimeLimiter Resilience4j ---
+      # cloud-conf-yeyamo/api-gateway.properties:669 fixe
+      # resilience4j.timelimiter.configs.default.timeout-duration=5s EN DUR, sans
+      # placeholder d'environnement. Et la cle d'instance `authService` est en
+      # casse mixte : une variable d'environnement, toujours capitalisee, ne peut
+      # pas produire `authService` (elle donnerait `authservice`) et Resilience4j
+      # ne retrouverait pas l'instance du disjoncteur declare par
+      # `args.id=authService`. SPRING_APPLICATION_JSON est donc le seul moyen de
+      # poser ces deux cles exactement, et il est prioritaire sur les proprietes
+      # importees du Config Server (spring.config.import, pas de bootstrap legacy).
+      # readTimeout=10s reste strictement sous le TimeLimiter a 12s : c'est cet
+      # ordre qui evite la fuite de connexions decrite dans
+      # GatewayHttpClientProperties.
+      SPRING_APPLICATION_JSON: '{"resilience4j":{"timelimiter":{"configs":{"default":{"timeout-duration":"12s"}},"instances":{"authService":{"timeout-duration":"12s"}}}}}'
+      # --- Limites de debit, DEUX filtres independants sur la Gateway ---
+      # 1) RedisRateLimitFilter (security.rate-limit.*) : 20 req/min sur le seau
+      #    `auth`, 120 sur le seau `api`.
+      RATE_LIMIT_AUTHENTICATION_REQUESTS: "300"
+      RATE_LIMIT_REQUESTS: "1200"
+      # 2) SecurityHardeningFilter du starter (yeyamo.security.*), actif AUSSI sur
+      #    la Gateway. api-gateway.properties ne surcharge que requests-per-minute
+      #    et burst-capacity ; les limites d'authentification retombent sur
+      #    application.properties, soit AUTH_REQUESTS_PER_MINUTE:20 et surtout
+      #    AUTH_BURST_CAPACITY:5 -> c'est CE seau qui produit le 429 au 5e login.
+      #    Ne relever que security.rate-limit.* laisserait donc les 429.
+      AUTH_REQUESTS_PER_MINUTE: "300"
+      AUTH_BURST_CAPACITY: "50"
+      GATEWAY_REQUESTS_PER_MINUTE: "1200"
+      GATEWAY_BURST_CAPACITY: "200"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health/readiness"]
       <<: *local-healthcheck-timing
 
+  # LOCAL UNIQUEMENT - voir RAPPORT_12 ; la production recevra P-001 (code) et le lot 2 (timeouts)
   auth-service:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # Prechauffage du pool : docker-compose.yml pose MINIMUM_IDLE=0, donc le
+      # premier appel apres demarrage paye l'ouverture de la connexion TCP +
+      # l'authentification Postgres, pendant que la Gateway n'attend que 1 s une
+      # connexion libre puis 4,5 s la reponse -> 503 UPSTREAM_READ_TIMEOUT.
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "2"
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: "600000"
+      SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME: "120000"
+      # --- BCrypt(12) et compilation JIT ---
+      # L'ancre locale impose -XX:TieredStopAtLevel=1 (C1 seul), ce qui prive
+      # BCrypt(12) de la compilation C2 et allonge fortement le hachage du mot de
+      # passe, donc la duree du login. Meme valeur que l'ancre, SANS ce drapeau.
+      # Contrepartie assumee : C2 consomme plus de code cache et de memoire
+      # compilateur (cf. RAPPORT_12 section 4).
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -Xss512k -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError"
+      # --- P-001 : limites du starter sur l'authentification ---
+      # SecurityHardeningFilter.clientFingerprint() utilise getRemoteAddr(). Vu
+      # d'auth-service, TOUT le trafic porte l'IP du conteneur Gateway : les 20
+      # req/min et la rafale de 5 sont donc partagees par tous les utilisateurs.
+      # Releve en local uniquement ; le correctif reel est dans le code (P-001).
+      AUTH_REQUESTS_PER_MINUTE: "300"
+      AUTH_BURST_CAPACITY: "50"
+      # --- Verrouillage metier des tentatives de login (LoginAttemptService) ---
+      # CAUSE REELLE des 429 observes, distincte des deux limiteurs de debit :
+      # apres `security.max-login-attempts` echecs sur le MEME identifiant
+      # (cle Redis auth:login:lock:<sha256(identifiant)>), l'identifiant est
+      # verrouille pendant `auth.login.lock-duration`. Defauts 5 et 15 min, d'ou
+      # le 429 LOGIN_TEMPORARILY_LOCKED au 5e login errone - et non un 429 de
+      # rate limiting. Releve en local pour permettre les tests repetes ; la
+      # duree de verrou est raccourcie pour qu'une erreur de frappe ne bloque
+      # pas un developpeur un quart d'heure.
+      AUTH_LOGIN_MAX_ATTEMPTS: "100"
+      AUTH_LOGIN_LOCK_DURATION: "1m"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health/readiness"]
       <<: *local-healthcheck-timing
 
+  # LOCAL UNIQUEMENT - voir RAPPORT_12 ; la production recevra P-001 (code) et le lot 2 (timeouts)
   user-service:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # Prechauffage du pool : docker-compose.yml pose MINIMUM_IDLE=0, donc le
+      # premier appel apres demarrage paye l'ouverture de la connexion TCP +
+      # l'authentification Postgres, pendant que la Gateway n'attend que 1 s une
+      # connexion libre puis 4,5 s la reponse -> 503 UPSTREAM_READ_TIMEOUT.
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "2"
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: "600000"
+      SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME: "120000"
+      # URL inter-services : defaut du code faux (cf. section en tete de fichier).
+      # CategoryValidationClient : place-service:8080 -> 8084. Sans cette ligne,
+      # PUT /api/v1/users/me/interests repond 503 CATEGORY_VALIDATION_UNAVAILABLE.
+      YEYAMO_SERVICES_PLACE_URL: "http://place-service:8084"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -173,6 +264,13 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defauts du code faux.
+      # AdminPartnerService : place-service:8080 -> 8084
+      YEYAMO_SERVICES_PLACE_SERVICE_URL: "http://place-service:8084"
+      # PartnerOperationsController : commerce-service:8087 (port de partner
+      # lui-meme) -> 8113 ; campaign-service:8080 -> 8110
+      YEYAMO_SERVICES_COMMERCE_URL: "http://commerce-service:8113"
+      YEYAMO_SERVICES_CAMPAIGN_URL: "http://campaign-service:8110"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8087/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -197,6 +295,10 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defauts du code faux (PartnerTicketController).
+      # partner-service:8080 -> 8087 ; user-service:8080 -> 8086
+      YEYAMO_SERVICES_PARTNER_URL: "http://partner-service:8087"
+      YEYAMO_SERVICES_USER_URL: "http://user-service:8086"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8112/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -205,6 +307,9 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defaut du code faux (PartnerFinanceController,
+      # PartnerPromotionController). partner-service:8080 -> 8087
+      YEYAMO_SERVICES_PARTNER_URL: "http://partner-service:8087"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8113/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -247,6 +352,12 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defauts du code faux (VerifiedReviewService), qui
+      # visaient D'AUTRES services : place:8093 (= discovery) -> 8084 ;
+      # booking:8086 (= user) -> 8102 ; event:8090 (= content) -> 8085
+      YEYAMO_SERVICES_PLACE_URL: "http://place-service:8084"
+      YEYAMO_SERVICES_BOOKING_URL: "http://booking-service:8102"
+      YEYAMO_SERVICES_EVENT_URL: "http://event-service:8085"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8091/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -255,6 +366,9 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defaut du code faux (ResilientAdsDeliveryClient).
+      # ads-delivery-service:8080 -> 8111 (publicites desactivees par defaut)
+      YEYAMO_ADS_DELIVERY_SERVICE_URL: "http://ads-delivery-service:8111"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8092/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -263,7 +377,12 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
-      MEDIA_STORAGE_ROOT: "/app/data/media"
+      MEDIA_STORAGE_ROOT: /app/media
+      # Repair pass for the videos uploaded while ffmpeg was absent from the
+      # image: their thumbnailStatus is stuck at FAILED and they show as black
+      # tiles. Runs once per container start, on a separate thread, and is a
+      # no-op once nothing is left in FAILED.
+      MEDIA_THUMBNAILS_BACKFILL_ON_STARTUP: "true"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8101/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -288,6 +407,9 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defaut du code faux (ExperienceCatalogClient).
+      # catalog-service:8091 (= interaction) -> 8088
+      YEYAMO_SERVICES_CATALOG_URL: "http://catalog-service:8088"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8102/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -314,6 +436,11 @@ services:
       <<: *local-java-env
       CONTENT_SERVICE_URL: "http://content-service:8090"
       USER_SERVICE_URL: "http://user-service:8086"
+      # Proprietes lues directement par le code (ContentOwnerClient,
+      # UserActivityClient), dont le defaut est :8080. Posees en plus des deux
+      # lignes ci-dessus pour couvrir les deux chemins de configuration.
+      YEYAMO_SERVICES_CONTENT_URL: "http://content-service:8090"
+      YEYAMO_SERVICES_USER_URL: "http://user-service:8086"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8094/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -330,6 +457,9 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defaut du code faux (MediaAssociationClient).
+      # media-service:8080 -> 8101
+      YEYAMO_MEDIA_SERVICE_URL: "http://media-service:8101"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8115/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -370,6 +500,9 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defaut du code faux (AnalyticsAccess).
+      # partner-service:8080 -> 8087
+      YEYAMO_SERVICES_PARTNER_URL: "http://partner-service:8087"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8097/actuator/health/readiness"]
       <<: *local-healthcheck-timing
@@ -386,6 +519,9 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # URL inter-services : defaut du code faux (ResilientAdsDeliveryClient).
+      # ads-delivery-service:8080 -> 8111 (publicites desactivees par defaut)
+      YEYAMO_ADS_DELIVERY_SERVICE_URL: "http://ads-delivery-service:8111"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8093/actuator/health/readiness"]
       <<: *local-healthcheck-timing

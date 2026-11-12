@@ -15,7 +15,8 @@ class MediaApplicationServiceTests{
   assertTrue(storage.data.keySet().stream().noneMatch(key->key.startsWith("public/")&&key.contains("id.pdf")));}
  private static byte[] image()throws Exception{BufferedImage i=new BufferedImage(20,10,BufferedImage.TYPE_INT_RGB);ByteArrayOutputStream o=new ByteArrayOutputStream();ImageIO.write(i,"png",o);return o.toByteArray();}
  static class MemoryRepository implements MediaRepository{Map<UUID,MediaAsset> data=new HashMap<>();public MediaAsset save(MediaAsset m){data.put(m.getId(),m);return m;}public Optional<MediaAsset> findById(UUID id){return Optional.ofNullable(data.get(id));}
-  public boolean existsByChecksumAndOwnerId(String c,String o){return data.values().stream().anyMatch(m->m.getChecksum().equals(c)&&m.getOwnerId().equals(o)&&m.getStatus()!=MediaStatus.DELETED);}}
+  public boolean existsByChecksumAndOwnerId(String c,String o){return data.values().stream().anyMatch(m->m.getChecksum().equals(c)&&m.getOwnerId().equals(o)&&m.getStatus()!=MediaStatus.DELETED);}
+ public java.util.List<MediaAsset> findWithFailedThumbnail(com.yeyamo_mobile.api.media_service.domain.model.MediaType type,int limit){return data.values().stream().filter(m->m.getType()==type).filter(m->m.getThumbnailStatus()==com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.FAILED).filter(m->m.getStatus()==MediaStatus.READY).limit(Math.max(1,limit)).toList();}}
  static class MemoryStorage implements ObjectStoragePort{Map<String,byte[]>data=new HashMap<>();public String store(String k,InputStream i,long l,String c){try{data.put(k,i.readAllBytes());return k;}catch(Exception e){throw new RuntimeException(e);}}
   public StoredObject open(String k){return new StoredObject(new ByteArrayInputStream(data.get(k)),data.get(k).length,"application/octet-stream");}public void delete(String k){data.remove(k);}}
 }

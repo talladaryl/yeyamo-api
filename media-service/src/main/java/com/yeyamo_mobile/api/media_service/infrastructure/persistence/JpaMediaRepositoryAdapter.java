@@ -6,6 +6,15 @@ public class JpaMediaRepositoryAdapter implements MediaRepository{
  public MediaAsset save(MediaAsset m){return domain(repo.save(entity(m)));}
  public Optional<MediaAsset> findById(UUID id){return repo.findById(id).map(this::domain);}
  public boolean existsByChecksumAndOwnerId(String c,String o){return repo.existsByChecksumAndOwnerId(c,o);}
+ public List<MediaAsset> findWithFailedThumbnail(com.yeyamo_mobile.api.media_service.domain.model.MediaType type,int limit){
+  // Restricted to READY media: a FAILED upload has no usable original to
+  // re-read, so it would only ever be skipped.
+  return repo.findByTypeAndThumbnailStatusAndStatusOrderByCreatedAtAsc(type,
+    com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.FAILED,
+    com.yeyamo_mobile.api.media_service.domain.model.MediaStatus.READY,
+    org.springframework.data.domain.PageRequest.of(0,Math.max(1,limit)))
+   .stream().map(this::domain).toList();
+ }
  private MediaEntity entity(MediaAsset m){
   MediaEntity e=new MediaEntity();
   e.setId(m.getId());e.setOwnerId(m.getOwnerId());e.setType(m.getType());e.setStatus(m.getStatus());e.setThumbnailStatus(m.getThumbnailStatus());

@@ -9,6 +9,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @Configuration
 @ConditionalOnProperty(prefix = "r2", name = "enabled", havingValue = "true", matchIfMissing = true)
@@ -23,6 +24,24 @@ public class R2StorageConfiguration {
   String endpoint=properties.getEndpointOverride();
   if(endpoint==null||endpoint.isBlank())endpoint="https://"+properties.getAccountId()+".r2.cloudflarestorage.com";
   return S3Client.builder()
+   .endpointOverride(URI.create(endpoint))
+   .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(properties.getAccessKeyId(),properties.getSecretAccessKey())))
+   .region(Region.of("auto"))
+   .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
+   .build();
+ }
+
+ /**
+  * Signs short-lived direct read URLs so media bytes are served by R2 instead of
+  * transiting this service. Built from the same endpoint, credentials and
+  * path-style setting as {@link #r2S3Client}, otherwise the signature would not
+  * match the host the client is redirected to.
+  */
+ @Bean
+ S3Presigner r2S3Presigner(R2StorageProperties properties){
+  String endpoint=properties.getEndpointOverride();
+  if(endpoint==null||endpoint.isBlank())endpoint="https://"+properties.getAccountId()+".r2.cloudflarestorage.com";
+  return S3Presigner.builder()
    .endpointOverride(URI.create(endpoint))
    .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(properties.getAccessKeyId(),properties.getSecretAccessKey())))
    .region(Region.of("auto"))

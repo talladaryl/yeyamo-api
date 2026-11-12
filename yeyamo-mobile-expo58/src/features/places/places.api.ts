@@ -1,0 +1,258 @@
+import { apiDelete, apiGet, apiPost } from '@/services/api/client';
+import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
+import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
+import { normalizeDiscoveryId } from '@/features/discovery/discovery.navigation';
+import { createIdempotencyKey, toPaginatedResponse, type SpringPage } from '@/services/api/contracts';
+import type { EntityId, PaginatedResponse } from '@/types/api.types';
+import type {
+  BackendActivity,
+  BackendActivityPage,
+  BackendBooking,
+  CreateActivityBookingInput,
+  Place,
+  PlacesQuery,
+} from './types';
+
+interface BackendPlaceSummary {
+  id: string;
+  name: string;
+  latitude: number | null;
+  longitude: number | null;
+  address: string | null;
+  categoryName: string | null;
+}
+
+interface BackendPlace extends BackendPlaceSummary {
+  description: string | null;
+  cityName: string;
+  regionName: string;
+  phone: string | null;
+  website: string | null;
+  status: string;
+  media: { url: string }[];
+  schedules: { dayOfWeek: number; openTime: string; closeTime: string }[];
+}
+
+export interface PlaceCategoryReference { id: number; name: string; active: boolean; }
+export interface PlaceRegionReference { id: number; name: string; active: boolean; }
+export interface PlaceCityReference { id: string; regionId: number; name: string; active: boolean; }
+export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; status: 'DRAFT' | 'PENDING'; }
+export interface PlaceSuggestionInput {
+  name: string;
+  address: string;
+  description?: string;
+  category?: string;
+  placeType?: string;
+  region?: string;
+  countryCode: string;
+  administrativeAreaId?: string;
+  cityId?: string;
+  localityId?: string;
+  mediaIds?: string[];
+  latitude: number;
+  longitude: number;
+}
+
+export interface PlaceSuggestionMedia {
+  mediaId: string;
+  type: 'IMAGE' | 'VIDEO';
+  contentType: string | null;
+  contentUrl: string | null;
+  thumbnailUrl: string | null;
+  displayOrder: number;
+}
+
+/** Exact public response from place-service for a moderated suggestion. */
+export interface PlaceSuggestion {
+  id: string;
+  submitterUserId: string;
+  name: string;
+  address: string;
+  description: string | null;
+  category: string | null;
+  placeType: string | null;
+  region: string | null;
+  countryCode: string;
+  latitude: number;
+  longitude: number;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  canonicalPlaceId: string | null;
+  moderationReason: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  administrativeAreaId: string | null;
+  cityId: string | null;
+  localityId: string | null;
+  media: PlaceSuggestionMedia[];
+}
+
+export interface PlaceSuggestionDuplicateCandidate {
+  kind: 'CANONICAL_PLACE' | 'PENDING_SUGGESTION';
+  id: string;
+  name: string;
+  address: string;
+  distanceMeters: number;
+  certain: boolean;
+}
+
+export interface PlaceSuggestionDuplicateCheckInput {
+  name: string;
+  address: string;
+  countryCode: string;
+  cityId?: string;
+  latitude: number;
+  longitude: number;
+}
+export interface PartnerPlaceReference { id: string; name: string; status: 'PUBLISHED'; }
+export interface PartnerPlacePage {
+  content: PartnerPlaceReference[];
+  page?: { size: number; number: number; totalElements: number; totalPages: number };
+}
+
+interface DiscoveryDocument {
+  sourceId: string;
+  title: string;
+  description: string | null;
+  categoryCode: string | null;
+  regionCode: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  publishedAt: string | null;
+}
+
+interface DiscoveryPage {
+  page: number;
+  size: number;
+  hasNext: boolean;
+  items: DiscoveryDocument[];
+}
+
+function basePlace(item: BackendPlaceSummary): Place {
+  return {
+    id: item.id,
+    name: item.name,
+    description: null,
+    city: null,
+    address: item.address,
+    lat: item.latitude ?? null,
+    lng: item.longitude ?? null,
+    cover_image_url: null,
+    category: item.categoryName,
+    rating: null,
+    reviews_count: null,
+    events_count: null,
+    posts_count: null,
+  };
+}
+
+export const placesApi = {
+  categories: () => apiGet<PlaceCategoryReference[]>('/categories'),
+  regions: () => apiGet<PlaceRegionReference[]>('/regions'),
+  cities: (regionId: number) => apiGet<PlaceCityReference[]>(`/cities/region/${regionId}`),
+  myPlaces: () => apiGet<PartnerPlacePage>('/places/me?page=0&size=20'),
+  createPlace: async (input: CreatePlaceInput) => {
+    try {
+      traceMediaRuntime('PARTNER_PLACE_CREATE_DISPATCHED', { flow: 'partner-place', url: '/places' });
+      const created = await apiPost<BackendPlace>('/places', input, { yeyamoTrace: { flow: 'partner-place', stage: 'PARTNER_PLACE_CREATE' } });
+      return created;
+    } catch (error) {
+      traceMediaRuntime('PARTNER_PLACE_CREATE_ERROR', { flow: 'partner-place', url: '/places' });
+      throw error;
+    }
+  },
+  suggestPlace: async (input: PlaceSuggestionInput) => {
+    try {
+      traceCreateRuntime('PLACE_SUBMIT_REQUEST', { flow: 'place_suggestion', mediaCount: input.mediaIds?.length ?? 0, countryCode: input.countryCode });
+      const created = await apiPost<PlaceSuggestion>('/place-suggestions', input, { yeyamoTrace: { flow: 'place_suggestion', stage: 'PLACE_SUGGESTION_CREATE' } });
+      traceCreateRuntime('PLACE_SUBMIT_RESPONSE', { flow: 'place_suggestion', suggestionId: created.id, status: created.status });
+      return created;
+    } catch (error) {
+      traceCreateRuntime('PLACE_SUBMIT_ERROR', { flow: 'place_suggestion', errorType: error instanceof Error ? error.name : 'UnknownError' });
+      throw error;
+    }
+  },
+  checkPlaceSuggestionDuplicates: (input: PlaceSuggestionDuplicateCheckInput) =>
+    apiPost<{ possibleDuplicates: PlaceSuggestionDuplicateCandidate[] }>('/place-suggestions/check-duplicates', input),
+  myPlaceSuggestions: (page = 0, size = 20) =>
+    apiGet<SpringPage<PlaceSuggestion>>('/place-suggestions/me', { params: { page, size } }),
+  deleteOwnedMedia: (mediaId: string) => apiDelete<void>(`/media/${encodeURIComponent(mediaId)}`),
+  getPlaces: async (query: PlacesQuery): Promise<PaginatedResponse<Place>> => {
+    const page = query.page ?? 0;
+    if (query.lat != null && query.lng != null) {
+      const params = new URLSearchParams({
+        lat: String(query.lat),
+        lng: String(query.lng),
+        radiusKm: String(query.radius_km ?? 5),
+        limit: '20',
+      });
+      const items = await apiGet<BackendPlaceSummary[]>(`/places/nearby?${params}`);
+      return toPaginatedResponse(items.map(basePlace), page, 20, false);
+    }
+
+    const params = new URLSearchParams({ type: 'PLACE', page: String(page), size: '20' });
+    if (query.search) params.set('q', query.search);
+    if (query.city) params.set('regionCode', query.city);
+    if (query.categoryCode) params.set('categoryCode', query.categoryCode);
+    const response = await apiGet<DiscoveryPage>(`/discovery/search?${params}`);
+    return toPaginatedResponse(
+      response.items.map((item) => ({
+        ...basePlace({
+          id: normalizeDiscoveryId(item.sourceId),
+          name: item.title,
+          latitude: item.latitude,
+          longitude: item.longitude,
+          address: null,
+          categoryName: item.categoryCode,
+        }),
+        description: item.description,
+        city: item.city ?? '',
+      })),
+      response.page,
+      response.size,
+      response.hasNext,
+    );
+  },
+
+  getPlace: async (placeId: EntityId): Promise<{ data: Place }> => {
+    const place = await apiGet<BackendPlace>(`/places/${placeId}`);
+    const photos = place.media.map((media) => media.url);
+    return {
+      data: {
+        ...basePlace(place),
+        description: place.description,
+        city: place.cityName,
+        cover_image_url: photos[0] ?? null,
+        photos,
+        phone: place.phone ?? undefined,
+        website: place.website ?? undefined,
+        opening_hours: place.schedules
+          .map((schedule) => `${schedule.dayOfWeek}: ${schedule.openTime}-${schedule.closeTime}`)
+          .join(', '),
+      },
+    };
+  },
+
+  getPlaceActivities: (placeId: EntityId, page = 0): Promise<BackendActivityPage> =>
+    apiGet<BackendActivityPage>('/activities', {
+      params: { placeId: String(placeId), page, size: 20 },
+    }),
+
+  getActivityAvailability: (activityId: EntityId): Promise<BackendActivity[]> =>
+    apiGet<BackendActivity[]>(`/activities/${encodeURIComponent(String(activityId))}/availability`),
+
+  getActivityBooking: (bookingId: EntityId): Promise<BackendBooking> =>
+    apiGet<BackendBooking>(`/bookings/${encodeURIComponent(String(bookingId))}`),
+
+  createActivityBooking: ({ slotId, quantity, operator, phoneNumber, idempotencyKey }: CreateActivityBookingInput): Promise<BackendBooking> =>
+    apiPost<BackendBooking>(
+      '/bookings',
+      {
+        slotId: String(slotId),
+        quantity,
+        ...(operator && phoneNumber ? { operator, phoneNumber } : {}),
+      },
+      { headers: { 'Idempotency-Key': idempotencyKey ?? createIdempotencyKey() } },
+    ),
+};

@@ -865,6 +865,14 @@ services:
       args:
         SERVICE_MODULE: media-service
         SERVICE_PORT: "8101"
+        # Only this service needs ffmpeg, to extract a video thumbnail frame.
+        # deploy/service.Dockerfile installs it behind this ARG so the 33 other
+        # images stay 70 to 110 MB lighter.
+        # NOTE: docker-compose.production.yml extends this service without
+        # overriding `build`, so production inherits this argument and its
+        # media-service image will also carry ffmpeg. That is intended —
+        # thumbnails are generated in production too.
+        INSTALL_FFMPEG: "true"
     deploy: *java-limits-local
     environment:
       <<: *java-service-env

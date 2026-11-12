@@ -21,18 +21,53 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 class R2StorageAdapterTests {
     private S3Client client;
+    private S3Presigner presigner;
     private R2StorageAdapter storage;
 
     @BeforeEach
     void setUp() {
         client = mock(S3Client.class);
+        presigner = mock(S3Presigner.class);
         R2StorageProperties properties = new R2StorageProperties();
         properties.setPublicBucketName("public-bucket");
         properties.setPrivateBucketName("private-bucket");
-        storage = new R2StorageAdapter(client, properties);
+        storage = new R2StorageAdapter(client, properties, presigner);
+    }
+
+    @Test
+    void presignsAReadAgainstTheBucketThatHoldsTheObject() throws Exception {
+        PresignedGetObjectRequest presigned = mock(PresignedGetObjectRequest.class);
+        when(presigned.url()).thenReturn(java.net.URI.create("https://private-bucket.r2.example/doc.pdf?sig=x").toURL());
+        when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presigned);
+
+        var url = storage.presignedReadUrl("private/originals/doc.pdf", java.time.Duration.ofMinutes(5), "application/pdf");
+
+        assertEquals("https://private-bucket.r2.example/doc.pdf?sig=x", url.orElseThrow().toString());
+        ArgumentCaptor<GetObjectPresignRequest> captor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
+        verify(presigner).presignGetObject(captor.capture());
+        GetObjectRequest signed = captor.getValue().getObjectRequest();
+        assertEquals("private-bucket", signed.bucket());
+        assertEquals("originals/doc.pdf", signed.key());
+        assertEquals("application/pdf", signed.responseContentType());
+        assertEquals(java.time.Duration.ofMinutes(5), captor.getValue().signatureDuration());
+    }
+
+    @Test
+    void rejectsAPresignRequestForAKeyWithoutABucketPrefix() {
+        assertThrows(MediaException.class,
+                () -> storage.presignedReadUrl("originals/doc.pdf", java.time.Duration.ofMinutes(5), "application/pdf"));
+    }
+
+    @Test
+    void doesNotOfferASeekableResourceForRemoteObjects() {
+        assertEquals(java.util.Optional.empty(), new RoutedObjectStorageAdapter(storage, java.util.Optional.empty())
+                .seekableResource("r2/public/originals/photo.png"));
     }
 
     @Test

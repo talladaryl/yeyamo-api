@@ -1,5 +1,9 @@
 package com.yeyamo_mobile.api.media_service.interfaces.rest;
-import java.io.IOException;import java.util.*;import org.springframework.core.io.InputStreamResource;import org.springframework.http.*;import org.springframework.security.core.*;import org.springframework.web.bind.annotation.*;import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;import java.net.URI;import java.time.Duration;import java.util.*;
+import org.slf4j.Logger;import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;import org.springframework.core.io.Resource;import org.springframework.core.io.support.ResourceRegion;
+import org.springframework.http.*;import org.springframework.security.core.*;import org.springframework.web.bind.annotation.*;import org.springframework.web.multipart.MultipartFile;
 import com.yeyamo_mobile.api.media_service.application.MediaApplicationService;import com.yeyamo_mobile.api.media_service.application.MediaContentPolicy;
 import com.yeyamo_mobile.api.media_service.application.SignedUrlService;
 import com.yeyamo_mobile.api.media_service.application.port.ObjectStoragePort;
@@ -10,12 +14,19 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController @RequestMapping("/api/v1/media") @Tag(name="Media",description="Upload, metadata and delivery of YeYamo media")
 public class MediaController{
+ private static final Logger log=LoggerFactory.getLogger(MediaController.class);
  private final MediaApplicationService service;
  private final MediaContentPolicy policy;
  private final SignedUrlService signedUrlService;
+ private final boolean redirectEnabled;
+ private final Duration presignedTtl;
 
- public MediaController(MediaApplicationService s, MediaContentPolicy p, SignedUrlService su){
+ public MediaController(MediaApplicationService s, MediaContentPolicy p, SignedUrlService su,
+   @Value("${media.delivery.redirect-enabled:true}") boolean redirectEnabled,
+   @Value("${media.delivery.presigned-ttl:PT10M}") Duration presignedTtl){
   service=s; policy=p; signedUrlService=su;
+  this.redirectEnabled=redirectEnabled;
+  this.presignedTtl=presignedTtl;
  }
 
  // ---- Upload (original endpoint — no usageType, fully backwards-compatible) ----
@@ -78,32 +89,40 @@ public class MediaController{
 
  // ---- Content delivery --------------------------------------------------------
  @Operation(summary="Download original content (public for IMAGE/VIDEO/AUDIO)")
+ @ApiResponse(responseCode="206",description="Partial content for a Range request")
+ @ApiResponse(responseCode="302",description="Redirect to a short-lived object-store URL")
+ @ApiResponse(responseCode="416",description="Requested range not satisfiable")
  @GetMapping("/{id}/content")
- public ResponseEntity<InputStreamResource> content(
+ public ResponseEntity<?> content(
    @PathVariable UUID id,
    @RequestParam(required=false) Long expires,
-   @RequestParam(required=false) String sig){
+   @RequestParam(required=false) String sig,
+   @RequestHeader(value=HttpHeaders.RANGE,required=false) String range){
   // DOCUMENT and CERTIFICATE require a valid signed URL
   var meta = service.metadata(id);
   if(meta.getType()==com.yeyamo_mobile.api.media_service.domain.model.MediaType.DOCUMENT
    ||meta.getType()==com.yeyamo_mobile.api.media_service.domain.model.MediaType.CERTIFICATE){
    if(expires==null||sig==null) throw new com.yeyamo_mobile.api.media_service.application.MediaException("SIGNED_URL_REQUIRED","A signed URL is required for this media type");
-   return stream(service.protectedContent(id,expires,sig,signedUrlService),true);
+   // Same check protectedContent() performs, run before any response is chosen
+   // so that a redirect can never bypass it.
+   signedUrlService.validate(id,expires,sig);
+   return stream(service.contentLocation(id,false),true,range);
   }
-  return stream(service.content(id,false),false);}
+  return stream(service.contentLocation(id,false),false,range);}
 
  @Operation(summary="Download generated thumbnail")
  @GetMapping("/{id}/thumbnail")
- public ResponseEntity<InputStreamResource> thumbnail(@PathVariable UUID id,
+ public ResponseEntity<?> thumbnail(@PathVariable UUID id,
    @RequestParam(required=false) Long expires,
-   @RequestParam(required=false) String sig){
+   @RequestParam(required=false) String sig,
+   @RequestHeader(value=HttpHeaders.RANGE,required=false) String range){
   var meta=service.metadata(id);
   boolean privateMedia=isPrivate(meta);
   if(privateMedia){
    if(expires==null||sig==null) throw new com.yeyamo_mobile.api.media_service.application.MediaException("SIGNED_URL_REQUIRED","A signed URL is required for this media type");
    signedUrlService.validate(id,expires,sig);
   }
-  return stream(service.content(id,true),privateMedia);}
+  return stream(service.contentLocation(id,true),privateMedia,range);}
 
  @Operation(summary="Generate a signed URL for protected media (DOCUMENT/CERTIFICATE)",
             security=@SecurityRequirement(name="bearerAuth"))
@@ -137,10 +156,173 @@ public class MediaController{
   return media.getType()==com.yeyamo_mobile.api.media_service.domain.model.MediaType.DOCUMENT
    ||media.getType()==com.yeyamo_mobile.api.media_service.domain.model.MediaType.CERTIFICATE;
  }
- private ResponseEntity<InputStreamResource> stream(ObjectStoragePort.StoredObject o,boolean privateContent){
-  ResponseEntity.BodyBuilder response=ResponseEntity.ok()
-   .contentType(MediaType.parseMediaType(o.contentType()))
-   .contentLength(o.length());
-  response.cacheControl(privateContent?CacheControl.noStore():CacheControl.maxAge(java.time.Duration.ofDays(30)).cachePublic());
-  return response.body(new InputStreamResource(o.content()));}
+ /**
+  * Delivers a stored object, choosing the cheapest correct transport.
+  *
+  * <p>Order of decision, after the caller has already run every access and
+  * signature check:</p>
+  * <ol>
+  *   <li><b>302</b> to a presigned object-store URL when the store can sign one
+  *       and redirects are enabled: the bytes never transit this service, and
+  *       the store handles {@code Range} itself.</li>
+  *   <li><b>200 / 206 / 416</b> from a repositionable resource (local disk).
+  *       {@code Accept-Ranges: bytes} is advertised on every response of this
+  *       branch so a player knows it may seek.</li>
+  *   <li><b>200</b> full stream otherwise, which is the historical behaviour.</li>
+  * </ol>
+  *
+  * <p>Only the <em>first</em> range of a multi-range request is honoured.
+  * Multipart ranges would require a {@code multipart/byteranges} body, which no
+  * YeYamo client asks for, and AVPlayer and every browser tested send a single
+  * range. Serving the first range is a valid response to a range request and
+  * keeps the implementation auditable.</p>
+  *
+  * <p><b>Why not {@code ResourceRegion}:</b> {@code ResourceRegionHttpMessageConverter}
+  * only accepts a body whose <em>declared</em> generic type is {@code ResourceRegion}
+  * (or a parameterized collection of it). This endpoint answers with four
+  * different shapes — no body, a whole resource, a slice — so its declared type
+  * cannot be {@code ResourceRegion}, and the converter then refuses to write,
+  * raising {@code HttpMessageNotWritableException} (observed, 500). The slice is
+  * therefore wrapped in {@link RangeResource}, which every
+  * {@code ResourceHttpMessageConverter} can write, and the {@code Content-Range}
+  * header is set here instead of by the converter.</p>
+  */
+ private ResponseEntity<?> stream(MediaApplicationService.ContentLocation location,boolean privateContent,String rangeHeader){
+  CacheControl cache=privateContent?CacheControl.noStore():CacheControl.maxAge(Duration.ofDays(30)).cachePublic();
+  MediaType mediaType=MediaType.parseMediaType(location.contentType());
+
+  // 1. Let the object store serve the bytes when it can sign a direct read.
+  if(redirectEnabled){
+   Optional<URI> presigned=service.presignedRead(location.storageKey(),presignedTtl,location.contentType());
+   if(presigned.isPresent()){
+    // Expire the cached redirect before the signature does, so a client never
+    // replays a URL that R2 has started rejecting.
+    long maxAge=Math.max(0L,presignedTtl.getSeconds()-60L);
+    return ResponseEntity.status(HttpStatus.FOUND)
+      .location(presigned.get())
+      .cacheControl(CacheControl.maxAge(Duration.ofSeconds(maxAge)).cachePrivate())
+      .build();
+   }
+  }
+
+  // 2. Byte ranges, when the store exposes a repositionable resource.
+  Optional<Resource> seekable=service.seekable(location.storageKey());
+  if(seekable.isPresent()){
+   Resource resource=seekable.get();
+   long total;
+   try{ total=resource.contentLength(); }
+   catch(IOException unreadable){
+    throw new com.yeyamo_mobile.api.media_service.application.MediaException("MEDIA_NOT_FOUND","Media not found");
+   }
+
+   List<HttpRange> ranges=List.of();
+   if(rangeHeader!=null&&!rangeHeader.isBlank()){
+    try{ ranges=HttpRange.parseRanges(rangeHeader); }
+    catch(IllegalArgumentException malformed){
+     // A malformed Range is answered with 416 rather than the full body.
+     // Spring MVC would do this anyway: when the body is a Resource, the status
+     // is 200 and a Range header is present, AbstractMessageConverterMethodProcessor
+     // parses the header itself and rewrites the response to 416. Deciding it
+     // here keeps the behaviour explicit instead of depending on that override.
+     return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+       .header(HttpHeaders.ACCEPT_RANGES,"bytes")
+       .header(HttpHeaders.CONTENT_RANGE,"bytes */"+total)
+       .build();
+    }
+   }
+
+   if(ranges.isEmpty()){
+    return ResponseEntity.ok()
+      .contentType(mediaType)
+      .contentLength(total)
+      .cacheControl(cache)
+      .header(HttpHeaders.ACCEPT_RANGES,"bytes")
+      .body(resource);
+   }
+
+   HttpRange range=ranges.get(0);
+   // HttpRange already applies the two clamping rules of RFC 9110 §14.1.2:
+   // an absent or out-of-bounds last-byte-pos becomes total-1, and a suffix
+   // range "bytes=-N" starts at total-N. A first-byte-pos greater than
+   // last-byte-pos is rejected earlier, by parseRanges.
+   long start=range.getRangeStart(total);
+   long end=range.getRangeEnd(total);
+   if(start>=total||start>end){
+    return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+      .header(HttpHeaders.ACCEPT_RANGES,"bytes")
+      .header(HttpHeaders.CONTENT_RANGE,"bytes */"+total)
+      .build();
+   }
+   // The requested range is served in full. It must not be shortened: AVPlayer
+   // asks for "bytes=0-1" to learn the length, then requests the whole file in
+   // a single range, and rejects a truncated answer with
+   // CoreMediaErrorDomain -12939 "content range mismatch". Memory stays bounded
+   // because RangeResource streams instead of buffering.
+   long sliceLength=end-start+1;
+   return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+     .contentType(mediaType)
+     .contentLength(sliceLength)
+     .cacheControl(cache)
+     .header(HttpHeaders.ACCEPT_RANGES,"bytes")
+     .header(HttpHeaders.CONTENT_RANGE,"bytes "+start+"-"+end+"/"+total)
+     .body(new RangeResource(resource,start,sliceLength));
+  }
+
+  // 3. Neither ranges nor redirect available: historical full stream.
+  log.warn("media_delivery_full_stream_fallback key_present=true reason=store_offers_neither_range_nor_presigned_url");
+  ObjectStoragePort.StoredObject o=service.openForDelivery(location.storageKey(),location.contentType());
+  return ResponseEntity.ok()
+    .contentType(mediaType)
+    .contentLength(o.length())
+    .cacheControl(cache)
+    .body(new InputStreamResource(o.content()));}
+
+ /**
+  * A bounded window over another resource, streamed rather than buffered.
+  *
+  * <p>This is what makes serving a full-file range safe. Holding the slice in a
+  * byte array would allocate the whole range per concurrent request — up to
+  * 6,4 MiB for one of the test videos, and far more for a 100 MiB upload, which
+  * a handful of simultaneous viewers would turn into hundreds of megabytes
+  * inside a 512 MiB container. Skipping to {@code start} and bounding the reads
+  * keeps the footprint to the copy buffer the message converter owns
+  * ({@code StreamUtils.BUFFER_SIZE}, 8 KiB — well under the 64 KiB ceiling this
+  * endpoint is required to respect), whatever the size of the range.</p>
+  */
+ private static final class RangeResource extends org.springframework.core.io.AbstractResource{
+  private final Resource delegate; private final long start; private final long length;
+  private RangeResource(Resource delegate,long start,long length){this.delegate=delegate;this.start=start;this.length=length;}
+  @Override public String getDescription(){return "byte range of "+delegate.getDescription();}
+  @Override public long contentLength(){return length;}
+  @Override public boolean exists(){return delegate.exists();}
+  @Override public java.io.InputStream getInputStream() throws IOException{
+   java.io.InputStream source=delegate.getInputStream();
+   try{
+    source.skipNBytes(start);
+   }catch(IOException|RuntimeException failure){
+    source.close();
+    throw failure;
+   }
+   return new BoundedInputStream(source,length);
+  }
+ }
+
+ /** Reads at most {@code remaining} bytes from the wrapped stream. */
+ private static final class BoundedInputStream extends java.io.FilterInputStream{
+  private long remaining;
+  private BoundedInputStream(java.io.InputStream in,long limit){super(in);remaining=limit;}
+  @Override public int read() throws IOException{
+   if(remaining<=0)return -1;
+   int value=super.read();
+   if(value>=0)remaining--;
+   return value;
+  }
+  @Override public int read(byte[] buffer,int offset,int requested) throws IOException{
+   if(remaining<=0)return -1;
+   int read=super.read(buffer,offset,(int)Math.min(requested,remaining));
+   if(read>0)remaining-=read;
+   return read;
+  }
+  @Override public int available() throws IOException{return (int)Math.min(super.available(),remaining);}
+ }
 }

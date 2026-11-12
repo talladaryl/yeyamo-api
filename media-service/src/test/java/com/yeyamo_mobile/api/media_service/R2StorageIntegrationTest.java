@@ -73,14 +73,56 @@ class R2StorageIntegrationTest {
    .andExpect(status().isUnsupportedMediaType());
  }
 
- @Test void shouldServeMediaContentFromR2() throws Exception {
+ /**
+  * Since A1 (RAPPORT_14 §2), an object held in R2 is delivered by redirecting
+  * the client to a short-lived presigned URL instead of streaming the bytes
+  * through this service. The assertion that the service returned the body is
+  * therefore replaced by its successor contract — and by the stronger claim
+  * that the bytes never transit the service at all.
+  */
+ @Test void shouldRedirectMediaContentToAPresignedR2Url() throws Exception {
   String body=mockMvc.perform(upload("r2-content-user")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
   UUID id=UUID.fromString(objectMapper.readTree(body).path("id").asText());
   byte[] bytes=png();
   r2.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlPathMatching("/yeyamo-test-public/.*")).willReturn(aResponse().withStatus(200)
    .withHeader("Content-Type","image/png").withHeader("Content-Length",String.valueOf(bytes.length)).withBody(bytes)));
-  mockMvc.perform(get("/api/v1/media/{id}/content",id))
-   .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_PNG)).andExpect(content().bytes(bytes));
+
+  String location=mockMvc.perform(get("/api/v1/media/{id}/content",id))
+   .andExpect(status().isFound())
+   .andExpect(content().string(""))
+   .andReturn().getResponse().getHeader("Location");
+
+  org.junit.jupiter.api.Assertions.assertNotNull(location,"a redirect must carry a Location");
+  org.junit.jupiter.api.Assertions.assertTrue(location.startsWith(r2.baseUrl()+"/yeyamo-test-public/"),
+   "the client must be sent to the bucket that holds the object");
+  org.junit.jupiter.api.Assertions.assertTrue(location.contains("X-Amz-Signature="),
+   "the URL must be signed, otherwise a private bucket would refuse it");
+  // The point of the redirect: media bytes no longer flow through this service.
+  r2.verify(0,com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor(urlPathMatching("/yeyamo-test-public/.*")));
+ }
+
+ /**
+  * Keeps the pre-A1 contract covered: with {@code media.delivery.redirect-enabled=false}
+  * — the documented escape hatch for debugging a delivery problem — the bytes
+  * are fetched from R2 and streamed by this service, exactly as before.
+  */
+ @org.junit.jupiter.api.Nested
+ @SpringBootTest
+ @AutoConfigureMockMvc
+ @org.springframework.test.context.TestPropertySource(properties="media.delivery.redirect-enabled=false")
+ class WhenRedirectsAreDisabled {
+  @Autowired private MockMvc nestedMockMvc;
+  @Autowired private ObjectMapper nestedObjectMapper;
+
+  @Test void streamsMediaContentFromR2() throws Exception {
+   String body=nestedMockMvc.perform(upload("r2-stream-user")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+   UUID id=UUID.fromString(nestedObjectMapper.readTree(body).path("id").asText());
+   byte[] bytes=png();
+   r2.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlPathMatching("/yeyamo-test-public/.*")).willReturn(aResponse().withStatus(200)
+    .withHeader("Content-Type","image/png").withHeader("Content-Length",String.valueOf(bytes.length)).withBody(bytes)));
+   nestedMockMvc.perform(get("/api/v1/media/{id}/content",id))
+    .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_PNG)).andExpect(content().bytes(bytes));
+  }
  }
 
  @Test void shouldRejectUploadOnR2Failure() throws Exception {

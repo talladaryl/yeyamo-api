@@ -6,9 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 import com.yeyamo_mobile.api.media_service.application.MediaException;
@@ -66,6 +69,22 @@ public class LocalObjectStorageAdapter implements ObjectStoragePort {
         } catch (IOException failure) {
             throw new MediaException("MEDIA_NOT_FOUND", "Media not found");
         }
+    }
+
+    /**
+     * Exposes the stored file as a repositionable resource so the delivery layer
+     * can answer {@code Range} requests. The path goes through the same
+     * {@link #confined(String)} containment and the same symbolic-link and
+     * regular-file checks as {@link #open(String)}: a range request must never
+     * widen what a plain read can reach.
+     */
+    @Override
+    public Optional<Resource> seekableResource(String key) {
+        Path target = confined(key);
+        if (Files.isSymbolicLink(target) || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            throw new MediaException("MEDIA_NOT_FOUND", "Media not found");
+        }
+        return Optional.of(new FileSystemResource(target));
     }
 
     @Override

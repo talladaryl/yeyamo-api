@@ -315,6 +315,15 @@ class MediaCultureUploadTests {
                     m.getChecksum().equals(c) && m.getOwnerId().equals(o)
                     && m.getStatus() != MediaStatus.DELETED);
         }
+        public java.util.List<MediaAsset> findWithFailedThumbnail(
+                com.yeyamo_mobile.api.media_service.domain.model.MediaType type, int limit) {
+            return data.values().stream()
+                    .filter(m -> m.getType() == type)
+                    .filter(m -> m.getThumbnailStatus()
+                            == com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.FAILED)
+                    .filter(m -> m.getStatus() == MediaStatus.READY)
+                    .limit(Math.max(1, limit)).toList();
+        }
     }
 
     static class MemoryStorage implements com.yeyamo_mobile.api.media_service.application.port.ObjectStoragePort {

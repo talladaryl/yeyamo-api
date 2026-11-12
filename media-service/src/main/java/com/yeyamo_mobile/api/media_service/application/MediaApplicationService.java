@@ -138,6 +138,82 @@ public class MediaApplicationService{
   ObjectStoragePort.StoredObject stored=storage.open(k);
   return new ObjectStoragePort.StoredObject(stored.content(),stored.length(),thumbnail?"image/jpeg":m.getContentType());}
 
+ /** Storage key and effective media type of a deliverable object. */
+ public record ContentLocation(String storageKey,String contentType){}
+
+ /**
+  * Resolves where an object lives and which media type to advertise, without
+  * opening it. The delivery layer needs this to choose between a byte-range
+  * response, a presigned redirect and a plain stream; opening the object first
+  * would consume the single-shot stream that only one of those three paths uses.
+  *
+  * <p>Applies exactly the same availability checks as {@link #content(UUID, boolean)}.</p>
+  */
+ @Transactional(readOnly=true)
+ public ContentLocation contentLocation(UUID id,boolean thumbnail){
+  MediaAsset m=metadata(id);
+  String k=thumbnail?m.getThumbnailKey():m.getStorageKey();
+  if(k==null)throw new MediaException("THUMBNAIL_NOT_AVAILABLE","Thumbnail is not available");
+  return new ContentLocation(k,thumbnail?"image/jpeg":m.getContentType());}
+
+ /** Repositionable resource for a key, when the configured store offers one. */
+ public Optional<org.springframework.core.io.Resource> seekable(String storageKey){
+  return storage.seekableResource(storageKey);}
+
+ /** Short-lived direct read URL for a key, when the configured store signs one. */
+ public Optional<java.net.URI> presignedRead(String storageKey,java.time.Duration ttl,String contentType){
+  return storage.presignedReadUrl(storageKey,ttl,contentType);}
+
+ /** Opens a key directly, for the fallback path that can neither seek nor redirect. */
+ public ObjectStoragePort.StoredObject openForDelivery(String storageKey,String contentType){
+  ObjectStoragePort.StoredObject stored=storage.open(storageKey);
+  return new ObjectStoragePort.StoredObject(stored.content(),stored.length(),contentType);}
+
+ /** Result of one catch-up attempt, so the caller can count each case apart. */
+ public enum ThumbnailRetryOutcome{REGENERATED,CONTENT_MISSING,FAILED}
+
+ /** Media whose thumbnail generation failed and could be retried. */
+ @Transactional(readOnly=true)
+ public List<MediaAsset> withFailedThumbnail(MediaType type,int limit){
+  return repository.findWithFailedThumbnail(type,limit);}
+
+ /**
+  * Re-runs thumbnail generation for one media and promotes it to READY on
+  * success. Used by the startup catch-up for the videos uploaded while ffmpeg
+  * was missing from the image.
+  *
+  * <p>The original is read fully into memory, as the upload path already does.
+  * Callers must therefore process one media at a time: the ceiling is then one
+  * file, bounded by {@code media.upload.max-video-bytes}.</p>
+  */
+ @Transactional
+ public ThumbnailRetryOutcome retryThumbnail(UUID id){
+  MediaAsset media=repository.findById(id).orElse(null);
+  if(media==null||media.getStorageKey()==null)return ThumbnailRetryOutcome.CONTENT_MISSING;
+
+  byte[] original;
+  try(InputStream content=storage.open(media.getStorageKey()).content()){
+   original=content.readAllBytes();
+  }catch(Exception absent){
+   return ThumbnailRetryOutcome.CONTENT_MISSING;
+  }
+  if(original.length==0)return ThumbnailRetryOutcome.CONTENT_MISSING;
+
+  String thumbKey=null;
+  try{
+   ThumbnailStrategy strategy=thumbnails.stream().filter(t->t.supports(media.getType())).findFirst().orElseThrow();
+   ThumbnailStrategy.Thumbnail thumb=strategy.generate(original,media.getContentType());
+   thumbKey=key(storageVisibility(media.getType()),"thumbnails",media.getId()+".jpg");
+   storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+   media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
+   repository.save(media);
+   return ThumbnailRetryOutcome.REGENERATED;
+  }catch(RuntimeException failure){
+   safeDelete(thumbKey);
+   log.warn("Thumbnail retry failed for media {}: {}",id,failure.getMessage());
+   return ThumbnailRetryOutcome.FAILED;
+  }}
+
  /**
   * Retrieve protected content only when the signed URL token is valid.
   * Used by DOCUMENT and CERTIFICATE assets.

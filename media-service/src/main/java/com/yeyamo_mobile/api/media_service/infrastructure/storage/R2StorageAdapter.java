@@ -15,13 +15,15 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 @Component
 @ConditionalOnProperty(prefix = "r2", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class R2StorageAdapter {
  private static final Logger log=LoggerFactory.getLogger(R2StorageAdapter.class);
- private final S3Client client; private final R2StorageProperties properties;
- public R2StorageAdapter(S3Client client,R2StorageProperties properties){this.client=client;this.properties=properties;}
+ private final S3Client client; private final R2StorageProperties properties; private final S3Presigner presigner;
+ public R2StorageAdapter(S3Client client,R2StorageProperties properties,S3Presigner presigner){this.client=client;this.properties=properties;this.presigner=presigner;}
  public String store(String key,InputStream content,long length,String contentType){
   try{
    BucketObject object=bucketObject(key);
@@ -40,6 +42,30 @@ public class R2StorageAdapter {
  public void delete(String key){
   try{BucketObject object=bucketObject(key);client.deleteObject(DeleteObjectRequest.builder().bucket(object.bucket()).key(object.key()).build());}
   catch(SdkException exception){throw unavailable(exception);}
+ }
+ /**
+  * Signs a direct GET so the client fetches the object from R2, which handles
+  * {@code Range} itself. {@code responseContentType} is pinned into the
+  * signature so the browser or AVPlayer receives the media type this service
+  * recorded, regardless of what the object carries in the bucket.
+  *
+  * <p>Only the host and the lifetime are logged: a presigned URL embeds the
+  * signature and must never reach a log.</p>
+  */
+ public java.util.Optional<java.net.URI> presignedReadUrl(String key,java.time.Duration ttl,String contentType){
+  try{
+   BucketObject object=bucketObject(key);
+   GetObjectRequest get=GetObjectRequest.builder().bucket(object.bucket()).key(object.key())
+    .responseContentType(contentType).build();
+   java.net.URI url=presigner.presignGetObject(GetObjectPresignRequest.builder()
+    .signatureDuration(ttl).getObjectRequest(get).build()).url().toURI();
+   log.debug("R2 presigned read URL issued host={} ttlSeconds={}",url.getHost(),ttl.toSeconds());
+   return java.util.Optional.of(url);
+  }catch(SdkException exception){throw unavailable(exception);}
+  catch(java.net.URISyntaxException exception){
+   log.warn("R2 presigned read URL could not be parsed");
+   return java.util.Optional.empty();
+  }
  }
  private BucketObject bucketObject(String key){
   if(key==null||key.isBlank())throw new MediaException("INVALID_STORAGE_KEY","Media storage key is required");

@@ -1,0 +1,240 @@
+import { secureStore } from '@/services/storage/secure-store';
+import { reverbClient } from '@/services/socket/reverb.client';
+import { MOCK_PARTNER_USER, MOCK_TOKEN, MOCK_USER } from '@/features/mock/mockData';
+import { useAuthStore, type SessionMode } from './auth.store';
+import { authApi } from './auth.api';
+import type { AuthApiUser, AuthUser, LoginCredentials, RegisterCredentials, SocialLoginCredentials } from './types';
+import { useInterestsStore } from '@/features/interests/interests.store';
+import { useCountryStore } from '@/features/country/country.store';
+import { invalidatePendingRefresh, registerTokenRefreshedHandler, resetUnauthenticatedSessionHandler } from '@/services/api/client';
+import { synchronizePushToken, unregisterCurrentPushToken } from '@/features/notifications/push.service';
+import ENV from '@/config/env';
+import NetInfo from '@react-native-community/netinfo';
+import { interestsApi } from '@/features/interests/interests.api';
+import { completePartnerRegistration } from '@/features/partner/partner-registration-draft';
+
+function toAuthUser(user: AuthApiUser, displayName?: string): AuthUser {
+  const identifier = user.email ?? user.phone ?? `user-${user.id}`;
+  const name = displayName?.trim() || identifier.split('@')[0];
+  return {
+    id: user.id,
+    username: name.toLowerCase().replace(/[^a-z0-9_]+/g, '_'),
+    display_name: name,
+    email: user.email ?? '',
+    phone: user.phone,
+    avatar_url: null,
+    city: '',
+    email_verified: Boolean(user.emailVerifiedAt),
+    phone_verified: null,
+    is_certified: false,
+    verification_status: null,
+    badge_type: null,
+    // An email-verification timestamp never proves public certification.
+    is_verified: false,
+    user_type: user.accountType === 'PARTNER' || user.roles.includes('PARTNER') ? 'partner' : 'user',
+    created_at: user.createdAt,
+  };
+}
+
+function isEligibleApiUser(user: AuthApiUser): boolean {
+  return user.status === 'ACTIVE' && (!user.email || Boolean(user.emailVerifiedAt));
+}
+
+function isEligibleCachedUser(user: AuthUser): boolean {
+  return !user.email || user.email_verified;
+}
+
+async function persistSession(response: {
+  accessToken: string | null;
+  refreshToken: string | null;
+  user: AuthApiUser;
+}, displayName?: string): Promise<void> {
+  invalidatePendingRefresh();
+  if (!response.accessToken || !response.refreshToken || !isEligibleApiUser(response.user)) {
+    throw new Error('SESSION_TOKENS_MISSING');
+  }
+  const user = toAuthUser(response.user, displayName);
+  await Promise.all([
+    secureStore.set(secureStore.KEYS.AUTH_TOKEN, response.accessToken),
+    secureStore.set(secureStore.KEYS.REFRESH_TOKEN, response.refreshToken),
+    secureStore.set(secureStore.KEYS.USER_ID, String(user.id)),
+    secureStore.set(secureStore.KEYS.AUTH_USER, JSON.stringify(user)),
+    secureStore.set(secureStore.KEYS.SESSION_MODE, 'backend'),
+  ]);
+  useAuthStore.getState().setAuth(user, response.accessToken, 'backend');
+  resetUnauthenticatedSessionHandler();
+  reverbClient.connect(response.accessToken);
+  void synchronizePushToken();
+  void interestsApi.activity(true).catch(() => undefined);
+  if (response.user.accountType === 'PARTNER' && response.user.email) {
+    try { await completePartnerRegistration(response.user.email); } catch { }
+  }
+}
+
+registerTokenRefreshedHandler((accessToken) => {
+  const state = useAuthStore.getState();
+  if (state.user) state.setAuth(state.user, accessToken, state.sessionMode ?? 'backend');
+  reverbClient.connect(accessToken);
+});
+
+async function persistDemoSession(mode: Exclude<SessionMode, 'backend'>): Promise<void> {
+  const user = mode === 'demo-partner' ? MOCK_PARTNER_USER : MOCK_USER;
+  await Promise.all([
+    secureStore.set(secureStore.KEYS.AUTH_TOKEN, MOCK_TOKEN),
+    secureStore.remove(secureStore.KEYS.REFRESH_TOKEN),
+    secureStore.set(secureStore.KEYS.USER_ID, String(user.id)),
+    secureStore.set(secureStore.KEYS.SESSION_MODE, mode),
+  ]);
+  reverbClient.disconnect();
+  useAuthStore.getState().setAuth(user, MOCK_TOKEN, mode);
+}
+
+export const authService = {
+  /**
+   * Called once on app boot — restores session from SecureStore.
+   */
+  async hydrate(): Promise<void> {
+    console.info('SESSION_BOOTSTRAP_START');
+    try {
+      const [token, refreshToken, cachedUserJson] = await Promise.all([
+        secureStore.get(secureStore.KEYS.AUTH_TOKEN),
+        secureStore.get(secureStore.KEYS.REFRESH_TOKEN),
+        secureStore.get(secureStore.KEYS.AUTH_USER),
+      ]);
+      if (token) {
+        console.info('SESSION_CREDENTIAL_FOUND');
+        const storedMode = await secureStore.get(secureStore.KEYS.SESSION_MODE);
+        if (storedMode === 'demo-user' || storedMode === 'demo-partner') {
+          if (!__DEV__ && ENV.APP_ENV === 'production') {
+            await secureStore.clearAuthSession();
+            useAuthStore.getState().clearAuth();
+            return;
+          }
+          const mockUser = storedMode === 'demo-partner' ? MOCK_PARTNER_USER : MOCK_USER;
+          useAuthStore.getState().setAuth(mockUser, MOCK_TOKEN, storedMode);
+          return;
+        }
+
+        let cachedUser: AuthUser | null = null;
+        try { cachedUser = cachedUserJson ? JSON.parse(cachedUserJson) as AuthUser : null; } catch { cachedUser = null; }
+        const network = await NetInfo.fetch();
+        if (network.isConnected === false && cachedUser && refreshToken && isEligibleCachedUser(cachedUser)) {
+          useAuthStore.getState().setAuth(cachedUser, token, 'backend');
+          resetUnauthenticatedSessionHandler();
+          console.info('SESSION_OFFLINE_RESTORE');
+          return;
+        }
+        const apiUser = await authApi.me();
+        if (!isEligibleApiUser(apiUser)) {
+          await secureStore.clearAuthSession();
+          useAuthStore.getState().clearAuth();
+          return;
+        }
+        const user = toAuthUser(apiUser);
+        useAuthStore.getState().setAuth(user, token, 'backend');
+        await secureStore.set(secureStore.KEYS.AUTH_USER, JSON.stringify(user));
+        resetUnauthenticatedSessionHandler();
+        await secureStore.set(secureStore.KEYS.SESSION_MODE, 'backend');
+        reverbClient.connect(token);
+        void synchronizePushToken();
+        if (apiUser.accountType === 'PARTNER' && apiUser.email) {
+          try { await completePartnerRegistration(apiUser.email); } catch { }
+        }
+        console.info('SESSION_RESTORE_SUCCESS');
+      } else {
+        console.info('SESSION_CREDENTIAL_NOT_FOUND');
+      }
+    } catch (error: unknown) {
+      const status = typeof error === 'object' && error !== null && 'status' in error
+        ? Number(error.status)
+        : undefined;
+      if (status === 401 || status === 403) {
+        console.info('SESSION_INVALID');
+        await secureStore.clearAuthSession();
+        useAuthStore.getState().clearAuth();
+      } else {
+        const [token, refreshToken, cachedUserJson] = await Promise.all([
+          secureStore.get(secureStore.KEYS.AUTH_TOKEN), secureStore.get(secureStore.KEYS.REFRESH_TOKEN), secureStore.get(secureStore.KEYS.AUTH_USER),
+        ]);
+        if (token && refreshToken && cachedUserJson) {
+          try {
+            const cachedUser = JSON.parse(cachedUserJson) as AuthUser;
+            if (!isEligibleCachedUser(cachedUser)) {
+              await secureStore.clearAuthSession();
+              useAuthStore.getState().clearAuth();
+              return;
+            }
+            useAuthStore.getState().setAuth(cachedUser, token, 'backend');
+            resetUnauthenticatedSessionHandler();
+            console.info('SESSION_OFFLINE_RESTORE');
+          } catch { /* An unreadable identity cannot establish an offline session. */ }
+        }
+      }
+    } finally {
+      useAuthStore.getState().setHydrated(true);
+    }
+  },
+
+  async login(credentials: LoginCredentials, turnstileToken?: string): Promise<void> {
+    await persistSession(await authApi.login(credentials, turnstileToken));
+  },
+
+  async register(credentials: RegisterCredentials, turnstileToken?: string): Promise<void> {
+    const response = await authApi.register(credentials, turnstileToken);
+    if (response.verificationRequired) {
+      await secureStore.clearAuthSession();
+      useAuthStore.getState().clearAuth();
+      return;
+    }
+    await persistSession(response, credentials.display_name);
+  },
+
+  async verifyEmail(credentials: { code: string; email: string }): Promise<boolean> {
+    const response = await authApi.confirmEmailVerification(credentials);
+    if (!response.authenticated) return false;
+    await persistSession(response);
+    return true;
+  },
+
+  async socialLogin(credentials: SocialLoginCredentials): Promise<void> {
+    await persistSession(await authApi.socialLogin(credentials));
+  },
+
+  async googleLogin(idToken: string): Promise<void> {
+    await persistSession(await authApi.oauthGoogle(idToken));
+  },
+
+  async loginDemo(kind: 'user' | 'partner'): Promise<void> {
+    if (!__DEV__ && ENV.APP_ENV === 'production') throw new Error('DEMO_DISABLED_IN_PRODUCTION');
+    const mode = kind === 'partner' ? 'demo-partner' : 'demo-user';
+    await persistDemoSession(mode);
+    console.info('DEMO_SESSION_STARTED', mode);
+  },
+
+  async logout(): Promise<void> {
+    if (useAuthStore.getState().sessionMode?.startsWith('demo-')) {
+      await this.clearLocalSession();
+      return;
+    }
+
+    try {
+      try { await unregisterCurrentPushToken(); } catch { /* best-effort */ }
+      await authApi.logout();
+    } catch {
+      // Best-effort — clear local state regardless
+    } finally {
+      await this.clearLocalSession();
+    }
+  },
+
+  /** Clears protected data only after an explicit server-side account action. */
+  async clearLocalSession(): Promise<void> {
+    console.info('SESSION_LOGOUT');
+    invalidatePendingRefresh();
+    reverbClient.disconnect();
+    await secureStore.clearAuthSession();
+    useAuthStore.getState().clearAuth();
+    useInterestsStore.getState().reset();
+    await useCountryStore.getState().reset();
+  },
+};
