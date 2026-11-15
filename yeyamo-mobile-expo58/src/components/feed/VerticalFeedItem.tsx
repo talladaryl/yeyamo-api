@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Pressable, Text, TouchableOpacity, View } from 'react-native';
-import { Image } from 'expo-image';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useMemo, useState } from 'react';
+import { Pressable, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
+import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
 import type { FeedPost } from '@/features/feed/types';
 
@@ -48,10 +48,20 @@ export function VerticalFeedItem({
   onOpenOutingGroup,
 }: VerticalFeedItemProps) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
-  const primaryMedia = post.media[0];
-  const isVideo = primaryMedia?.type === 'video';
-  const videoUri = isVideo ? primaryMedia.url : '';
+  // Height of the caption panel, measured so the pagination dots can sit just
+  // above it instead of behind the text.
+  const [panelHeight, setPanelHeight] = useState(0);
+  const carouselItems = useMemo<CarouselMediaItem[]>(
+    () => post.media.map((media) => ({
+      id: String(media.id),
+      type: media.type,
+      url: media.url,
+      thumbnailUrl: media.thumbnail_url,
+    })),
+    [post.media],
+  );
   const backendLinked = post.linkedContent;
   const legacyLinked = post.linked_content;
   const linkedRoute = backendLinked
@@ -64,22 +74,17 @@ export function VerticalFeedItem({
   const isOuting = post.reference_type === 'EVENT' && Boolean(post.reference_id);
   const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isOuting);
 
-  const player = useVideoPlayer(
-    isVideo && isActive ? videoUri : null,
-    (instance) => {
-      instance.loop = true;
-      instance.playbackRate = playbackRate;
-      if (isActive) instance.play();
-    },
-  );
-
-  useEffect(() => {
-    if (post.type === 'video') player.playbackRate = playbackRate;
-  }, [playbackRate, player, post.type]);
-
   return <View style={{ height }} className="bg-[#0A0A0A]">
     <View className="flex-1 overflow-hidden bg-[#0A0A0A]">
-      {isVideo ? <VideoView player={player} style={{ flex: 1 }} contentFit="cover" nativeControls={false} /> : primaryMedia ? <Image source={{ uri: primaryMedia.url }} style={{ flex: 1 }} contentFit="cover" /> : <View className="flex-1 items-center justify-center bg-[#171717] px-8"><Text className="text-center text-2xl font-bold leading-9 text-white">{description || 'Publication Yeyamo'}</Text></View>}
+      {carouselItems.length ? <MediaCarousel
+        items={carouselItems}
+        width={width}
+        height={height}
+        isActive={isActive}
+        playbackRate={playbackRate}
+        indicatorBottomInset={bottomOverlayInset + 8 + (hasInformationPanel ? panelHeight + 8 : 0)}
+        onIndexChange={(index) => traceFeedRuntime('CAROUSEL_PAGE_CHANGE', { postId: String(post.id), index, total: carouselItems.length })}
+      /> : <View className="flex-1 items-center justify-center bg-[#171717] px-8"><Text className="text-center text-2xl font-bold leading-9 text-white">{description || 'Publication Yeyamo'}</Text></View>}
 
       <View className="absolute right-3 gap-4" style={{ bottom: bottomOverlayInset + 18 }}>
         <View className="items-center pb-1">
@@ -92,7 +97,7 @@ export function VerticalFeedItem({
         <TouchableOpacity onPress={onSave} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Enregistrer la publication'}><Icon library="ionicons" name={isSaved ? 'bookmark' : 'bookmark-outline'} size={29} color="#FFFFFF" /></TouchableOpacity>
       </View>
 
-      {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + 8 }}>
+      {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + 8 }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
         <Pressable onPress={onAuthorPress} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}</Pressable>
         {description ? <>
           <Text

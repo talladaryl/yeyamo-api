@@ -30,6 +30,8 @@ type FeedShareSheetProps = {
   onSave: () => void;
   onInterested: () => void;
   onNotInterested: () => void;
+  /** Ouvre la feuille de choix du motif ; l'envoi reel vit dans FeedReportSheet. */
+  onReport: () => void;
 };
 
 type ShareFriend = { conversationId: EntityId; user: UserSummary };
@@ -47,6 +49,7 @@ export function FeedShareSheet({
   onSave,
   onInterested,
   onNotInterested,
+  onReport,
 }: FeedShareSheetProps) {
   const friends = useMemo<ShareFriend[]>(() => conversations.flatMap((conversation) => {
     if (conversation.type === 'group' || !conversation.participant) return [];
@@ -145,7 +148,7 @@ export function FeedShareSheet({
             <SheetAction label={isSaved ? 'Enregistré' : 'Enregistrer'} icon={isSaved ? 'bookmark' : 'bookmark-outline'} active={isSaved} onPress={onSave} />
             <SheetAction label="Télécharger" icon="download-outline" onPress={() => void download()} />
             <SheetAction label="Ouvrir le lien" icon="link-outline" onPress={() => void openUrl(postUrl, false)} />
-            <SheetAction label="Signaler" icon="flag-outline" onPress={() => Alert.alert('Signalement', 'Merci. Nous allons examiner cette publication.')} />
+            <SheetAction label="Signaler" icon="flag-outline" onPress={onReport} />
           </ScrollView>
         </SafeAreaView>
       </View>

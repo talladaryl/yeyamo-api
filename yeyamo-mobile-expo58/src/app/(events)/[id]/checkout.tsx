@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useAvailableTicketTypes, useCreateTicketOrder, useTicketOrderStatus } from '@/features/ticketing/useTicketing';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { normalizeApiError } from '@/services/api/errors';
+import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 import type { TicketOrderResponse } from '@/features/ticketing/types';
 
 const terminalOrderStatuses = ['PAID', 'ISSUED', 'CANCELLED', 'EXPIRED', 'REFUNDED'];
@@ -77,7 +77,7 @@ export default function EventTicketCheckoutScreen() {
         void available.refetch();
         return;
       }
-      Alert.alert('Commande impossible', apiError.message);
+      Alert.alert('Commande impossible', getUserMessage(apiError));
     }
   };
 

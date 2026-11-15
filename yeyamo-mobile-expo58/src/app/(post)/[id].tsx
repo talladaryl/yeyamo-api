@@ -1,8 +1,9 @@
 import { ActivityIndicator, Alert, View, Text, ScrollView, TouchableOpacity, TextInput, Dimensions, Share } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
 import { useQueryClient } from '@tanstack/react-query';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePostDetail } from '@/features/post/usePost';
@@ -10,7 +11,8 @@ import { feedService } from '@/features/feed/feed.service';
 import { feedApi } from '@/features/feed/feed.api';
 import { FEED_QUERY_KEY } from '@/features/feed/useFeed';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { traceInteractionRuntime } from '@/features/social/social.runtime-trace';
+import { useAppIsActive } from '@/hooks/useAppIsActive';
+import { traceFeedRuntime, traceInteractionRuntime } from '@/features/social/social.runtime-trace';
 
 const { width } = Dimensions.get('window');
 
@@ -30,6 +32,28 @@ export default function PostDetailScreen() {
   } | null>(null);
   const [comment, setComment] = useState('');
   const { data: post, isLoading, refetch } = usePostDetail(id);
+
+  // Videos of the carousel play only while this screen is the focused one, so
+  // navigating to the comments or back to the Feed stops the sound. Le focus ne
+  // couvre pas la mise en arriere-plan de l'application : sans `appIsActive`,
+  // le son continuait apres le passage au multitache (cf. RAPPORT_15 D1).
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setIsScreenFocused(true);
+    return () => setIsScreenFocused(false);
+  }, []));
+  const appIsActive = useAppIsActive();
+  const carouselActive = isScreenFocused && appIsActive;
+
+  const carouselItems = useMemo<CarouselMediaItem[]>(
+    () => (post?.media ?? []).map((media) => ({
+      id: String(media.id),
+      type: media.type,
+      url: media.url,
+      thumbnailUrl: media.thumbnail_url,
+    })),
+    [post?.media],
+  );
 
   useEffect(() => {
     if (!post || !id || isDemo || recordedViewPostId.current === id) return;
@@ -137,12 +161,16 @@ export default function PostDetailScreen() {
           </View>
         </View>
 
-        {/* Post Image */}
-        <Image
-          source={{ uri: post.media[0]?.url || '' }}
-          style={{ width, height: width * 1.25 }}
-          contentFit="cover"
-        />
+        {/* Post media — every attachment, swipeable */}
+        {carouselItems.length ? (
+          <MediaCarousel
+            items={carouselItems}
+            width={width}
+            height={width * 1.25}
+            isActive={carouselActive}
+            onIndexChange={(index) => traceFeedRuntime('CAROUSEL_PAGE_CHANGE', { postId: String(id), index, total: carouselItems.length })}
+          />
+        ) : null}
 
         {/* Action Buttons */}
         <View className="flex-row items-center justify-between px-4 py-3">

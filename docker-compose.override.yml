@@ -201,6 +201,15 @@ services:
 
   # LOCAL UNIQUEMENT - voir RAPPORT_12 ; la production recevra P-001 (code) et le lot 2 (timeouts)
   auth-service:
+    # docker-compose.yml pose `restart: unless-stopped` sur auth-service, et sur
+    # lui seul (49 autres services sans politique, donc `no`). En local, apres un
+    # arret du moteur Docker il revient donc seul, sans config-server, et echoue
+    # en boucle sur `UnknownHostException: config-server` (69 redemarrages
+    # constates le 13/11, cf. RAPPORT_15 D0). On aligne le local sur les autres
+    # services ; la production garde `unless-stopped` via l'ancre
+    # `*private-service` de docker-compose.production.yml, ou l'ordre de
+    # demarrage est garanti.
+    restart: "no"
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
@@ -426,6 +435,10 @@ services:
     deploy: *java-limits-local-override
     environment:
       <<: *local-java-env
+      # EventParticipantsClient reads the outing roster to build and repair the
+      # outing group. Its default is event-service's real port, set explicitly
+      # here as the neighbouring services do.
+      YEYAMO_SERVICES_EVENT_URL: "http://event-service:8085"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8104/actuator/health/readiness"]
       <<: *local-healthcheck-timing

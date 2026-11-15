@@ -1,10 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Dimensions, Share, TouchableOpacity, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
+import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
 import { useLikePost } from '@/features/feed/useFeed';
 import type { FeedPost } from '@/features/feed/types';
@@ -18,32 +18,23 @@ interface VideoCardProps {
 
 export function VideoCard({ post, isActive }: VideoCardProps) {
   const router = useRouter();
-  const videoUri = post.media[0]?.url ?? '';
+  const carouselItems = useMemo<CarouselMediaItem[]>(
+    () => post.media.map((media) => ({
+      id: String(media.id),
+      type: media.type,
+      url: media.url,
+      thumbnailUrl: media.thumbnail_url,
+    })),
+    [post.media],
+  );
   const isVideo = post.type === 'video';
-
-  const player = useVideoPlayer(isVideo ? videoUri : null, (p) => {
-    p.loop = true;
-    p.muted = false;
-  });
-
-  // Auto-play / pause based on whether card is the active one in the feed
-  const prevActive = useRef(false);
-  if (isVideo) {
-    if (isActive && !prevActive.current) {
-      player.play();
-    } else if (!isActive && prevActive.current) {
-      player.pause();
-    }
-    prevActive.current = isActive;
-  }
 
   const { mutate: toggleLike } = useLikePost();
   const [muted, setMuted] = useState(false);
 
   const handleMute = useCallback(() => {
-    player.muted = !muted;
     setMuted((m) => !m);
-  }, [muted, player]);
+  }, []);
 
   const handleLike = useCallback(() => {
     toggleLike({ postId: post.id, isLiked: post.is_liked });
@@ -59,28 +50,16 @@ export function VideoCard({ post, isActive }: VideoCardProps) {
 
   return (
     <View style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}>
-      {/* Media */}
-      {isVideo ? (
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={handleMute}
-          className="absolute inset-0"
-        >
-          <VideoView
-            player={player}
-            style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}
-            contentFit="cover"
-            nativeControls={false}
-          />
-        </TouchableOpacity>
-      ) : (
-        <Image
-          source={{ uri: post.media[0]?.url }}
-          style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}
-          contentFit="cover"
-          transition={200}
-        />
-      )}
+      {/* Media — every attachment of the publication, not only the first */}
+      <MediaCarousel
+        items={carouselItems}
+        width={SCREEN_WIDTH}
+        height={SCREEN_HEIGHT}
+        isActive={isActive}
+        muted={muted}
+        indicatorBottomInset={112}
+        onIndexChange={(index) => traceFeedRuntime('CAROUSEL_PAGE_CHANGE', { postId: String(post.id), index, total: carouselItems.length })}
+      />
 
       {/* Overlay gradient hint */}
       <View className="absolute bottom-0 left-0 right-0 h-2/3 bg-gradient-to-t from-black/70 to-transparent pointer-events-none" />

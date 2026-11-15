@@ -6,6 +6,14 @@ public class JpaMediaRepositoryAdapter implements MediaRepository{
  public MediaAsset save(MediaAsset m){return domain(repo.save(entity(m)));}
  public Optional<MediaAsset> findById(UUID id){return repo.findById(id).map(this::domain);}
  public boolean existsByChecksumAndOwnerId(String c,String o){return repo.existsByChecksumAndOwnerId(c,o);}
+ public Optional<MediaAsset> findActiveByChecksumAndOwnerId(String checksum,String ownerId){
+  if(checksum==null||ownerId==null)return Optional.empty();
+  // "Oldest first" makes the choice deterministic. The partial unique index
+  // allows at most one live row per (owner, checksum), so the ordering only
+  // matters if that index is ever dropped.
+  return repo.findFirstByChecksumAndOwnerIdAndStatusNotOrderByCreatedAtAsc(checksum,ownerId,
+    com.yeyamo_mobile.api.media_service.domain.model.MediaStatus.DELETED).map(this::domain);
+ }
  public List<MediaAsset> findWithFailedThumbnail(com.yeyamo_mobile.api.media_service.domain.model.MediaType type,int limit){
   // Restricted to READY media: a FAILED upload has no usable original to
   // re-read, so it would only ever be skipped.

@@ -106,9 +106,18 @@ export interface CountryState {
   isHydrated: boolean;
   resolutionStatus: CountryResolutionStatus;
   configurationError: 'unavailable' | null;
+  /**
+   * Incremente a chaque reprise volontaire de l'amorcage pays. Les effets de
+   * `_layout.tsx` verrouillent `/users/me` sur la paire
+   * (identifiant authentifie, bootstrapAttempt) : une meme tentative ne peut
+   * donc jamais boucler, mais une nouvelle tentative relance la chaine.
+   */
+  bootstrapAttempt: number;
   hydrate: () => Promise<void>;
   reset: () => Promise<void>;
   setProfileLoading: () => void;
+  /** Repasse en PROFILE_LOADING et incremente `bootstrapAttempt`. */
+  retryCountryBootstrap: () => void;
   selectCountry: (configuration: CountryConfiguration) => Promise<void>;
   applyProfilePreferences: (preferences: UserCountryPreferences) => Promise<void>;
   markConfigurationUnavailable: () => void;

@@ -25,4 +25,15 @@ public interface EventRegistrationRepository extends JpaRepository<EventRegistra
 
     @Query("select r.userId from EventRegistration r where r.event.id = :eventId and r.status = :status")
     List<String> findUserIdsByEventIdAndStatus(UUID eventId, RegistrationStatus status);
+
+    /**
+     * Everyone still registered for an event, oldest registration first.
+     *
+     * <p>"Still registered" is {@code status <> CANCELLED} rather than
+     * {@code = CONFIRMED}: a PENDING registration is a live one, and the
+     * outing group is built from the people who are coming, not only from the
+     * ones whose payment or approval already went through.</p>
+     */
+    @Query("select r.userId from EventRegistration r where r.event.id = :eventId and r.status <> :excludedStatus order by r.registeredAt asc")
+    List<String> findActiveUserIdsByEventId(UUID eventId, RegistrationStatus excludedStatus);
 }

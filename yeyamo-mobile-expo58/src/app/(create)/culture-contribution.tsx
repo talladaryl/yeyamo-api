@@ -18,7 +18,7 @@ import { useCreateCultureContribution, useCultureLanguages, useSubmitContributio
 import { toCultureLanguageOptions } from '@/features/culture/culture.language-options';
 import type { CultureContentType, CultureContributionInput } from '@/features/culture/culture.types';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { normalizeApiError } from '@/services/api/errors';
+import { getUserMessage } from '@/services/api/errors';
 
 type ContributionType = Extract<CultureContentType, 'STORY' | 'TRADITION' | 'PROVERB' | 'EXPRESSION' | 'RECIPE' | 'SONG'>;
 const TYPES: { value: ContributionType; label: string; description: string }[] = [
@@ -115,7 +115,7 @@ export default function CultureContributionScreen() {
       await submit.mutateAsync(content.id);
       setComplete(true);
     } catch (error) {
-      setSubmissionError(normalizeApiError(error).message);
+      setSubmissionError(getUserMessage(error));
     }
   }, () => setSubmissionError('Complétez les champs indiqués avant d’envoyer votre contribution.'));
 

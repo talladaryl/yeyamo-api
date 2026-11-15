@@ -4,4 +4,12 @@ import com.yeyamo_mobile.api.media_service.domain.model.MediaType;
 public interface MediaRepository{MediaAsset save(MediaAsset media);Optional<MediaAsset> findById(UUID id);boolean existsByChecksumAndOwnerId(String checksum,String ownerId);
  /** Media of one type whose thumbnail generation failed, oldest first, capped at {@code limit}. */
  List<MediaAsset> findWithFailedThumbnail(MediaType type,int limit);
+ /**
+  * The live media of this owner carrying this checksum, if any.
+  *
+  * <p>Soft-deleted media are excluded, matching the partial unique index
+  * {@code uk_media_owner_checksum_active ... WHERE status <> 'DELETED'}: a
+  * deleted media neither blocks a new upload nor may be handed back.</p>
+  */
+ Optional<MediaAsset> findActiveByChecksumAndOwnerId(String checksum,String ownerId);
 }

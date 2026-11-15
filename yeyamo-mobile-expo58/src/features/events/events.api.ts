@@ -69,6 +69,7 @@ function mapEvent(event: BackendEvent): Event {
     title: event.title,
     description: event.description ?? null,
     cover_image_url: event.coverMediaId ? mediaContentUrl(event.coverMediaId) : null,
+    cover_media_id: event.coverMediaId ?? null,
     start_date: event.startAt,
     end_date: event.endAt,
     start_time: new Date(event.startAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),

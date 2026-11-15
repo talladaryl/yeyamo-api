@@ -17,6 +17,7 @@ export const useCountryStore = create<CountryState>((set, get) => ({
   isHydrated: false,
   resolutionStatus: 'PROFILE_LOADING',
   configurationError: null,
+  bootstrapAttempt: 0,
   hydrate: async () => {
     let restored = defaults;
     try {
@@ -36,13 +37,22 @@ export const useCountryStore = create<CountryState>((set, get) => ({
       // Never treat a device-cached country as a backend profile result.
       resolutionStatus: 'PROFILE_LOADING',
       configurationError: null,
+      bootstrapAttempt: 0,
     });
   },
   reset: async () => {
     try { await SecureStore.deleteItemAsync(STORAGE_KEY); } catch { /* The in-memory reset still protects account switching. */ }
-    set({ ...defaults, countryConfiguration: null, isHydrated: true, resolutionStatus: 'PROFILE_LOADING', configurationError: null });
+    set({ ...defaults, countryConfiguration: null, isHydrated: true, resolutionStatus: 'PROFILE_LOADING', configurationError: null, bootstrapAttempt: 0 });
   },
   setProfileLoading: () => set({ resolutionStatus: 'PROFILE_LOADING', configurationError: null }),
+  // Seule porte de sortie de COUNTRY_ERROR, qui est terminal pour une tentative
+  // donnee. L'increment de `bootstrapAttempt` est ce qui debloque le verrou de
+  // `/users/me` dans `_layout.tsx` (cf. RAPPORT_15 D2).
+  retryCountryBootstrap: () => set((state) => ({
+    resolutionStatus: 'PROFILE_LOADING',
+    configurationError: null,
+    bootstrapAttempt: state.bootstrapAttempt + 1,
+  })),
   selectCountry: async (countryConfiguration) => {
     const current = get();
     const next = {

@@ -16,6 +16,7 @@ import com.yeyamo_mobile.api.messaging_service.application.MessagingApplicationS
 import com.yeyamo_mobile.api.messaging_service.application.MessagingDtos.CreateConversation;
 import com.yeyamo_mobile.api.messaging_service.application.port.MessagingEventPort;
 import com.yeyamo_mobile.api.messaging_service.domain.ConversationType;
+import com.yeyamo_mobile.api.messaging_service.infrastructure.client.EventParticipantsClient;
 import com.yeyamo_mobile.api.messaging_service.infrastructure.persistence.OutingGroupLinkEntity;
 import com.yeyamo_mobile.api.messaging_service.infrastructure.persistence.OutingGroupLinkRepository;
 
@@ -27,13 +28,15 @@ public class OutingGroupConsumer {
     private final MessagingApplicationService conversations;
     private final OutingGroupLinkRepository links;
     private final MessagingEventPort events;
+    private final EventParticipantsClient participants;
 
     public OutingGroupConsumer(ObjectMapper mapper, MessagingApplicationService conversations,
-            OutingGroupLinkRepository links, MessagingEventPort events) {
+            OutingGroupLinkRepository links, MessagingEventPort events, EventParticipantsClient participants) {
         this.mapper = mapper;
         this.conversations = conversations;
         this.links = links;
         this.events = events;
+        this.participants = participants;
     }
 
     @KafkaListener(topics = "${yeyamo.kafka.topics.event-events:event.events}",
@@ -72,6 +75,42 @@ public class OutingGroupConsumer {
         events.publish("messaging.outing.group.created", outingId.toString(), ownerId, correlationId, Set.of(ownerId),
                 Map.of("outingId", outingId.toString(), "groupId", group.id().toString()), group);
         log.info("event=OUTING_GROUP_CREATED outingId={} groupId={} correlationId={}", outingId, group.id(), correlationId);
+        backfillParticipants(outingId, group.id(), ownerId, correlationId);
+    }
+
+    /**
+     * Adds everyone already registered when the group is created.
+     *
+     * <p>A registration that arrived before the group existed had nowhere to go
+     * and was dropped. Rather than buffering those messages, the roster is read
+     * back from event-service, which owns it — so the group is correct whatever
+     * order Kafka delivered things in.</p>
+     *
+     * <p>A failure here must never fail the group creation nor the Kafka
+     * message: an outing with a group and one member is recoverable (the access
+     * reconciliation repairs it), an unprocessable message is not.</p>
+     */
+    private void backfillParticipants(UUID outingId, UUID groupId, String ownerId, String correlationId) {
+        var roster = participants.fetch(outingId).orElse(null);
+        if (roster == null) {
+            log.warn("event=OUTING_GROUP_BACKFILL_SKIPPED outingId={} reason=participants_unavailable correlationId={}",
+                    outingId, correlationId);
+            return;
+        }
+        int added = 0;
+        for (String participantId : roster.participantUserIds()) {
+            // The organizer is already a member, with the OWNER role.
+            if (participantId == null || participantId.isBlank() || participantId.equals(ownerId)) continue;
+            try {
+                conversations.addMember(ownerId, groupId, participantId, correlationId);
+                added++;
+            } catch (RuntimeException failure) {
+                // One participant that cannot be added must not strand the rest.
+                log.warn("event=OUTING_GROUP_BACKFILL_MEMBER_FAILED outingId={} reason={}",
+                        outingId, failure.getClass().getSimpleName());
+            }
+        }
+        log.info("event=OUTING_GROUP_BACKFILL outingId={} added={} correlationId={}", outingId, added, correlationId);
     }
 
     /** Event-service is the source of truth for registrations. Replaying the
@@ -83,7 +122,9 @@ public class OutingGroupConsumer {
         String correlationId = text(event, "correlationId");
         OutingGroupLinkEntity link = links.findById(outingId).orElse(null);
         if (link == null) {
-            log.info("event=OUTING_GROUP_PARTICIPANT_DEFERRED outingId={} participantId={} correlationId={}", outingId, participantId, correlationId);
+            // Not deferred — nothing retries this message. The registration is
+            // recovered by the backfill when the group is created.
+            log.info("event=OUTING_GROUP_PARTICIPANT_PENDING outingId={} participantId={} correlationId={}", outingId, participantId, correlationId);
             return;
         }
         if (participantId.equals(link.getOwnerUserId())) return;

@@ -32,8 +32,9 @@ public class MediaController{
  // ---- Upload (original endpoint — no usageType, fully backwards-compatible) ----
  @Operation(summary="Upload an image or video",security=@SecurityRequirement(name="bearerAuth"))
  @ApiResponse(responseCode="201",description="Media stored")
- @PostMapping(consumes=MediaType.MULTIPART_FORM_DATA_VALUE)@ResponseStatus(HttpStatus.CREATED)
- public MediaResponse upload(
+ @ApiResponse(responseCode="200",description="Identical media already uploaded by this owner; the existing one is returned")
+ @PostMapping(consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+ public ResponseEntity<MediaResponse> upload(
    @RequestPart("file") MultipartFile file,
    @RequestParam(required=false) String altText,
    @RequestParam(required=false) String aggregateType,
@@ -41,16 +42,22 @@ public class MediaController{
    @RequestHeader(value="X-Correlation-Id",required=false) String correlationId,
    Authentication auth) throws IOException{
   policy.validateDeclaredSize(file.getContentType(),file.getSize());
-  return MediaResponse.from(service.upload(auth.getName(),file.getOriginalFilename(),
-   file.getContentType(),file.getBytes(),altText,aggregateType,aggregateId,correlationId));}
+  return created(service.uploadWithOutcome(auth.getName(),file.getOriginalFilename(),
+   file.getContentType(),file.getBytes(),altText,aggregateType,aggregateId,correlationId,
+   null,false,null,null,null,null,null,null));}
+
+ /** {@code 201} for a new media, {@code 200} when an existing one is reused or repaired. */
+ private ResponseEntity<MediaResponse> created(MediaApplicationService.UploadOutcome outcome){
+  return ResponseEntity.status(outcome.created()?HttpStatus.CREATED:HttpStatus.OK)
+    .body(MediaResponse.from(outcome.media()));}
 
  // ---- Upload (extended endpoint — with usageType and rights metadata) ----------
  @Operation(summary="Upload culture or artisan media with usage type and rights",
             security=@SecurityRequirement(name="bearerAuth"))
  @ApiResponse(responseCode="201",description="Media stored")
+ @ApiResponse(responseCode="200",description="Identical media already uploaded by this owner; the existing one is returned")
  @PostMapping(path="/culture",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
- @ResponseStatus(HttpStatus.CREATED)
- public MediaResponse uploadCulture(
+ public ResponseEntity<MediaResponse> uploadCulture(
    @RequestPart("file") MultipartFile file,
    @RequestParam MediaUsageType usageType,
    @RequestParam(required=false) String altText,
@@ -69,7 +76,7 @@ public class MediaController{
   policy.validateDeclaredSize(file.getContentType(),file.getSize());
   boolean isArtisan=auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
    .anyMatch(a->a.equals("ROLE_ARTISAN")||a.equals("ROLE_PARTNER")||a.equals("ROLE_ADMIN"));
-  return MediaResponse.from(service.upload(
+  return created(service.uploadWithOutcome(
    auth.getName(),file.getOriginalFilename(),file.getContentType(),file.getBytes(),
    altText,aggregateType,aggregateId,correlationId,
    usageType,isArtisan,copyrightOwner,licenseType,usagePermission,

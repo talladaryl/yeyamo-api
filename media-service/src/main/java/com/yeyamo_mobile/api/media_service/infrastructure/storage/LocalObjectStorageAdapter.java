@@ -87,6 +87,26 @@ public class LocalObjectStorageAdapter implements ObjectStoragePort {
         return Optional.of(new FileSystemResource(target));
     }
 
+    /**
+     * Stat only — no open, no read. Unlike {@link #open(String)} and
+     * {@link #seekableResource(String)} this reports absence as {@code false}
+     * instead of raising, because the caller asks a question rather than
+     * requesting the bytes. A malformed or escaping key is also "absent": it can
+     * never designate a stored object.
+     */
+    @Override
+    public boolean exists(String key) {
+        if (key == null || key.isBlank()) {
+            return false;
+        }
+        try {
+            Path target = confined(key);
+            return !Files.isSymbolicLink(target) && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS);
+        } catch (MediaException rejected) {
+            return false;
+        }
+    }
+
     @Override
     public void delete(String key) {
         try {

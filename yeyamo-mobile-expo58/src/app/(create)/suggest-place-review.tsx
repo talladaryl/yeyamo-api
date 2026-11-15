@@ -14,7 +14,7 @@ import { placeSuggestionKeys } from '@/features/places/placeSuggestions.hooks';
 import { placesApi, type PlaceSuggestion, type PlaceSuggestionDuplicateCandidate } from '@/features/places/places.api';
 import { postApi } from '@/features/post/post.api';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { normalizeApiError } from '@/services/api/errors';
+import { getUserMessage } from '@/services/api/errors';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
 
 function statusDescription(suggestion: PlaceSuggestion) {
@@ -96,7 +96,7 @@ export default function SuggestPlaceReviewScreen() {
       resetPlaceForm();
       void queryClient.invalidateQueries({ queryKey: placeSuggestionKeys.all });
     } catch (submissionError) {
-      setError(normalizeApiError(submissionError).message);
+      setError(getUserMessage(submissionError));
     } finally {
       setIsSubmitting(false);
     }

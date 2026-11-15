@@ -191,16 +191,22 @@ class MediaCultureUploadTests {
 
     // ---- Duplicate detection ----------------------------------------------
 
+    /**
+     * A3: re-uploading identical audio returns the existing media instead of
+     * the former 409. Transcoding is disabled in this fixture, so the
+     * fingerprint compared is the one of the file as uploaded.
+     */
     @Test
-    void duplicateAudioUploadIsRejected() throws Exception {
+    void duplicateAudioUploadReturnsTheExistingMedia() throws Exception {
         byte[] mp3 = mp3Bytes();
-        service.upload("user-1", "story.mp3", "audio/mpeg", mp3,
+        MediaAsset first = service.upload("user-1", "story.mp3", "audio/mpeg", mp3,
                 null, null, null, null);
 
-        MediaException ex = assertThrows(MediaException.class, () ->
-                service.upload("user-1", "story2.mp3", "audio/mpeg", mp3,
-                        null, null, null, null));
-        assertEquals("MEDIA_DUPLICATE", ex.getCode());
+        MediaAsset second = service.upload("user-1", "story2.mp3", "audio/mpeg", mp3,
+                null, null, null, null);
+
+        assertEquals(first.getId(), second.getId());
+        assertEquals(1, repo.data.size(), "no second row for the same bytes");
     }
 
     // ---- Delete -------------------------------------------------------------
@@ -315,6 +321,12 @@ class MediaCultureUploadTests {
                     m.getChecksum().equals(c) && m.getOwnerId().equals(o)
                     && m.getStatus() != MediaStatus.DELETED);
         }
+        public Optional<MediaAsset> findActiveByChecksumAndOwnerId(String c, String o) {
+            return data.values().stream()
+                    .filter(m -> m.getChecksum().equals(c) && m.getOwnerId().equals(o)
+                            && m.getStatus() != MediaStatus.DELETED)
+                    .findFirst();
+        }
         public java.util.List<MediaAsset> findWithFailedThumbnail(
                 com.yeyamo_mobile.api.media_service.domain.model.MediaType type, int limit) {
             return data.values().stream()
@@ -337,5 +349,7 @@ class MediaCultureUploadTests {
             return new StoredObject(new ByteArrayInputStream(b), b.length, "application/octet-stream");
         }
         public void delete(String k) { data.remove(k); }
+        public boolean exists(String k) { return k != null && data.containsKey(k); }
+        public void overwrite(String k, InputStream i, long l, String c) { store(k, i, l, c); }
     }
 }

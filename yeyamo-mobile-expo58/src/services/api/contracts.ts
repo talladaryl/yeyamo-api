@@ -71,6 +71,20 @@ export function mediaContentUrl(mediaId: EntityId): string {
   return `${ENV.API_BASE_URL.replace(/\/$/, '')}/api/v1/media/${mediaId}/content`;
 }
 
+/**
+ * Generated preview of a media, served by media-service at
+ * {@code /api/v1/media/{id}/thumbnail}.
+ *
+ * <p>The twin of {@link mediaContentUrl}, for the places that show a card
+ * rather than the media itself: a 36 kB JPEG instead of the full original,
+ * which for a video cover is the difference between a tile and a download.
+ * A media whose thumbnail generation failed answers 404 here, so callers fall
+ * back to {@link mediaContentUrl} before giving up.</p>
+ */
+export function mediaThumbnailUrl(mediaId: EntityId): string {
+  return `${ENV.API_BASE_URL.replace(/\/$/, '')}/api/v1/media/${mediaId}/thumbnail`;
+}
+
 export function fallbackUser(id: EntityId, displayName?: string | null): UserSummary {
   const label = displayName?.trim() || `Utilisateur ${String(id).slice(0, 8)}`;
   return {

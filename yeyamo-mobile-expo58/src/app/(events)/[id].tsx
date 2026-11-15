@@ -43,7 +43,32 @@ export default function EventDetailScreen() {
   }
 
   if (!event) {
-    return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Sortie' }} /><ErrorState title="Sortie indisponible" message="Les informations de cette sortie n’ont pas pu être récupérées." retry={() => void eventQuery.refetch()} /></View>;
+    // Un message unique couvrait indifferemment le 403 d'une sortie sur
+    // invitation, le 404 d'une sortie supprimee et une panne de service, ce qui
+    // empechait l'utilisateur comme le developpeur de savoir quoi faire
+    // (cf. RAPPORT_15 D3). Les trois cas sont desormais distincts ; seul le
+    // dernier est reessayable.
+    const error = eventQuery.error;
+    const isPrivate = error?.status === 403 && error.code === 'EVENT_PRIVATE';
+    const isMissing = error?.status === 404;
+    const state = isPrivate
+      ? {
+          title: 'Sortie sur invitation',
+          message: 'Seuls l’organisateur et les participants inscrits peuvent voir cette sortie.',
+          retry: undefined,
+        }
+      : isMissing
+        ? {
+            title: 'Sortie introuvable',
+            message: 'Cette sortie n’existe plus ou a été supprimée.',
+            retry: undefined,
+          }
+        : {
+            title: 'Sortie indisponible',
+            message: 'Les informations de cette sortie n’ont pas pu être récupérées.',
+            retry: () => void eventQuery.refetch(),
+          };
+    return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Sortie' }} /><ErrorState title={state.title} message={state.message} retry={state.retry} /></View>;
   }
 
   const shareEvent = () => Share.share({ message: `${event.title}\n${new Date(event.start_date).toLocaleString('fr-FR')}` });

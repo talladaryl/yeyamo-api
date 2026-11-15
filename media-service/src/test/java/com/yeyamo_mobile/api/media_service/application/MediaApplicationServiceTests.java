@@ -7,8 +7,20 @@ class MediaApplicationServiceTests{
   MediaAsset media=service.upload("user-1","photo.png","image/png",png,"Vue","post","p1","corr");
   assertEquals(MediaStatus.READY,media.getStatus());assertEquals(ThumbnailStatus.READY,media.getThumbnailStatus());assertNotNull(media.getThumbnailKey());
   assertEquals(List.of("media.uploaded","media.ready"),events);assertEquals(2,storage.data.size());}
- @Test void duplicateIsRejected()throws Exception{MemoryRepository repo=new MemoryRepository();MemoryStorage storage=new MemoryStorage();MediaApplicationService service=new MediaApplicationService(repo,storage,(a,b,c,d)->{},new MediaContentPolicy(100000,100000),List.of(new ImageThumbnailStrategy(100,100)));
-  byte[] png=image();service.upload("u","a.png","image/png",png,null,null,null,null);assertThrows(MediaException.class,()->service.upload("u","b.png","image/png",png,null,null,null,null));}
+ /**
+  * A3 replaced the 409 on a duplicate by an idempotent reuse: re-posting a
+  * video already published, to put it in a story, is an ordinary gesture.
+  */
+ @Test void duplicateIsReusedInsteadOfRejected()throws Exception{MemoryRepository repo=new MemoryRepository();MemoryStorage storage=new MemoryStorage();MediaApplicationService service=new MediaApplicationService(repo,storage,(a,b,c,d)->{},new MediaContentPolicy(100000,100000),List.of(new ImageThumbnailStrategy(100,100)));
+  byte[] png=image();
+  MediaApplicationService.UploadOutcome first=service.uploadWithOutcome("u","a.png","image/png",png,null,null,null,null,null,false,null,null,null,null,null,null);
+  int keysAfterFirst=storage.data.size();
+  MediaApplicationService.UploadOutcome second=service.uploadWithOutcome("u","b.png","image/png",png,null,null,null,null,null,false,null,null,null,null,null,null);
+  assertTrue(first.created(),"the first upload creates");
+  assertFalse(second.created(),"the second upload reuses");
+  assertEquals(first.media().getId(),second.media().getId());
+  assertEquals(1,repo.data.size(),"no second row");
+  assertEquals(keysAfterFirst,storage.data.size(),"nothing written on reuse");}
  @Test void routesPublicImagesAndPrivateDocumentsWithExplicitStoragePrefixes()throws Exception{MemoryRepository repo=new MemoryRepository();MemoryStorage storage=new MemoryStorage();MediaApplicationService service=new MediaApplicationService(repo,storage,(a,b,c,d)->{},new MediaContentPolicy(100000,100000),List.of());
   byte[] png=image();MediaAsset image=service.upload("image-owner","photo.png","image/png",png,null,null,null,null);assertTrue(image.getStorageKey().startsWith("public/originals/"));
   byte[] pdf="%PDF-1.4\nprivate document".getBytes();MediaAsset document=service.upload("document-owner","id.pdf","application/pdf",pdf,null,null,null,null);assertTrue(document.getStorageKey().startsWith("private/originals/"));
@@ -16,7 +28,10 @@ class MediaApplicationServiceTests{
  private static byte[] image()throws Exception{BufferedImage i=new BufferedImage(20,10,BufferedImage.TYPE_INT_RGB);ByteArrayOutputStream o=new ByteArrayOutputStream();ImageIO.write(i,"png",o);return o.toByteArray();}
  static class MemoryRepository implements MediaRepository{Map<UUID,MediaAsset> data=new HashMap<>();public MediaAsset save(MediaAsset m){data.put(m.getId(),m);return m;}public Optional<MediaAsset> findById(UUID id){return Optional.ofNullable(data.get(id));}
   public boolean existsByChecksumAndOwnerId(String c,String o){return data.values().stream().anyMatch(m->m.getChecksum().equals(c)&&m.getOwnerId().equals(o)&&m.getStatus()!=MediaStatus.DELETED);}
+  public Optional<MediaAsset> findActiveByChecksumAndOwnerId(String c,String o){return data.values().stream().filter(m->m.getChecksum().equals(c)&&m.getOwnerId().equals(o)&&m.getStatus()!=MediaStatus.DELETED).findFirst();}
  public java.util.List<MediaAsset> findWithFailedThumbnail(com.yeyamo_mobile.api.media_service.domain.model.MediaType type,int limit){return data.values().stream().filter(m->m.getType()==type).filter(m->m.getThumbnailStatus()==com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.FAILED).filter(m->m.getStatus()==MediaStatus.READY).limit(Math.max(1,limit)).toList();}}
- static class MemoryStorage implements ObjectStoragePort{Map<String,byte[]>data=new HashMap<>();public String store(String k,InputStream i,long l,String c){try{data.put(k,i.readAllBytes());return k;}catch(Exception e){throw new RuntimeException(e);}}
-  public StoredObject open(String k){return new StoredObject(new ByteArrayInputStream(data.get(k)),data.get(k).length,"application/octet-stream");}public void delete(String k){data.remove(k);}}
+  static class MemoryStorage implements ObjectStoragePort{Map<String,byte[]>data=new HashMap<>();public String store(String k,InputStream i,long l,String c){try{data.put(k,i.readAllBytes());return k;}catch(Exception e){throw new RuntimeException(e);}}
+  public StoredObject open(String k){return new StoredObject(new ByteArrayInputStream(data.get(k)),data.get(k).length,"application/octet-stream");}public void delete(String k){data.remove(k);}
+  public boolean exists(String k){return k!=null&&data.containsKey(k);}
+  public void overwrite(String k,InputStream i,long l,String c){store(k,i,l,c);}}
 }

@@ -7,12 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
+import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoImageFilterEditor } from '@/components/media/YeyamoImageFilterEditor';
 import { isVideoAsset, toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
 import { useUploadMedia } from '@/features/post/usePost';
 import { useCreateStory } from '@/features/story/useStory';
 import type { StoryCaptionFont, StoryCaptionStyle } from '@/features/story/types';
-import { normalizeApiError } from '@/services/api/errors';
+import { getUserMessage } from '@/services/api/errors';
 import { createIdempotencyKey } from '@/services/api/contracts';
 import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
 
@@ -107,7 +108,7 @@ export default function CreateStoryScreen() {
         setUploadedMediaId(mediaId);
         traceStoryRuntime('STORY_MEDIA_READY', { flow: 'story', mediaId });
       } catch (caught) {
-        setError(`Le média n’a pas pu être envoyé. ${normalizeApiError(caught).message}`);
+        setError(`Le média n’a pas pu être envoyé. ${getUserMessage(caught)}`);
         return;
       }
     }
@@ -119,7 +120,7 @@ export default function CreateStoryScreen() {
       Alert.alert('Story publiée', 'Votre story est visible pendant 24 heures dans Messages.', [{ text: 'Voir les stories', onPress: () => router.replace('/(tabs)/chats') }]);
     } catch (caught) {
       traceStoryRuntime('STORY_UI_ERROR', { flow: 'story', errorType: caught instanceof Error ? caught.name : 'UnknownError' });
-      setError(`La story n’a pas pu être publiée. Réessayez sans changer votre média. ${normalizeApiError(caught).message}`);
+      setError(`La story n’a pas pu être publiée. ${getUserMessage(caught)}`);
     }
   };
 
@@ -140,12 +141,23 @@ export default function CreateStoryScreen() {
         </View>
       )}
 
-      <View className="absolute left-0 right-0 top-0 flex-row items-center justify-between px-4 pt-14">
-        <TouchableOpacity onPress={() => router.back()} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel="Fermer"><Icon name="close" size={25} color="#FFFFFF" /></TouchableOpacity>
-         {asset ? <TouchableOpacity onPress={() => { setAsset(null); setUploadedMediaId(null); setSubmissionKey(null); }} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel="Retirer le média"><Icon name="trash-outline" size={22} color="#FFFFFF" /></TouchableOpacity> : null}
-      </View>
+      {/* One top column instead of three absolute blocks with magic offsets:
+          the error banner has to sit under the controls and above the chips,
+          and never at the bottom where the keyboard covers it. */}
+      <View className="absolute left-0 right-0 top-0 pt-14">
+        <View className="flex-row items-center justify-between px-4">
+          <TouchableOpacity onPress={() => router.back()} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel="Fermer"><Icon name="close" size={25} color="#FFFFFF" /></TouchableOpacity>
+          {asset ? <TouchableOpacity onPress={() => { setAsset(null); setUploadedMediaId(null); setSubmissionKey(null); }} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel="Retirer le média"><Icon name="trash-outline" size={22} color="#FFFFFF" /></TouchableOpacity> : null}
+        </View>
 
-      {asset ? <View className="absolute left-4 right-4 top-28"><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2"><TouchableOpacity onPress={() => void chooseMedia()} disabled={pending} className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">Changer le média</Text></TouchableOpacity>{isVideoAsset(asset) ? <View className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">Vidéo · {effectiveDuration}s</Text></View> : imageDurations.map((value) => <TouchableOpacity key={value} onPress={() => setDuration(value)} disabled={pending} className="rounded-full px-4 py-2" style={{ backgroundColor: value === duration ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-bold" style={{ color: value === duration ? '#000000' : '#FFFFFF' }}>{value}s</Text></TouchableOpacity>)}</ScrollView></View> : null}
+        <InlineErrorBanner
+          message={error}
+          onDismiss={() => setError(null)}
+          onRetry={asset ? () => { setError(null); void publish(); } : undefined}
+        />
+
+        {asset ? <View className="mt-4 px-4"><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2"><TouchableOpacity onPress={() => void chooseMedia()} disabled={pending} className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">Changer le média</Text></TouchableOpacity>{isVideoAsset(asset) ? <View className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">Vidéo · {effectiveDuration}s</Text></View> : imageDurations.map((value) => <TouchableOpacity key={value} onPress={() => setDuration(value)} disabled={pending} className="rounded-full px-4 py-2" style={{ backgroundColor: value === duration ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-bold" style={{ color: value === duration ? '#000000' : '#FFFFFF' }}>{value}s</Text></TouchableOpacity>)}</ScrollView></View> : null}
+      </View>
 
       {asset ? <SafeAreaView edges={['bottom']} className="mt-auto gap-3 px-5 pb-4">
         <Input value={caption} onChangeText={setCaption} placeholder="Ajouter une legende (facultatif)" maxLength={500} editable={!pending} multiline scrollEnabled inputStyle={{ minHeight: 96, maxHeight: 148 }} containerClassName="rounded-2xl bg-black/60 p-1" helperText={`${caption.length}/500`} />
@@ -163,7 +175,6 @@ export default function CreateStoryScreen() {
         <TouchableOpacity onPress={() => void publish()} disabled={pending} className="items-center rounded-full bg-[#EF4444] px-5 py-4" style={{ opacity: pending ? 0.65 : 1 }} accessibilityRole="button"><Text className="font-bold text-white">{pending ? 'Publication...' : 'Publier dans ma story'}</Text></TouchableOpacity>
       </SafeAreaView> : null}
 
-      {error ? <View className="absolute bottom-4 left-5 right-5 rounded-xl bg-red-700/95 px-4 py-3"><Text className="text-center text-sm text-white">{error}</Text></View> : null}
       {editingAsset ? <YeyamoImageFilterEditor asset={editingAsset} onCancel={() => setEditingAsset(null)} onConfirm={(filtered) => { setAsset(filtered); setEditingAsset(null); }} /> : null}
     </KeyboardAvoidingView>
   );

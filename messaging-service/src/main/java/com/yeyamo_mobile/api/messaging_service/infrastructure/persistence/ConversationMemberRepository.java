@@ -17,6 +17,10 @@ public interface ConversationMemberRepository extends JpaRepository<Conversation
     Optional<ConversationMemberEntity> findByConversationIdAndUserId(UUID conversationId, String userId);
     List<ConversationMemberEntity> findByUserIdAndStatus(String userId, MemberStatus status);
     List<ConversationMemberEntity> findByConversationIdIn(List<UUID> conversationIds);
+    /** Counted in the database, not from a list that a caller may have filtered or paged. */
+    long countByConversationIdAndStatus(UUID conversationId, MemberStatus status);
+    @Query("SELECT m.conversationId, COUNT(m) FROM ConversationMemberEntity m WHERE m.conversationId IN :ids AND m.status = :status GROUP BY m.conversationId")
+    List<Object[]> countActiveByConversationIds(@Param("ids") List<UUID> ids, @Param("status") MemberStatus status);
 
     @Query("SELECT new com.yeyamo_mobile.api.messaging_service.application.MessagingDtos$InboxConversationRow(c.id, c.type, c.title, m.role, c.updatedAt, c.lastMessagePreview, c.lastMessageAt) " +
            "FROM ConversationMemberEntity m, ConversationEntity c " +

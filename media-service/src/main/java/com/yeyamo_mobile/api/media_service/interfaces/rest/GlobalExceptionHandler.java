@@ -8,7 +8,8 @@ public class GlobalExceptionHandler{
   HttpStatus s=switch(e.getCode()){
    case "MEDIA_NOT_FOUND"        -> HttpStatus.NOT_FOUND;
    case "MEDIA_FORBIDDEN"        -> HttpStatus.FORBIDDEN;
-   case "MEDIA_DUPLICATE"        -> HttpStatus.CONFLICT;
+   case "MEDIA_DUPLICATE",
+        "MEDIA_DUPLICATE_VISIBILITY_MISMATCH" -> HttpStatus.CONFLICT;
    case "QUOTA_EXCEEDED"         -> HttpStatus.TOO_MANY_REQUESTS;
    case "STORAGE_UNAVAILABLE"    -> HttpStatus.SERVICE_UNAVAILABLE;
    case "SIGNED_URL_EXPIRED",
@@ -18,12 +19,22 @@ public class GlobalExceptionHandler{
         "UNSUPPORTED_DOCUMENT_TYPE" -> HttpStatus.UNPROCESSABLE_ENTITY;
    default                       -> HttpStatus.BAD_REQUEST;
   };
-  return body(s,e.getCode(),e.getMessage());}
+  return body(s,e.getCode(),e.getMessage(),e.getDetails());}
  @ExceptionHandler(MaxUploadSizeExceededException.class)ResponseEntity<Map<String,Object>> size(MaxUploadSizeExceededException e){return body(HttpStatus.PAYLOAD_TOO_LARGE,"MEDIA_TOO_LARGE","Uploaded media is too large");}
  @ExceptionHandler(HttpMediaTypeNotSupportedException.class)ResponseEntity<Map<String,Object>> unsupportedMediaType(HttpMediaTypeNotSupportedException e){
   // Deliberately log only the rejected protocol header: never the bytes, file
   // name, body or bearer token of an upload request.
   log.warn("Rejected media upload with unsupported Content-Type={}", e.getContentType());
   return body(HttpStatus.UNSUPPORTED_MEDIA_TYPE,"UNSUPPORTED_MEDIA_TYPE","This endpoint accepts multipart/form-data uploads");}
- private ResponseEntity<Map<String,Object>> body(HttpStatus s,String c,String m){return ResponseEntity.status(s).body(Map.of("code",c,"message",m,"timestamp",Instant.now().toString()));}
+ private ResponseEntity<Map<String,Object>> body(HttpStatus s,String c,String m){return body(s,c,m,Map.of());}
+ /**
+  * Keeps the historical three-field shape and adds the exception's own details
+  * on top. {@code code}, {@code message} and {@code timestamp} are written last
+  * so a detail can never overwrite them.
+  */
+ private ResponseEntity<Map<String,Object>> body(HttpStatus s,String c,String m,Map<String,Object> details){
+  java.util.Map<String,Object> payload=new java.util.LinkedHashMap<>();
+  if(details!=null)payload.putAll(details);
+  payload.put("code",c);payload.put("message",m);payload.put("timestamp",Instant.now().toString());
+  return ResponseEntity.status(s).body(payload);}
 }

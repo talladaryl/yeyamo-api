@@ -13,6 +13,8 @@ import { ExploreQuickFilters } from '@/components/explore/ExploreQuickFilters';
 import { useCategories, useRegions, useTrendingPlaces } from '@/features/explore/useExplore';
 import type { Region } from '@/features/explore/types';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
+import { isServiceUnavailable } from '@/services/api/errors';
 import { useCountryStore } from '@/features/country/country.store';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useCultureContents } from '@/features/culture/culture.hooks';
@@ -225,7 +227,11 @@ export default function ExploreHomeScreen() {
         <SectionHeading title="Catégories" action="Tout voir" onPress={() => router.push('/(explore)/search')} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 4 }}>
           {categoriesQuery.isLoading ? <View className="h-20 w-20 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : null}
-          {categoriesQuery.isError ? <RetryRailItem label="Catégories indisponibles" onPress={() => void categoriesQuery.refetch()} /> : null}
+          {categoriesQuery.isError ? (
+            isServiceUnavailable(categoriesQuery.error)
+              ? <View className="mr-3 w-40 rounded-2xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}><Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>Cette section sera bientôt disponible.</Text></View>
+              : <RetryRailItem label="Catégories indisponibles" onPress={() => void categoriesQuery.refetch()} />
+          ) : null}
           {!categoriesQuery.isLoading && !categoriesQuery.isError && categories.length === 0 ? <EmptyRailItem label="Aucune catégorie disponible" /> : null}
           {categories.slice(0, 7).map((category) => (
             <View key={category.id} className="mr-2 w-20">
@@ -242,6 +248,7 @@ export default function ExploreHomeScreen() {
             isDemo={isDemo}
             isLoading={recommendations.isLoading}
             isError={recommendations.isError}
+            error={recommendations.error}
             onRetry={() => void recommendations.refetch()}
             onViewAll={() => router.push('/(explore)/search')}
             onPress={openDiscovery}
@@ -256,6 +263,7 @@ export default function ExploreHomeScreen() {
             isDemo={isDemo}
             isLoading={trendNearby.isLoading || trendingPlacesQuery.isLoading}
             isError={trendNearby.isError && trendingPlacesQuery.isError}
+            error={trendNearby.error ?? trendingPlacesQuery.error}
             onRetry={() => { void trendNearby.refetch(); void trendingPlacesQuery.refetch(); }}
             onViewAll={() => openPlacesForRegion()}
             onPress={openDiscovery}
@@ -282,6 +290,7 @@ export default function ExploreHomeScreen() {
             isDemo={isDemo}
             isLoading={trendCulture.isLoading || trendArtworks.isLoading || trendArtisans.isLoading}
             isError={trendCulture.isError && trendArtworks.isError && trendArtisans.isError}
+            error={trendCulture.error ?? trendArtworks.error ?? trendArtisans.error}
             onRetry={() => { void trendCulture.refetch(); void trendArtworks.refetch(); void trendArtisans.refetch(); }}
             onViewAll={() => router.push('/(explore)/culture')}
             onPress={openDiscovery}
@@ -419,6 +428,7 @@ function TrendRail({
   isDemo,
   isLoading = false,
   isError = false,
+  error,
   onRetry,
   children,
   onViewAll,
@@ -433,6 +443,8 @@ function TrendRail({
   isDemo: boolean;
   isLoading?: boolean;
   isError?: boolean;
+  /** The query's error, read only to tell a stopped service from a real failure. */
+  error?: unknown;
   onRetry?: () => void;
   children?: ReactNode;
   onViewAll: () => void;
@@ -444,6 +456,9 @@ function TrendRail({
   const colors = useThemeStore((state) => state.colors);
   const showDiscovery = !isDemo && Boolean(items?.length);
   const showChildren = isDemo && Boolean(children) && (!Array.isArray(children) || children.length > 0);
+  // A service that is switched off will not answer on a retry, so offering the
+  // button only invites the user to tap it in vain.
+  const unavailable = isError && isServiceUnavailable(error);
   return (
     <View className="mb-8">
       <View className="mb-3 flex-row items-end justify-between px-4">
@@ -456,7 +471,11 @@ function TrendRail({
         </TouchableOpacity>
       </View>
       {isLoading && !showDiscovery && !showChildren ? <View className="h-24 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : null}
-      {isError && !showDiscovery && !showChildren ? <RailFeedback label="Impossible de charger cette sélection" action="Réessayer" onPress={onRetry} /> : null}
+      {isError && !showDiscovery && !showChildren ? (
+        unavailable
+          ? <RailFeedback label="Cette section sera bientôt disponible." />
+          : <RailFeedback label="Impossible de charger cette sélection" action="Réessayer" onPress={onRetry} />
+      ) : null}
       {!isLoading && !isError && !showDiscovery && !showChildren ? <RailFeedback label="Aucun contenu disponible pour le moment" /> : null}
       {showDiscovery || showChildren ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
         {showDiscovery ? items!.map((item) => {
@@ -527,6 +546,16 @@ function EventRail({
 
 function EventPreviewCard({ event, onPress }: { event: Event; onPress: () => void }) {
   const colors = useThemeStore((state) => state.colors);
+  // A card wants the generated preview, not the original: for a video cover the
+  // original is the whole file. mediaThumbnailUrl is the twin of the
+  // mediaContentUrl the profile already uses — neither is duplicated here.
+  // Three steps, because thumbnail generation does fail on this data set
+  // (RAPPORT_14 §4): thumbnail, then the full cover, then the placeholder.
+  const [coverStep, setCoverStep] = useState<'thumbnail' | 'full' | 'failed'>('thumbnail');
+  const coverUri = event.cover_media_id
+    ? (coverStep === 'thumbnail' ? mediaThumbnailUrl(event.cover_media_id)
+      : coverStep === 'full' ? mediaContentUrl(event.cover_media_id) : null)
+    : (coverStep === 'failed' ? null : event.cover_image_url);
   const date = new Date(event.start_date);
   const validDate = !Number.isNaN(date.getTime());
   const day = validDate ? date.toLocaleDateString('fr-FR', { day: '2-digit' }) : '--';
@@ -542,10 +571,18 @@ function EventPreviewCard({ event, onPress }: { event: Event; onPress: () => voi
       accessibilityLabel={`Voir l’événement ${event.title}`}
     >
       <View className="h-36 overflow-hidden" style={{ backgroundColor: colors.elevated }}>
-        {event.cover_image_url ? (
-          <Image source={{ uri: event.cover_image_url }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} />
+        {coverUri ? (
+          <Image
+            source={{ uri: coverUri }}
+            style={{ width: '100%', height: '100%' }}
+            contentFit="cover"
+            transition={180}
+            onError={() => setCoverStep((step) => (step === 'thumbnail' ? 'full' : 'failed'))}
+          />
         ) : (
-          <View className="flex-1 items-center justify-center"><Icon name="calendar-outline" size={36} color={colors.primary} /></View>
+          <View className="flex-1 items-center justify-center rounded-xl" style={{ backgroundColor: '#1F1F1F' }}>
+            <Icon library="feather" name="calendar" size={28} color="#9CA3AF" />
+          </View>
         )}
         <View className="absolute left-3 top-3 items-center rounded-2xl bg-white px-2.5 py-1.5">
           <Text className="text-base font-black text-[#162033]">{day}</Text>

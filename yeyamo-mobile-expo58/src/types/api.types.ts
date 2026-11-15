@@ -30,10 +30,22 @@ export interface ApiError {
   errors?: Record<string, string[]>;
   status?: number;
 }
+/**
+ * Transport class of a failure, which decides the wording when the business
+ * code has no French translation, and lets a screen tell "this service is off"
+ * apart from "this request was wrong".
+ */
+export type ApiErrorKind = 'network' | 'timeout' | 'service_unavailable' | 'server' | 'client';
+
 export interface AppApiError {
   status?: number;
   code?: string;
+  kind?: ApiErrorKind;
   message: string;
+  /** Raw backend sentence, for development traces only — never displayed. */
+  backendMessage?: string;
+  /** Value of the Gateway's X-Gateway-Fallback-Reason header, when present. */
+  fallbackReason?: string;
   fieldErrors?: Record<string, string>;
   correlationId?: string;
   axiosCode?: string;

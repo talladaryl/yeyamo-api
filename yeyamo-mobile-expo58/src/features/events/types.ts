@@ -6,6 +6,8 @@ export interface Event {
   title: string;
   description: string | null;
   cover_image_url: string | null;
+  /** Raw media id, so a card can ask for the thumbnail instead of the original. */
+  cover_media_id?: string | null;
   start_date: string;
   end_date: string;
   start_time?: string;

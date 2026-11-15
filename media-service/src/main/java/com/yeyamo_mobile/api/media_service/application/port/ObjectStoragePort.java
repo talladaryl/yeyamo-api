@@ -28,4 +28,40 @@ public interface ObjectStoragePort{
   * without presigning (local disk).</p>
   */
  default Optional<URI> presignedReadUrl(String key,Duration ttl,String contentType){return Optional.empty();}
+
+ /**
+  * Whether an object is actually present under {@code key}, without reading its
+  * content.
+  *
+  * <p>Needed because a row can say {@code READY} while the file behind it is
+  * gone — which is exactly what happened locally when media were written under
+  * an ephemeral path instead of the mounted volume. Re-uploading the same bytes
+  * must then repair the object rather than hand back a broken media.</p>
+  *
+  * <p>This default opens the object and closes it immediately, which is correct
+  * but costs a request that may start a transfer. Every adapter overrides it
+  * with a cheaper check: a stat on local disk, a {@code HEAD} on R2.</p>
+  */
+ /**
+  * Rewrites the bytes of an object under a key this port has already returned
+  * from {@link #store}, repairing a media whose file disappeared.
+  *
+  * <p>Distinct from {@code store} because a stored key is not always the key
+  * {@code store} accepts: the routed adapter prefixes R2 keys with {@code r2/}
+  * on the way out, so feeding a stored key back into {@code store} would
+  * prefix it twice. Implementations that do not rewrite keys can keep this
+  * default.</p>
+  */
+ default void overwrite(String storedKey,InputStream content,long length,String contentType){
+  store(storedKey,content,length,contentType);
+ }
+
+ default boolean exists(String key){
+  if(key==null||key.isBlank())return false;
+  try(InputStream content=open(key).content()){
+   return content!=null;
+  }catch(RuntimeException|java.io.IOException absent){
+   return false;
+  }
+ }
 }

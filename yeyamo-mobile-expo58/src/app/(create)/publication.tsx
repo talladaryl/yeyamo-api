@@ -3,6 +3,7 @@ import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
 import { YeyamoImageFilterEditor } from '@/components/media/YeyamoImageFilterEditor';
@@ -16,11 +17,22 @@ import { useCreatePost, useUploadMedia } from '@/features/post/usePost';
 import { PostPublicationError } from '@/features/post/post.api';
 import { useCultureContents, useSubmitChallenge } from '@/features/culture/culture.hooks';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { normalizeApiError } from '@/services/api/errors';
+import { getUserMessage } from '@/services/api/errors';
 
 const MAX_MEDIA = 10; // PostRequest.mediaIds is @Size(max = 10).
 
 type Failure = { phase: 'picker' | 'upload' | 'create' | 'publish' | 'challenge'; message: string } | null;
+
+/** Short lead-in per phase, so the banner says which step failed. */
+function failureTitle(phase: NonNullable<Failure>['phase']): string {
+  switch (phase) {
+    case 'picker': return '';
+    case 'upload': return 'Envoi du média impossible.';
+    case 'publish': return 'Publication finale impossible.';
+    case 'challenge': return 'Challenge non mis à jour.';
+    default: return 'Publication impossible.';
+  }
+}
 type LinkedTarget = { id: string; type: 'PROVERB' | 'RECIPE'; title: string };
 
 function toPublicationMedia(asset: PickedMediaAsset): PublicationMediaDraft {
@@ -147,7 +159,7 @@ export default function CreatePublicationScreen() {
           resolvedIds[asset.uri] = String(uploaded.data.id);
           setUploadedIds((current) => ({ ...current, [asset.uri]: String(uploaded.data.id) }));
         } catch (error) {
-          setFailure({ phase: 'upload', message: `Impossible d’envoyer le média ${index + 1}. ${normalizeApiError(error).message}` });
+          setFailure({ phase: 'upload', message: `Média ${index + 1} : ${getUserMessage(error)}` });
           return;
         }
       }
@@ -161,7 +173,7 @@ export default function CreatePublicationScreen() {
         try {
           await submitChallenge.mutateAsync({ id: challengeId, postId: String(created.data.id) });
         } catch (error) {
-          setFailure({ phase: 'challenge', message: `La publication est envoyée, mais le challenge n’a pas été mis à jour. ${normalizeApiError(error).message}` });
+          setFailure({ phase: 'challenge', message: `La publication est bien envoyée. ${getUserMessage(error)}` });
           return;
         }
       }
@@ -169,21 +181,29 @@ export default function CreatePublicationScreen() {
       Alert.alert('Publication envoyée', 'Votre publication est maintenant visible dans le Feed.', [{ text: 'Voir le Feed', onPress: () => router.replace('/(tabs)') }]);
     } catch (error) {
       if (error instanceof PostPublicationError) {
-        setFailure({ phase: error.phase, message: `${error.message} ${normalizeApiError(error.cause).message}` });
+        setFailure({ phase: error.phase, message: getUserMessage(error.cause) });
       } else {
-        setFailure({ phase: 'create', message: normalizeApiError(error).message });
+        setFailure({ phase: 'create', message: getUserMessage(error) });
       }
     } finally {
       setIsPublishing(false);
     }
   };
 
-  return <YeyamoFormScreen footer={<View className="px-4 py-3"><Button label="Publier" onPress={() => void handlePublish()} isLoading={isPublishing} disabled={isPublishing} /></View>}>
+  return <YeyamoFormScreen
+    banner={<InlineErrorBanner
+      message={failure ? `${failureTitle(failure.phase)} ${failure.message}`.trim() : null}
+      onDismiss={() => setFailure(null)}
+      onRetry={failure && failure.phase !== 'picker' ? () => { setFailure(null); void handlePublish(); } : undefined}
+    />}
+    footer={<View className="px-4 py-3"><Button label="Publier" onPress={() => void handlePublish()} isLoading={isPublishing} disabled={isPublishing} /></View>}>
     <Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Nouvelle publication', headerLeft: () => <TouchableOpacity onPress={() => router.back()} className="ml-3 h-11 w-11 items-center justify-center" accessibilityLabel="Fermer"><Icon name="close" size={24} color={colors.text} /></TouchableOpacity> }} />
     <View className="px-4 py-5">
       <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Partagez avec Yeyamo</Text>
       <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>Un texte, une photo, une vidéo — ou les deux. Les médias ne sont publiés qu’après confirmation du serveur.</Text>
-      {failure ? <View className="mt-5 rounded-xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.accentSoft }}><Text className="text-sm font-bold" style={{ color: colors.text }}>{failure.phase === 'upload' ? 'Envoi du média impossible' : failure.phase === 'publish' ? 'Publication finale impossible' : 'Publication impossible'}</Text><Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>{failure.message}</Text></View> : null}
+      {/* The failure is shown by the fixed InlineErrorBanner above the scroll
+          area: inside this ScrollView it could be pushed out of sight or under
+          the keyboard, which is how it ended up invisible (RAPPORT_14 S7). */}
 
       <View className="mt-5 gap-3">
         {media.length ? <MediaPreview asset={media[0]} /> : <TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-56 items-center justify-center rounded-2xl border border-dashed px-8" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityRole="button" accessibilityLabel="Ajouter une photo ou une vidéo"><Icon name="images-outline" size={48} color={colors.textMuted} /><Text className="mt-3 text-center text-sm font-semibold" style={{ color: colors.text }}>Ajouter une photo ou une vidéo</Text><Text className="mt-1 text-center text-xs" style={{ color: colors.textSecondary }}>Facultatif : vous pouvez aussi publier uniquement du texte.</Text></TouchableOpacity>}

@@ -19,6 +19,29 @@ public class RoutedObjectStorageAdapter implements ObjectStoragePort {
  public StoredObject open(String key){return key.startsWith(R2_PREFIX)?r2.open(key.substring(R2_PREFIX.length())):legacyLocal().open(key);}
  public void delete(String key){if(key==null)return;if(key.startsWith(R2_PREFIX))r2.delete(key.substring(R2_PREFIX.length()));else legacyLocal().delete(key);}
 
+ /**
+  * Rewrites at the stored key, stripping the {@code r2/} marker this adapter
+  * added in {@link #store}. Without that, a repair would create
+  * {@code r2/r2/...} instead of replacing the object.
+  */
+ @Override
+ public void overwrite(String storedKey,InputStream content,long length,String contentType){
+  if(storedKey==null||storedKey.isBlank())
+   throw new com.yeyamo_mobile.api.media_service.application.MediaException("INVALID_STORAGE_KEY","Media storage key is required");
+  if(storedKey.startsWith(R2_PREFIX))r2.store(storedKey.substring(R2_PREFIX.length()),content,length,contentType);
+  else legacyLocal().store(storedKey,content,length,contentType);
+ }
+
+ /** Routed like {@link #open(String)}, so presence is asked of the store that actually holds the key. */
+ @Override
+ public boolean exists(String key){
+  if(key==null||key.isBlank())return false;
+  if(key.startsWith(R2_PREFIX))return r2.exists(key.substring(R2_PREFIX.length()));
+  // A legacy local key with local storage switched off is unreachable, which is
+  // indistinguishable from absent for the caller — and must not raise here.
+  return local.map(adapter->adapter.exists(key)).orElse(false);
+ }
+
  /** Only legacy local keys can be seeked; an R2 object is served by redirect instead. */
  @Override
  public java.util.Optional<org.springframework.core.io.Resource> seekableResource(String key){

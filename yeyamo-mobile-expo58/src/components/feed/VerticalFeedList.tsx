@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, RefreshControl, Text, View } from 'react-native';
 import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import type { ListRenderItemInfo, ViewToken } from 'react-native';
 import { FeedShareSheet } from './FeedShareSheet';
 import { SponsoredFeedCard } from './SponsoredFeedCard';
@@ -10,14 +10,18 @@ import { useTrackAdImpression } from '@/features/ads/useAds';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useConversations, useResolveOutingGroup, useSendMessage } from '@/features/chat/useChat';
 import { useLikePost } from '@/features/feed/useFeed';
+import { feedService } from '@/features/feed/feed.service';
 import { isSponsoredFeedItem, type FeedItem, type FeedPost } from '@/features/feed/types';
 import { useCurrentViewerContentIdentity, useFollowActions } from '@/features/social/useSocial';
-import { traceFeedRuntime, traceMessageRuntime, traceSocialRuntime } from '@/features/social/social.runtime-trace';
+import { traceFeedRuntime, traceInteractionRuntime, traceMessageRuntime, traceSocialRuntime } from '@/features/social/social.runtime-trace';
 import { resolveFeedAuthorNavigation } from '@/features/feed/feed.identity';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { getUserMessage } from '@/services/api/errors';
+import { useAppIsActive } from '@/hooks/useAppIsActive';
 import type { AppApiError, EntityId } from '@/types/api.types';
 import { Button } from '@/components/ui/Button';
 import { CommentsThread } from '@/components/comments/CommentsThread';
+import { FeedReportSheet } from './FeedReportSheet';
 
 type VerticalFeedListProps = {
   posts: FeedItem[];
@@ -42,11 +46,16 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const [savedPostIds, setSavedPostIds] = useState<Set<EntityId>>(
     () => new Set(posts.filter((post) => !isSponsoredFeedItem(post) && post.is_saved).map((post) => post.id)),
   );
+  // Miroir synchrone de savedPostIds. `toggleSaved` doit lire l'etat courant
+  // sans dependre de sa valeur, sinon il est recree a chaque enregistrement et
+  // invalide `renderItem` pour toute la liste (cf. RAPPORT_15 D4, cause 3).
+  const savedPostIdsRef = useRef(savedPostIds);
   const [followedAuthorIds, setFollowedAuthorIds] = useState<Set<EntityId>>(new Set());
   const [hiddenPostIds, setHiddenPostIds] = useState<Set<EntityId>>(new Set());
   const [interestedPostIds, setInterestedPostIds] = useState<Set<EntityId>>(new Set());
   const [playbackRates, setPlaybackRates] = useState<Record<string, number>>({});
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
+  const [reportPost, setReportPost] = useState<FeedPost | null>(null);
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
   const { mutate: toggleLike } = useLikePost();
   const { follow, unfollow } = useFollowActions();
@@ -60,6 +69,17 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     () => posts.filter((post) => isSponsoredFeedItem(post) || !hiddenPostIds.has(post.id)),
     [hiddenPostIds, posts],
   );
+
+  // Les onglets d'expo-router restent montes quand on en change : sans garde de
+  // focus, `activeIndex` ne bouge pas en quittant le Feed, `shouldPlay` reste
+  // vrai et la video continue de jouer, son compris (cf. RAPPORT_15 D1).
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setIsScreenFocused(true);
+    return () => setIsScreenFocused(false);
+  }, []));
+  const appIsActive = useAppIsActive();
+  const feedActive = isScreenFocused && appIsActive;
 
   useEffect(() => {
     setFollowedAuthorIds(new Set(posts
@@ -157,14 +177,40 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     }
   }, [follow, followedAuthorIds, isDemo, unfollow, viewer, viewerAuthUserId]);
 
-  const toggleSaved = useCallback((postId: EntityId) => {
-    setSavedPostIds((current) => {
-      const next = new Set(current);
-      if (next.has(postId)) next.delete(postId);
-      else next.add(postId);
-      return next;
-    });
+  const applySaved = useCallback((postId: EntityId, saved: boolean) => {
+    const next = new Set(savedPostIdsRef.current);
+    if (saved) next.add(postId);
+    else next.delete(postId);
+    savedPostIdsRef.current = next;
+    setSavedPostIds(next);
   }, []);
+
+  /**
+   * L'enregistrement n'etait qu'un etat local : il etait perdu au rechargement
+   * du Feed alors que `PUT/DELETE /interactions/posts/{id}/favorite` existe et
+   * que l'ecran de detail l'appelle deja (cf. RAPPORT_15, constat 11).
+   */
+  const toggleSaved = useCallback((postId: EntityId) => {
+    const wasSaved = savedPostIdsRef.current.has(postId);
+    applySaved(postId, !wasSaved);
+    if (isDemo) return;
+    traceInteractionRuntime('SAVE_REQUEST', {
+      flow: 'save', postId: String(postId), viewerUserId: viewerAuthUserId, beforeSaved: wasSaved,
+    });
+    void feedService.toggleSave(postId, wasSaved)
+      .then(() => traceInteractionRuntime('SAVE_RESPONSE', {
+        flow: 'save', postId: String(postId), viewerUserId: viewerAuthUserId, afterSaved: !wasSaved,
+      }))
+      .catch((error: unknown) => {
+        const apiError = error as AppApiError;
+        traceInteractionRuntime('SAVE_ROLLBACK', {
+          flow: 'save', postId: String(postId), viewerUserId: viewerAuthUserId,
+          restoredSaved: wasSaved, status: apiError.status ?? null, serverCode: apiError.code ?? null,
+        });
+        applySaved(postId, wasSaved);
+        Alert.alert('Enregistrement impossible', getUserMessage(error));
+      });
+  }, [applySaved, isDemo, viewerAuthUserId]);
 
   const handleOpenOutingGroup = useCallback(async (post: FeedPost) => {
     const outingId = post.reference_type === 'EVENT' ? post.reference_id : null;
@@ -188,7 +234,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
 
   const renderItem = useCallback(({ item, index }: ListRenderItemInfo<FeedItem>) => {
     if (isSponsoredFeedItem(item)) {
-      return <SponsoredFeedCard item={item} height={itemHeight} isActive={index === activeIndex} bottomOverlayInset={bottomOverlayInset} />;
+      return <SponsoredFeedCard item={item} height={itemHeight} isActive={feedActive && index === activeIndex} bottomOverlayInset={bottomOverlayInset} />;
     }
     const navigation = resolveFeedAuthorNavigation(viewer, {
       authUserId: item.author_auth_user_id,
@@ -198,7 +244,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       post={item}
       height={itemHeight}
       bottomOverlayInset={bottomOverlayInset}
-      isActive={index === activeIndex}
+      isActive={feedActive && index === activeIndex}
       isFollowing={Boolean(item.author_profile_id && followedAuthorIds.has(item.author_profile_id))}
       canFollow={!navigation.isOwnPost && navigation.profileId !== null}
       isSaved={savedPostIds.has(item.id)}
@@ -219,7 +265,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       onSave={() => toggleSaved(item.id)}
       onOpenOutingGroup={item.reference_type === 'EVENT' && item.reference_id ? () => void handleOpenOutingGroup(item) : undefined}
     />;
-  }, [activeIndex, bottomOverlayInset, followedAuthorIds, handleAuthorPress, handleFollow, handleOpenOutingGroup, itemHeight, playbackRates, savedPostIds, toggleLike, toggleSaved, viewer]);
+  }, [activeIndex, bottomOverlayInset, feedActive, followedAuthorIds, handleAuthorPress, handleFollow, handleOpenOutingGroup, itemHeight, playbackRates, savedPostIds, toggleLike, toggleSaved, viewer]);
 
   return (
     <View className="flex-1" onLayout={(event) => setItemHeight(Math.round(event.nativeEvent.layout.height))}>
@@ -298,6 +344,18 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
           setSharePost(null);
           setHiddenPostIds((current) => new Set(current).add(postId));
         }}
+        onReport={() => {
+          if (!sharePost) return;
+          const target = sharePost;
+          setSharePost(null);
+          setReportPost(target);
+        }}
+      />
+
+      <FeedReportSheet
+        visible={Boolean(reportPost)}
+        post={reportPost}
+        onClose={() => setReportPost(null)}
       />
 
       <Modal visible={Boolean(commentsPostId)} transparent animationType="slide" onRequestClose={() => setCommentsPostId(null)}>

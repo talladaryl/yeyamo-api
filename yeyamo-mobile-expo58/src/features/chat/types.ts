@@ -10,6 +10,18 @@ export interface Conversation {
   last_message: ChatMessage | null;
   unread_count: number;
   updated_at: string;
+  /** Active members as counted by the server, viewer included. */
+  member_count?: number;
+  /** Auth id of the group owner, for the administrator badge. */
+  owner_id?: string;
+  /** Role per auth id, in the order the server returned members. */
+  member_roles?: Record<string, 'OWNER' | 'ADMIN' | 'MEMBER'>;
+  /**
+   * Every active member including the viewer, in the server's order
+   * (OWNER first, then by arrival). `participants` excludes the viewer and is
+   * kept for the existing direct-conversation screens.
+   */
+  members?: UserSummary[];
 }
 
 export interface ChatMessage {

@@ -88,8 +88,9 @@ export default function FeedScreen() {
           </View>
         </View>
         <View />
+        {/* L'actualisation passe uniquement par le tirer-pour-actualiser du
+            RefreshControl de VerticalFeedList, qui appelle deja feed.refetch(). */}
         <View className="flex-row items-center gap-2">
-          <TouchableOpacity onPress={() => void feed.refetch()} className="h-11 w-11 items-center justify-center" activeOpacity={0.75} accessibilityLabel="Actualiser le feed"><Icon name="refresh" size={24} color="#FFFFFF" /></TouchableOpacity>
           <TouchableOpacity onPress={() => router.push('/(explore)/search')} className="h-11 w-11 items-center justify-center" activeOpacity={0.75} accessibilityLabel="Rechercher"><Icon name="search" size={27} color="#FFFFFF" /></TouchableOpacity>
           <TouchableOpacity onPress={() => router.push('/(social-graph)/passport')} className="h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-[#EF4444]" style={{ shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 5, elevation: 5 }} activeOpacity={0.8} accessibilityLabel="Ouvrir le Passport Yeyamo"><Icon name="id-card-outline" size={23} color="#FFFFFF" /></TouchableOpacity>
         </View>

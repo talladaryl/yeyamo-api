@@ -53,7 +53,10 @@ export function StoriesList({ stories, currentUserId, overlay = false }: Stories
                 size={64}
               />
               <Text className="mt-1 max-w-[68px] text-xs" style={{ color: overlay ? '#FFFFFF' : colors.text }} numberOfLines={1}>
-                {isOwn ? 'Votre story' : item.author.username}
+                {/* display_name, not username: story.api.ts fills username
+                    with the author's UUID, so the rail used to show a raw
+                    identifier (same defect as S1 in CommentItem). */}
+                {isOwn ? 'Votre story' : (item.author.display_name?.trim() || 'Utilisateur')}
               </Text>
             </View>
           );

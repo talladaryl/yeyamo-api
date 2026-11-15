@@ -132,7 +132,8 @@ public class MessagingApplicationService {
     public ConversationView get(String actor, UUID id) {
         ConversationEntity c = conversation(id);
         activeMember(id, actor);
-        return ConversationView.from(c, members.findByConversationId(id));
+        return ConversationView.from(c, members.findByConversationId(id),
+                members.countByConversationIdAndStatus(id, MemberStatus.ACTIVE));
     }
 
     @Transactional(readOnly = true)
@@ -147,6 +148,19 @@ public class MessagingApplicationService {
     }
 
     public ConversationView addMember(String actor, UUID id, String user, String correlation) {
+        return addMemberWithRole(actor, id, user, MemberRole.MEMBER, correlation);
+    }
+
+    /**
+     * Adds a member with an explicit role, idempotently.
+     *
+     * <p>Used by the outing-group reconciliation, which has to be able to
+     * restore an organizer as {@code OWNER} and not only as a plain member.
+     * Re-running it on someone already active changes nothing and raises
+     * nothing, so replaying a Kafka message or two clients opening the group at
+     * once are both harmless.</p>
+     */
+    public ConversationView addMemberWithRole(String actor, UUID id, String user, MemberRole role, String correlation) {
         ConversationEntity c = conversation(id);
         ensureGroup(c);
         ConversationMemberEntity admin = activeMember(id, actor);
@@ -154,20 +168,16 @@ public class MessagingApplicationService {
             throw error("FORBIDDEN", "Administrator role required");
         }
         List<ConversationMemberEntity> current = members.findByConversationId(id);
-        if (current.stream().filter(x -> x.getStatus() == MemberStatus.ACTIVE).count() >= groupMax) {
-            throw error("TOO_MANY_MEMBERS", "Group member limit exceeded");
-        }
         var existing = members.findByConversationIdAndUserId(id, user);
         if (existing.isPresent() && existing.get().getStatus() == MemberStatus.ACTIVE) {
             return ConversationView.from(c, current);
         }
-        ConversationMemberEntity added;
-        if (existing.isPresent()) {
-            added = existing.get();
-            added = members.save(ConversationMemberEntity.active(id, user, MemberRole.MEMBER));
-        } else {
-            added = members.save(ConversationMemberEntity.active(id, user, MemberRole.MEMBER));
+        // Checked only when a member is really about to be added, so a
+        // no-op re-add on a full group does not fail.
+        if (current.stream().filter(x -> x.getStatus() == MemberStatus.ACTIVE).count() >= groupMax) {
+            throw error("TOO_MANY_MEMBERS", "Group member limit exceeded");
         }
+        ConversationMemberEntity added = members.save(ConversationMemberEntity.active(id, user, role));
         events.publish("messaging.member.added", id.toString(), actor, correlation, List.of(user), Map.of("conversationId", id, "userId", user, "actorId", actor), MemberView.from(added));
         return ConversationView.from(c, members.findByConversationId(id));
     }
@@ -335,7 +345,9 @@ public class MessagingApplicationService {
         Map<UUID, Long> unread = messages.countUnreadForViewer(actor, MemberStatus.ACTIVE, ids).stream()
                 .collect(java.util.stream.Collectors.toMap(row -> (UUID) row[0], row -> ((Number) row[1]).longValue()));
         log.info("event=CONVERSATION_PARTICIPANTS_RESOLVED actorId={} conversationCount={} participantCount={}", actor, rows.size(), memberIds.values().stream().mapToInt(List::size).sum());
-        return rows.stream().map(row -> new ConversationSummary(row.id(), row.type(), row.title(), row.role(), row.updatedAt(), row.lastMessagePreview(), row.lastMessageAt(), memberIds.getOrDefault(row.id(), List.of()), unread.getOrDefault(row.id(), 0L))).toList();
+        Map<UUID, Long> memberCounts = members.countActiveByConversationIds(ids, MemberStatus.ACTIVE).stream()
+                .collect(java.util.stream.Collectors.toMap(row -> (UUID) row[0], row -> ((Number) row[1]).longValue()));
+        return rows.stream().map(row -> new ConversationSummary(row.id(), row.type(), row.title(), row.role(), row.updatedAt(), row.lastMessagePreview(), row.lastMessageAt(), memberIds.getOrDefault(row.id(), List.of()), unread.getOrDefault(row.id(), 0L), memberCounts.getOrDefault(row.id(), 0L).intValue())).toList();
     }
 
     private MessageView view(MessageEntity message) {

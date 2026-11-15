@@ -12,9 +12,34 @@ public final class MessagingDtos {
 
     public record SendMessage(String clientMessageId, MessageType type, String body, List<UUID> attachmentIds, UUID replyToMessageId) {}
 
-    public record ConversationView(UUID id, ConversationType type, String title, String ownerId, Instant createdAt, Instant updatedAt, UUID lastMessageId, String lastMessagePreview, Instant lastMessageAt, List<MemberView> members) {
+    public record ConversationView(UUID id, ConversationType type, String title, String ownerId, Instant createdAt, Instant updatedAt, UUID lastMessageId, String lastMessagePreview, Instant lastMessageAt, List<MemberView> members, int memberCount) {
+        /**
+         * Members are ordered OWNER first, then by arrival, so the mobile group
+         * screen can show the administrator at the top without re-sorting, and
+         * {@code memberCount} is the size of that active list.
+         *
+         * <p>Prefer {@link #from(ConversationEntity, List, long)} where a
+         * counted total is available: this overload derives the count from the
+         * list it is given, which is only correct when that list is complete.</p>
+         */
         public static ConversationView from(ConversationEntity c, List<ConversationMemberEntity> members) {
-            return new ConversationView(c.getId(), c.getType(), c.getTitle(), c.getOwnerId(), c.getCreatedAt(), c.getUpdatedAt(), c.getLastMessageId(), c.getLastMessagePreview(), c.getLastMessageAt(), members.stream().filter(member -> member.getStatus() == MemberStatus.ACTIVE).map(MemberView::from).toList());
+            List<MemberView> active = activeOrdered(members);
+            return from(c, members, active.size());
+        }
+
+        public static ConversationView from(ConversationEntity c, List<ConversationMemberEntity> members, long memberCount) {
+            return new ConversationView(c.getId(), c.getType(), c.getTitle(), c.getOwnerId(), c.getCreatedAt(), c.getUpdatedAt(), c.getLastMessageId(), c.getLastMessagePreview(), c.getLastMessageAt(), activeOrdered(members), (int) memberCount);
+        }
+
+        private static List<MemberView> activeOrdered(List<ConversationMemberEntity> members) {
+            return members.stream()
+                    .filter(member -> member.getStatus() == MemberStatus.ACTIVE)
+                    .sorted(java.util.Comparator
+                            .comparing((ConversationMemberEntity member) -> member.getRole() == MemberRole.OWNER ? 0 : 1)
+                            .thenComparing(ConversationMemberEntity::getJoinedAt,
+                                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                    .map(MemberView::from)
+                    .toList();
         }
     }
 
@@ -22,7 +47,7 @@ public final class MessagingDtos {
     public record InboxConversationRow(UUID id, ConversationType type, String title, MemberRole role, Instant updatedAt, String lastMessagePreview, Instant lastMessageAt) {}
 
     /** Inbox contract deliberately carries auth-subject member ids for one mobile identity-batch resolution. */
-    public record ConversationSummary(UUID id, ConversationType type, String title, MemberRole role, Instant updatedAt, String lastMessagePreview, Instant lastMessageAt, List<String> memberIds, long unreadCount) {}
+    public record ConversationSummary(UUID id, ConversationType type, String title, MemberRole role, Instant updatedAt, String lastMessagePreview, Instant lastMessageAt, List<String> memberIds, long unreadCount, int memberCount) {}
 
     public record MemberView(String userId, MemberRole role, MemberStatus status, Instant joinedAt, Instant leftAt, UUID lastReadMessageId, Instant lastReadAt) {
         public static MemberView from(ConversationMemberEntity m) {

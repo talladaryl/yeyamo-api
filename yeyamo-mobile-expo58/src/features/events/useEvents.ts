@@ -30,6 +30,10 @@ export function useEventDetail(eventId: EntityId) {
     queryFn: () => isDemo
       ? Promise.resolve(mockEvents.find((event) => String(event.id) === String(eventId)) ?? mockEvents[0])
       : eventsApi.detail(eventId),
+    // Les 3 tentatives par defaut de React Query s'appliquaient aussi a un 403
+    // `EVENT_PRIVATE` et a un 404, ou elles ne peuvent rien changer : elles ne
+    // retardaient que l'affichage du bon message (cf. RAPPORT_15 D3).
+    retry: (failureCount, error) => (error.status ?? 0) >= 500 && failureCount < 2,
   });
 }
 

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { YeyamoFormFooter } from '@/components/forms/YeyamoFormFooter';
 import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
+import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { YeyamoFormStep } from '@/components/forms/YeyamoFormStep';
 import { Button } from '@/components/ui/Button';
@@ -14,7 +15,7 @@ import type { Event } from '@/features/events/types';
 import { postApi } from '@/features/post/post.api';
 import { toMediaFormData } from '@/features/media/media.utils';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { normalizeApiError } from '@/services/api/errors';
+import { getUserMessage } from '@/services/api/errors';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
 import { createIdempotencyKey } from '@/services/api/contracts';
 
@@ -99,7 +100,7 @@ export default function EventReviewScreen() {
       resetEventForm();
     } catch (submissionError) {
       traceCreateRuntime('OUTING_CREATE_ERROR', { flow: 'outing', errorType: submissionError instanceof Error ? submissionError.name : 'UnknownError' });
-      setError(normalizeApiError(submissionError).message);
+      setError(getUserMessage(submissionError));
     } finally {
       setIsSubmitting(false);
     }
@@ -118,12 +119,14 @@ export default function EventReviewScreen() {
     </View></YeyamoFormScreen>;
   }
 
-  return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel="Créer la sortie" loading={isSubmitting} disabled={isSubmitting} />}>
+  return <YeyamoFormScreen
+    banner={<InlineErrorBanner message={error} onDismiss={() => setError(null)} onRetry={() => { setError(null); void submit(); }} />}
+    footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel="Créer la sortie" loading={isSubmitting} disabled={isSubmitting} />}>
     <YeyamoFormProgress currentStep={5} totalSteps={5} label="Créer une sortie" />
     <YeyamoFormStep title="Vérifiez votre sortie" description="Vous pouvez revenir sur chaque section pour la modifier avant de créer la sortie.">
       <View className="gap-4">
         {eventForm.cover_image_url ? <Image source={{ uri: eventForm.cover_image_url }} style={{ width: '100%', height: 180, borderRadius: 16 }} contentFit="cover" /> : null}
-        {error ? <View className="rounded-xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.accentSoft }}><Text className="text-sm" style={{ color: colors.text }}>{error}</Text></View> : null}
+        {/* Shown by the fixed InlineErrorBanner above the scroll area. */}
         <SummaryCard title="Activité" editLabel="Modifier l’activité" onPress={() => router.push('/(create)/event')}>
           <SummaryRow label="Titre" value={eventForm.title || '—'} /><SummaryRow label="Description" value={eventForm.description || 'Aucune description'} />
         </SummaryCard>

@@ -79,9 +79,12 @@ export default function ChatInfoScreen() {
 
   const isGroup = conversation.type === 'group';
   const isPartner = conversation.type === 'partner';
+  // Counted server-side; participants excludes the viewer and is one short.
+  const memberTotal = conversation.member_count
+    ?? (conversation.members?.length ?? conversation.participants.length + (conversation.type === 'group' ? 1 : 0));
   const displayName = isGroup ? conversation.group_name : conversation.participant?.display_name;
   const subtitle = isGroup
-    ? `Groupe · ${conversation.participants.length} membres`
+    ? `Groupe · ${memberTotal} ${memberTotal > 1 ? 'membres' : 'membre'}`
     : isPartner
       ? 'Partenaire · En ligne'
       : 'En ligne';
@@ -133,20 +136,32 @@ export default function ChatInfoScreen() {
           <View className="mx-4 mt-5 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
             <View className="flex-row items-center justify-between px-4 py-4">
               <Text className="text-sm font-bold" style={{ color: colors.text }}>Membres</Text>
-              <Text className="text-xs" style={{ color: colors.textSecondary }}>{conversation.participants.length}</Text>
+              <Text className="text-xs" style={{ color: colors.textSecondary }}>{memberTotal}</Text>
             </View>
-            {conversation.participants.map((participant, index) => (
-              <View key={participant.id}>
-                {index ? <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} /> : null}
-                <View className="flex-row items-center px-4 py-3">
-                  <Avatar uri={participant.avatar_url} displayName={participant.display_name} size={38} />
-                  <View className="ml-3 flex-1">
-                    <Text className="text-sm font-semibold" style={{ color: colors.text }}>{participant.display_name}</Text>
-                    <Text className="text-xs" style={{ color: colors.textSecondary }}>@{participant.username}</Text>
+            {/* members, not participants: participants excludes the viewer, so
+                the organizer looking at their own group never saw themselves —
+                nor the Administrateur badge. The order is the server's:
+                OWNER first, then by arrival. */}
+            {(conversation.members?.length ? conversation.members : conversation.participants).map((participant, index) => {
+              const role = conversation.member_roles?.[String(participant.id)]
+                ?? (String(participant.id) === String(conversation.owner_id) ? 'OWNER' : 'MEMBER');
+              return (
+                <View key={participant.id}>
+                  {index ? <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} /> : null}
+                  <View className="flex-row items-center px-4 py-3">
+                    <Avatar uri={participant.avatar_url} displayName={participant.display_name} size={38} />
+                    <View className="ml-3 flex-1">
+                      <Text className="text-sm font-semibold" style={{ color: colors.text }}>{participant.display_name}</Text>
+                    </View>
+                    {role === 'OWNER' ? (
+                      <View className="rounded-xl px-2 py-1" style={{ backgroundColor: '#E0E7FF' }}>
+                        <Text className="text-xs font-bold" style={{ color: '#3730A3' }}>Administrateur</Text>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : null}
 

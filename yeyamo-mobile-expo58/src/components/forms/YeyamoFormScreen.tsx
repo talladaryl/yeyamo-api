@@ -5,6 +5,11 @@ import { useThemeStore } from '@/features/theme/theme.store';
 
 type YeyamoFormScreenProps = {
   children: ReactNode;
+  /**
+   * Fixed content between the header and the scroll area — used for the error
+   * banner, which must never scroll out of sight nor sit under the keyboard.
+   */
+  banner?: ReactNode;
   footer?: ReactNode;
   contentContainerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
@@ -15,6 +20,7 @@ type YeyamoFormScreenProps = {
 /** Stable keyboard-safe shell used by authenticated screens with a Stack header. */
 export function YeyamoFormScreen({
   children,
+  banner,
   footer,
   contentContainerStyle,
   style,
@@ -59,6 +65,7 @@ export function YeyamoFormScreen({
       keyboardVerticalOffset={keyboardVerticalOffset}
     >
       <SafeAreaView edges={['bottom']} className="flex-1" style={[{ backgroundColor: colors.background }, style]}>
+        {banner}
         {content}
         {footer ? <View style={{ backgroundColor: colors.background, borderTopColor: colors.border, borderTopWidth: 1, marginBottom: footerKeyboardOffset }}>{footer}</View> : null}
       </SafeAreaView>

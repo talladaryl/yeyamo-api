@@ -14,6 +14,8 @@ interface BackendConversation {
   lastMessageAt: string | null;
   memberIds?: string[];
   unreadCount?: number;
+  /** Active members counted server-side; not the length of a possibly partial list. */
+  memberCount?: number;
 }
 
 interface BackendConversationView extends BackendConversation {
@@ -21,7 +23,8 @@ interface BackendConversationView extends BackendConversation {
 }
 
 type BackendConversationPayload = BackendConversation & {
-  members?: { userId: string }[];
+  members?: { userId: string; role?: 'OWNER' | 'ADMIN' | 'MEMBER' }[];
+  ownerId?: string | null;
 };
 
 interface BackendReplyPreview {
@@ -123,6 +126,8 @@ function mapConversation(
   const participants = activeMemberIds
     .filter((memberId) => memberId !== viewerAuthUserId)
     .map((memberId) => userForAuthId(memberId, identities));
+  // Kept in the order the server sent: OWNER first, then by arrival.
+  const allMembers = activeMemberIds.map((memberId) => userForAuthId(memberId, identities));
   const participant = conversation.type === 'DIRECT'
     ? userForAuthId(peerAuthUserId ?? 'unavailable', identities)
     : null;
@@ -150,6 +155,14 @@ function mapConversation(
     last_message: lastMessage,
     unread_count: conversation.unreadCount ?? 0,
     updated_at: conversation.updatedAt,
+    // The server counts every active member. `participants` excludes the
+    // viewer, so its length is always one short for a group.
+    member_count: conversation.memberCount,
+    owner_id: conversation.ownerId ?? undefined,
+    member_roles: conversation.members
+      ? Object.fromEntries(conversation.members.map((member) => [member.userId, member.role ?? 'MEMBER']))
+      : undefined,
+    members: allMembers,
   };
 }
 

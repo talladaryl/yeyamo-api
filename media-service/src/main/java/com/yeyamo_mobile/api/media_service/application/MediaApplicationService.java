@@ -26,16 +26,36 @@ public class MediaApplicationService{
     52428800L,524288000L,26214400L,26214400L,104857600L,52428800L,262144000L,1073741824L),
    new AudioTranscodingService(false,"ffmpeg",60L));}
 
+ /**
+  * What an upload call did, so the REST layer can answer {@code 201} for a
+  * creation and {@code 200} for a reuse or a repair.
+  *
+  * @param created {@code true} only when a new media row was inserted.
+  */
+ public record UploadOutcome(MediaAsset media,boolean created){}
+
  // ---- Upload (original path — no usageType) --------------------------------
  @Transactional
  public MediaAsset upload(String ownerId,String filename,String contentType,byte[] bytes,
    String altText,String aggregateType,String aggregateId,String correlationId){
-  return upload(ownerId,filename,contentType,bytes,altText,aggregateType,aggregateId,
-   correlationId,null,false,null,null,null,null,null,null);}
+  return uploadWithOutcome(ownerId,filename,contentType,bytes,altText,aggregateType,aggregateId,
+   correlationId,null,false,null,null,null,null,null,null).media();}
 
  // ---- Upload (extended path — with usageType and rights metadata) ----------
  @Transactional
  public MediaAsset upload(
+   String ownerId,String filename,String contentType,byte[] bytes,
+   String altText,String aggregateType,String aggregateId,String correlationId,
+   MediaUsageType usageType,boolean isArtisan,
+   String copyrightOwner,String licenseType,String usagePermission,
+   Boolean attributionRequired,ConsentStatus consentStatus,String consentRecordId){
+  return uploadWithOutcome(ownerId,filename,contentType,bytes,altText,aggregateType,aggregateId,
+   correlationId,usageType,isArtisan,copyrightOwner,licenseType,usagePermission,
+   attributionRequired,consentStatus,consentRecordId).media();}
+
+ /** Same contract as {@link #upload}, and also reports whether a media was created. */
+ @Transactional
+ public UploadOutcome uploadWithOutcome(
    String ownerId,String filename,String contentType,byte[] bytes,
    String altText,String aggregateType,String aggregateId,String correlationId,
    MediaUsageType usageType,boolean isArtisan,
@@ -52,13 +72,20 @@ public class MediaApplicationService{
   if(effectiveType==MediaType.DOCUMENT||effectiveType==MediaType.CERTIFICATE){
    policy.validateDocumentMime(contentType);}
 
-  // 4. Quota check (before any storage)
-  quota.checkAndEnforce(ownerId, isArtisan, effectiveType, usageType, bytes.length);
-
-  // 5. Dedup check
+  // 4. Idempotence — before the quota check and before any storage.
+  //
+  // Placed ahead of the quota deliberately: reusing a media the owner has
+  // already uploaded consumes no new storage, so an owner sitting at their
+  // daily ceiling must still be able to reuse one of their own videos in a
+  // story. Enforcing the quota first would answer QUOTA_EXCEEDED for a request
+  // that stores nothing.
   String checksum = sha256(bytes);
-  if(repository.existsByChecksumAndOwnerId(checksum,ownerId))
-   throw new MediaException("MEDIA_DUPLICATE","This media was already uploaded");
+  String storageVisibility = storageVisibility(effectiveType);
+  UploadOutcome reused = reuseOrRepair(checksum,ownerId,storageVisibility,effectiveType,bytes,contentType,correlationId);
+  if(reused!=null) return reused;
+
+  // 5. Quota check (before any storage)
+  quota.checkAndEnforce(ownerId, isArtisan, effectiveType, usageType, bytes.length);
 
   // 6. Audio transcoding (best-effort, non-blocking failure)
   byte[] finalBytes = bytes;
@@ -67,11 +94,20 @@ public class MediaApplicationService{
    AudioTranscodingService.TranscodeResult result = transcoding.transcode(bytes,contentType);
    finalBytes = result.bytes();
    finalContentType = result.contentType();
-   if(result.transcoded()) checksum = sha256(finalBytes);}
+   if(result.transcoded()){
+    // The row carries the checksum of the bytes actually stored, so the
+    // idempotence lookup has to be repeated on the transcoded fingerprint:
+    // the first lookup used the fingerprint of the file as uploaded, which is
+    // not what a previous upload of the same source file left in the database.
+    // Still before any storage.
+    checksum = sha256(finalBytes);
+    UploadOutcome reusedTranscoded =
+      reuseOrRepair(checksum,ownerId,storageVisibility,effectiveType,finalBytes,finalContentType,correlationId);
+    if(reusedTranscoded!=null) return reusedTranscoded;
+   }}
 
   // 7. Store original (or transcoded) file
   String safeFilename = safe(filename);
-  String storageVisibility = storageVisibility(effectiveType);
   String originalKey = key(storageVisibility,"originals", safeFilename);
   String stored = null, thumbKey = null;
 
@@ -112,7 +148,7 @@ public class MediaApplicationService{
    // 11. Record quota after successful upload
    quota.recordUpload(ownerId,effectiveType,finalBytes.length);
 
-   return media;
+   return new UploadOutcome(media,true);
 
   }catch(RuntimeException failure){
    if(thumbKey!=null)safeDelete(thumbKey);
@@ -122,6 +158,70 @@ public class MediaApplicationService{
     correlationId,ownerId);
    throw failure;
   }
+ }
+
+ /**
+  * Resolves an upload that the owner has already performed, byte for byte.
+  *
+  * <p>Three outcomes:</p>
+  * <ul>
+  *   <li>nothing live matches — returns {@code null}, and the caller creates;</li>
+  *   <li>a match whose storage visibility differs from the one this upload
+  *       resolves to — {@code 409 MEDIA_DUPLICATE_VISIBILITY_MISMATCH}. The
+  *       visibility of an existing media is never changed, because the object
+  *       would have to move between the public and the private bucket while
+  *       URLs already handed out keep pointing at the old one;</li>
+  *   <li>a match with the same visibility — reused, after repairing its bytes
+  *       if the file behind the row has gone.</li>
+  * </ul>
+  *
+  * <p>Neither branch records quota or emits a creation event: nothing is
+  * created, and the owner is not charged twice for one file.</p>
+  */
+ private UploadOutcome reuseOrRepair(String checksum,String ownerId,String storageVisibility,
+   MediaType effectiveType,byte[] bytes,String contentType,String correlationId){
+  MediaAsset existing=repository.findActiveByChecksumAndOwnerId(checksum,ownerId).orElse(null);
+  if(existing==null) return null;
+
+  String existingVisibility=storageVisibility(existing.getType());
+  if(!existingVisibility.equals(storageVisibility)){
+   throw new MediaException("MEDIA_DUPLICATE_VISIBILITY_MISMATCH",
+     "This media was already uploaded with a different visibility",
+     Map.of("existingMediaId",existing.getId().toString()));
+  }
+
+  if(storage.exists(existing.getStorageKey())){
+   log.info("event=MEDIA_UPLOAD_DEDUPLICATED mediaId={} ownerId={}",existing.getId(),ownerId);
+   return new UploadOutcome(existing,false);
+  }
+
+  // The row says the media is usable but its bytes are gone — the state left
+  // behind when media were written outside the mounted volume. The same upload
+  // is the repair: rewrite at the original key so every URL already handed out
+  // keeps working.
+  log.warn("event=MEDIA_CONTENT_REPAIRED mediaId={}",existing.getId());
+  storage.overwrite(existing.getStorageKey(),new ByteArrayInputStream(bytes),bytes.length,contentType);
+
+  String thumbKey=null;
+  try{
+   ThumbnailStrategy strategy=thumbnails.stream().filter(t->t.supports(effectiveType)).findFirst().orElseThrow();
+   ThumbnailStrategy.Thumbnail thumb=strategy.generate(bytes,contentType);
+   thumbKey=existing.getThumbnailKey()!=null
+     ? existing.getThumbnailKey()
+     : key(storageVisibility,"thumbnails",existing.getId()+".jpg");
+   storage.overwrite(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+   existing.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
+  }catch(Exception thumbnailFailure){
+   // The original is back, which is what the viewer needs; a missing thumbnail
+   // is recoverable later by the startup backfill.
+   existing.readyWithoutThumbnail(thumbnailFailure.getMessage(),existing.getDurationMs());
+   log.warn("Thumbnail regeneration failed while repairing media {}: {}",existing.getId(),thumbnailFailure.getMessage());
+  }
+
+  MediaAsset repaired=repository.save(existing);
+  outbox.append(repaired.getThumbnailStatus()==ThumbnailStatus.READY?"media.ready":"media.thumbnail_failed",
+    repaired,correlationId,ownerId);
+  return new UploadOutcome(repaired,false);
  }
 
  @Transactional(readOnly=true)

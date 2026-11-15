@@ -32,6 +32,7 @@ import { traceMessageRuntime, traceSocialRuntime } from '@/features/social/socia
 import { useChatStore } from '@/features/chat/chat.store';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { useNetworkStore } from '@/features/network/network.store';
+import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { OfflineBanner } from '@/components/network/OfflineBanner';
 import { StartupSplash } from '@/components/onboarding/StartupSplash';
 import { interestsApi } from '@/features/interests/interests.api';
@@ -53,6 +54,14 @@ const queryClient = new QueryClient({
 export const unstable_settings = {
   initialRouteName: 'index',
 };
+
+/**
+ * Plafond des reprises automatiques de l'amorcage pays par session. Au-dela,
+ * seule la reprise manuelle de l'ecran « Creer » reste possible : c'est ce qui
+ * garantit qu'un serveur durablement en panne ne declenche pas une boucle de
+ * requetes, meme si le reseau ou le premier plan oscillent.
+ */
+const MAXIMUM_AUTOMATIC_COUNTRY_RETRIES = 3;
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return <AppErrorScreen error={error} onRetry={retry} />;
@@ -102,8 +111,19 @@ function RootNavigator() {
   const applyCountryProfile = useCountryStore((state) => state.applyProfilePreferences);
   const setCountryProfileLoading = useCountryStore((state) => state.setProfileLoading);
   const markCountryConfigurationUnavailable = useCountryStore((state) => state.markConfigurationUnavailable);
+  const countryBootstrapAttempt = useCountryStore((state) => state.bootstrapAttempt);
+  const retryCountryBootstrap = useCountryStore((state) => state.retryCountryBootstrap);
+  const isNetworkConnected = useNetworkStore((state) => state.isConnected);
+  const appIsActive = useAppIsActive();
   const previousAuthUserId = useRef<string | null>(null);
-  const countryProfileBootstrapUserId = useRef<string | null>(null);
+  // Verrou de l'amorcage profil : la cle porte la paire
+  // (identifiant authentifie, bootstrapAttempt). Une meme tentative ne relance
+  // donc jamais /users/me, mais une reprise volontaire le peut.
+  const countryProfileBootstrapKey = useRef<string | null>(null);
+  // Reprises automatiques apres COUNTRY_ERROR, bornees par session.
+  const countryAutoRetries = useRef(0);
+  const previousNetworkConnected = useRef<boolean | null>(null);
+  const previousAppIsActive = useRef(true);
   const backendSessionEligible = sessionMode !== 'backend'
     || Boolean(user && (!user.email || user.email_verified));
 
@@ -263,15 +283,19 @@ function RootNavigator() {
   // selection only avoids a blank UI while the profile request is in flight.
   useEffect(() => {
     if (!isAuthenticated) {
-      countryProfileBootstrapUserId.current = null;
+      countryProfileBootstrapKey.current = null;
+      countryAutoRetries.current = 0;
       return;
     }
     if (!isHydrated || !isCountryHydrated || useAuthStore.getState().sessionMode !== 'backend') return;
     const authenticatedUserId = user?.id ? String(user.id) : null;
-    if (!authenticatedUserId || countryProfileBootstrapUserId.current === authenticatedUserId) return;
-    // Resolve the profile country once per authenticated identity. Country
-    // configuration state changes must never restart /users/me indefinitely.
-    countryProfileBootstrapUserId.current = authenticatedUserId;
+    const bootstrapKey = `${authenticatedUserId}#${countryBootstrapAttempt}`;
+    if (!authenticatedUserId || countryProfileBootstrapKey.current === bootstrapKey) return;
+    // Resolve the profile country once per (authenticated identity, attempt).
+    // Country configuration state changes must never restart /users/me
+    // indefinitely; only an explicit retryCountryBootstrap() can, by moving
+    // bootstrapAttempt forward.
+    countryProfileBootstrapKey.current = bootstrapKey;
     let active = true;
     setCountryProfileLoading();
     traceCountryRuntime('PROFILE_COUNTRY_REQUEST', { queryKey: ['countries', 'profile', 'backend'], url: '/users/me' });
@@ -290,7 +314,7 @@ function RootNavigator() {
         if (active) markCountryConfigurationUnavailable();
       });
     return () => { active = false; };
-  }, [applyCountryProfile, isAuthenticated, isCountryHydrated, isHydrated, markCountryConfigurationUnavailable, setCountryProfileLoading, user?.id]);
+  }, [applyCountryProfile, countryBootstrapAttempt, isAuthenticated, isCountryHydrated, isHydrated, markCountryConfigurationUnavailable, setCountryProfileLoading, user?.id]);
 
   useEffect(() => {
     if (!selectedCountryCode) return;
@@ -306,38 +330,96 @@ function RootNavigator() {
       countryApi.configuration(selectedCountryCode),
       countryApi.features(selectedCountryCode),
     ]);
-    void loadConfiguration()
-      .catch(async (firstError: AppApiError) => {
-        if (!active || useNetworkStore.getState().isConnected === false) throw firstError;
-        await new Promise((resolve) => setTimeout(resolve, 750));
-        if (!active) throw firstError;
-        traceCountryRuntime('COUNTRY_CONFIGURATION_RETRY', {
-          queryKey: ['countries', 'configuration', selectedCountryCode],
-          countryCode: selectedCountryCode,
-          attempt: 2,
-        });
-        return loadConfiguration();
-      })
-      .then(async ([configuration, features]) => {
-        traceCountryRuntime('COUNTRY_CONFIGURATION_RESPONSE', { queryKey: ['countries', 'configuration', selectedCountryCode], countryCode: selectedCountryCode });
-        if (active) await selectCountry(mapCountryConfiguration(configuration, features));
-      })
-      .catch((error: AppApiError) => {
-        traceCountryRuntime('COUNTRY_CONFIGURATION_ERROR', {
-          queryKey: ['countries', 'configuration', selectedCountryCode],
-          countryCode: selectedCountryCode,
-          url: error.requestUrl,
-          method: error.method,
-          httpStatus: error.status,
-          axiosCode: error.axiosCode,
-          backendErrorCode: error.code,
-          message: error.message,
-          isNetworkError: error.isNetworkError,
-        });
-        if (active) markCountryConfigurationUnavailable();
+    // Le disjoncteur de la Gateway reste ouvert 15 s
+    // (resilience4j.circuitbreaker...wait-duration-in-open-state). Une seule
+    // reprise a 750 ms ne le franchissait jamais : 4 tentatives reparties sur
+    // 17 s le franchissent (cf. RAPPORT_15 D2).
+    const retryDelaysMs = [2_000, 5_000, 10_000];
+    const totalAttempts = retryDelaysMs.length + 1;
+    void (async () => {
+      let attempt = 0;
+      let lastError: AppApiError | null = null;
+      while (attempt < totalAttempts) {
+        attempt += 1;
+        try {
+          const [configuration, features] = await loadConfiguration();
+          if (!active) return;
+          traceCountryRuntime('COUNTRY_CONFIGURATION_RESPONSE', {
+            queryKey: ['countries', 'configuration', selectedCountryCode],
+            countryCode: selectedCountryCode,
+            attempt,
+          });
+          await selectCountry(mapCountryConfiguration(configuration, features));
+          return;
+        } catch (error) {
+          lastError = error as AppApiError;
+          // Reseau coupe : inutile d'attendre, la reprise au retour du reseau
+          // prendra le relais.
+          if (!active || useNetworkStore.getState().isConnected === false) break;
+          if (attempt >= totalAttempts) break;
+          traceCountryRuntime('COUNTRY_CONFIGURATION_RETRY', {
+            queryKey: ['countries', 'configuration', selectedCountryCode],
+            countryCode: selectedCountryCode,
+            attempt: attempt + 1,
+            delayMs: retryDelaysMs[attempt - 1],
+          });
+          await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt - 1]));
+          if (!active) return;
+        }
+      }
+      if (!active) return;
+      traceCountryRuntime('COUNTRY_CONFIGURATION_ERROR', {
+        queryKey: ['countries', 'configuration', selectedCountryCode],
+        countryCode: selectedCountryCode,
+        url: lastError?.requestUrl,
+        method: lastError?.method,
+        httpStatus: lastError?.status,
+        axiosCode: lastError?.axiosCode,
+        backendErrorCode: lastError?.code,
+        // Cause exacte du repli 503 de la Gateway
+        // (en-tete X-Gateway-Fallback-Reason), sans laquelle un 503 reste opaque.
+        fallbackReason: lastError?.fallbackReason ?? null,
+        message: lastError?.message,
+        isNetworkError: lastError?.isNetworkError,
+        attempt,
       });
+      markCountryConfigurationUnavailable();
+    })();
     return () => { active = false; };
   }, [countryResolutionStatus, markCountryConfigurationUnavailable, selectCountry, selectedCountryCode]);
+
+  // Un amorcage pays reussi remet le quota de reprises automatiques a zero :
+  // une panne plus tard dans la session disposera de nouveau de ses 3 reprises.
+  useEffect(() => {
+    if (countryResolutionStatus === 'COUNTRY_READY') countryAutoRetries.current = 0;
+  }, [countryResolutionStatus]);
+
+  /**
+   * Reprises automatiques de l'amorcage pays apres COUNTRY_ERROR.
+   *
+   * <p>Sans elles, un echec de `/users/me` ou de la configuration laissait le
+   * menu « Creer » vide jusqu'au redemarrage complet de l'application
+   * (cf. RAPPORT_15 D2). Deux declencheurs seulement, tous deux ponctuels :
+   * le retour du reseau et le retour de l'application au premier plan. Le quota
+   * de 3 reprises par session borne definitivement la boucle que les gardes
+   * d'origine evitaient en rendant l'etat terminal.</p>
+   */
+  useEffect(() => {
+    const networkRecovered = previousNetworkConnected.current === false && isNetworkConnected === true;
+    const appResumed = !previousAppIsActive.current && appIsActive;
+    previousNetworkConnected.current = isNetworkConnected;
+    previousAppIsActive.current = appIsActive;
+    if (!networkRecovered && !appResumed) return;
+    if (countryResolutionStatus !== 'COUNTRY_ERROR') return;
+    if (countryAutoRetries.current >= MAXIMUM_AUTOMATIC_COUNTRY_RETRIES) return;
+    countryAutoRetries.current += 1;
+    traceCountryRuntime('COUNTRY_BOOTSTRAP_RETRY', {
+      trigger: networkRecovered ? 'network' : 'foreground',
+      bootstrapAttempt: countryBootstrapAttempt + 1,
+      automaticRetry: countryAutoRetries.current,
+    });
+    retryCountryBootstrap();
+  }, [appIsActive, countryBootstrapAttempt, countryResolutionStatus, isNetworkConnected, retryCountryBootstrap]);
 
   // Route guard — runs after hydration
   useEffect(() => {

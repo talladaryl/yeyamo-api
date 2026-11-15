@@ -86,6 +86,15 @@ export function useResolveOutingGroup() {
     onSuccess: (conversation, outingId) => {
       queryClient.setQueryData(chatKeys.outingGroup(mode, viewerId, outingId), conversation);
       void queryClient.invalidateQueries({ queryKey: chatKeys.inbox(mode, viewerId) });
+      // Opening the group can add the caller as a member server-side (the
+      // access reconciliation), so the member count and the member list the
+      // conversation screen already holds are stale from this point on.
+      void queryClient.invalidateQueries({
+        queryKey: ['messaging', mode, viewerId, 'conversation', String(conversation.id)],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: chatKeys.messages(mode, viewerId, conversation.id),
+      });
     },
   });
 }

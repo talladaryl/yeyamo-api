@@ -67,6 +67,30 @@ public class R2StorageAdapter {
    return java.util.Optional.empty();
   }
  }
+ /**
+  * {@code HEAD} on the object: presence without transferring the body.
+  *
+  * <p>A missing object answers 404, which the SDK raises as
+  * {@link software.amazon.awssdk.services.s3.model.NoSuchKeyException}; that is
+  * a legitimate "no" rather than a failure. Any other SDK error means the
+  * question could not be answered, and is reported as a storage outage rather
+  * than silently read as "absent" — treating an outage as absence would make an
+  * idempotent re-upload overwrite an object that is in fact intact.</p>
+  */
+ public boolean exists(String key){
+  if(key==null||key.isBlank())return false;
+  try{
+   BucketObject object=bucketObject(key);
+   client.headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder()
+     .bucket(object.bucket()).key(object.key()).build());
+   return true;
+  }catch(software.amazon.awssdk.services.s3.model.NoSuchKeyException absent){
+   return false;
+  }catch(software.amazon.awssdk.services.s3.model.S3Exception exception){
+   if(exception.statusCode()==404)return false;
+   throw unavailable(exception);
+  }catch(SdkException exception){throw unavailable(exception);}
+ }
  private BucketObject bucketObject(String key){
   if(key==null||key.isBlank())throw new MediaException("INVALID_STORAGE_KEY","Media storage key is required");
   if(key.startsWith("public/"))return new BucketObject(properties.getPublicBucketName(),key.substring("public/".length()));

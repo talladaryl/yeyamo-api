@@ -98,8 +98,11 @@ export default function ChatScreen() {
   const displayName = isGroup
     ? conversation?.group_name ?? 'Groupe'
     : conversation?.participant?.display_name ?? 'Compte indisponible';
+  // participants excludes the viewer, so its length is one short for a group.
+  // member_count is the server-side COUNT of active members.
+  const memberTotal = conversation?.member_count ?? ((conversation?.participants.length ?? 0) + (isGroup ? 1 : 0));
   const subtitle = isGroup
-    ? `${conversation?.participants.length ?? 0} membres · Actif`
+    ? `${memberTotal} ${memberTotal > 1 ? 'membres' : 'membre'} · Actif`
     : conversation?.type === 'partner'
       ? 'Partenaire · En ligne'
       : 'En ligne';
