@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.yeyamo_mobile.api.user_service.application.exception.UserProfileException;
 import com.yeyamo_mobile.api.user_service.application.port.OutboxPort;
+import com.yeyamo_mobile.api.user_service.domain.model.DisplayNames;
 import com.yeyamo_mobile.api.user_service.domain.model.Language;
 import com.yeyamo_mobile.api.user_service.domain.model.ProfileVisibility;
 import com.yeyamo_mobile.api.user_service.domain.model.UserProfile;
@@ -69,6 +70,21 @@ public class UserProfileService {
         });
     }
 
+    /**
+     * La regle du nom affiche, appliquee aux mises a jour explicites.
+     *
+     * <p>Meme regle qu'a l'inscription ({@code auth-service}
+     * {@code DisplayNameRule}) et que sur le mobile
+     * ({@code src/utils/validation.ts}).</p>
+     */
+    private void requireDisplayName(String displayName) {
+        if (DisplayNames.sanitize(displayName) == null) {
+            throw new UserProfileException("DISPLAY_NAME_INVALID",
+                    "Le nom affiché doit contenir entre 2 et 50 caractères, au moins une lettre, et aucun « @ »",
+                    HttpStatus.BAD_REQUEST);
+        }
+    }
+
     @Transactional(readOnly = true)
     public UserProfile me(String authUserId) { return byAuthUserId(authUserId); }
 
@@ -107,6 +123,11 @@ public class UserProfileService {
     @Transactional
     public UserProfile update(String authUserId, String displayName, String avatarUrl, String bio, Language language,
             ProfileVisibility visibility, String correlationId) {
+        // L'ecran « Modifier le profil » envoie le nom sur PUT /users/me. Le
+        // domaine retomberait sur le libelle neutre ; ici, un nom invalide doit
+        // etre refuse, avec le meme code que l'inscription, pour que le mobile
+        // puisse l'afficher sous le champ.
+        requireDisplayName(displayName);
         UserProfile profile = byAuthUserId(authUserId);
         profile.update(displayName, avatarUrl, bio, language, visibility);
         UserProfile saved = repository.save(profile);

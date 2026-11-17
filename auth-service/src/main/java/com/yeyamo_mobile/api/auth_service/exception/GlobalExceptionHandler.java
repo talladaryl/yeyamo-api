@@ -16,6 +16,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 
 import com.yeyamo_mobile.api.auth_service.dto.ErrorResponse;
 import com.yeyamo_mobile.api.auth_service.dto.FieldErrorResponse;
+import com.yeyamo_mobile.api.auth_service.dto.InvalidDeletionCodeErrorResponse;
+import com.yeyamo_mobile.api.auth_service.dto.PendingDeletionErrorResponse;
+import com.yeyamo_mobile.api.auth_service.service.AccountDeletionService;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -26,6 +29,36 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleApiException(ApiException exception, WebRequest request) {
         return ResponseEntity.status(exception.getStatus())
                 .body(ErrorResponse.of(exception.getCode(), exception.getMessage(), List.of(), correlationId(request)));
+    }
+
+    /**
+     * Identifiants valides, compte en attente de suppression.
+     *
+     * <p>Le corps garde les cinq champs standard et y ajoute l'echeance et le
+     * jeton de reactivation, pour que le mobile puisse proposer d'annuler sans
+     * redemander le mot de passe. Declare avant
+     * {@link #handleApiException} par le type : Spring choisit toujours le
+     * gestionnaire le plus specifique.</p>
+     */
+    @ExceptionHandler(PendingDeletionException.class)
+    public ResponseEntity<PendingDeletionErrorResponse> handlePendingDeletion(PendingDeletionException exception,
+            WebRequest request) {
+        return ResponseEntity.status(exception.getStatus())
+                .body(PendingDeletionErrorResponse.of(exception.getCode(), exception.getMessage(),
+                        correlationId(request), exception.getScheduledDeletionAt(),
+                        exception.getReactivationToken()));
+    }
+
+    /**
+     * Code de suppression faux : le corps porte le nombre d'essais restants,
+     * que l'ecran affiche sous les cases de saisie.
+     */
+    @ExceptionHandler(AccountDeletionService.InvalidDeletionCodeException.class)
+    public ResponseEntity<InvalidDeletionCodeErrorResponse> handleInvalidDeletionCode(
+            AccountDeletionService.InvalidDeletionCodeException exception, WebRequest request) {
+        return ResponseEntity.status(exception.getStatus())
+                .body(InvalidDeletionCodeErrorResponse.of(exception.getCode(), exception.getMessage(),
+                        correlationId(request), exception.getAttemptsLeft()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

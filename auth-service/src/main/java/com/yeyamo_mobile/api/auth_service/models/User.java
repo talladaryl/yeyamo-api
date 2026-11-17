@@ -89,4 +89,12 @@ public class User{
 
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
+
+    /** Quand la suppression a ete confirmee. Nul hors PENDING_DELETION. */
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
+    /** Quand l'effacement definitif est du. Nul hors PENDING_DELETION. */
+    @Column(name = "deletion_scheduled_at")
+    private Instant deletionScheduledAt;
 }

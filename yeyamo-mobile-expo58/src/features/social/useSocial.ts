@@ -11,7 +11,7 @@ import {
 } from './mockData';
 import { socialApi } from './social.api';
 import type { SocialSettings } from './types';
-import { FEED_QUERY_KEY } from '@/features/feed/useFeed';
+import { FEED_QUERY_KEY, invalidateFollowingFeed, setFeedAuthorFollowState } from '@/features/feed/useFeed';
 import { traceSocialRuntime } from './social.runtime-trace';
 import type { ContentAuthorIdentity } from './social.api';
 
@@ -202,7 +202,9 @@ export function useFollowActions() {
     traceSocialRuntime('FOLLOW_QUERY_INVALIDATE', { flow: 'follow', viewerUserId: viewerId });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['social'] }),
-      queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY, refetchType: 'active' }),
+      // Following is the one audience whose *membership* genuinely changes
+      // here, so For You is left untouched instead of being reloaded whole.
+      invalidateFollowingFeed(queryClient),
     ]);
   };
   const optimisticFollow = async (userId: EntityId, isFollowing: boolean) => {
@@ -214,6 +216,9 @@ export function useFollowActions() {
         ? { ...item, is_following: isFollowing }
         : item);
     });
+    // Targeted rewrite of this author's cards in the Feed, so the follow button
+    // keeps its new state without reloading any page.
+    setFeedAuthorFollowState(queryClient, userId, isFollowing);
     return { previous };
   };
   const follow = useMutation({
@@ -228,6 +233,7 @@ export function useFollowActions() {
     },
     onError: (_error, userId, context) => {
       context?.previous.forEach(([key, value]) => queryClient.setQueryData(key, value));
+      setFeedAuthorFollowState(queryClient, userId, false);
       traceSocialRuntime('FOLLOW_ROLLBACK', { flow: 'follow', viewerUserId: viewerId, targetUserId: String(userId) });
     },
     onSuccess: async (_result, userId) => {
@@ -249,6 +255,7 @@ export function useFollowActions() {
     },
     onError: (_error, userId, context) => {
       context?.previous.forEach(([key, value]) => queryClient.setQueryData(key, value));
+      setFeedAuthorFollowState(queryClient, userId, true);
       traceSocialRuntime('UNFOLLOW_ROLLBACK', { flow: 'follow', viewerUserId: viewerId, targetUserId: String(userId) });
     },
     onSuccess: async (_result, userId) => {
@@ -260,7 +267,10 @@ export function useFollowActions() {
   });
   const removeFollower = useMutation({
     mutationFn: (userId: EntityId) => isDemo ? Promise.resolve() : socialApi.removeFollower(userId),
-    onSuccess: refresh,
+    // Retirer un abonne ne change pas ce que *le porteur* suit : l'audience
+    // Abonnements garde exactement les memes auteurs. Seules les listes
+    // sociales changent, et ce sont elles qu'on recharge.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['social'] }),
   });
   return { follow, unfollow, removeFollower };
 }

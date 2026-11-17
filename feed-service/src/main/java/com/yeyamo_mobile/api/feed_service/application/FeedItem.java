@@ -39,6 +39,8 @@ public record FeedItem(
     String impressionTrackingToken,
     String clickTrackingToken
     ,FeedLinkedContent linkedContent
+    /** Non nul quand la legende a ete corrigee : le mobile affiche « Modifie ». */
+    ,Instant editedAt
 ) {
     public record FeedLinkedContent(String type, UUID id, String title) { }
     
@@ -61,11 +63,15 @@ public record FeedItem(
     }
 
     public static FeedItem organic(UUID postId,String authorId,String caption,UUID catalogAssetId,String cardType,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,Instant publishedAt,long likes,long comments,long shares,double rankingScore) {
+        return organic(postId,authorId,caption,catalogAssetId,cardType,referenceType,referenceId,mediaIds,hashtags,publishedAt,likes,comments,shares,rankingScore,null);
+    }
+
+    public static FeedItem organic(UUID postId,String authorId,String caption,UUID catalogAssetId,String cardType,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,Instant publishedAt,long likes,long comments,long shares,double rankingScore,Instant editedAt) {
         return new FeedItem(
             "ORGANIC",
             postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId, mediaIds, hashtags,
             publishedAt, likes, comments, shares, rankingScore,
-            null, null, null, null, null, null, null, null, null, null, null
+            null, null, null, null, null, null, null, null, null, null, null, editedAt
         );
     }
     
@@ -113,7 +119,7 @@ public record FeedItem(
             "SPONSORED",
             null, null, null, null, null, null, null, null, null, null, 0, 0, 0, 0,
             deliveryId, campaignId, sponsorId, promotedEntityType, promotedEntityId,
-            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null
+            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null, null
         );
     }
 
@@ -121,7 +127,7 @@ public record FeedItem(
         return new FeedItem(itemType, postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId,
             mediaIds, hashtags, publishedAt, likes, comments, shares, rankingScore, deliveryId, campaignId, sponsorId,
             promotedEntityType, promotedEntityId, creative, bidAmount, trackingToken,
-            impressionTrackingToken, clickTrackingToken, content);
+            impressionTrackingToken, clickTrackingToken, content, editedAt);
     }
     
     public boolean isSponsored() {

@@ -9,6 +9,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { StatusBar } from 'expo-status-bar';
 import * as NavigationBar from 'expo-navigation-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { registerUnauthenticatedHandler } from '@/services/api/client';
 import { authService } from '@/features/auth/auth.service';
 import { useAuthStore } from '@/features/auth/auth.store';
@@ -71,7 +72,11 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
-        <RootNavigator />
+        {/* Required by every BottomSheetModal of the Feed (comments, actions).
+            It must sit inside GestureHandlerRootView and wrap the navigation. */}
+        <BottomSheetModalProvider>
+          <RootNavigator />
+        </BottomSheetModalProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>
   );

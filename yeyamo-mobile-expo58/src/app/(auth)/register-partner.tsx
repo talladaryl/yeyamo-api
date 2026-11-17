@@ -15,6 +15,7 @@ import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
 import { useMicrosoftIdToken } from '@/features/auth/useMicrosoftIdToken';
 import { partnerApi, type PartnerBusinessType } from '@/features/partner/partner.api';
 import { savePartnerRegistrationDraft } from '@/features/partner/partner-registration-draft';
+import { DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MESSAGE, isValidDisplayName } from '@/utils/validation';
 
 const TOTAL_STEPS = 4;
 const BUSINESS_TYPES: { value: PartnerBusinessType; label: string }[] = [
@@ -55,7 +56,7 @@ export default function RegisterPartnerScreen() {
   const [description, setDescription] = useState('');
 
   const stepValid = step === 1
-    ? Boolean(displayName.trim() && email.trim() && password.length >= 12)
+    ? Boolean(isValidDisplayName(displayName) && email.trim() && password.length >= 12)
     : step === 2
       ? Boolean(legalName.trim() && (socialAuthenticated || passwordConfirmation === password))
       : step === 3
@@ -63,7 +64,7 @@ export default function RegisterPartnerScreen() {
         : true;
   const canSubmit = Boolean(legalName.trim() && email.trim() && businessType
     && /^[A-Za-z]{2}$/.test(countryCode.trim())
-    && (socialAuthenticated || (displayName.trim() && password.length >= 12 && password === passwordConfirmation)));
+    && (socialAuthenticated || (isValidDisplayName(displayName) && password.length >= 12 && password === passwordConfirmation)));
 
   const submit = async () => {
     if (!canSubmit || submitting || !businessType) return;
@@ -71,7 +72,7 @@ export default function RegisterPartnerScreen() {
     try {
       if (!socialAuthenticated) {
         await register({
-          accountType: 'PARTNER', username: email.split('@')[0], display_name: displayName.trim(),
+          accountType: 'PARTNER', display_name: displayName.trim(),
           email: email.trim(), password, password_confirmation: passwordConfirmation,
           countryCode: countryCode.trim().toUpperCase(), phone: phone.trim() || undefined,
         });
@@ -122,7 +123,7 @@ export default function RegisterPartnerScreen() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         {step === 1 ? <View className="gap-4">
           <Text className="text-lg font-bold" style={{ color: colors.text }}>Votre identité</Text>
-          <Input label="Nom du responsable" value={displayName} onChangeText={setDisplayName} placeholder="Nom complet" />
+          <Input label="Nom du responsable" value={displayName} onChangeText={setDisplayName} placeholder="Nom affiché" maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={DISPLAY_NAME_MESSAGE} />
           <Input label="E-mail professionnel" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="contact@entreprise.com" />
           <Input label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry placeholder="12 caractères minimum" />
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>ou continuer avec</Text>

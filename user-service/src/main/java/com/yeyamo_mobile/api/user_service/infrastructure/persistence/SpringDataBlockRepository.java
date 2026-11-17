@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface SpringDataBlockRepository extends JpaRepository<BlockEntity, BlockEntity.BlockId> {
@@ -24,4 +25,9 @@ public interface SpringDataBlockRepository extends JpaRepository<BlockEntity, Bl
         OR (b.id.blockerId = :userId2 AND b.id.blockedId = :userId1)
         """)
     boolean existsBlockInEitherDirection(UUID userId1, UUID userId2);
+
+    /** Coupe les blocages d'un profil, dans les deux sens. */
+    @Modifying
+    @Query("DELETE FROM BlockEntity b WHERE b.id.blockerId = :profileId OR b.id.blockedId = :profileId")
+    int deleteAllInvolving(UUID profileId);
 }

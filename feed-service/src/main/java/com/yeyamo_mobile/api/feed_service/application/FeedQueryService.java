@@ -96,7 +96,7 @@ public class FeedQueryService {
         if (followedAuthors.isEmpty()) {
             return new FeedPage(user, safePage, safeSize, false, List.of(), Instant.now());
         }
-        List<FeedItem> ranked = projections.candidatesByAuthors(followedAuthors,
+        List<FeedItem> ranked = projections.candidatesByAuthorsForViewer(followedAuthors, user,
                         candidateLimit(safePage, safeSize))
                 .stream()
                 .filter(candidate -> "PUBLIC".equals(candidate.post().visibility()))
@@ -152,7 +152,10 @@ public class FeedQueryService {
         Set<String> mutedAuthors = projections.mutedAuthors(user);
         int candidateLimit = candidateLimit(page, size);
         
-        List<FeedItem> ranked = projections.candidates(candidateLimit).stream()
+        // Les publications ecartees par ce porteur sont retirees par la requete
+        // elle-meme ; seul le masquage d'un auteur reste un filtre en memoire,
+        // parce qu'il porte sur un ensemble borne et deja charge.
+        List<FeedItem> ranked = projections.candidatesForViewer(user, candidateLimit).stream()
             .filter(candidate -> !mutedAuthors.contains(candidate.post().authorId()))
             .map(c -> organicItem(c, ranking.score(c, affinity, now) * mix.weight(c.post().referenceType())))
             .sorted(Comparator.comparingDouble(FeedItem::rankingScore).reversed()
@@ -197,7 +200,8 @@ public class FeedQueryService {
             m.likes(),
             m.comments(),
             m.shares(),
-            Math.round(score * 100d) / 100d
+            Math.round(score * 100d) / 100d,
+            p.editedAt()
         );
         if (!"CULTURE_CONTENT".equals(p.referenceType()) || p.referenceId() == null) return item;
         try {

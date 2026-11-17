@@ -1,6 +1,32 @@
 
 import { z } from 'zod';
 
+/**
+ * La regle du nom affiche.
+ *
+ * Meme regle, mot pour mot, que `DisplayNameRule` dans auth-service et que
+ * `DisplayNames` dans user-service : entre 2 et 50 caracteres apres rognage,
+ * au moins une lettre, aucun « @ », et seulement lettres, chiffres, espaces,
+ * point, apostrophe et tiret. Le serveur repond `DISPLAY_NAME_INVALID` ; cette
+ * copie existe pour le dire avant que la requete ne parte du telephone.
+ */
+export const DISPLAY_NAME_MIN_LENGTH = 2;
+export const DISPLAY_NAME_MAX_LENGTH = 50;
+export const DISPLAY_NAME_MESSAGE =
+  'Entre 2 et 50 caractères, au moins une lettre, et aucun « @ ».';
+
+export function isValidDisplayName(value: string | null | undefined): boolean {
+  const trimmed = (value ?? '').trim();
+  if (trimmed.length < DISPLAY_NAME_MIN_LENGTH || trimmed.length > DISPLAY_NAME_MAX_LENGTH) return false;
+  if (trimmed.includes('@')) return false;
+  if (!/\p{L}/u.test(trimmed)) return false;
+  return /^[\p{L}\p{N} .'-]+$/u.test(trimmed);
+}
+
+export const displayNameSchema = z
+  .string()
+  .refine(isValidDisplayName, DISPLAY_NAME_MESSAGE);
+
 export const loginSchema = z.object({
   email: z.string().refine(
     (value) => z.string().email().safeParse(value).success || /^\+?[0-9]{8,15}$/.test(value),
@@ -11,12 +37,9 @@ export const loginSchema = z.object({
 
 export const registerSchema = z
   .object({
-    display_name: z.string().min(2, 'Name must be at least 2 characters'),
-    username: z
-      .string()
-      .min(3, 'Username must be at least 3 characters')
-      .max(30)
-      .regex(/^[a-z0-9_]+$/, 'Only lowercase letters, numbers and underscores'),
+    // Le pseudo a ete retire du formulaire : il etait fabrique a partir du nom,
+    // jamais montre ailleurs, et `authApi.register` ne l'envoyait pas.
+    display_name: displayNameSchema,
     email: z.string().email('Invalid email address'),
     password: z.string().min(12, 'Password must be at least 12 characters'),
     password_confirmation: z.string(),

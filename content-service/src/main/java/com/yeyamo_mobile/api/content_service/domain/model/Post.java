@@ -5,7 +5,7 @@ public class Post{
  private UUID id;private String authorId;private String caption;private PostStatus status;private PostVisibility visibility;
  private UUID catalogAssetId;private PostReferenceType referenceType=PostReferenceType.NONE;private String referenceId;private CulturalTargetType targetType;private UUID targetId;private List<UUID> mediaIds=new ArrayList<>();private Set<String> hashtags=new LinkedHashSet<>();
  private GeographicFields geography;
- private Instant createdAt;private Instant updatedAt;private Instant publishedAt;private Instant archivedAt;private Instant deletedAt;private long version;
+ private Instant createdAt;private Instant updatedAt;private Instant publishedAt;private Instant archivedAt;private Instant deletedAt;private Instant editedAt;private long version;
  public static Post draft(String authorId,String caption,PostVisibility visibility,UUID catalogAssetId,Collection<UUID> mediaIds,Collection<String> hashtags){
   if(authorId==null||authorId.isBlank())throw new IllegalArgumentException("authorId is required");Post p=new Post();p.id=UUID.randomUUID();p.authorId=authorId;
   p.status=PostStatus.DRAFT;p.createdAt=Instant.now();p.updatedAt=p.createdAt;p.apply(caption,visibility,catalogAssetId,mediaIds,hashtags);return p;}
@@ -17,6 +17,20 @@ public class Post{
   this.visibility=visibility==null?PostVisibility.PUBLIC:visibility;updatedAt=Instant.now();}
  public void archive(){requireStatus(PostStatus.PUBLISHED,"Only a published post can be archived");status=PostStatus.ARCHIVED;archivedAt=Instant.now();updatedAt=archivedAt;}
  public void delete(){if(status==PostStatus.DELETED)return;status=PostStatus.DELETED;deletedAt=Instant.now();updatedAt=deletedAt;}
+ /**
+  * Corrige la legende d'une publication deja ecrite.
+  *
+  * <p>Distinct de {@code updateDraft}, qui exige le statut DRAFT et reecrit
+  * aussi la visibilite, les medias et les mots-dieses : ici seul le texte
+  * change, et {@code editedAt} enregistre qu'il a change, ce que
+  * {@code updatedAt} ne permet pas de savoir (il bouge aussi pour un
+  * archivage ou un changement de visibilite).</p>
+  *
+  * <p>Une legende vide est acceptee : c'est la facon de retirer un texte.</p>
+  */
+ public void editCaption(String caption){if(status==PostStatus.DELETED)throw new IllegalStateException("A deleted post cannot be edited");
+  String next=trim(caption);if(next!=null&&next.length()>5000)throw new IllegalArgumentException("caption exceeds 5000 characters");
+  this.caption=next;editedAt=Instant.now();updatedAt=editedAt;}
  public boolean publiclyVisible(){return status==PostStatus.PUBLISHED&&visibility==PostVisibility.PUBLIC;}
  private void apply(String caption,PostVisibility visibility,UUID catalogAssetId,Collection<UUID> mediaIds,Collection<String> hashtags){
   this.caption=trim(caption);if(this.caption!=null&&this.caption.length()>5000)throw new IllegalArgumentException("caption exceeds 5000 characters");
@@ -37,5 +51,7 @@ public class Post{
  public GeographicFields getGeography(){return geography;}public void setGeography(GeographicFields v){geography=v;}
  public Instant getCreatedAt(){return createdAt;}public void setCreatedAt(Instant v){createdAt=v;}public Instant getUpdatedAt(){return updatedAt;}public void setUpdatedAt(Instant v){updatedAt=v;}
  public Instant getPublishedAt(){return publishedAt;}public void setPublishedAt(Instant v){publishedAt=v;}public Instant getArchivedAt(){return archivedAt;}public void setArchivedAt(Instant v){archivedAt=v;}
- public Instant getDeletedAt(){return deletedAt;}public void setDeletedAt(Instant v){deletedAt=v;}public long getVersion(){return version;}public void setVersion(long v){version=v;}
+ public Instant getDeletedAt(){return deletedAt;}public void setDeletedAt(Instant v){deletedAt=v;}
+ public Instant getEditedAt(){return editedAt;}public void setEditedAt(Instant v){editedAt=v;}
+ public long getVersion(){return version;}public void setVersion(long v){version=v;}
 }

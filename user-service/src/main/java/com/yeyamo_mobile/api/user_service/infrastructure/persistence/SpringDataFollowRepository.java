@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface SpringDataFollowRepository extends JpaRepository<FollowEntity, FollowEntity.FollowId> {
@@ -48,4 +49,16 @@ public interface SpringDataFollowRepository extends JpaRepository<FollowEntity, 
     // Activité récente: qui parmi mes followings a suivi qui
     @Query("SELECT f FROM FollowEntity f WHERE f.id.followerId IN :followingIds ORDER BY f.createdAt DESC")
     List<FollowEntity> findRecentActivityFromFollowing(List<UUID> followingIds, Pageable limit);
+
+    /**
+     * Coupe tous les abonnements d'un profil, dans les deux sens.
+     *
+     * <p>Les deux sens, et non seulement les siens : les comptes qui le
+     * suivaient ne doivent pas garder une ligne vers un profil efface, sinon
+     * leurs compteurs d'abonnements restent faux et les listes d'abonnes
+     * affichent un repli.</p>
+     */
+    @Modifying
+    @Query("DELETE FROM FollowEntity f WHERE f.id.followerId = :profileId OR f.id.followeeId = :profileId")
+    int deleteAllInvolving(UUID profileId);
 }

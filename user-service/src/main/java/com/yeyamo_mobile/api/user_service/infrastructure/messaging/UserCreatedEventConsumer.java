@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.user_service.application.UserProfileService;
+import com.yeyamo_mobile.api.user_service.domain.model.DisplayNames;
 
 @Component
 public class UserCreatedEventConsumer {
@@ -34,7 +35,11 @@ public class UserCreatedEventConsumer {
 
         JsonNode payload = event.path("payload");
         String authUserId = first(payload, "userId", "id", "authUserId");
-        String displayName = firstOptional(payload, "displayName", "name", "email");
+        // « email » a ete retire de cette liste : un profil ne porte jamais
+        // l'adresse de son titulaire comme nom. Un nom invalide ou absent
+        // devient le libelle neutre de DisplayNames, jamais une erreur : refuser
+        // l'evenement laisserait le compte sans profil.
+        String displayName = DisplayNames.sanitizeOrFallback(firstOptional(payload, "displayName", "name"));
         
         // Get geographic data from auth-service event
         String countryCode = text(payload, "countryCode");

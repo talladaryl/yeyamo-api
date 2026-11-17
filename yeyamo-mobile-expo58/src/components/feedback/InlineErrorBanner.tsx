@@ -6,6 +6,15 @@ export interface InlineErrorBannerProps {
   message: string | null;
   onDismiss?: () => void;
   onRetry?: () => void;
+  /**
+   * Ferme le clavier a l'apparition du message. Vrai par defaut, pour les
+   * ecrans de creation ou le clavier couvre le haut du formulaire.
+   *
+   * Les feuilles passent `false` : leur champ de saisie est juste au-dessus du
+   * clavier, le message s'affiche dans la feuille, et fermer le clavier ferait
+   * redescendre la feuille et perdrait la frappe en cours.
+   */
+  dismissKeyboardOnShow?: boolean;
 }
 
 const BACKGROUND = '#FEE2E2';
@@ -23,10 +32,15 @@ const FOREGROUND = '#991B1B';
  * iPhone screen the keyboard covers the top of the form once the caption field
  * has focus.</p>
  */
-export function InlineErrorBanner({ message, onDismiss, onRetry }: InlineErrorBannerProps) {
+export function InlineErrorBanner({
+  message,
+  onDismiss,
+  onRetry,
+  dismissKeyboardOnShow = true,
+}: InlineErrorBannerProps) {
   useEffect(() => {
-    if (message) Keyboard.dismiss();
-  }, [message]);
+    if (message && dismissKeyboardOnShow) Keyboard.dismiss();
+  }, [dismissKeyboardOnShow, message]);
 
   if (!message) return null;
 

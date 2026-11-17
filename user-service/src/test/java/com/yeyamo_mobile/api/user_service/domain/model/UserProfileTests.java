@@ -34,15 +34,72 @@ class UserProfileTests {
         UserProfile profile = UserProfile.create("42", "Alice");
         profile.update("Alice", "https://img.test/alice.jpg", "Bio", Language.ENGLISH, ProfileVisibility.PUBLIC);
         profile.updatePreferences(true, true, 5L);
+        profile.updateLocation("CM", null, null, null, null, "Africa/Douala");
+        profile.updateInterests(java.util.Set.of("culture", "voyage"), true);
 
         profile.delete();
 
         assertThat(profile.getStatus()).isEqualTo(ProfileStatus.DELETED);
-        assertThat(profile.getDisplayName()).isEqualTo("Utilisateur supprimé");
+        // « Compte supprimé » et non plus « Utilisateur supprimé » : c'est ce
+        // libellé que le mobile affiche sous un commentaire, un avis ou un
+        // message dont l'auteur a supprimé son compte (X5).
+        assertThat(profile.getDisplayName()).isEqualTo(UserProfile.DELETED_DISPLAY_NAME);
+        assertThat(profile.getDisplayName()).isEqualTo("Compte supprimé");
         assertThat(profile.getAvatarUrl()).isNull();
         assertThat(profile.getBio()).isNull();
         assertThat(profile.isNotificationsEnabled()).isFalse();
         assertThat(profile.isLocationSharingEnabled()).isFalse();
         assertThat(profile.getDeletedAt()).isNotNull();
+        // La localisation et les centres d'intérêt partent aussi : ce sont des
+        // données personnelles, et plus rien ne les exploite.
+        assertThat(profile.getCountryCode()).isNull();
+        assertThat(profile.getTimezone()).isNull();
+        assertThat(profile.getInterestCodes()).isEmpty();
+        assertThat(profile.isInterestsOnboardingCompleted()).isFalse();
+    }
+
+    @Test
+    void maskingHidesTheProfileWithoutDestroyingAnything() {
+        UserProfile profile = UserProfile.create("42", "Alice");
+        profile.update("Alice", "https://img.test/alice.jpg", "Bio", Language.ENGLISH, ProfileVisibility.PUBLIC);
+
+        profile.maskForPendingDeletion();
+
+        // INACTIVE suffit : isVisibleTo refuse tout statut autre qu'ACTIVE, donc
+        // le profil quitte d'un coup recherches, suggestions et listes.
+        assertThat(profile.getStatus()).isEqualTo(ProfileStatus.INACTIVE);
+        assertThat(profile.isVisibleTo("99")).isFalse();
+        // Rien n'a été détruit : une réactivation rend l'état précédent.
+        assertThat(profile.getDisplayName()).isEqualTo("Alice");
+        assertThat(profile.getAvatarUrl()).isEqualTo("https://img.test/alice.jpg");
+        assertThat(profile.getBio()).isEqualTo("Bio");
+        assertThat(profile.getDeletedAt()).isNull();
+    }
+
+    @Test
+    void cancellingRestoresVisibilityExactly() {
+        UserProfile profile = UserProfile.create("42", "Alice");
+        profile.update("Alice", "https://img.test/alice.jpg", "Bio", Language.ENGLISH, ProfileVisibility.PUBLIC);
+        profile.maskForPendingDeletion();
+
+        profile.cancelPendingDeletion();
+
+        assertThat(profile.getStatus()).isEqualTo(ProfileStatus.ACTIVE);
+        assertThat(profile.isVisibleTo("99")).isTrue();
+        assertThat(profile.getDisplayName()).isEqualTo("Alice");
+    }
+
+    @Test
+    void anErasedProfileIsNeverBroughtBack() {
+        UserProfile profile = UserProfile.create("42", "Alice");
+        profile.delete();
+
+        // Rejouer l'un ou l'autre événement sur un profil effacé ne doit rien
+        // changer : c'est la garde d'idempotence du domaine.
+        profile.maskForPendingDeletion();
+        profile.cancelPendingDeletion();
+
+        assertThat(profile.getStatus()).isEqualTo(ProfileStatus.DELETED);
+        assertThat(profile.getDisplayName()).isEqualTo(UserProfile.DELETED_DISPLAY_NAME);
     }
 }

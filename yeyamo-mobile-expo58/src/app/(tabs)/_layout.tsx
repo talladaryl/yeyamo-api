@@ -1,6 +1,10 @@
 import { Tabs, useRouter } from 'expo-router';
-import { View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import {
+  TAB_BAR_HEIGHT,
+  TAB_BAR_RADIUS,
+  useYeyamoTabBarMetrics,
+} from '@/components/navigation/tabBarMetrics';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useAuth } from '@/features/auth/useAuth';
@@ -76,8 +80,10 @@ function TabIcon({
 
 export default function TabsLayout() {
   const { colors } = useThemeStore();
-  const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
+  // Les memes mesures que celles lues par tout ce qui doit se placer par
+  // rapport a la barre. Les valeurs rendues sont identiques a celles qui
+  // etaient ecrites ici : aucun pixel ne bouge.
+  const tabBar = useYeyamoTabBarMetrics();
   const router = useRouter();
   const { user } = useAuth();
   const { data: conversations = [] } = useConversations();
@@ -85,10 +91,6 @@ export default function TabsLayout() {
   const unreadMessages = conversations.reduce((total, conversation) => total + conversation.unread_count, 0);
   const unreadInbox = unreadMessages + unreadNotifications;
   const badgeStyle = { backgroundColor: '#EF4444', color: '#FFFFFF', fontSize: 10 };
-  const horizontalRatio = screenWidth < 360 ? 0.92 : screenWidth < 430 ? 0.86 : 0.82;
-  const tabBarWidth = Math.min(Math.round(screenWidth * horizontalRatio), 460);
-  const tabBarLeft = Math.round((screenWidth - tabBarWidth) / 2);
-  const tabBarBottom = Math.max(insets.bottom, 10);
 
   return (
     <Tabs
@@ -99,15 +101,15 @@ export default function TabsLayout() {
           position: 'absolute',
           left: 0,
           right: undefined,
-          bottom: tabBarBottom,
-          width: tabBarWidth,
-          height: 64,
-          transform: [{ translateX: tabBarLeft }],
+          bottom: tabBar.bottom,
+          width: tabBar.width,
+          height: TAB_BAR_HEIGHT,
+          transform: [{ translateX: tabBar.left }],
           paddingHorizontal: 8,
           paddingTop: 0,
           paddingBottom: 0,
           backgroundColor: colors.tabBar,
-          borderRadius: 32,
+          borderRadius: TAB_BAR_RADIUS,
           borderTopWidth: 1,
           borderTopColor: colors.border,
           borderBottomWidth: 1,
@@ -123,7 +125,7 @@ export default function TabsLayout() {
           elevation: 12,
         },
         tabBarItemStyle: {
-          height: 64,
+          height: TAB_BAR_HEIGHT,
           maxWidth: 64,
           marginHorizontal: 1,
           paddingTop: 0,

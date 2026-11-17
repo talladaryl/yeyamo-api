@@ -41,7 +41,11 @@ public class UserProfileController {
     @GetMapping("/me")
     public MyProfileResponse me(JwtAuthenticationToken authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
-        String displayName = authentication.getToken().getClaimAsString("email");
+        // Aucun nom n'est devine ici. Le nom affiche arrive par user.created ; si
+        // le consommateur Kafka n'a pas encore ete servi, le profil nait avec le
+        // libelle neutre de DisplayNames et l'evenement le corrigera. Le claim
+        // « email » servait d'amorce : il ne sert plus.
+        String displayName = null;
         // Auth-service signs the country chosen during registration into the
         // access token.  Materialise it here so the first authenticated call
         // cannot race the asynchronous user.created Kafka consumer and leave

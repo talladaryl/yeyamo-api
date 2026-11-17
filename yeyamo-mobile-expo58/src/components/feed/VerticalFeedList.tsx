@@ -1,16 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, RefreshControl, Text, View } from 'react-native';
-import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
+import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
+import { useYeyamoTabBarMetrics } from '@/components/navigation/tabBarMetrics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { ListRenderItemInfo, ViewToken } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { FeedShareSheet } from './FeedShareSheet';
 import { SponsoredFeedCard } from './SponsoredFeedCard';
 import { VerticalFeedItem } from './VerticalFeedItem';
+import { CommentsSheet, type CommentsSheetHandle } from './CommentsSheet';
+import { PostActionsSheet, type PostAction, type PostActionsSheetHandle } from './PostActionsSheet';
+import { CaptionEditSheet, type CaptionEditSheetHandle } from './CaptionEditSheet';
+import { ConfirmDeleteSheet, type ConfirmDeleteSheetHandle } from './ConfirmDeleteSheet';
+import { FeedEphemeralMessage } from './FeedEphemeralMessage';
 import { useTrackAdImpression } from '@/features/ads/useAds';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useConversations, useResolveOutingGroup, useSendMessage } from '@/features/chat/useChat';
-import { useLikePost } from '@/features/feed/useFeed';
+import {
+  removeFeedPost,
+  restoreFeedPosts,
+  setFeedPostCaption,
+  setFeedPostSavedState,
+  useLikePost,
+} from '@/features/feed/useFeed';
+import { feedApi } from '@/features/feed/feed.api';
 import { feedService } from '@/features/feed/feed.service';
+import { postShareUrl } from '@/features/feed/feed.share';
 import { isSponsoredFeedItem, type FeedItem, type FeedPost } from '@/features/feed/types';
 import { useCurrentViewerContentIdentity, useFollowActions } from '@/features/social/useSocial';
 import { traceFeedRuntime, traceInteractionRuntime, traceMessageRuntime, traceSocialRuntime } from '@/features/social/social.runtime-trace';
@@ -20,7 +34,6 @@ import { getUserMessage } from '@/services/api/errors';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
 import type { AppApiError, EntityId } from '@/types/api.types';
 import { Button } from '@/components/ui/Button';
-import { CommentsThread } from '@/components/comments/CommentsThread';
 import { FeedReportSheet } from './FeedReportSheet';
 
 type VerticalFeedListProps = {
@@ -35,6 +48,7 @@ type VerticalFeedListProps = {
 
 export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = false, isFetchingNextPage = false, nextPageError, onRetryNextPage }: VerticalFeedListProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const colors = useThemeStore((state) => state.colors);
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const viewerAuthUserId = useAuthStore((state) => state.user?.id ? String(state.user.id) : null);
@@ -53,18 +67,28 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const [followedAuthorIds, setFollowedAuthorIds] = useState<Set<EntityId>>(new Set());
   const [hiddenPostIds, setHiddenPostIds] = useState<Set<EntityId>>(new Set());
   const [interestedPostIds, setInterestedPostIds] = useState<Set<EntityId>>(new Set());
+  // Meme raison que savedPostIdsRef : les gestionnaires doivent lire l'etat
+  // courant sans en dependre, sinon ils sont recrees et `renderItem` est
+  // invalide pour toute la liste (cf. RAPPORT_15 D4, cause 3).
+  const interestedPostIdsRef = useRef(interestedPostIds);
   const [playbackRates, setPlaybackRates] = useState<Record<string, number>>({});
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const [reportPost, setReportPost] = useState<FeedPost | null>(null);
-  const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
+  /** Single tap pauses exactly one card; null means nothing is paused. */
+  const [manuallyPausedPostId, setManuallyPausedPostId] = useState<string | null>(null);
+  const commentsSheetRef = useRef<CommentsSheetHandle>(null);
+  const actionsSheetRef = useRef<PostActionsSheetHandle>(null);
+  const captionSheetRef = useRef<CaptionEditSheetHandle>(null);
+  const confirmDeleteSheetRef = useRef<ConfirmDeleteSheetHandle>(null);
+  const [ephemeralMessage, setEphemeralMessage] = useState<string | null>(null);
   const { mutate: toggleLike } = useLikePost();
   const { follow, unfollow } = useFollowActions();
   const { data: conversations = [] } = useConversations();
   const sendMessage = useSendMessage();
   const resolveOutingGroup = useResolveOutingGroup();
   const trackImpression = useTrackAdImpression();
-  const tabBarHeight = useYeyamoTabBarHeight();
-  const bottomOverlayInset = tabBarHeight + 18;
+  const tabBar = useYeyamoTabBarMetrics();
+  const bottomOverlayInset = tabBar.obstruction + 18;
   const visiblePosts = useMemo(
     () => posts.filter((post) => isSponsoredFeedItem(post) || !hiddenPostIds.has(post.id)),
     [hiddenPostIds, posts],
@@ -81,6 +105,11 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const appIsActive = useAppIsActive();
   const feedActive = isScreenFocused && appIsActive;
 
+  // La publication suivante demarre toujours. La pause manuelle survit en
+  // revanche a un passage en arriere-plan ou a un changement d'onglet, car
+  // `activeIndex` ne bouge pas dans ces cas.
+  useEffect(() => { setManuallyPausedPostId(null); }, [activeIndex]);
+
   useEffect(() => {
     setFollowedAuthorIds(new Set(posts
       .filter((post): post is FeedPost => !isSponsoredFeedItem(post))
@@ -89,77 +118,108 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       .filter((profileId): profileId is EntityId => profileId !== null && profileId !== undefined)));
   }, [posts]);
 
-  const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index !== null) setActiveIndex(viewableItems[0].index);
-      viewableItems.forEach((token) => {
-        const item = token.item as FeedItem;
-        if (token.isViewable && isSponsoredFeedItem(item) && !trackedDeliveries.current.has(item.delivery_id)) {
-          trackedDeliveries.current.add(item.delivery_id);
-          trackImpression.mutate(
-            { deliveryId: item.delivery_id, impressionTrackingToken: item.impression_tracking_token, viewDurationMs: 1_000 },
-            { onError: () => trackedDeliveries.current.delete(item.delivery_id) },
-          );
-        }
-      });
-    },
-    [trackImpression],
-  );
-
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 1_000 }).current;
+  /**
+   * Instantane mutable de tout ce que les gestionnaires doivent lire.
+   *
+   * <p>Les gestionnaires sont crees une seule fois et prennent `postId` en
+   * parametre : sans cet objet, chacun dependrait de l'etat courant, serait
+   * recree a chaque enregistrement ou abonnement, invaliderait `renderItem` et
+   * ferait redessiner toute la liste (cf. RAPPORT_15 D4, causes 3 et 4).</p>
+   */
+  const latest = useRef({
+    posts: visiblePosts, followedAuthorIds, viewer: { authUserId: viewerAuthUserId, profileId: null as EntityId | null },
+    viewerAuthUserId, isDemo, router, toggleLike, follow, unfollow, resolveOutingGroup,
+  });
 
   const viewer = useMemo(() => ({
     authUserId: viewerAuthUserId,
     profileId: viewerIdentity?.profileId ?? null,
   }), [viewerAuthUserId, viewerIdentity?.profileId]);
 
-  const handleAuthorPress = useCallback((post: FeedPost) => {
-    const navigation = resolveFeedAuthorNavigation(viewer, {
+  latest.current = {
+    posts: visiblePosts, followedAuthorIds, viewer, viewerAuthUserId, isDemo, router,
+    toggleLike, follow, unfollow, resolveOutingGroup,
+  };
+
+  // React Native ne doit jamais recevoir une nouvelle fonction pour
+  // `onViewableItemsChanged` : la prop est lue une seule fois au montage.
+  const trackImpressionRef = useRef(trackImpression);
+  trackImpressionRef.current = trackImpression;
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    if (viewableItems.length > 0 && viewableItems[0].index !== null) setActiveIndex(viewableItems[0].index);
+    viewableItems.forEach((token) => {
+      const item = token.item as FeedItem;
+      if (token.isViewable && isSponsoredFeedItem(item) && !trackedDeliveries.current.has(item.delivery_id)) {
+        trackedDeliveries.current.add(item.delivery_id);
+        trackImpressionRef.current.mutate(
+          { deliveryId: item.delivery_id, impressionTrackingToken: item.impression_tracking_token, viewDurationMs: 1_000 },
+          { onError: () => trackedDeliveries.current.delete(item.delivery_id) },
+        );
+      }
+    });
+  }).current;
+
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 1_000 }).current;
+
+  /** Retrouve la publication organique rendue sous cet identifiant. */
+  const findPost = useCallback((postId: string): FeedPost | null => {
+    const found = latest.current.posts.find((item) => !isSponsoredFeedItem(item) && String(item.id) === postId);
+    return found && !isSponsoredFeedItem(found) ? found : null;
+  }, []);
+
+  const handleAuthorPress = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
+    const current = latest.current;
+    const navigation = resolveFeedAuthorNavigation(current.viewer, {
       authUserId: post.author_auth_user_id,
       profileId: post.author_profile_id,
     });
     traceFeedRuntime('FEED_PROFILE_NAVIGATION', {
-      viewerAuthUserId, viewerProfileId: viewer.profileId,
+      viewerAuthUserId: current.viewerAuthUserId, viewerProfileId: current.viewer.profileId,
       postAuthorAuthUserId: post.author_auth_user_id ?? null,
       postAuthorProfileId: post.author_profile_id ?? null,
       isOwnPost: navigation.isOwnPost, destination: navigation.destination,
-      postId: String(post.id),
+      postId,
     });
-    if (navigation.destination === 'OWN_PROFILE_TAB') router.push('/(tabs)/profile');
-    else if (navigation.destination === 'PUBLIC_PROFILE' && navigation.profileId) router.push(`/(profile)/${navigation.profileId}`);
+    if (navigation.destination === 'OWN_PROFILE_TAB') current.router.push('/(tabs)/profile');
+    else if (navigation.destination === 'PUBLIC_PROFILE' && navigation.profileId) current.router.push(`/(profile)/${navigation.profileId}`);
     else Alert.alert('Profil indisponible', "L'auteur de cette publication n'a pas encore de profil social utilisable.");
-  }, [router, viewer, viewerAuthUserId]);
+  }, [findPost]);
 
-  const handleFollow = useCallback(async (post: FeedPost) => {
-    const navigation = resolveFeedAuthorNavigation(viewer, {
+  const followAuthorOf = useCallback(async (postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
+    const current = latest.current;
+    const navigation = resolveFeedAuthorNavigation(current.viewer, {
       authUserId: post.author_auth_user_id,
       profileId: post.author_profile_id,
     });
     const authorId = navigation.profileId;
     if (!authorId) {
       traceSocialRuntime('FOLLOW_TARGET_UNRESOLVED', {
-        flow: 'follow', viewerAuthUserId, viewerProfileId: viewer.profileId,
-        targetAuthUserId: post.author_auth_user_id ?? null, targetProfileId: null, postId: String(post.id),
+        flow: 'follow', viewerAuthUserId: current.viewerAuthUserId, viewerProfileId: current.viewer.profileId,
+        targetAuthUserId: post.author_auth_user_id ?? null, targetProfileId: null, postId,
       });
       return;
     }
     traceSocialRuntime('FOLLOW_TARGET_RESOLVED', {
-      flow: 'follow', viewerAuthUserId, viewerProfileId: viewer.profileId,
+      flow: 'follow', viewerAuthUserId: current.viewerAuthUserId, viewerProfileId: current.viewer.profileId,
       targetAuthUserId: post.author_auth_user_id ?? null, targetProfileId: String(authorId),
-      isSelf: navigation.isOwnPost, postId: String(post.id),
+      isSelf: navigation.isOwnPost, postId,
     });
     if (navigation.isOwnPost) return;
-    const wasFollowing = followedAuthorIds.has(authorId);
-    setFollowedAuthorIds((current) => {
-      const next = new Set(current);
+    const wasFollowing = current.followedAuthorIds.has(authorId);
+    setFollowedAuthorIds((existing) => {
+      const next = new Set(existing);
       if (wasFollowing) next.delete(authorId);
       else next.add(authorId);
       return next;
     });
 
-    if (isDemo) return;
+    if (current.isDemo) return;
     try {
-      await (wasFollowing ? unfollow.mutateAsync(authorId) : follow.mutateAsync(authorId));
+      await (wasFollowing ? current.unfollow.mutateAsync(authorId) : current.follow.mutateAsync(authorId));
     } catch (error) {
       const apiError = error as AppApiError;
       traceSocialRuntime('FOLLOW_ERROR', {
@@ -167,15 +227,51 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
         serverMessage: apiError.message ?? null, targetProfileId: String(authorId),
         correlationId: apiError.correlationId ?? null,
       });
-      setFollowedAuthorIds((current) => {
-        const next = new Set(current);
+      setFollowedAuthorIds((existing) => {
+        const next = new Set(existing);
         if (wasFollowing) next.add(authorId);
         else next.delete(authorId);
         return next;
       });
       Alert.alert('Action impossible', "Votre abonnement n'a pas pu être mis à jour.");
     }
-  }, [follow, followedAuthorIds, isDemo, unfollow, viewer, viewerAuthUserId]);
+  }, [findPost]);
+
+  // Stable : le message ephemere se referme seul, et son minuteur ne doit pas
+  // etre relance a chaque rendu du Feed.
+  const hideEphemeralMessage = useCallback(() => setEphemeralMessage(null), []);
+
+  const applyInterested = useCallback((postId: EntityId, interested: boolean) => {
+    const next = new Set(interestedPostIdsRef.current);
+    if (interested) next.add(postId);
+    else next.delete(postId);
+    interestedPostIdsRef.current = next;
+    setInterestedPostIds(next);
+  }, []);
+
+  /**
+   * Retire une publication du fil, de facon optimiste, et la remet si l'appel
+   * echoue.
+   *
+   * <p>Partage par « Pas interesse » et par la suppression : le geste visible
+   * est le meme, seul l'appel differe. `hiddenPostIds` couvre la liste rendue,
+   * `removeFeedPost` couvre le cache, et l'instantane rendu par ce dernier
+   * permet de tout restaurer.</p>
+   */
+  const hidePost = useCallback((postId: EntityId, successMessage: string, call: () => Promise<unknown>) => {
+    const snapshot = removeFeedPost(queryClient, postId);
+    setHiddenPostIds((current) => new Set(current).add(postId));
+    setEphemeralMessage(successMessage);
+    void call().catch((error: unknown) => {
+      restoreFeedPosts(queryClient, snapshot);
+      setHiddenPostIds((current) => {
+        const next = new Set(current);
+        next.delete(postId);
+        return next;
+      });
+      setEphemeralMessage(getUserMessage(error));
+    });
+  }, [queryClient]);
 
   const applySaved = useCallback((postId: EntityId, saved: boolean) => {
     const next = new Set(savedPostIdsRef.current);
@@ -183,7 +279,10 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     else next.delete(postId);
     savedPostIdsRef.current = next;
     setSavedPostIds(next);
-  }, []);
+    // Ecriture ciblee dans le cache : l'etat survit au prochain rechargement
+    // sans qu'aucune page du Feed ne soit invalidee.
+    setFeedPostSavedState(queryClient, postId, saved);
+  }, [queryClient]);
 
   /**
    * L'enregistrement n'etait qu'un etat local : il etait perdu au rechargement
@@ -193,33 +292,37 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const toggleSaved = useCallback((postId: EntityId) => {
     const wasSaved = savedPostIdsRef.current.has(postId);
     applySaved(postId, !wasSaved);
-    if (isDemo) return;
+    if (latest.current.isDemo) return;
+    const viewerId = latest.current.viewerAuthUserId;
     traceInteractionRuntime('SAVE_REQUEST', {
-      flow: 'save', postId: String(postId), viewerUserId: viewerAuthUserId, beforeSaved: wasSaved,
+      flow: 'save', postId: String(postId), viewerUserId: viewerId, beforeSaved: wasSaved,
     });
     void feedService.toggleSave(postId, wasSaved)
       .then(() => traceInteractionRuntime('SAVE_RESPONSE', {
-        flow: 'save', postId: String(postId), viewerUserId: viewerAuthUserId, afterSaved: !wasSaved,
+        flow: 'save', postId: String(postId), viewerUserId: viewerId, afterSaved: !wasSaved,
       }))
       .catch((error: unknown) => {
         const apiError = error as AppApiError;
         traceInteractionRuntime('SAVE_ROLLBACK', {
-          flow: 'save', postId: String(postId), viewerUserId: viewerAuthUserId,
+          flow: 'save', postId: String(postId), viewerUserId: viewerId,
           restoredSaved: wasSaved, status: apiError.status ?? null, serverCode: apiError.code ?? null,
         });
         applySaved(postId, wasSaved);
         Alert.alert('Enregistrement impossible', getUserMessage(error));
       });
-  }, [applySaved, isDemo, viewerAuthUserId]);
+  }, [applySaved]);
 
-  const handleOpenOutingGroup = useCallback(async (post: FeedPost) => {
+  const openOutingGroupOf = useCallback(async (postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
     const outingId = post.reference_type === 'EVENT' ? post.reference_id : null;
-    if (!outingId || resolveOutingGroup.isPending) return;
-    traceMessageRuntime('OUTING_GROUP_NAVIGATION_REQUEST', { outingId, source: 'feed', postId: String(post.id) });
+    const current = latest.current;
+    if (!outingId || current.resolveOutingGroup.isPending) return;
+    traceMessageRuntime('OUTING_GROUP_NAVIGATION_REQUEST', { outingId, source: 'feed', postId });
     try {
-      const group = await resolveOutingGroup.mutateAsync(outingId);
+      const group = await current.resolveOutingGroup.mutateAsync(outingId);
       traceMessageRuntime('OUTING_GROUP_NAVIGATION_SUCCESS', { outingId, source: 'feed', conversationId: String(group.id) });
-      router.push(`/(chat)/${group.id}`);
+      current.router.push(`/(chat)/${group.id}`);
     } catch (error) {
       const apiError = error as AppApiError;
       traceMessageRuntime('OUTING_GROUP_NAVIGATION_ERROR', { outingId, source: 'feed', status: apiError.status ?? null, code: apiError.code ?? null });
@@ -230,11 +333,170 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
           : 'Le groupe n’a pas pu être ouvert. Réessayez plus tard.';
       Alert.alert('Groupe indisponible', message);
     }
-  }, [resolveOutingGroup, router]);
+  }, [findPost]);
 
+  // ─── Gestionnaires passés aux cartes : créés une seule fois ────────────────
+  const handleLike = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
+    if (likeMutationsInFlight.current.has(postId)) return;
+    likeMutationsInFlight.current.add(postId);
+    latest.current.toggleLike(
+      { postId: post.id, isLiked: post.is_liked },
+      { onSettled: () => likeMutationsInFlight.current.delete(postId) },
+    );
+  }, [findPost]);
+  // Le double tape reutilise exactement le chemin du bouton J'aime.
+  const handleLikeRef = useRef(handleLike);
+  handleLikeRef.current = handleLike;
+
+  const handleComment = useCallback((postId: string) => commentsSheetRef.current?.present(postId), []);
+
+  const handleTogglePause = useCallback((postId: string) => {
+    setManuallyPausedPostId((current) => (current === postId ? null : postId));
+  }, []);
+
+  /** Un double tape n'enleve jamais un J'aime : l'animation a deja ete jouee
+   *  par la carte, seule la mutation est conditionnelle. */
+  const handleDoubleTapLike = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (!post || post.is_liked) return;
+    handleLikeRef.current(postId);
+  }, [findPost]);
+
+  const handleLongPress = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (post) actionsSheetRef.current?.present(post);
+  }, [findPost]);
+
+  const handleChangePlaybackRate = useCallback((postId: string, rate: number) => {
+    setPlaybackRates((current) => ({ ...current, [postId]: rate }));
+  }, []);
+
+  const handleReport = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (post) setReportPost(post);
+  }, [findPost]);
+
+  const handleShare = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (post) setSharePost(post);
+  }, [findPost]);
+
+  /**
+   * « Interesse » : rien ne disparait, l'avis nourrit l'affinite du porteur
+   * avec cet auteur. L'etat local sert au libelle du menu et de la feuille de
+   * partage ; il est pose avant l'appel et retire si le serveur refuse.
+   */
+  const handleInterested = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
+    actionsSheetRef.current?.dismiss();
+    const wasInterested = interestedPostIdsRef.current.has(post.id);
+    applyInterested(post.id, !wasInterested);
+    setEphemeralMessage(wasInterested
+      ? 'Votre avis a été retiré.'
+      : 'Nous vous montrerons davantage de publications comme celle-ci.');
+    if (latest.current.isDemo) return;
+    void feedApi.sendPostFeedback(post.id, wasInterested ? 'NOT_INTERESTED' : 'INTERESTED')
+      .catch((error: unknown) => {
+        applyInterested(post.id, wasInterested);
+        setEphemeralMessage(getUserMessage(error));
+      });
+  }, [applyInterested, findPost]);
+
+  /**
+   * « Pas interesse » : la publication quitte le fil de ce porteur, et de lui
+   * seul. Le retrait est optimiste et cible — aucune page n'est invalidee — et
+   * l'instantane rendu par `removeFeedPost` sert a tout remettre si le serveur
+   * refuse.
+   */
+  const handleNotInterested = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
+    actionsSheetRef.current?.dismiss();
+    hidePost(post.id, 'Cette publication ne vous sera plus proposée.', () => latest.current.isDemo
+      ? Promise.resolve()
+      : feedApi.sendPostFeedback(post.id, 'NOT_INTERESTED'));
+  }, [findPost, hidePost]);
+
+  const handleEditCaption = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
+    actionsSheetRef.current?.dismiss();
+    captionSheetRef.current?.present(post);
+  }, [findPost]);
+
+  const handleRequestDelete = useCallback((postId: string) => {
+    actionsSheetRef.current?.dismiss();
+    confirmDeleteSheetRef.current?.present(postId);
+  }, []);
+
+  const handleConfirmDelete = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (!post) return;
+    hidePost(post.id, 'Publication supprimée.', () => latest.current.isDemo
+      ? Promise.resolve()
+      : feedApi.deletePost(post.id));
+  }, [findPost, hidePost]);
+
+  /** Enregistre la nouvelle legende et redessine la seule carte concernee. */
+  const handleSaveCaption = useCallback(async (postId: string, caption: string) => {
+    if (latest.current.isDemo) {
+      setFeedPostCaption(queryClient, postId, caption || null, new Date().toISOString());
+      setEphemeralMessage('Légende modifiée.');
+      return;
+    }
+    const updated = await feedApi.updatePostCaption(postId, caption);
+    setFeedPostCaption(queryClient, postId, updated.caption ?? null, updated.editedAt ?? null);
+    setEphemeralMessage('Légende modifiée.');
+  }, [queryClient]);
+
+  /**
+   * Les actions propres a une publication.
+   *
+   * <p>Demandees par le menu au moment de l'ouverture : les actions de
+   * l'auteur ne doivent apparaitre que sur ses publications, et « Interesse »
+   * change de libelle selon l'avis deja donne.</p>
+   */
+  const extraActionsFor = useCallback((post: FeedPost): PostAction[] => {
+    const isOwnPost = resolveFeedAuthorNavigation(latest.current.viewer, {
+      authUserId: post.author_auth_user_id,
+      profileId: post.author_profile_id,
+    }).isOwnPost;
+    if (isOwnPost) return [
+      { key: 'edit-caption', label: 'Modifier la légende', icon: 'edit-2', onPress: handleEditCaption },
+      { key: 'delete', label: 'Supprimer', icon: 'trash-2', tone: 'destructive', onPress: handleRequestDelete },
+    ];
+    return [
+      {
+        key: 'interested',
+        label: interestedPostIdsRef.current.has(post.id) ? 'Retirer « Intéressé »' : 'Intéressé',
+        icon: 'thumbs-up',
+        onPress: handleInterested,
+      },
+      { key: 'not-interested', label: 'Pas intéressé', icon: 'eye-off', onPress: handleNotInterested },
+    ];
+  }, [handleEditCaption, handleInterested, handleNotInterested, handleRequestDelete]);
+
+  const handleSave = useCallback((postId: string) => {
+    const post = findPost(postId);
+    if (post) toggleSaved(post.id);
+  }, [findPost, toggleSaved]);
+
+  const handleFollow = useCallback((postId: string) => { void followAuthorOf(postId); }, [followAuthorOf]);
+
+  const handleOpenOutingGroup = useCallback((postId: string) => { void openOutingGroupOf(postId); }, [openOutingGroupOf]);
+
+  /**
+   * Ne transmet que des valeurs simples et des gestionnaires stables : avec le
+   * `React.memo` des cartes, seules celles dont une de ces valeurs change sont
+   * redessinees, meme si `renderItem` lui-meme est recree.
+   */
   const renderItem = useCallback(({ item, index }: ListRenderItemInfo<FeedItem>) => {
+    const isActive = feedActive && index === activeIndex;
     if (isSponsoredFeedItem(item)) {
-      return <SponsoredFeedCard item={item} height={itemHeight} isActive={feedActive && index === activeIndex} bottomOverlayInset={bottomOverlayInset} />;
+      return <SponsoredFeedCard item={item} height={itemHeight} isActive={isActive} bottomOverlayInset={bottomOverlayInset} />;
     }
     const navigation = resolveFeedAuthorNavigation(viewer, {
       authUserId: item.author_auth_user_id,
@@ -242,30 +504,35 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     });
     return <VerticalFeedItem
       post={item}
-      height={itemHeight}
+      itemHeight={itemHeight}
       bottomOverlayInset={bottomOverlayInset}
-      isActive={feedActive && index === activeIndex}
+      progressBarBottom={tabBar.top}
+      progressBarSideInset={tabBar.left}
+      isActive={isActive}
+      isOwnPost={navigation.isOwnPost}
       isFollowing={Boolean(item.author_profile_id && followedAuthorIds.has(item.author_profile_id))}
-      canFollow={!navigation.isOwnPost && navigation.profileId !== null}
       isSaved={savedPostIds.has(item.id)}
+      isManuallyPaused={manuallyPausedPostId === String(item.id)}
       playbackRate={playbackRates[String(item.id)] ?? 1}
-      onFollow={() => void handleFollow(item)}
-      onAuthorPress={() => handleAuthorPress(item)}
-      onLike={() => {
-        const postId = String(item.id);
-        if (likeMutationsInFlight.current.has(postId)) return;
-        likeMutationsInFlight.current.add(postId);
-        toggleLike(
-          { postId: item.id, isLiked: item.is_liked },
-          { onSettled: () => likeMutationsInFlight.current.delete(postId) },
-        );
-      }}
-      onComment={() => setCommentsPostId(String(item.id))}
-      onShare={() => setSharePost(item)}
-      onSave={() => toggleSaved(item.id)}
-      onOpenOutingGroup={item.reference_type === 'EVENT' && item.reference_id ? () => void handleOpenOutingGroup(item) : undefined}
+      onLike={handleLike}
+      onComment={handleComment}
+      onShare={handleShare}
+      onSave={handleSave}
+      onFollow={handleFollow}
+      onAuthorPress={handleAuthorPress}
+      onOpenOutingGroup={handleOpenOutingGroup}
+      onTogglePause={handleTogglePause}
+      onDoubleTapLike={handleDoubleTapLike}
+      onLongPress={handleLongPress}
     />;
-  }, [activeIndex, bottomOverlayInset, feedActive, followedAuthorIds, handleAuthorPress, handleFollow, handleOpenOutingGroup, itemHeight, playbackRates, savedPostIds, toggleLike, toggleSaved, viewer]);
+  }, [activeIndex, bottomOverlayInset, feedActive, followedAuthorIds, handleAuthorPress, handleComment, handleDoubleTapLike, handleFollow, handleLike, handleLongPress, handleOpenOutingGroup, handleSave, handleShare, handleTogglePause, itemHeight, manuallyPausedPostId, playbackRates, savedPostIds, tabBar.left, tabBar.top, viewer]);
+
+  const keyExtractor = useCallback((item: FeedItem) => String(item.id), []);
+
+  const getItemLayout = useCallback(
+    (_data: ArrayLike<FeedItem> | null | undefined, index: number) => ({ length: itemHeight, offset: itemHeight * index, index }),
+    [itemHeight],
+  );
 
   return (
     <View className="flex-1" onLayout={(event) => setItemHeight(Math.round(event.nativeEvent.layout.height))}>
@@ -273,7 +540,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
         <FlatList
           style={{ flex: 1 }}
           data={visiblePosts}
-          keyExtractor={(item) => String(item.id)}
+          keyExtractor={keyExtractor}
           renderItem={renderItem}
           pagingEnabled
           snapToInterval={itemHeight}
@@ -285,7 +552,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
           onEndReachedThreshold={0.5}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
-          getItemLayout={(_data, index) => ({ length: itemHeight, offset: itemHeight * index, index })}
+          getItemLayout={getItemLayout}
           removeClippedSubviews={false}
           initialNumToRender={2}
           maxToRenderPerBatch={3}
@@ -312,7 +579,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
         onSendToFriend={(conversationId) => {
           if (!sharePost) return;
           sendMessage.mutate(
-            { conversation_id: conversationId, body: `Découvre cette publication sur Yeyamo\nhttps://yeyamo.app/posts/${sharePost.id}` },
+            { conversation_id: conversationId, body: `Découvre cette publication sur Yeyamo\n${postShareUrl(sharePost.id)}` },
             {
               onSuccess: () => {
                 setSharePost(null);
@@ -329,20 +596,15 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
           if (sharePost) toggleSaved(sharePost.id);
         }}
         onInterested={() => {
-          if (!sharePost) return;
-          const postId = sharePost.id;
-          setInterestedPostIds((current) => {
-            const next = new Set(current);
-            if (next.has(postId)) next.delete(postId);
-            else next.add(postId);
-            return next;
-          });
+          // Meme chemin que le menu d'actions : l'avis part vers le serveur au
+          // lieu de rester un etat local perdu au prochain chargement.
+          if (sharePost) handleInterested(String(sharePost.id));
         }}
         onNotInterested={() => {
           if (!sharePost) return;
-          const postId = sharePost.id;
+          const target = sharePost;
           setSharePost(null);
-          setHiddenPostIds((current) => new Set(current).add(postId));
+          handleNotInterested(String(target.id));
         }}
         onReport={() => {
           if (!sharePost) return;
@@ -358,13 +620,29 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
         onClose={() => setReportPost(null)}
       />
 
-      <Modal visible={Boolean(commentsPostId)} transparent animationType="slide" onRequestClose={() => setCommentsPostId(null)}>
-        <KeyboardAvoidingView className="flex-1 justify-end" behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
-          <View className="overflow-hidden rounded-t-[28px] border-t" style={{ height: Math.max(300, Math.round((itemHeight - tabBarHeight) * 0.54)), backgroundColor: colors.surfaceElevated, borderColor: colors.border, shadowColor: '#000000', shadowOpacity: 0.28, shadowRadius: 16, elevation: 12 }}>
-            {commentsPostId ? <CommentsThread postId={commentsPostId} onClose={() => setCommentsPostId(null)} presentation="sheet" /> : null}
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      <CommentsSheet ref={commentsSheetRef} />
+
+      <PostActionsSheet
+        ref={actionsSheetRef}
+        shareUrlFor={(post) => postShareUrl(post.id)}
+        isSavedFor={(post) => savedPostIds.has(post.id)}
+        isOwnPostFor={(post) => resolveFeedAuthorNavigation(viewer, { authUserId: post.author_auth_user_id, profileId: post.author_profile_id }).isOwnPost}
+        playbackRateFor={(post) => playbackRates[String(post.id)] ?? 1}
+        onChangePlaybackRate={handleChangePlaybackRate}
+        onToggleSave={handleSave}
+        onReport={handleReport}
+        extraActionsFor={extraActionsFor}
+      />
+
+      <CaptionEditSheet ref={captionSheetRef} onSave={handleSaveCaption} />
+
+      <ConfirmDeleteSheet ref={confirmDeleteSheetRef} onConfirm={handleConfirmDelete} />
+
+      <FeedEphemeralMessage
+        message={ephemeralMessage}
+        bottomInset={bottomOverlayInset}
+        onHide={hideEphemeralMessage}
+      />
     </View>
   );
 }

@@ -14,8 +14,10 @@ import { interestsApi } from '@/features/interests/interests.api';
 import { completePartnerRegistration } from '@/features/partner/partner-registration-draft';
 
 function toAuthUser(user: AuthApiUser, displayName?: string): AuthUser {
-  const identifier = user.email ?? user.phone ?? `user-${user.id}`;
-  const name = displayName?.trim() || identifier.split('@')[0];
+  // Le repli etait `identifier.split('@')[0]`, qui affichait un fragment de
+  // l'adresse e-mail. Le nom vient du formulaire quand il est connu, sinon du
+  // meme libelle neutre que celui pose par user-service.
+  const name = displayName?.trim() || 'Explorateur';
   return {
     id: user.id,
     username: name.toLowerCase().replace(/[^a-z0-9_]+/g, '_'),

@@ -97,6 +97,7 @@ const serverMessages: Record<string, string> = {
   COUNTRY_SERVICE_ERROR: 'La validation du pays est temporairement indisponible. Réessayez dans quelques instants.',
   CITY_NOT_FOUND_OR_INVALID: "Cette ville n'est pas reconnue.",
   TIMEZONE_INVALID: "Ce fuseau horaire n'est pas valide.",
+  DISPLAY_NAME_INVALID: 'Le nom affiché doit contenir entre 2 et 50 caractères, au moins une lettre, et aucun « @ ».',
 
   // ---- user-service -------------------------------------------------------
   PROFILE_NOT_FOUND: 'Ce profil est introuvable.',
@@ -139,6 +140,7 @@ const serverMessages: Record<string, string> = {
   // ---- content-service ----------------------------------------------------
   POST_NOT_FOUND: 'Cette publication est introuvable.',
   POST_FORBIDDEN: "Vous n'avez pas accès à cette publication.",
+  CAPTION_TOO_LONG: 'La légende ne peut pas dépasser 5 000 caractères.',
   STORY_NOT_FOUND: 'Cette story est introuvable.',
   STORY_FORBIDDEN: "Vous n'avez pas accès à cette story.",
   INVALID_POST_OPERATION: "Cette action n'est pas possible sur cette publication.",

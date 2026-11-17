@@ -4,7 +4,7 @@ import { MOCK_FEED_POSTS } from '@/features/mock/mockData';
 import { feedApi } from '../feed/feed.api';
 import { postApi } from './post.api';
 import type { CreatePostPayload } from './types';
-import { FEED_QUERY_KEY } from '../feed/useFeed';
+import { FEED_QUERY_KEY, removeFeedPost } from '../feed/useFeed';
 import type { EntityId } from '@/types/api.types';
 import { traceProfileRuntime } from '@/features/social/social.runtime-trace';
 
@@ -20,6 +20,9 @@ export function usePostDetail(postId: EntityId) {
           })
         : feedApi.getPost(postId),
     select: (res) => res.data,
+    // The comments sheet is mounted before a post is chosen; an empty id must
+    // never reach GET /posts/.
+    enabled: Boolean(postId) && String(postId).length > 0,
   });
 }
 
@@ -61,8 +64,12 @@ export function useDeletePost() {
   return useMutation({
     mutationFn: (postId: EntityId) =>
       isDemo ? Promise.resolve() : postApi.deletePost(postId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY });
+    // Retrait cible, et non invalidation complete : recharger tout le Feed
+    // remplacait chaque objet de chaque page et faisait redessiner toutes les
+    // cartes montees, dont la video active, pour une seule suppression
+    // (contrat X1).
+    onSuccess: (_result, postId) => {
+      removeFeedPost(queryClient, postId);
     },
   });
 }

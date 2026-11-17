@@ -1,6 +1,6 @@
 package com.yeyamo_mobile.api.admin_service.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,7 +16,7 @@ public record AdminUserResponse(
         Set<AdminPermissionResponse> permissions,
         Set<String> scopes,
         AdminStatus status,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
-        LocalDateTime lastLoginAt) {
+        Instant createdAt,
+        Instant updatedAt,
+        Instant lastLoginAt) {
 }

@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 
 import com.yeyamo_mobile.api.user_service.application.exception.UserProfileException;
 import com.yeyamo_mobile.api.user_service.application.port.OutboxPort;
+import com.yeyamo_mobile.api.user_service.domain.model.AccountState;
 import com.yeyamo_mobile.api.user_service.domain.model.Block;
 import com.yeyamo_mobile.api.user_service.domain.model.Follow;
 import com.yeyamo_mobile.api.user_service.domain.model.ProfileStatus;
@@ -306,10 +307,37 @@ public class SocialGraphService {
         log.info("event=CONTENT_AUTHOR_IDENTITIES_RESOLVED viewerAuthUserId={} requested={} found={} resolved={} missingAuthUserIds={} notVisibleAuthUserIds={}",
                 viewerAuthUserId, requestedAuthUserIds.size(), foundProfiles.size(), visibleProfiles.size(),
                 missingAuthUserIds, notVisibleAuthUserIds);
-        return visibleProfiles.stream()
-                .map(profile -> FeedAuthorIdentityResponse.from(profile,
-                        followRepository.existsByIdFollowerIdAndIdFolloweeId(viewerProfileId, profile.getId())))
+        // Une identite par identifiant demande, dans l'ordre de la demande : un
+        // profil masque ou efface doit produire une ligne, sinon le mobile ne
+        // peut pas distinguer « compte supprime » de « profil indisponible » et
+        // affiche le meme repli dans les deux cas.
+        java.util.Map<String, UserProfile> byAuthUserId = foundProfiles.stream()
+                .collect(Collectors.toMap(UserProfile::getAuthUserId, java.util.function.Function.identity(),
+                        (first, second) -> first));
+        return requestedAuthUserIds.stream()
+                .map(authUserId -> identity(byAuthUserId.get(authUserId), authUserId, viewerAuthUserId,
+                        viewerProfileId))
                 .toList();
+    }
+
+    /**
+     * L'identite d'un auteur, telle que ce spectateur peut la voir.
+     *
+     * <p>Partagee par les deux resolveurs : le contenu et la messagerie
+     * appliquent desormais la meme visibilite, pour qu'un compte en attente de
+     * suppression apparaisse {@code UNAVAILABLE} y compris dans une conversation
+     * deja ouverte.</p>
+     */
+    private FeedAuthorIdentityResponse identity(UserProfile profile, String authUserId, String viewerAuthUserId,
+            UUID viewerProfileId) {
+        AccountState state = AccountState.of(profile, viewerAuthUserId);
+        return switch (state) {
+            case DELETED -> FeedAuthorIdentityResponse.deleted(profile);
+            case UNAVAILABLE -> FeedAuthorIdentityResponse.unavailable(authUserId);
+            case ACTIVE -> FeedAuthorIdentityResponse.from(profile,
+                    viewerProfileId != null
+                            && followRepository.existsByIdFollowerIdAndIdFolloweeId(viewerProfileId, profile.getId()));
+        };
     }
 
     @Transactional(readOnly = true)
@@ -327,8 +355,15 @@ public class SocialGraphService {
         List<UserProfile> profiles = profileRepository.findByAuthUserIdIn(requested);
         log.info("event=MESSAGING_IDENTITIES_RESOLVED viewerAuthUserId={} requested={} resolved={}",
                 viewerAuthUserId, requested.size(), profiles.size());
-        return profiles.stream()
-                .map(profile -> FeedAuthorIdentityResponse.from(profile, false))
+        // Meme visibilite que le contenu. Ce resolveur l'ignorait et rendait le
+        // nom reel d'un profil masque : un compte en attente de suppression
+        // restait nomme dans une conversation deja ouverte. L'abonnement n'est
+        // pas calcule ici, la messagerie n'en a pas l'usage.
+        java.util.Map<String, UserProfile> byAuthUserId = profiles.stream()
+                .collect(Collectors.toMap(UserProfile::getAuthUserId, java.util.function.Function.identity(),
+                        (first, second) -> first));
+        return requested.stream()
+                .map(authUserId -> identity(byAuthUserId.get(authUserId), authUserId, viewerAuthUserId, null))
                 .toList();
     }
 

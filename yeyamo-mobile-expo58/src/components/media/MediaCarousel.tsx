@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { FlatList, Platform, Text, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Icon } from '@/components/ui/Icon';
+import { VideoProgressBar } from './VideoProgressBar';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
 
 export interface CarouselMediaItem {
@@ -38,6 +39,22 @@ export interface MediaCarouselProps {
   playbackRate?: number;
   /** Mutes every video page. The Feed card exposes this as a speaker toggle. */
   muted?: boolean;
+  /**
+   * Manual pause asked by a single tap on the media. The page keeps its source
+   * and its last frame, so the viewer can still scrub; only playback stops.
+   */
+  paused?: boolean;
+  /**
+   * Distance kept between the video progress bar and the bottom of the media
+   * area. The bar is rendered only when a progress inset is supplied, which is
+   * how the Feed opts in and the post detail screen stays unchanged.
+   */
+  progressBarBottomInset?: number;
+  /**
+   * Marges laterales de la barre de progression, pour qu'elle ait exactement la
+   * largeur de la barre de navigation. Zero par defaut.
+   */
+  progressBarSideInset?: number;
   testID?: string;
 }
 
@@ -48,6 +65,11 @@ const INACTIVE_DOT = 'rgba(255, 255, 255, 0.45)';
 const UNAVAILABLE_BACKGROUND = '#1F1F1F';
 const UNAVAILABLE_ICON = '#9CA3AF';
 const UNAVAILABLE_TEXT = '#D1D5DB';
+/** Manual-pause overlay: solid disc, no gradient. */
+const PAUSE_ICON_SIZE = 64;
+const PAUSE_DISC_SIZE = 112;
+const PAUSE_DISC_BACKGROUND = 'rgba(0, 0, 0, 0.35)';
+const PAUSE_ICON_COLOR = 'rgba(255, 255, 255, 0.85)';
 
 /**
  * Horizontal pager over every media of a publication.
@@ -58,7 +80,7 @@ const UNAVAILABLE_TEXT = '#D1D5DB';
  * publications look and behave exactly as before: no list, no indicators, no
  * extra scroll view competing with the vertical Feed.</p>
  */
-export function MediaCarousel({
+function MediaCarouselComponent({
   items,
   width,
   height,
@@ -68,6 +90,9 @@ export function MediaCarousel({
   indicatorBottomInset = 12,
   playbackRate = 1,
   muted = false,
+  paused = false,
+  progressBarBottomInset,
+  progressBarSideInset,
   testID,
 }: MediaCarouselProps) {
   const [index, setIndex] = useState(0);
@@ -115,9 +140,12 @@ export function MediaCarousel({
           item={items[0]}
           width={width}
           height={height}
-          shouldPlay={isActive}
+          isCurrentPage={isActive}
+          shouldPlay={isActive && !paused}
           playbackRate={playbackRate}
           muted={muted}
+          progressBarBottomInset={progressBarBottomInset}
+          progressBarSideInset={progressBarSideInset}
         />
         {children}
       </View>
@@ -135,9 +163,12 @@ export function MediaCarousel({
             item={item}
             width={width}
             height={height}
-            shouldPlay={isActive && pageIndex === index}
+            isCurrentPage={isActive && pageIndex === index}
+            shouldPlay={isActive && pageIndex === index && !paused}
             playbackRate={playbackRate}
             muted={muted}
+            progressBarBottomInset={progressBarBottomInset}
+            progressBarSideInset={progressBarSideInset}
           />
         )}
         horizontal
@@ -185,19 +216,36 @@ export function MediaCarousel({
   );
 }
 
+/**
+ * Shallow comparison on purpose. The Feed card keeps `items` memoized on
+ * `post.media` and passes a stable `onIndexChange`, so liking or saving a post
+ * no longer re-renders its carousel — which is what used to tear down and
+ * recreate the video player of the active card.
+ */
+export const MediaCarousel = memo(MediaCarouselComponent);
+MediaCarousel.displayName = 'MediaCarousel';
+
 type CarouselPageProps = {
   item: CarouselMediaItem;
   width: number;
   height: number;
+  /**
+   * This page is the one on screen of an active post. It owns the video source
+   * and the progress bar, whether or not playback is currently running.
+   */
+  isCurrentPage: boolean;
+  /** `isCurrentPage` and not manually paused. */
   shouldPlay: boolean;
   playbackRate: number;
   muted: boolean;
+  progressBarBottomInset?: number;
+  progressBarSideInset?: number;
 };
 
 /** Dispatches to the image or the video renderer; hooks cannot be conditional. */
-function CarouselPage({ item, width, height, shouldPlay, playbackRate, muted }: CarouselPageProps) {
+function CarouselPage({ item, width, height, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
   if (item.type === 'video') {
-    return <CarouselVideoPage item={item} width={width} height={height} shouldPlay={shouldPlay} playbackRate={playbackRate} muted={muted} />;
+    return <CarouselVideoPage item={item} width={width} height={height} isCurrentPage={isCurrentPage} shouldPlay={shouldPlay} playbackRate={playbackRate} muted={muted} progressBarBottomInset={progressBarBottomInset} progressBarSideInset={progressBarSideInset} />;
   }
   return <CarouselImagePage item={item} width={width} height={height} />;
 }
@@ -213,6 +261,29 @@ function MediaUnavailable({ width, height, icon, label }: { width: number; heigh
     <View style={{ width, height, backgroundColor: UNAVAILABLE_BACKGROUND }} className="items-center justify-center px-6">
       <Icon library="feather" name={icon} size={32} color={UNAVAILABLE_ICON} />
       <Text className="mt-2 text-center text-sm" style={{ color: UNAVAILABLE_TEXT }}>{label}</Text>
+    </View>
+  );
+}
+
+/**
+ * Shown over the current video page while the viewer has paused it with a
+ * single tap. Rendered here rather than in the card so that a mixed carousel
+ * never puts a play glyph over an image page.
+ */
+function ManualPauseOverlay() {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} className="items-center justify-center">
+      <View
+        style={{
+          width: PAUSE_DISC_SIZE,
+          height: PAUSE_DISC_SIZE,
+          borderRadius: PAUSE_DISC_SIZE / 2,
+          backgroundColor: PAUSE_DISC_BACKGROUND,
+        }}
+        className="items-center justify-center"
+      >
+        <Icon library="feather" name="play" size={PAUSE_ICON_SIZE} color={PAUSE_ICON_COLOR} />
+      </View>
     </View>
   );
 }
@@ -234,6 +305,12 @@ function CarouselImagePage({ item, width, height }: { item: CarouselMediaItem; w
   return (
     <Image
       source={{ uri: item.url }}
+      // The thumbnail is a ~36 kB JPEG: it shows while the full-size original
+      // is still downloading, instead of a black rectangle.
+      placeholder={item.thumbnailUrl ? { uri: item.thumbnailUrl } : undefined}
+      placeholderContentFit="cover"
+      recyclingKey={item.id}
+      cachePolicy="memory-disk"
       style={{ width, height }}
       contentFit="cover"
       onError={(event) => {
@@ -251,10 +328,12 @@ function CarouselImagePage({ item, width, height }: { item: CarouselMediaItem; w
  * active post. Giving a source to every mounted page would hold several
  * decoders open at once on an iPhone, for pages the viewer may never reach.</p>
  */
-function CarouselVideoPage({ item, width, height, shouldPlay, playbackRate, muted }: CarouselPageProps) {
+function CarouselVideoPage({ item, width, height, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
-  const player = useVideoPlayer(shouldPlay ? item.url : null, (instance) => {
+  // Keyed on `isCurrentPage`, not on `shouldPlay`: a manually paused video has
+  // to keep its source and its last frame so the progress bar can scrub it.
+  const player = useVideoPlayer(isCurrentPage ? item.url : null, (instance) => {
     instance.loop = true;
     instance.playbackRate = playbackRate;
     instance.muted = muted;
@@ -290,7 +369,7 @@ function CarouselVideoPage({ item, width, height, shouldPlay, playbackRate, mute
     player.muted = muted;
   }, [muted, player]);
 
-  if (!shouldPlay) {
+  if (!isCurrentPage) {
     // Poster while the page is off-screen or the post is not active. Without a
     // usable thumbnail, a play glyph on a dark tile says "video" rather than
     // leaving an unexplained black rectangle.
@@ -298,6 +377,8 @@ function CarouselVideoPage({ item, width, height, shouldPlay, playbackRate, mute
     return (
       <Image
         source={{ uri: item.thumbnailUrl }}
+        recyclingKey={item.id}
+        cachePolicy="memory-disk"
         style={{ width, height }}
         contentFit="cover"
         onError={() => setPosterFailed(true)}
@@ -309,5 +390,19 @@ function CarouselVideoPage({ item, width, height, shouldPlay, playbackRate, mute
     return <MediaUnavailable width={width} height={height} icon="video-off" label="Vidéo indisponible" />;
   }
 
-  return <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />;
+  return (
+    <View style={{ width, height }}>
+      <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />
+      {shouldPlay ? null : <ManualPauseOverlay />}
+      {progressBarBottomInset === undefined ? null : (
+        <VideoProgressBar
+          player={player}
+          width={width}
+          bottomInset={progressBarBottomInset}
+          insetLeft={progressBarSideInset ?? 0}
+          insetRight={progressBarSideInset ?? 0}
+        />
+      )}
+    </View>
+  );
 }

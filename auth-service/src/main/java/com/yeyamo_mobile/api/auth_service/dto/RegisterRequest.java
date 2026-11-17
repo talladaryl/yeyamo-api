@@ -23,7 +23,10 @@ public record RegisterRequest(
         @Email @Size(max = 254) String email,
         @Pattern(regexp = "\\+[1-9]\\d{1,14}", message = "Phone must be in E.164 format") String phone,
         @Size(min = 12, max = 128) String password,
-        @Size(max = 80) @Pattern(regexp = "[\\p{L}\\p{N} .'-]*") String displayName,
+        // Borne de securite seulement : la regle metier (2-50 caracteres, au moins
+        // une lettre, aucun « @ ») est appliquee par DisplayNameRule, qui repond
+        // DISPLAY_NAME_INVALID la ou @Pattern repondait VALIDATION_ERROR.
+        @Size(max = 80) String displayName,
         @Size(max = 4096) String turnstileToken,
         @Pattern(regexp = "[A-Z]{2}", message = "Country code must be ISO 3166-1 alpha-2") String countryCode,
         UUID cityId,

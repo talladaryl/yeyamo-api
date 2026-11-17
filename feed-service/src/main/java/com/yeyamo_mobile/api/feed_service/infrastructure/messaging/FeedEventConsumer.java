@@ -82,7 +82,10 @@ public class FeedEventConsumer {
                 text(payload, "countryCode", null),
                 text(payload, "languageCode", null),
                 instant(payload, "publishedAt"),
-                instant(event, "occurredAt"));
+                instant(event, "occurredAt"),
+                // Pose par PATCH /api/v1/posts/{postId} ; absent des evenements
+                // emis avant la migration V10 de content-service, donc nul.
+                instant(payload, "editedAt"));
 
         commands.content(eventType, post, text(event, "correlationId", eventId.toString()));
         log.info("event=FEED_POST_PROJECTED postId={} authorId={} eventType={} correlationId={}", postId, post.authorId(), eventType, text(event, "correlationId", eventId.toString()));

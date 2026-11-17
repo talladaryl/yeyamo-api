@@ -1,8 +1,9 @@
-import { apiDelete, apiGet, apiPost, apiPut } from '@/services/api/client';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/services/api/client';
 import type { EntityId, MediaAttachment } from '@/types/api.types';
 import {
   createIdempotencyKey,
   mediaContentUrl,
+  mediaThumbnailUrl,
   toPaginatedResponse,
 } from '@/services/api/contracts';
 import { getMediaAttachment, getMediaAttachments } from '@/features/media/media.api';
@@ -19,6 +20,7 @@ interface BackendFeedItem {
   mediaIds: string[] | null;
   hashtags: string[] | null;
   publishedAt: string | null;
+  editedAt?: string | null;
   likes: number | null;
   comments: number | null;
   shares: number | null;
@@ -108,6 +110,7 @@ interface BackendPost {
   mediaIds: string[];
   publishedAt: string | null;
   createdAt: string;
+  editedAt?: string | null;
   linkedContent?: { type: 'PROVERB' | 'RECIPE'; id: string; title: string | null } | null;
   referenceType?: string | null;
   referenceId?: string | null;
@@ -165,7 +168,11 @@ function fallbackMediaAttachment(id: string) {
   return {
     id,
     url: mediaContentUrl(id),
-    thumbnail_url: null,
+    // media-service serves a generated preview at /api/v1/media/{id}/thumbnail
+    // for images as well as videos (MediaController.java:121). Pointing at it
+    // optimistically costs nothing: a media whose thumbnail does not exist
+    // answers 404, and both renderers already fall back on that error.
+    thumbnail_url: mediaThumbnailUrl(id),
     // The feed DTO does not expose a MIME. This fallback retains the real ID
     // and lets the image renderer fail visibly instead of fabricating a URL.
     type: 'image' as const,
@@ -206,6 +213,7 @@ async function mapFeedItem(
       ? { id: item.catalogAssetId, name: 'Lieu associé' }
       : null,
     created_at: item.publishedAt,
+    edited_at: item.editedAt ?? null,
     linkedContent: item.linkedContent ?? null,
     reference_type: item.referenceType ?? null,
     reference_id: item.referenceId ?? null,
@@ -311,6 +319,7 @@ export const feedApi = {
       likes: summary.likes,
       comments: summary.comments,
       shares: summary.shares,
+      editedAt: post.editedAt ?? null,
       linkedContent: post.linkedContent ?? null,
       referenceType: post.referenceType ?? null,
       referenceId: post.referenceId ?? null,
@@ -347,4 +356,26 @@ export const feedApi = {
   /** Called only by the full post viewer, never while rendering a profile grid. */
   recordView: (postId: EntityId) =>
     apiPost<void>(`/interactions/posts/${postId}/view`),
+
+  /**
+   * Corrige la legende d'une publication deja publiee.
+   *
+   * PATCH, et non le PUT de `postApi.updatePost` : ce dernier passe par
+   * `updateDraft`, qui exige le statut DRAFT et reecrit aussi la visibilite,
+   * les medias et les mots-dieses. Ici seul le texte change.
+   */
+  updatePostCaption: (postId: EntityId, caption: string) =>
+    apiPatch<BackendPost>(`/posts/${postId}`, { caption }),
+
+  /** Suppression douce, idempotente cote serveur (204 meme au second appel). */
+  deletePost: (postId: EntityId) => apiDelete<void>(`/posts/${postId}`),
+
+  /**
+   * L'avis du porteur sur une publication.
+   *
+   * `NOT_INTERESTED` la retire de ses deux audiences, pour lui seul ;
+   * `INTERESTED` ne cache rien et nourrit son affinite avec l'auteur.
+   */
+  sendPostFeedback: (postId: EntityId, signal: 'INTERESTED' | 'NOT_INTERESTED') =>
+    apiPut<void>(`/feed/posts/${postId}/feedback`, { signal }),
 };

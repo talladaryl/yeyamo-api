@@ -18,6 +18,13 @@ public class PostController{
   return PostResponse.from(service.changeVisibility(id,auth.getName(),admin(auth),r.visibility(),correlation));}
  @Operation(summary="Archive a publication",security=@SecurityRequirement(name="bearerAuth"))@PostMapping("/{id}/archive")
  public PostResponse archive(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return PostResponse.from(service.archive(id,auth.getName(),admin(auth),correlation));}
+ @Operation(summary="Edit the caption of an existing post",security=@SecurityRequirement(name="bearerAuth"))
+ @ApiResponse(responseCode="200",description="The post, with editedAt set")
+ @ApiResponse(responseCode="403",description="POST_FORBIDDEN: the caller is not the author")
+ @ApiResponse(responseCode="404",description="POST_NOT_FOUND")
+ @PatchMapping("/{id}")
+ public PostResponse editCaption(@PathVariable UUID id,@Valid @RequestBody CaptionRequest r,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){
+  return PostResponse.from(service.editCaption(id,auth.getName(),admin(auth),r.caption(),correlation));}
  @Operation(summary="Soft-delete a post",security=@SecurityRequirement(name="bearerAuth"))@DeleteMapping("/{id}")@ResponseStatus(HttpStatus.NO_CONTENT)
  public void delete(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){service.delete(id,auth.getName(),admin(auth),correlation);}
  @Operation(summary="Get a public post")@GetMapping("/{id}")public PostResponse publicPost(@PathVariable UUID id){return PostResponse.from(service.publicPost(id));}

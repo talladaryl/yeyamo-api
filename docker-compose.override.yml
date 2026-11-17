@@ -245,6 +245,15 @@ services:
       # pas un developpeur un quart d'heure.
       AUTH_LOGIN_MAX_ATTEMPTS: "100"
       AUTH_LOGIN_LOCK_DURATION: "1m"
+      # --- Suppression de compte, en local ---
+      # La production attend 30 jours (yeyamo.account-deletion.grace-period=P30D
+      # dans cloud-conf-yeyamo/auth-service.properties) et purge une fois par
+      # nuit. Ici cinq minutes et une passe par minute, pour derouler le parcours
+      # entier - demande, code, desactivation, reactivation, effacement - sans
+      # attendre. auth-service est le SEUL service a recevoir ces deux valeurs :
+      # les consommateurs des autres services n'ont aucun delai a connaitre.
+      YEYAMO_ACCOUNT_DELETION_GRACE_PERIOD: "PT5M"
+      YEYAMO_ACCOUNT_DELETION_PURGE_CRON: "0 * * * * *"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health/readiness"]
       <<: *local-healthcheck-timing

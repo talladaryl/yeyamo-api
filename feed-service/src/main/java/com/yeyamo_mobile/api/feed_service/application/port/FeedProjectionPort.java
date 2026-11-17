@@ -1,2 +1,14 @@
 package com.yeyamo_mobile.api.feed_service.application.port;import java.util.*;import com.yeyamo_mobile.api.feed_service.domain.model.*;
-public interface FeedProjectionPort{void savePost(FeedPost p);Optional<FeedPost>findPost(UUID id);FeedMetric metric(UUID id);void saveMetric(FeedMetric m);void adjustSignal(String user,UUID post,double weight);List<FeedCandidate>candidates(int limit);default List<FeedCandidate>candidatesByAuthor(String authorId,int limit){return List.of();}default List<FeedCandidate> candidatesByAuthors(Set<String> authorIds,int limit){return List.of();}Map<String,Double>authorAffinities(String user);default void saveCultureContent(CultureContentLink content){}default Optional<CultureContentLink> findCultureContent(UUID contentId){return Optional.empty();}default void muteAuthor(String viewerId,String authorId){}default void unmuteAuthor(String viewerId,String authorId){}default Set<String> mutedAuthors(String viewerId){return Set.of();}}
+public interface FeedProjectionPort{void savePost(FeedPost p);Optional<FeedPost>findPost(UUID id);FeedMetric metric(UUID id);void saveMetric(FeedMetric m);void adjustSignal(String user,UUID post,double weight);List<FeedCandidate>candidates(int limit);default List<FeedCandidate>candidatesByAuthor(String authorId,int limit){return List.of();}default List<FeedCandidate> candidatesByAuthors(Set<String> authorIds,int limit){return List.of();}
+ /**
+  * Les memes candidats, sans les publications que ce porteur a ecartees.
+  *
+  * <p>Les deux variantes par defaut retombent sur les versions sans porteur :
+  * les doubles de test qui ne connaissent pas les avis gardent leur
+  * comportement.</p>
+  */
+ default List<FeedCandidate> candidatesForViewer(String viewerId,int limit){return candidates(limit);}
+ default List<FeedCandidate> candidatesByAuthorsForViewer(Set<String> authorIds,String viewerId,int limit){return candidatesByAuthors(authorIds,limit);}
+ /** Enregistre l'avis du porteur ; le dernier gagne. */
+ default void recordFeedback(String viewerId,UUID postId,PostFeedbackSignal signal){}
+ Map<String,Double>authorAffinities(String user);default void saveCultureContent(CultureContentLink content){}default Optional<CultureContentLink> findCultureContent(UUID contentId){return Optional.empty();}default void muteAuthor(String viewerId,String authorId){}default void unmuteAuthor(String viewerId,String authorId){}default Set<String> mutedAuthors(String viewerId){return Set.of();}}

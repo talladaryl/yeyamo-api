@@ -206,15 +206,20 @@ public class AdminPlatformUserService {
 
     private AdminPlatformUserSummary summary(User user, AdminUserProfileProjection profile) {
         String displayName = profile == null ? null : profile.getDisplayName();
-        String username = displayName == null ? user.getEmail() : displayName;
+        // L'email reste expose dans le champ dedie de la reponse ; il ne tient
+        // plus lieu de nom, meme dans le back-office.
+        String username = displayName == null ? "Explorateur" : displayName;
         return new AdminPlatformUserSummary(user.getId(), displayName, username, user.getEmail(), user.getPhone(),
                 profile == null ? null : profile.getAvatarUrl(), user.getStatus(),
                 user.getRoles().stream().map(role -> role.getCode().name()).collect(Collectors.toSet()),
-                profile == null ? null : profile.getRegionId(), user.getCreatedAt(), user.getLastLoginAt());
+                profile == null ? null : profile.getRegionId(),
+                com.yeyamo_mobile.api.auth_service.dto.Timestamps.utc(user.getCreatedAt()),
+                user.getLastLoginAt());
     }
 
     private AdminUserSessionResponse session(RefreshToken token, LocalDateTime now) {
-        return new AdminUserSessionResponse(token.getId(), null, null, null, null, token.getExpiresAt(),
+        return new AdminUserSessionResponse(token.getId(), null, null, null, null,
+                com.yeyamo_mobile.api.auth_service.dto.Timestamps.utc(token.getExpiresAt()),
                 token.getRevokedAt() == null && token.getExpiresAt().isAfter(now));
     }
 

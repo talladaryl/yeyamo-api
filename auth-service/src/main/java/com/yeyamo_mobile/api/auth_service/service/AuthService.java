@@ -26,6 +26,7 @@ import com.yeyamo_mobile.api.auth_service.dto.OtpVerificationRequest;
 import com.yeyamo_mobile.api.auth_service.dto.PasswordResetRequest;
 import com.yeyamo_mobile.api.auth_service.dto.RefreshTokenRequest;
 import com.yeyamo_mobile.api.auth_service.dto.RegisterRequest;
+import com.yeyamo_mobile.api.auth_service.dto.Timestamps;
 import com.yeyamo_mobile.api.auth_service.dto.SessionResponse;
 import com.yeyamo_mobile.api.auth_service.dto.UserResponse;
 import com.yeyamo_mobile.api.auth_service.enums.LabelRole;
@@ -67,6 +68,25 @@ public class AuthService {
 
     @Value("${yeyamo.auth.allow-coming-soon-registration:false}")
     private boolean allowComingSoonRegistration;
+
+    /**
+     * Le service de suppression, injecte par mutateur.
+     *
+     * <p>Pas par constructeur : les quatorze parametres existants sont fournis
+     * positionnellement par les tests de ce service, et en ajouter un quinzieme
+     * les casserait tous sans rien apporter. La dependance est a sens unique,
+     * AccountDeletionService n'appelle pas AuthService.</p>
+     *
+     * <p>Nul dans les tests qui construisent AuthService a la main ; il n'est lu
+     * que pour un compte en PENDING_DELETION, etat qu'aucun de ces tests ne
+     * produit.</p>
+     */
+    private AccountDeletionService accountDeletion;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAccountDeletion(AccountDeletionService accountDeletion) {
+        this.accountDeletion = accountDeletion;
+    }
 
     public AuthService(
             UserRepository userRepository,
@@ -165,7 +185,9 @@ public class AuthService {
         );
 
         User savedUser = userRepository.save(user);
-        eventOutbox.userCreated(savedUser, null);
+        // Le nom affiche voyage dans la charge utile de user.created : c'est le
+        // seul chemin par lequel user-service peut le connaitre.
+        eventOutbox.userCreated(savedUser, DisplayNameRule.require(request.displayName()), null);
         if (hasText(savedUser.getEmail())) {
             sendEmailVerificationOtp(savedUser);
             return new AuthResponse(null, null, "Bearer", 0, toResponse(savedUser), true);
@@ -188,6 +210,27 @@ public class AuthService {
         if (user == null) {
             loginAttemptService.failed(identifier);
             throw invalidCredentials();
+        }
+
+        // Un compte efface se comporte comme un compte inexistant : aucune
+        // reponse ne doit laisser deviner qu'il a existe.
+        if (user.getStatus() == UserStatus.DELETED) {
+            loginAttemptService.failed(identifier);
+            throw invalidCredentials();
+        }
+
+        // En attente de suppression : les identifiants sont verifies ici, car
+        // authenticationManager refuserait le compte (UserPrincipal.isEnabled
+        // exige ACTIVE) et rendrait INVALID_CREDENTIALS au lieu d'ouvrir la
+        // reactivation.
+        if (user.getStatus() == UserStatus.PENDING_DELETION) {
+            if (user.getPasswordHash() == null
+                    || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+                loginAttemptService.failed(identifier);
+                throw invalidCredentials();
+            }
+            loginAttemptService.succeeded(identifier);
+            throw accountDeletion.pendingDeletionFailure(user);
         }
 
         if (user.getStatus() == UserStatus.PENDING) {
@@ -394,7 +437,7 @@ public class AuthService {
                 .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         return new UserResponse(user.getId(), user.getEmail(), user.getPhone(), user.getStatus(), roles,
                 RoleAuthorities.permissions(roleCodes), RoleAuthorities.scopes(roleCodes),
-                user.getCreatedAt(), user.getEmailVerifiedAt(), user.getAccountType());
+                Timestamps.utc(user.getCreatedAt()), user.getEmailVerifiedAt(), user.getAccountType());
     }
 
     private Role defaultUserRole() {
@@ -442,7 +485,9 @@ public class AuthService {
         }
         user.getRoles().add(defaultUserRole());
         user = userRepository.save(user);
-        eventOutbox.userCreated(user, null);
+        // Un fournisseur OAuth donne parfois un nom utilisable ; sinon
+        // user-service posera son propre libelle neutre.
+        eventOutbox.userCreated(user, DisplayNameRule.fromProviderClaim(userInfo.displayName()), null);
 
         OAuthAccount account = new OAuthAccount();
         account.setUser(user);
@@ -453,9 +498,42 @@ public class AuthService {
         return user;
     }
 
+    /**
+     * Une session pour un compte deja authentifie par un autre chemin.
+     *
+     * <p>Utilisee par la reactivation, qui a verifie un jeton a usage unique au
+     * lieu d'un mot de passe. Meme forme de reponse que la connexion : le mobile
+     * suit ensuite exactement le meme chemin de succes.</p>
+     */
+    @Transactional
+    public AuthResponse sessionFor(User user) {
+        user.setLastLoginAt(Instant.now());
+        userRepository.save(user);
+        return tokensFor(user);
+    }
+
     private void assertOAuthLoginAllowed(User user) {
-        if (user.getStatus() == UserStatus.BANNED || user.getStatus() == UserStatus.LOCKED
-                || user.getStatus() == UserStatus.DELETED) {
+        // Un compte efface se comporte comme un compte inexistant, meme par
+        // Google : le jeton du fournisseur est valide, le compte n'existe plus.
+        if (user.getStatus() == UserStatus.DELETED) {
+            throw invalidCredentials();
+        }
+        // En attente de suppression : le fournisseur a deja prouve l'identite,
+        // la reactivation est donc proposee directement.
+        if (user.getStatus() == UserStatus.PENDING_DELETION) {
+            throw accountDeletion.pendingDeletionFailure(user);
+        }
+        // BLOCKED et SUSPENDED n'etaient refuses ici par aucun test explicite :
+        // ils tombaient en bout de chaine sur assertSessionEligible, qui rend
+        // ACCOUNT_DISABLED (403), alors que le chemin par mot de passe rend
+        // INVALID_CREDENTIALS (401) pour ces memes statuts -- UserPrincipal
+        // .isAccountNonLocked() les rejette et le catch de la ligne 254 traduit
+        // l'echec en invalidCredentials(). On aligne sur ce comportement : meme
+        // code, meme statut, meme message.
+        if (user.getStatus() == UserStatus.BLOCKED || user.getStatus() == UserStatus.SUSPENDED) {
+            throw invalidCredentials();
+        }
+        if (user.getStatus() == UserStatus.BANNED || user.getStatus() == UserStatus.LOCKED) {
             throw new ApiException("ACCOUNT_DISABLED", "Ce compte ne peut pas se connecter", HttpStatus.FORBIDDEN);
         }
         if (user.getStatus() == UserStatus.PENDING || user.getStatus() == UserStatus.INACTIVE) {
@@ -479,6 +557,7 @@ public class AuthService {
         if (hasText(request.phone()) && !request.phone().matches("\\+[1-9]\\d{1,14}")) {
             throw new ApiException("PHONE_INVALID", "Le numÃ©ro doit Ãªtre au format E.164", HttpStatus.BAD_REQUEST);
         }
+        DisplayNameRule.require(request.displayName());
         if (hasText(request.timezone())) {
             try {
                 ZoneId.of(request.timezone());

@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.yeyamo_mobile.api.admin_service.dto.AdminPermissionResponse;
 import com.yeyamo_mobile.api.admin_service.dto.AdminUserResponse;
 import com.yeyamo_mobile.api.admin_service.dto.CreateAdminUserRequest;
+import com.yeyamo_mobile.api.admin_service.dto.Timestamps;
 import com.yeyamo_mobile.api.admin_service.dto.UpdateAdminUserRequest;
 import com.yeyamo_mobile.api.admin_service.enums.AdminRole;
 import com.yeyamo_mobile.api.admin_service.enums.AdminStatus;
@@ -155,7 +156,8 @@ public class AdminUserService {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         return new AdminUserResponse(admin.getId(), admin.getUserId(), admin.getName(), admin.getEmail(),
                 Set.of(admin.getRole()), permissions, Set.copyOf(admin.getScopes()), admin.getStatus(),
-                admin.getCreatedAt(), admin.getUpdatedAt(), admin.getLastLoginAt());
+                Timestamps.utc(admin.getCreatedAt()), Timestamps.utc(admin.getUpdatedAt()),
+                Timestamps.utc(admin.getLastLoginAt()));
     }
 
     private Map<String, Object> safeDetails(AdminUser admin) {

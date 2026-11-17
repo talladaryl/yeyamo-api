@@ -112,7 +112,9 @@ class AuthServiceMultiCountryTests {
                 "fr".equals(user.getPreferredLanguageCode()) &&
                 "Africa/Douala".equals(user.getTimezone())
         ));
-        verify(eventOutbox).userCreated(any(User.class), isNull());
+        // L'inscription emet desormais la surcharge a trois arguments : le nom
+        // affiche voyage dans la charge utile de user.created.
+        verify(eventOutbox).userCreated(any(User.class), eq("John Doe"), isNull());
     }
 
     @Test

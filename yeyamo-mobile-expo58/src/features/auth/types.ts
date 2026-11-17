@@ -26,7 +26,6 @@ export interface LoginCredentials {
 
 export interface RegisterCredentials {
   accountType?: AccountType;
-  username: string;
   display_name: string;
   email: string;
   password: string;

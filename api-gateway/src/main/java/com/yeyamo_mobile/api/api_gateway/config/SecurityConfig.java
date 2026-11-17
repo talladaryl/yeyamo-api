@@ -40,7 +40,10 @@ public class SecurityConfig {
             "/api/v1/auth/email/verification/request",
             "/api/v1/auth/email/verification/confirm",
             "/api/v1/auth/password/forgot",
-            "/api/v1/auth/password/reset");
+            "/api/v1/auth/password/reset",
+            // Appelee apres une connexion refusee, donc sans session : le
+            // jeton a usage unique du corps est la seule autorisation.
+            "/api/v1/auth/account/reactivate");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, CorsConfigurationSource corsConfigurationSource)

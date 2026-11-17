@@ -1,6 +1,13 @@
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-/** Full floating-bar obstruction, including its safe-area offset and visual gap. */
+import { useYeyamoTabBarMetrics } from './tabBarMetrics';
+
+/**
+ * Ce que la barre flottante rend inaccessible en bas de l'ecran, respiration
+ * comprise.
+ *
+ * <p>Reconstruisait ces nombres a la main (`64 + Math.max(insets.bottom, 10) +
+ * 8`) : ils vivent maintenant dans `tabBarMetrics`, avec le style qui dessine
+ * la barre. La valeur rendue est identique au pixel.</p>
+ */
 export function useYeyamoTabBarHeight() {
-  const insets = useSafeAreaInsets();
-  return 64 + Math.max(insets.bottom, 10) + 8;
+  return useYeyamoTabBarMetrics().obstruction;
 }

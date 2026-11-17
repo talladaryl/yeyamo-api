@@ -98,7 +98,9 @@ public class OAuthTokenVerifier {
             throw new ApiException(providerCode(normalizedProvider, "EMAIL_NOT_VERIFIED"), "Email OAuth non vérifié", HttpStatus.UNAUTHORIZED);
         }
 
-        return new OAuthUserInfo(normalizedProvider, subject, email);
+        // « name » est le claim standard d'OpenID Connect, fourni par Google,
+        // par Apple quand le porteur l'a accepte, et par Microsoft.
+        return new OAuthUserInfo(normalizedProvider, subject, email, jwt.getClaimAsString("name"));
     }
 
     private Jwt decode(JwtDecoder decoder, String idToken, String code, String expiredCode) {
@@ -199,6 +201,10 @@ public class OAuthTokenVerifier {
         return value == null || value.isBlank() ? "common" : value.trim();
     }
 
-    public record OAuthUserInfo(String provider, String providerUserId, String email) {
+    public record OAuthUserInfo(String provider, String providerUserId, String email, String displayName) {
+        /** Jeton sans nom : le profil prendra le libelle neutre de user-service. */
+        public OAuthUserInfo(String provider, String providerUserId, String email) {
+            this(provider, providerUserId, email, null);
+        }
     }
 }

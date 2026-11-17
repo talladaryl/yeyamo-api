@@ -7,6 +7,7 @@ import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaC
 import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
 import { useLikePost } from '@/features/feed/useFeed';
+import { postShareUrl } from '@/features/feed/feed.share';
 import type { FeedPost } from '@/features/feed/types';
 
 const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -43,8 +44,8 @@ export function VideoCard({ post, isActive }: VideoCardProps) {
   const handleShare = useCallback(() => {
     void Share.share({
       title: 'Yeyamo',
-      message: `Découvre cette publication sur Yeyamo\nhttps://yeyamo.app/posts/${post.id}`,
-      url: `https://yeyamo.app/posts/${post.id}`,
+      message: `Découvre cette publication sur Yeyamo\n${postShareUrl(post.id)}`,
+      url: postShareUrl(post.id),
     }).catch(() => undefined);
   }, [post.id]);
 

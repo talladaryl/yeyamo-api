@@ -1,51 +1,80 @@
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { DoubleTapHeart, type DoubleTapHeartHandle } from './DoubleTapHeart';
 import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
 import type { FeedPost } from '@/features/feed/types';
 
 const COLLAPSED_DESCRIPTION_LINES = 5;
 
-type VerticalFeedItemProps = {
+/**
+ * Every prop is a primitive or a reference the list keeps stable, so the
+ * shallow comparison of {@link VerticalFeedItem}'s `React.memo` is enough to
+ * keep a card from redrawing when an unrelated card changes.
+ *
+ * <p>`post` is the organic Feed item (`FeedPost` from
+ * `@/features/feed/types`), not the `FeedItem` union: a sponsored item is
+ * rendered by `SponsoredFeedCard` instead.</p>
+ */
+export interface VerticalFeedItemProps {
   post: FeedPost;
-  height: number;
-  bottomOverlayInset: number;
   isActive: boolean;
   isFollowing: boolean;
-  canFollow: boolean;
   isSaved: boolean;
+  /** Replaces the former `canFollow`: the card derives it from the author id. */
+  isOwnPost: boolean;
+  /** Single tap asked for a pause; only this card's video is concerned. */
+  isManuallyPaused: boolean;
   playbackRate: number;
-  onFollow: () => void;
-  onAuthorPress: () => void;
-  onLike: () => void;
-  onComment: () => void;
-  onShare: () => void;
-  onSave: () => void;
-  onOpenOutingGroup?: () => void;
-};
+  /** Replaces the former `height`, named after the list measurement it carries. */
+  itemHeight: number;
+  bottomOverlayInset: number;
+  /** Bord haut de la barre de navigation : la ligne de progression s'y pose. */
+  progressBarBottom: number;
+  /** Marges laterales de la barre de navigation, reprises par la ligne. */
+  progressBarSideInset: number;
+  onLike: (postId: string) => void;
+  onComment: (postId: string) => void;
+  onShare: (postId: string) => void;
+  onSave: (postId: string) => void;
+  onFollow: (postId: string) => void;
+  onAuthorPress: (postId: string) => void;
+  onOpenOutingGroup: (postId: string) => void;
+  onTogglePause: (postId: string) => void;
+  onDoubleTapLike: (postId: string) => void;
+  onLongPress: (postId: string) => void;
+}
 
 /** A single full-height Feed card with information overlaid on the media. */
-export function VerticalFeedItem({
+function VerticalFeedItemComponent({
   post,
-  height,
-  bottomOverlayInset,
   isActive,
   isFollowing,
-  canFollow,
   isSaved,
+  isOwnPost,
+  isManuallyPaused,
   playbackRate,
-  onFollow,
-  onAuthorPress,
+  itemHeight,
+  bottomOverlayInset,
+  progressBarBottom,
+  progressBarSideInset,
   onLike,
   onComment,
   onShare,
   onSave,
+  onFollow,
+  onAuthorPress,
   onOpenOutingGroup,
+  onTogglePause,
+  onDoubleTapLike,
+  onLongPress,
 }: VerticalFeedItemProps) {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -53,6 +82,13 @@ export function VerticalFeedItem({
   // Height of the caption panel, measured so the pagination dots can sit just
   // above it instead of behind the text.
   const [panelHeight, setPanelHeight] = useState(0);
+  const heartRef = useRef<DoubleTapHeartHandle>(null);
+  const postId = String(post.id);
+
+  // Temporary instrumentation for the X1/X2 acceptance runs on device: counts
+  // how many cards actually redraw per interaction. Removed in the X12 pass.
+  if (__DEV__) traceFeedRuntime('FEED_ITEM_RENDER', { postId });
+
   const carouselItems = useMemo<CarouselMediaItem[]>(
     () => post.media.map((media) => ({
       id: String(media.id),
@@ -62,6 +98,53 @@ export function VerticalFeedItem({
     })),
     [post.media],
   );
+  // MediaCarousel is memoized: an inline callback here would change on every
+  // render of this card and defeat its shallow comparison.
+  const handleCarouselIndexChange = useCallback(
+    (index: number) => traceFeedRuntime('CAROUSEL_PAGE_CHANGE', { postId, index, total: carouselItems.length }),
+    [carouselItems.length, postId],
+  );
+  const hasVideo = useMemo(() => post.media.some((media) => media.type === 'video'), [post.media]);
+
+  // ─── Gestes sur la zone média ─────────────────────────────────────────────
+  // `runOnJS(true)` est requis : chacun de ces rappels appelle du code React.
+  // `maxDistance` laisse le défilement vertical du Feed et le balayage
+  // horizontal du carrousel gagner dès que le doigt se déplace.
+  const singleTap = useMemo(() => Gesture.Tap()
+    .maxDuration(250)
+    .maxDistance(10)
+    .runOnJS(true)
+    .onEnd(() => {
+      // Une image n'a rien à mettre en pause.
+      if (hasVideo) onTogglePause(postId);
+    }), [hasVideo, onTogglePause, postId]);
+
+  const doubleTap = useMemo(() => Gesture.Tap()
+    .numberOfTaps(2)
+    .maxDelay(250)
+    .maxDistance(10)
+    .runOnJS(true)
+    .onEnd((event) => {
+      // L'animation joue toujours ; c'est le gestionnaire de la liste qui
+      // décide de ne jamais retirer un J'aime déjà posé.
+      heartRef.current?.spawn(event.x, event.y);
+      onDoubleTapLike(postId);
+    }), [onDoubleTapLike, postId]);
+
+  const longPress = useMemo(() => Gesture.LongPress()
+    .minDuration(400)
+    .maxDistance(10)
+    .runOnJS(true)
+    .onStart(() => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      onLongPress(postId);
+    }), [onLongPress, postId]);
+
+  const mediaGesture = useMemo(
+    () => Gesture.Race(longPress, Gesture.Exclusive(doubleTap, singleTap)),
+    [doubleTap, longPress, singleTap],
+  );
+
   const backendLinked = post.linkedContent;
   const legacyLinked = post.linked_content;
   const linkedRoute = backendLinked
@@ -73,32 +156,45 @@ export function VerticalFeedItem({
   const descriptionExpandable = description.length > 200 || description.split(/\r?\n/).length > COLLAPSED_DESCRIPTION_LINES;
   const isOuting = post.reference_type === 'EVENT' && Boolean(post.reference_id);
   const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isOuting);
+  // Same rule as the former `canFollow` prop: a post of one's own, or one whose
+  // author has no social profile, has nothing to follow.
+  const canFollow = !isOwnPost && post.author_profile_id !== null && post.author_profile_id !== undefined;
 
-  return <View style={{ height }} className="bg-[#0A0A0A]">
+  return <View style={{ height: itemHeight }} className="bg-[#0A0A0A]">
     <View className="flex-1 overflow-hidden bg-[#0A0A0A]">
-      {carouselItems.length ? <MediaCarousel
-        items={carouselItems}
-        width={width}
-        height={height}
-        isActive={isActive}
-        playbackRate={playbackRate}
-        indicatorBottomInset={bottomOverlayInset + 8 + (hasInformationPanel ? panelHeight + 8 : 0)}
-        onIndexChange={(index) => traceFeedRuntime('CAROUSEL_PAGE_CHANGE', { postId: String(post.id), index, total: carouselItems.length })}
-      /> : <View className="flex-1 items-center justify-center bg-[#171717] px-8"><Text className="text-center text-2xl font-bold leading-9 text-white">{description || 'Publication Yeyamo'}</Text></View>}
+      {/* La colonne d'actions et le panneau d'information sont rendus après ce
+          détecteur et en position absolue : ils gardent leurs propres touchers. */}
+      <GestureDetector gesture={mediaGesture}>
+        <View style={{ flex: 1 }}>
+          {carouselItems.length ? <MediaCarousel
+            items={carouselItems}
+            width={width}
+            height={itemHeight}
+            isActive={isActive}
+            paused={isManuallyPaused}
+            playbackRate={playbackRate}
+            indicatorBottomInset={bottomOverlayInset + 8 + (hasInformationPanel ? panelHeight + 8 : 0)}
+            progressBarBottomInset={progressBarBottom}
+            progressBarSideInset={progressBarSideInset}
+            onIndexChange={handleCarouselIndexChange}
+          /> : <View className="flex-1 items-center justify-center bg-[#171717] px-8"><Text className="text-center text-2xl font-bold leading-9 text-white">{description || 'Publication Yeyamo'}</Text></View>}
+          <DoubleTapHeart ref={heartRef} />
+        </View>
+      </GestureDetector>
 
       <View className="absolute right-3 gap-4" style={{ bottom: bottomOverlayInset + 18 }}>
         <View className="items-center pb-1">
-          <TouchableOpacity onPress={onAuthorPress} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Ouvrir le profil de ${post.author.display_name}`}><Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size={44} /></TouchableOpacity>
-          {canFollow ? <TouchableOpacity onPress={onFollow} activeOpacity={0.8} className="-mt-2 h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#EF4444]" accessibilityRole="button" accessibilityLabel={isFollowing ? `Ne plus suivre ${post.author.display_name}` : `Suivre ${post.author.display_name}`}><Icon library="ionicons" name={isFollowing ? 'checkmark' : 'add'} size={16} color="#FFFFFF" /></TouchableOpacity> : null}
+          <TouchableOpacity onPress={() => onAuthorPress(postId)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Ouvrir le profil de ${post.author.display_name}`}><Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size={44} /></TouchableOpacity>
+          {canFollow ? <TouchableOpacity onPress={() => onFollow(postId)} activeOpacity={0.8} className="-mt-2 h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#EF4444]" accessibilityRole="button" accessibilityLabel={isFollowing ? `Ne plus suivre ${post.author.display_name}` : `Suivre ${post.author.display_name}`}><Icon library="ionicons" name={isFollowing ? 'checkmark' : 'add'} size={16} color="#FFFFFF" /></TouchableOpacity> : null}
         </View>
-        <FeedAction icon={post.is_liked ? 'heart' : 'heart-outline'} active={post.is_liked} label={formatCount(post.likes_count)} accessibilityLabel="Aimer la publication" onPress={onLike} />
-        <FeedAction icon="chatbubble-outline" label={formatCount(post.comments_count)} accessibilityLabel="Ouvrir les commentaires" onPress={onComment} />
-        <FeedAction icon="arrow-redo-outline" label={formatCount(post.shares_count)} accessibilityLabel="Partager la publication" onPress={onShare} />
-        <TouchableOpacity onPress={onSave} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Enregistrer la publication'}><Icon library="ionicons" name={isSaved ? 'bookmark' : 'bookmark-outline'} size={29} color="#FFFFFF" /></TouchableOpacity>
+        <FeedAction icon={post.is_liked ? 'heart' : 'heart-outline'} active={post.is_liked} label={formatCount(post.likes_count)} accessibilityLabel="Aimer la publication" onPress={() => onLike(postId)} />
+        <FeedAction icon="chatbubble-outline" label={formatCount(post.comments_count)} accessibilityLabel="Ouvrir les commentaires" onPress={() => onComment(postId)} />
+        <FeedAction icon="arrow-redo-outline" label={formatCount(post.shares_count)} accessibilityLabel="Partager la publication" onPress={() => onShare(postId)} />
+        <TouchableOpacity onPress={() => onSave(postId)} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Enregistrer la publication'}><Icon library="ionicons" name={isSaved ? 'bookmark' : 'bookmark-outline'} size={29} color="#FFFFFF" /></TouchableOpacity>
       </View>
 
       {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + 8 }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
-        <Pressable onPress={onAuthorPress} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}</Pressable>
+        <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}</Pressable>
         {description ? <>
           <Text
             className="text-sm leading-5 text-white"
@@ -112,11 +208,19 @@ export function VerticalFeedItem({
 
         {post.place_tag ? <View className="mb-2 flex-row items-center gap-1"><Icon library="ionicons" name="location" size={14} color="#EF4444" /><Text className="text-xs text-white">{post.place_tag.name}</Text></View> : null}
 
-        {isOuting ? <TouchableOpacity onPress={onOpenOutingGroup} disabled={!onOpenOutingGroup} className="mt-1 min-h-12 flex-row items-center justify-center rounded-xl bg-[#DC2626] px-4 py-3" style={{ opacity: onOpenOutingGroup ? 1 : 0.6 }} accessibilityRole="button" accessibilityLabel="Accéder au groupe de cette sortie"><Icon library="ionicons" name="people" size={18} color="#FFFFFF" /><Text className="ml-2 text-sm font-extrabold text-white">Accéder au groupe</Text><Icon library="ionicons" name="chevron-forward" size={18} color="#FFFFFF" /></TouchableOpacity> : null}
+        {isOuting ? <TouchableOpacity onPress={() => onOpenOutingGroup(postId)} className="mt-1 min-h-12 flex-row items-center justify-center rounded-xl bg-[#DC2626] px-4 py-3" accessibilityRole="button" accessibilityLabel="Accéder au groupe de cette sortie"><Icon library="ionicons" name="people" size={18} color="#FFFFFF" /><Text className="ml-2 text-sm font-extrabold text-white">Accéder au groupe</Text><Icon library="ionicons" name="chevron-forward" size={18} color="#FFFFFF" /></TouchableOpacity> : null}
       </View> : null}
     </View>
   </View>;
 }
+
+/**
+ * Shallow comparison on purpose: every prop is a primitive, a stable handler or
+ * the post object itself, which the Feed cache only replaces for the post that
+ * actually changed (see `updateFeedPosts` in `@/features/feed/useFeed`).
+ */
+export const VerticalFeedItem = memo(VerticalFeedItemComponent);
+VerticalFeedItem.displayName = 'VerticalFeedItem';
 
 function FeedAction({ icon, active = false, label, accessibilityLabel, onPress }: { icon: 'heart' | 'heart-outline' | 'chatbubble-outline' | 'arrow-redo-outline'; active?: boolean; label: string; accessibilityLabel: string; onPress: () => void }) {
   return <TouchableOpacity onPress={onPress} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><Icon library="ionicons" name={icon} size={30} color={active ? '#EF4444' : '#FFFFFF'} />{label ? <Text className="mt-1 text-xs font-semibold text-white">{label}</Text> : null}</TouchableOpacity>;

@@ -10,11 +10,16 @@ public class PostEntity{
  @ElementCollection(fetch=FetchType.EAGER)@CollectionTable(name="content_post_hashtags",joinColumns=@JoinColumn(name="post_id"))@Column(name="hashtag",nullable=false,length=50)private Set<String> hashtags=new LinkedHashSet<>();
  @Embedded private GeographicFields geography;
  @Column(name="created_at",nullable=false)private Instant createdAt;@Column(name="updated_at",nullable=false)private Instant updatedAt;@Column(name="published_at")private Instant publishedAt;
- @Column(name="archived_at")private Instant archivedAt;@Column(name="deleted_at")private Instant deletedAt;@Version private long version;
+ @Column(name="archived_at")private Instant archivedAt;@Column(name="deleted_at")private Instant deletedAt;
+ /** Renseignee seulement par une correction de legende (migration V10). */
+ @Column(name="edited_at")private Instant editedAt;
+ @Version private long version;
  public UUID getId(){return id;}public void setId(UUID v){id=v;}public String getAuthorId(){return authorId;}public void setAuthorId(String v){authorId=v;}public String getCaption(){return caption;}public void setCaption(String v){caption=v;}
  public PostStatus getStatus(){return status;}public void setStatus(PostStatus v){status=v;}public PostVisibility getVisibility(){return visibility;}public void setVisibility(PostVisibility v){visibility=v;}public UUID getCatalogAssetId(){return catalogAssetId;}public void setCatalogAssetId(UUID v){catalogAssetId=v;}public PostReferenceType getReferenceType(){return referenceType;}public void setReferenceType(PostReferenceType v){referenceType=v;}public String getReferenceId(){return referenceId;}public void setReferenceId(String v){referenceId=v;}public CulturalTargetType getTargetType(){return targetType;}public void setTargetType(CulturalTargetType v){targetType=v;}public UUID getTargetId(){return targetId;}public void setTargetId(UUID v){targetId=v;}
  public List<UUID> getMediaIds(){return mediaIds;}public void setMediaIds(List<UUID> v){mediaIds=v;}public Set<String> getHashtags(){return hashtags;}public void setHashtags(Set<String> v){hashtags=v;}
  public GeographicFields getGeography(){return geography;}public void setGeography(GeographicFields v){geography=v;}
  public Instant getCreatedAt(){return createdAt;}public void setCreatedAt(Instant v){createdAt=v;}public Instant getUpdatedAt(){return updatedAt;}public void setUpdatedAt(Instant v){updatedAt=v;}public Instant getPublishedAt(){return publishedAt;}public void setPublishedAt(Instant v){publishedAt=v;}
- public Instant getArchivedAt(){return archivedAt;}public void setArchivedAt(Instant v){archivedAt=v;}public Instant getDeletedAt(){return deletedAt;}public void setDeletedAt(Instant v){deletedAt=v;}public long getVersion(){return version;}public void setVersion(long v){version=v;}
+ public Instant getArchivedAt(){return archivedAt;}public void setArchivedAt(Instant v){archivedAt=v;}public Instant getDeletedAt(){return deletedAt;}public void setDeletedAt(Instant v){deletedAt=v;}
+ public Instant getEditedAt(){return editedAt;}public void setEditedAt(Instant v){editedAt=v;}
+ public long getVersion(){return version;}public void setVersion(long v){version=v;}
 }

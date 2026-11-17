@@ -19,6 +19,20 @@ import jakarta.mail.internet.InternetAddress;
 public class EmailService {
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
 
+    /** Corps de l'e-mail de suppression. Deux substitutions : le code, la duree. */
+    private static final String ACCOUNT_DELETION_TEMPLATE =
+            "<!doctype html><html lang=\"fr\"><body style=\"font-family:Arial,sans-serif;color:#172033\">"
+            + "<div style=\"max-width:560px;margin:auto;padding:32px;border:1px solid #e5e7eb;border-radius:12px\">"
+            + "<h1 style=\"color:#ff6b35\">YeYamo</h1><p>Bonjour,</p>"
+            + "<p>Vous avez demand\u00e9 la suppression de votre compte YeYamo."
+            + " Votre code de confirmation est :</p>"
+            + "<p style=\"font-size:32px;font-weight:700;letter-spacing:8px\">%s</p>"
+            + "<p>Ce code expire dans %d minutes.</p>"
+            + "<p><strong>Ne partagez jamais ce code.</strong></p>"
+            + "<p>Si vous n'\u00eates pas \u00e0 l'origine de cette demande, ignorez ce message"
+            + " et changez votre mot de passe.</p>"
+            + "<p>L'\u00e9quipe YeYamo</p></div></body></html>";
+
     private final JavaMailSender mailSender;
     private final EmailSenderProperties properties;
 
@@ -33,6 +47,18 @@ public class EmailService {
 
     public void sendPasswordResetOtp(String email, String otp, int expirationMinutes) {
         send(email, "Réinitialisation de votre mot de passe YeYamo", otpTemplate(otp, expirationMinutes, true));
+    }
+
+    /**
+     * Le code de suppression de compte.
+     *
+     * <p>Gabarit distinct de {@code otpTemplate} : le message doit dire ce que
+     * le code declenche, et inviter a changer de mot de passe si la demande ne
+     * vient pas du titulaire — ce qu'un code de verification n'a pas a dire.</p>
+     */
+    public void sendAccountDeletionCode(String email, String code, int expirationMinutes) {
+        send(email, "Votre code de suppression de compte YeYamo",
+                accountDeletionTemplate(code, expirationMinutes));
     }
 
     private void send(String to, String subject, String html) {
@@ -63,6 +89,10 @@ public class EmailService {
         int separator = email.indexOf('@');
         if (separator <= 1) return "***" + (separator >= 0 ? email.substring(separator) : "");
         return email.substring(0, 2) + "***" + email.substring(separator);
+    }
+
+    private String accountDeletionTemplate(String code, int expirationMinutes) {
+        return ACCOUNT_DELETION_TEMPLATE.formatted(code, expirationMinutes);
     }
 
     private String otpTemplate(String otp, int expirationMinutes, boolean passwordReset) {

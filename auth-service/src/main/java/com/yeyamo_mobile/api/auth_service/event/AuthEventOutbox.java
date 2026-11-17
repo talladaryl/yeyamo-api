@@ -12,15 +12,41 @@ import com.yeyamo_mobile.api.auth_service.models.User;
 public class AuthEventOutbox {
     private final AuthOutboxRepository repo;
     private final ObjectMapper mapper;
+    private final ProfileIdLookup profileIds;
 
-    public AuthEventOutbox(AuthOutboxRepository r, ObjectMapper m) {
+    // Deux constructeurs : Spring doit savoir lequel prendre.
+    @org.springframework.beans.factory.annotation.Autowired
+    public AuthEventOutbox(AuthOutboxRepository r, ObjectMapper m, ProfileIdLookup profileIds) {
         repo = r;
         mapper = m;
+        this.profileIds = profileIds;
     }
 
+    /** Conserve pour les tests qui n'ont pas besoin du profil social. */
+    public AuthEventOutbox(AuthOutboxRepository r, ObjectMapper m) {
+        this(r, m, authUserId -> null);
+    }
+
+    /** Le profil social d'un compte, quand auth-service le connait. */
+    public interface ProfileIdLookup {
+        UUID profileIdOf(String authUserId);
+    }
+
+    /** Conservee pour les appelants qui n'ont aucun nom a transmettre. */
     public void userCreated(User user, String correlationId) {
+        userCreated(user, null, correlationId);
+    }
+
+    /**
+     * {@code user.created}, avec le nom affiche choisi a l'inscription.
+     *
+     * <p>Le champ {@code displayName} est ajoute ; aucun champ existant n'est
+     * renomme ni retire, les consommateurs deja en place restent valides.</p>
+     */
+    public void userCreated(User user, String displayName, String correlationId) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("userId", String.valueOf(user.getId()));
+        p.put("displayName", displayName);
         p.put("email", user.getEmail());
         p.put("phone", user.getPhone());
         p.put("status", user.getStatus().name());
@@ -30,6 +56,45 @@ public class AuthEventOutbox {
         p.put("preferredLanguageCode", user.getPreferredLanguageCode());
         p.put("timezone", user.getTimezone());
         append("user.created", String.valueOf(user.getId()), String.valueOf(user.getId()), correlationId, p);
+    }
+
+    /**
+     * {@code user.deletion_requested} : le compte est desactive, rien n'est
+     * detruit. Les consommateurs masquent ; l'echeance leur dit jusqu'a quand.
+     */
+    public void accountDeletionRequested(User user, Instant scheduledDeletionAt, String correlationId) {
+        Map<String, Object> p = deletionPayload(user);
+        p.put("scheduledDeletionAt", scheduledDeletionAt);
+        append("user.deletion_requested", String.valueOf(user.getId()), String.valueOf(user.getId()), correlationId, p);
+    }
+
+    /** {@code user.deletion_cancelled} : retour exact a l'etat precedent. */
+    public void accountDeletionCancelled(User user, String correlationId) {
+        append("user.deletion_cancelled", String.valueOf(user.getId()), String.valueOf(user.getId()),
+                correlationId, deletionPayload(user));
+    }
+
+    /** {@code user.deleted} : effacement et anonymisation, a l'echeance. */
+    public void accountDeleted(User user, String correlationId) {
+        append("user.deleted", String.valueOf(user.getId()), String.valueOf(user.getId()),
+                correlationId, deletionPayload(user));
+    }
+
+    /**
+     * Charge utile commune aux trois evenements.
+     *
+     * <p>{@code profileId} n'est present que si auth-service le connait : il
+     * arrive par la projection du profil social et peut manquer si celui-ci n'a
+     * pas encore ete projete. Les consommateurs travaillent de toute facon sur
+     * {@code authUserId}, qui est la cle des contenus.</p>
+     */
+    private Map<String, Object> deletionPayload(User user) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("authUserId", String.valueOf(user.getId()));
+        UUID profileId = profileIds.profileIdOf(String.valueOf(user.getId()));
+        if (profileId != null) p.put("profileId", profileId.toString());
+        p.put("occurredAt", Instant.now());
+        return p;
     }
 
     public void roleAdded(User user, String role, String correlationId) {

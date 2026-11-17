@@ -9,10 +9,11 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { usePostDetail } from '@/features/post/usePost';
 import { feedService } from '@/features/feed/feed.service';
 import { feedApi } from '@/features/feed/feed.api';
-import { FEED_QUERY_KEY } from '@/features/feed/useFeed';
+import { incrementFeedCommentCount, setFeedPostLikeState, setFeedPostSavedState } from '@/features/feed/useFeed';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { traceFeedRuntime, traceInteractionRuntime } from '@/features/social/social.runtime-trace';
+import { postShareUrl } from '@/features/feed/feed.share';
 
 const { width } = Dimensions.get('window');
 
@@ -80,10 +81,10 @@ export default function PostDetailScreen() {
     try {
       traceInteractionRuntime('LIKE_REQUEST', { flow: 'post-detail', postId: id, viewerUserId, beforeLiked: previous });
       await feedService.toggleLike(id, previous);
-      await Promise.all([
-        refetch(),
-        queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY, refetchType: 'active' }),
-      ]);
+      // Targeted rewrite of this one card instead of reloading every Feed page
+      // behind the detail screen (cf. RAPPORT_15 D4, cause 1).
+      setFeedPostLikeState(queryClient, id, !previous, previousCount + (previous ? -1 : 1));
+      await refetch();
       traceInteractionRuntime('LIKE_REFETCH', { flow: 'post-detail', postId: id, viewerUserId, afterLiked: !previous });
     } catch {
       setInteractionState({ postId: id, isLiked: previous, isSaved, likesCount: previousCount });
@@ -96,6 +97,7 @@ export default function PostDetailScreen() {
     setInteractionState({ postId: id, isLiked, isSaved: !previous, likesCount });
     try {
       await feedService.toggleSave(id, previous);
+      setFeedPostSavedState(queryClient, id, !previous);
     } catch {
       setInteractionState({ postId: id, isLiked, isSaved: previous, likesCount });
       Alert.alert('Action impossible', 'La sauvegarde n’a pas pu être enregistrée.');
@@ -109,10 +111,8 @@ export default function PostDetailScreen() {
       traceInteractionRuntime('COMMENT_REQUEST', { flow: 'post-detail', postId: id, viewerUserId, bodyLength: body.length });
       await feedApi.addComment(id, body);
       setComment('');
-      await Promise.all([
-        refetch(),
-        queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY, refetchType: 'active' }),
-      ]);
+      incrementFeedCommentCount(queryClient, id, 1);
+      await refetch();
       traceInteractionRuntime('COMMENT_REFETCH', { flow: 'post-detail', postId: id, viewerUserId });
     } catch {
       Alert.alert('Envoi impossible', 'Le commentaire n’a pas pu être publié.');
@@ -120,7 +120,7 @@ export default function PostDetailScreen() {
   };
 
   const handleShare = async () => {
-    const result = await Share.share({ message: `https://yeyamo.com/posts/${id}` });
+    const result = await Share.share({ message: postShareUrl(id) });
     if (result.action === Share.sharedAction) {
       try {
         await feedApi.recordShare(id);

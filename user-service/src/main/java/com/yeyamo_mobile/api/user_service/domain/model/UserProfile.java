@@ -6,6 +6,9 @@ import java.util.Set;
 import java.util.UUID;
 
 public class UserProfile {
+    /** Le nom affiche d'un compte efface, partout ou il a laisse un contenu. */
+    public static final String DELETED_DISPLAY_NAME = "Compte supprimé";
+
     private UUID id;
     private String authUserId;
     private String displayName;
@@ -55,7 +58,7 @@ public class UserProfile {
         UserProfile profile = new UserProfile();
         profile.id = UUID.randomUUID();
         profile.authUserId = require(authUserId, "authUserId");
-        profile.displayName = normalizeDisplayName(displayName, authUserId);
+        profile.displayName = normalizeDisplayName(displayName);
         profile.language = Language.FRENCH;
         profile.visibility = ProfileVisibility.PUBLIC;
         profile.status = ProfileStatus.ACTIVE;
@@ -79,7 +82,7 @@ public class UserProfile {
 
     public void update(String displayName, String avatarUrl, String bio, Language language,
             ProfileVisibility visibility) {
-        this.displayName = normalizeDisplayName(displayName, authUserId);
+        this.displayName = normalizeDisplayName(displayName);
         this.avatarUrl = trimToNull(avatarUrl);
         this.bio = trimToNull(bio);
         this.language = language == null ? this.language : language;
@@ -158,11 +161,19 @@ public class UserProfile {
         this.updatedAt = Instant.now();
     }
 
+    /**
+     * Efface le profil. Le libelle est celui que le mobile affiche partout ou
+     * ce compte a laisse un commentaire, un avis ou un message.
+     *
+     * <p>Vide aussi la localisation et les centres d'interet, qui n'etaient pas
+     * touches : ce sont des donnees personnelles, et plus rien ne les exploite
+     * une fois le compte parti.</p>
+     */
     public void delete() {
         this.status = ProfileStatus.DELETED;
         this.deletedAt = Instant.now();
         this.updatedAt = this.deletedAt;
-        this.displayName = "Utilisateur supprimé";
+        this.displayName = DELETED_DISPLAY_NAME;
         this.avatarUrl = null;
         this.bio = null;
         this.locationSharingEnabled = false;
@@ -172,6 +183,48 @@ public class UserProfile {
         this.showFollowing = false;
         this.allowSuggestions = false;
         this.allowMessagesFromStrangers = false;
+        this.countryCode = null;
+        this.adminLevel1Id = null;
+        this.adminLevel2Id = null;
+        this.cityId = null;
+        this.localityId = null;
+        this.preferredRegionId = null;
+        this.timezone = null;
+        this.localRadiusKm = null;
+        this.contentCountries = new HashSet<>();
+        this.contentLanguages = new HashSet<>();
+        this.interestCodes = new HashSet<>();
+        this.interestsOnboardingCompleted = false;
+        this.discoverAfricanContent = false;
+    }
+
+    /**
+     * Masque le profil pendant le delai de grace, sans rien detruire.
+     *
+     * <p>{@code INACTIVE} suffit : {@link #isVisibleTo} refuse tout statut autre
+     * qu'{@code ACTIVE}, donc le profil quitte d'un coup les recherches, les
+     * suggestions, les listes d'abonnes et le resolveur d'identites. Aucun
+     * nouveau statut n'est introduit, et {@code INACTIVE} n'etait utilise
+     * nulle part ailleurs.</p>
+     *
+     * <p>Idempotent : rejouer l'evenement ne change rien.</p>
+     */
+    public void maskForPendingDeletion() {
+        if (status == ProfileStatus.DELETED) return;
+        this.status = ProfileStatus.INACTIVE;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Rend le profil visible a nouveau, exactement comme avant le masquage.
+     *
+     * <p>Rien n'a ete detruit, donc il n'y a rien a restaurer : seul le statut
+     * revient. Un profil deja efface n'est jamais ressuscite.</p>
+     */
+    public void cancelPendingDeletion() {
+        if (status == ProfileStatus.DELETED) return;
+        this.status = ProfileStatus.ACTIVE;
+        this.updatedAt = Instant.now();
     }
 
     public boolean isVisibleTo(String requesterAuthUserId) {
@@ -180,9 +233,15 @@ public class UserProfile {
         return visibility == ProfileVisibility.PUBLIC;
     }
 
-    private static String normalizeDisplayName(String value, String fallback) {
-        String normalized = trimToNull(value);
-        return normalized == null ? "Utilisateur " + fallback : normalized;
+    /**
+     * Dernier filet du domaine.
+     *
+     * <p>Le repli etait {@code "Utilisateur " + authUserId}, qui affichait un
+     * identifiant interne. Il applique desormais la meme regle que l'inscription
+     * et retombe sur le libelle neutre de {@link DisplayNames}.</p>
+     */
+    private static String normalizeDisplayName(String value) {
+        return DisplayNames.sanitizeOrFallback(value);
     }
 
     private static String require(String value, String name) {

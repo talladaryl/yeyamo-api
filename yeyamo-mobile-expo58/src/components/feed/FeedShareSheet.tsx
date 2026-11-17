@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { postShareUrl } from '@/features/feed/feed.share';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import type { Conversation } from '@/features/chat/types';
@@ -58,7 +59,7 @@ export function FeedShareSheet({
 
   if (!post) return null;
 
-  const postUrl = `https://yeyamo.app/posts/${post.id}`;
+  const postUrl = postShareUrl(post.id);
   const shareMessage = `Découvre cette publication sur Yeyamo\n${postUrl}`;
 
   const openUrl = async (url: string, fallbackToSystem = true) => {

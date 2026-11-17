@@ -1,11 +1,11 @@
 package com.yeyamo_mobile.api.auth_service.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record SessionResponse(
         Long id,
-        LocalDateTime expiresAt,
-        LocalDateTime revokedAt,
+        Instant expiresAt,
+        Instant revokedAt,
         boolean active
 ) {
 }

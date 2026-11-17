@@ -67,8 +67,8 @@ public class RefreshTokenService {
         return refreshTokenRepository.findByUserOrderByIdDesc(user).stream()
                 .map(token -> new SessionResponse(
                         token.getId(),
-                        token.getExpiresAt(),
-                        token.getRevokedAt(),
+                        com.yeyamo_mobile.api.auth_service.dto.Timestamps.utc(token.getExpiresAt()),
+                        com.yeyamo_mobile.api.auth_service.dto.Timestamps.utc(token.getRevokedAt()),
                         token.getRevokedAt() == null && token.getExpiresAt().isAfter(now)))
                 .toList();
     }

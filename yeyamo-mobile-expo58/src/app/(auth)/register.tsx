@@ -12,7 +12,7 @@ import { StaticYeyamoSplashLogo } from '@/components/onboarding/StaticYeyamoSpla
 import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { registerSchema, type RegisterForm } from '@/utils/validation';
+import { DISPLAY_NAME_MAX_LENGTH, registerSchema, type RegisterForm } from '@/utils/validation';
 import { TurnstileWidget } from '@/components/security/TurnstileWidget';
 import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
 import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
@@ -41,9 +41,9 @@ export default function RegisterScreen() {
   const { googleRequest, requestGoogleIdToken, googleError } = useGoogleIdToken();
   const { appleError, requestAppleIdToken } = useAppleIdToken();
   const { microsoftError, requestMicrosoftIdToken } = useMicrosoftIdToken();
-  const { control, handleSubmit, setValue, trigger, formState: { dirtyFields, errors, isValid } } = useForm<RegisterForm>({
+  const { control, handleSubmit, setValue, trigger, formState: { errors, isValid } } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema), mode: 'onChange', reValidateMode: 'onChange',
-    defaultValues: { display_name: '', username: '', email: '', password: '', password_confirmation: '', city: '', phone: '', countryCode: '', cityId: undefined, preferredLanguageCode: undefined, timezone: undefined },
+    defaultValues: { display_name: '', email: '', password: '', password_confirmation: '', city: '', phone: '', countryCode: '', cityId: undefined, preferredLanguageCode: undefined, timezone: undefined },
   });
   const phoneValue = useWatch({ control, name: 'phone' }) || '';
   const preferredLanguageCode = useWatch({ control, name: 'preferredLanguageCode' });
@@ -52,12 +52,6 @@ export default function RegisterScreen() {
   const countryLoadingError = countries.isError && isCountryServiceUnavailable(countries.error)
     ? 'Le service des pays est momentanément indisponible. Réessayez dans quelques instants.'
     : 'Impossible de charger les pays. Réessayez plus tard.';
-
-  useEffect(() => {
-    if (dirtyFields.username || !displayName.trim()) return;
-    const username = displayName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    setValue('username', username, { shouldValidate: true });
-  }, [dirtyFields.username, displayName, setValue]);
 
   useEffect(() => {
     if (!configuration.data) return;
@@ -84,7 +78,7 @@ export default function RegisterScreen() {
 
   const goNext = async () => {
     const valid = step === 1
-      ? await trigger(['display_name', 'email', 'username'])
+      ? await trigger(['display_name', 'email'])
       : step === 2
         ? Boolean(configuration.data && await trigger(['countryCode', 'cityId', 'preferredLanguageCode', 'timezone']))
         : await trigger(['phone', 'password', 'password_confirmation']);
@@ -121,9 +115,8 @@ export default function RegisterScreen() {
 
         {step === 1 ? <View className="gap-4">
           <View className="mb-2 items-center"><StaticYeyamoSplashLogo /><Text className="mt-3 text-2xl font-extrabold" style={{ color: colors.text }}>Votre identité</Text></View>
-          <Controller control={control} name="display_name" render={({ field }) => <Input label="Nom complet" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder="Nom complet" error={errors.display_name?.message} />} />
+          <Controller control={control} name="display_name" render={({ field }) => <Input label="Nom affiché" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder="Nom affiché" maxLength={DISPLAY_NAME_MAX_LENGTH} error={errors.display_name?.message} />} />
           <Controller control={control} name="email" render={({ field }) => <Input label="E-mail" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder="Email" keyboardType="email-address" textContentType="emailAddress" autoComplete="email" error={errors.email?.message} />} />
-          <Controller control={control} name="username" render={({ field }) => <Input label="Nom d'utilisateur" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder="nom_utilisateur" error={errors.username?.message} />} />
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>ou continuer avec</Text>
           <SocialButton provider="google" onPress={() => void social('google')} disabled={isLoading || !googleRequest} />
           <SocialButton provider="apple" onPress={() => void social('apple')} disabled={isLoading} />

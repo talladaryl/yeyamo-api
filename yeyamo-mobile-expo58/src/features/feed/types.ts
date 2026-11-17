@@ -25,6 +25,8 @@ export interface FeedPost {
   reference_type?: string | null;
   reference_id?: string | null;
   created_at: string;
+  /** Non nul quand l'auteur a corrige sa legende : la carte affiche « Modifié ». */
+  edited_at?: string | null;
   /** False only when a real media metadata lookup failed; the media ID is retained. */
   media_metadata_complete?: boolean;
 }
