@@ -12,25 +12,12 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
 import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
-import { useMicrosoftIdToken } from '@/features/auth/useMicrosoftIdToken';
 import { partnerApi, type PartnerBusinessType } from '@/features/partner/partner.api';
 import { savePartnerRegistrationDraft } from '@/features/partner/partner-registration-draft';
+import { BUSINESS_TYPES } from '@/features/partner-dashboard/business-types';
 import { DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MESSAGE, isValidDisplayName } from '@/utils/validation';
 
 const TOTAL_STEPS = 4;
-const BUSINESS_TYPES: { value: PartnerBusinessType; label: string }[] = [
-  { value: 'INDIVIDUAL', label: 'Indépendant' },
-  { value: 'COMPANY', label: 'Entreprise' },
-  { value: 'ASSOCIATION', label: 'Association' },
-  { value: 'PUBLIC_ORGANIZATION', label: 'Organisme public' },
-  { value: 'BUSINESS', label: 'Commerce' },
-  { value: 'ARTISAN', label: 'Artisan' },
-  { value: 'ARTIST', label: 'Artiste' },
-  { value: 'CULTURAL_ASSOCIATION', label: 'Association culturelle' },
-  { value: 'MUSEUM', label: 'Musée' },
-  { value: 'CULTURAL_EXPERT', label: 'Expert culturel' },
-  { value: 'TOURISM_OPERATOR', label: 'Opérateur touristique' },
-];
 
 export default function RegisterPartnerScreen() {
   const router = useRouter();
@@ -40,7 +27,6 @@ export default function RegisterPartnerScreen() {
   const { register, socialLogin, isLoading, error } = useAuth();
   const { googleRequest, requestGoogleIdToken, googleError } = useGoogleIdToken();
   const { requestAppleIdToken, appleError } = useAppleIdToken();
-  const { requestMicrosoftIdToken, microsoftError } = useMicrosoftIdToken();
   const socialAuthenticated = params.social === '1' && Boolean(authUser);
   const [step, setStep] = useState(socialAuthenticated ? 2 : 1);
   const [submitting, setSubmitting] = useState(false);
@@ -86,7 +72,7 @@ export default function RegisterPartnerScreen() {
       };
       if (socialAuthenticated) await partnerApi.create(partnerInput);
       else await savePartnerRegistrationDraft(partnerInput);
-      if (socialAuthenticated) router.replace('/(tabs)');
+      if (socialAuthenticated) router.replace({ pathname: '/(partner-dashboard)/dossier', params: { step: '2' } });
       else router.replace({ pathname: '/(auth)/verify-code', params: { email: email.trim() } });
     } catch (requestError) {
       const code = typeof requestError === 'object' && requestError !== null && 'code' in requestError
@@ -97,9 +83,9 @@ export default function RegisterPartnerScreen() {
     }
   };
 
-  const authenticate = async (provider: 'google' | 'apple' | 'microsoft') => {
+  const authenticate = async (provider: 'google' | 'apple') => {
     const token = provider === 'google' ? await requestGoogleIdToken()
-      : provider === 'apple' ? await requestAppleIdToken() : await requestMicrosoftIdToken();
+      : await requestAppleIdToken();
     if (!token) return;
     try {
       await socialLogin({ provider, token, accountType: 'PARTNER' });
@@ -129,7 +115,6 @@ export default function RegisterPartnerScreen() {
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>ou continuer avec</Text>
           <SocialButton provider="google" onPress={() => void authenticate('google')} disabled={isLoading || !googleRequest} />
           <SocialButton provider="apple" onPress={() => void authenticate('apple')} disabled={isLoading} />
-          <SocialButton provider="microsoft" onPress={() => void authenticate('microsoft')} disabled={isLoading} />
         </View> : null}
 
         {step === 2 ? <View className="gap-4">
@@ -164,7 +149,7 @@ export default function RegisterPartnerScreen() {
           </View>
         </View> : null}
 
-        {error || googleError || appleError || microsoftError ? <Text className="mt-4 text-sm" style={{ color: colors.primary }}>{error ?? googleError ?? appleError ?? microsoftError}</Text> : null}
+        {error || googleError || appleError ? <Text className="mt-4 text-sm" style={{ color: colors.primary }}>{error ?? googleError ?? appleError}</Text> : null}
         <View className="mt-7 flex-row gap-3">
           {step > (socialAuthenticated ? 2 : 1) ? <View className="flex-1"><Button label="Précédent" variant="secondary" onPress={() => setStep(step - 1)} disabled={isLoading || submitting} /></View> : null}
           <View className="flex-1"><Button label={step === TOTAL_STEPS ? 'Créer le dossier' : 'Continuer'} onPress={() => step === TOTAL_STEPS ? void submit() : setStep(step + 1)} disabled={(step === TOTAL_STEPS ? !canSubmit : !stepValid) || isLoading || submitting} isLoading={step === TOTAL_STEPS && (isLoading || submitting)} /></View>

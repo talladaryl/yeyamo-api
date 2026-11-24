@@ -55,6 +55,10 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
     // composant, et c'est lui que la ref recoit.
     const inputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
     const [postId, setPostId] = useState<string | null>(null);
+    // Une publication sans media ne peut pas avoir une legende vide : c'est la
+    // meme regle que `publish()` dans content-service, qui refuserait l'appel
+    // avec INVALID_POST_OPERATION. L'ecran le dit avant l'aller-retour.
+    const [carriesMedia, setCarriesMedia] = useState(true);
     const [text, setText] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -63,6 +67,7 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
       present: (post: FeedPost) => {
         setPostId(String(post.id));
         setText(post.caption ?? '');
+        setCarriesMedia((post.media?.length ?? 0) > 0);
         setError(null);
         sheetRef.current?.present();
       },
@@ -102,6 +107,12 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
 
     const save = async () => {
       if (!postId || isSaving) return;
+      if (!text.trim() && !carriesMedia) {
+        // Refuse ici plutot que de laisser le serveur repondre 400 : le texte
+        // tape reste a l'ecran, et la personne lit pourquoi tout de suite.
+        setError('Cette publication n’a pas de photo : elle a besoin d’une legende.');
+        return;
+      }
       setIsSaving(true);
       setError(null);
       try {
@@ -129,6 +140,7 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
         onDismiss={() => {
           setPostId(null);
           setText('');
+          setCarriesMedia(true);
           setError(null);
           keyboardVisibleRef.current = false;
         }}
@@ -191,7 +203,9 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
 
             <View className="flex-row items-center justify-between px-4 pt-2">
               <Text className="text-xs" style={{ color: colors.textSecondary }}>
-                Une légende vide retire le texte.
+                {carriesMedia
+                  ? 'Une légende vide retire le texte.'
+                  : 'Sans photo, la légende est obligatoire.'}
               </Text>
               {text.length >= COUNTER_THRESHOLD ? (
                 <Text

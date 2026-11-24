@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.outbox.OutboxService;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketHoldRepository;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketOrderRepository;
+import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketRepository;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketSaleConfigurationRepository;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketTypeRepository;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.TicketHoldEntity;
@@ -40,7 +41,9 @@ class OrderServiceMobileMoneyTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrderService(orders, holds, ticketTypes, configurations, outbox, new BigDecimal("5.0"));
+        service = new OrderService(orders, holds, ticketTypes, configurations, outbox,
+                mock(SpringTicketRepository.class), mock(InventoryService.class),
+                mock(TicketIssuanceService.class), BigDecimal.ZERO);
         hold = new TicketHoldEntity();
         hold.setId(UUID.randomUUID());
         hold.setUserId("user-1");

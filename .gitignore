@@ -21,3 +21,10 @@ startup-*.log
 
 # Journaux de plantage de la JVM (sans valeur, regeneres a chaque crash)
 hs_err_pid*.log
+
+# Documentation de l'agregateur de paiement.
+# Le PDF est marque confidentiel par HR-Skills Pay et ce depot est public sur
+# GitHub (origin FulCoding/yeyamo-api, deploy talladaryl/yeyamo-api) : il ne
+# doit jamais etre commite. La collection Postman ne porte que des cles
+# d'exemple et reste suivie.
+docs/aggregator/hrskills-pay/*.pdf

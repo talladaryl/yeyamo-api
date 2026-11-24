@@ -77,15 +77,29 @@ public class AuthService {
      * les casserait tous sans rien apporter. La dependance est a sens unique,
      * AccountDeletionService n'appelle pas AuthService.</p>
      *
-     * <p>Nul dans les tests qui construisent AuthService a la main ; il n'est lu
-     * que pour un compte en PENDING_DELETION, etat qu'aucun de ces tests ne
-     * produit.</p>
+     * <p>{@code required = true} : si le bean manque, le contexte Spring refuse
+     * de demarrer. C'est voulu — un compte en attente de suppression obtiendrait
+     * sinon une session normale, et la desactivation serait silencieusement
+     * inoperante.</p>
      */
     private AccountDeletionService accountDeletion;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired(required = true)
     public void setAccountDeletion(AccountDeletionService accountDeletion) {
         this.accountDeletion = accountDeletion;
+    }
+
+    /**
+     * Le service de suppression, ou un echec bruyant.
+     *
+     * <p>Jamais de repli silencieux : un AuthService construit sans ce service
+     * doit echouer a l'endroit exact ou la reactivation devait etre proposee,
+     * plutot que de delivrer une session a un compte desactive.</p>
+     */
+    private AccountDeletionService accountDeletion() {
+        return java.util.Objects.requireNonNull(accountDeletion,
+                "AccountDeletionService est absent : un compte en attente de suppression "
+                        + "obtiendrait une session normale. Verifiez l'injection de AuthService.");
     }
 
     public AuthService(
@@ -230,7 +244,7 @@ public class AuthService {
                 throw invalidCredentials();
             }
             loginAttemptService.succeeded(identifier);
-            throw accountDeletion.pendingDeletionFailure(user);
+            throw accountDeletion().pendingDeletionFailure(user);
         }
 
         if (user.getStatus() == UserStatus.PENDING) {
@@ -521,7 +535,7 @@ public class AuthService {
         // En attente de suppression : le fournisseur a deja prouve l'identite,
         // la reactivation est donc proposee directement.
         if (user.getStatus() == UserStatus.PENDING_DELETION) {
-            throw accountDeletion.pendingDeletionFailure(user);
+            throw accountDeletion().pendingDeletionFailure(user);
         }
         // BLOCKED et SUSPENDED n'etaient refuses ici par aucun test explicite :
         // ils tombaient en bout de chaine sur assertSessionEligible, qui rend

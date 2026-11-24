@@ -1,4 +1,4 @@
-package com.yeyamo_mobile.api.feed_service.application;import java.util.*;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import com.yeyamo_mobile.api.feed_service.application.port.*;import com.yeyamo_mobile.api.feed_service.domain.model.*;
+package com.yeyamo_mobile.api.feed_service.application;import java.time.Instant;import java.util.*;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import com.yeyamo_mobile.api.feed_service.application.port.*;import com.yeyamo_mobile.api.feed_service.domain.model.*;
 @Service public class FeedProjectionCommandService{private final FeedProjectionPort projections;private final FeedCachePort cache;private final FeedOutboxPort outbox;public FeedProjectionCommandService(FeedProjectionPort p,FeedCachePort c,FeedOutboxPort o){projections=p;cache=c;outbox=o;}
  @Transactional public void content(String eventType,FeedPost post,String correlation){projections.savePost(post);cache.invalidate();outbox.append("feed.post.projected",post.postId().toString(),correlation,Map.of("postId",post.postId(),"available",post.available(),"sourceEvent",eventType));}
  @Transactional public void culture(CultureContentLink content,String correlation){projections.saveCultureContent(content);cache.invalidate();outbox.append("feed.culture_content.projected",content.contentId().toString(),correlation,Map.of("contentId",content.contentId(),"type",content.type(),"active",content.active()));}
@@ -15,6 +15,57 @@ package com.yeyamo_mobile.api.feed_service.application;import java.util.*;import
   * <p>Le cache est invalide comme il l'est pour un auteur masque : la page
   * mise en cache precede l'avis et contiendrait encore la publication.</p>
   */
+ /**
+  * Suppression demandee : les publications de cet auteur quittent les deux
+  * audiences, celles d'aujourd'hui comme celles de demain.
+  *
+  * <p>Par auteur et non par publication : un jeton d'acces reste valide jusqu'a
+  * trente minutes apres la desactivation, donc une publication peut encore etre
+  * projetee apres l'evenement.</p>
+  *
+  * @return vrai si l'etat a bien ete ecrit
+  */
+ @Transactional public boolean maskAuthor(String author,Instant occurredAt){return applyLifecycle(author,occurredAt,true,false);}
+
+ /** Suppression annulee : les publications redeviennent visibles telles quelles. */
+ @Transactional public boolean unmaskAuthor(String author,Instant occurredAt){return applyLifecycle(author,occurredAt,false,false);}
+
+ /**
+  * Effacement : l'auteur reste masque et devient absorbant, et les donnees de
+  * personnalisation du spectateur sont supprimees.
+  *
+  * <p>Les publications, elles, disparaissent par
+  * {@code content.post.deleted} : content-service en emet un par publication,
+  * et {@code savePost} met alors {@code available} a faux. Rien n'est donc
+  * supprime ici cote publications.</p>
+  */
+ @Transactional public void eraseAuthor(String author,Instant occurredAt){
+  if(!applyLifecycle(author,occurredAt,true,true))return;
+  int signals=projections.deleteViewerSignals(author);
+  int feedback=projections.deleteViewerFeedback(author);
+  cache.invalidate();
+  outbox.append("feed.account.erased",author,null,Map.of("authUserId",author,"signals",signals,"feedback",feedback));}
+
+ /**
+  * Ecrit l'etat de cycle de vie, si cet evenement n'est pas perime.
+  *
+  * <p>Ceinture par-dessus la bretelle de la cle de partition : les trois
+  * evenements d'un compte partagent la meme cle Kafka, donc la meme partition,
+  * donc l'ordre -- mais une reprise ou un rejeu manuel peut encore inverser
+  * deux messages. Un evenement anterieur au dernier applique est ignore, et un
+  * auteur efface est absorbant.</p>
+  */
+ private boolean applyLifecycle(String author,Instant occurredAt,boolean masked,boolean erased){
+  if(author==null||author.isBlank())return false;
+  AuthorLifecycleState current=projections.authorLifecycle(author);
+  if(!current.accepts(occurredAt))return false;
+  Instant cursor=occurredAt!=null?occurredAt:current.lastEventAt();
+  projections.saveAuthorLifecycle(author,masked,erased||current.erased(),cursor);
+  // Les pages en cache precedent l'evenement et contiendraient encore les
+  // publications de cet auteur.
+  cache.invalidate();
+  return true;}
+
  @Transactional public void feedback(String viewer,UUID postId,PostFeedbackSignal signal){projections.recordFeedback(viewer,postId,signal);
   if(signal==PostFeedbackSignal.INTERESTED)projections.adjustSignal(viewer,postId,2);
   cache.invalidate();

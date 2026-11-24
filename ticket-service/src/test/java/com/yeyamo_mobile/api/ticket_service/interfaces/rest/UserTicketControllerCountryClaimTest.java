@@ -14,13 +14,16 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import com.yeyamo_mobile.api.ticket_service.application.InventoryService;
 import com.yeyamo_mobile.api.ticket_service.application.OrderService;
 import com.yeyamo_mobile.api.ticket_service.application.TicketIssuanceService;
+import com.yeyamo_mobile.api.ticket_service.application.TicketManagementService;
+import com.yeyamo_mobile.api.ticket_service.partner.PartnerStatusGuard;
 
 class UserTicketControllerCountryClaimTest {
 
     @Test
     void legacyJwtWithoutCountryRequiresRefreshBeforePaidOrder() {
         UserTicketController controller = new UserTicketController(
-                mock(InventoryService.class), mock(OrderService.class), mock(TicketIssuanceService.class));
+                mock(InventoryService.class), mock(OrderService.class), mock(TicketIssuanceService.class),
+                mock(TicketManagementService.class), mock(PartnerStatusGuard.class));
         Jwt legacyJwt = new Jwt("legacy-token", Instant.now(), Instant.now().plusSeconds(60),
                 Map.of("alg", "none"), Map.of("sub", "user-1"));
 

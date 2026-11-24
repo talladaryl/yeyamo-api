@@ -25,7 +25,7 @@ export const useInterestsStore = create<InterestState>((set, get) => ({
       const profile = await interestsApi.get();
       set({ selectedInterestIds: profile.interestCodes ?? [], hasCompletedInterestSelection: profile.interestsOnboardingCompleted, isHydrated: true, isServerResolved: true });
       await secureStore.set(secureStore.KEYS.INTEREST_PROFILE, JSON.stringify({ viewerId, ...profile }));
-      console.info(profile.interestsOnboardingCompleted ? 'INTEREST_ONBOARDING_SKIPPED' : 'INTEREST_ONBOARDING_REQUIRED');
+      if (__DEV__) console.info(profile.interestsOnboardingCompleted ? 'INTEREST_ONBOARDING_SKIPPED' : 'INTEREST_ONBOARDING_REQUIRED');
     } catch (error) {
       const cached = await secureStore.get(secureStore.KEYS.INTEREST_PROFILE);
       if (cached) {
@@ -33,7 +33,7 @@ export const useInterestsStore = create<InterestState>((set, get) => ({
           const profile = JSON.parse(cached) as { viewerId: string; interestCodes: string[]; interestsOnboardingCompleted: boolean };
           if (profile.viewerId === viewerId) {
             set({ selectedInterestIds: profile.interestCodes, hasCompletedInterestSelection: profile.interestsOnboardingCompleted, isServerResolved: true });
-            console.info('OFFLINE_CACHE_USED');
+            if (__DEV__) console.info('OFFLINE_CACHE_USED');
             return;
           }
         } catch { /* Invalid optimization cache is ignored. */ }
@@ -45,7 +45,7 @@ export const useInterestsStore = create<InterestState>((set, get) => ({
   setSelectedInterests: (interestIds) => set({ selectedInterestIds: [...new Set(interestIds)] }),
   saveInterests: async (completeOnboarding = true) => {
     const selectedInterestIds = get().selectedInterestIds;
-    console.info('INTEREST_SELECTION_SAVE', selectedInterestIds);
+    if (__DEV__) console.info('INTEREST_SELECTION_SAVE', selectedInterestIds);
     const auth = useAuthStore.getState();
     if (auth.sessionMode === 'demo-user' || auth.sessionMode === 'demo-partner') {
       set({ selectedInterestIds, hasCompletedInterestSelection: completeOnboarding, isServerResolved: true });
@@ -54,14 +54,14 @@ export const useInterestsStore = create<InterestState>((set, get) => ({
         interestCodes: selectedInterestIds,
         interestsOnboardingCompleted: completeOnboarding,
       }));
-      console.info('INTEREST_ONBOARDING_COMPLETE');
+      if (__DEV__) console.info('INTEREST_ONBOARDING_COMPLETE');
       return;
     }
     const profile = await interestsApi.save(selectedInterestIds, completeOnboarding);
     set({ selectedInterestIds: profile.interestCodes ?? selectedInterestIds, hasCompletedInterestSelection: profile.interestsOnboardingCompleted, isServerResolved: true });
     const viewerId = String(useAuthStore.getState().user?.id ?? '');
     if (viewerId) await secureStore.set(secureStore.KEYS.INTEREST_PROFILE, JSON.stringify({ viewerId, ...profile }));
-    console.info('INTEREST_ONBOARDING_COMPLETE');
+    if (__DEV__) console.info('INTEREST_ONBOARDING_COMPLETE');
   },
   markResolutionUnavailable: () => set({ isServerResolved: true, hasCompletedInterestSelection: true }),
   reset: () => { void secureStore.remove(secureStore.KEYS.INTEREST_PROFILE); set({ selectedInterestIds: [], hasCompletedInterestSelection: false, isHydrated: true, isServerResolved: false }); },

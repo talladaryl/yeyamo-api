@@ -1,0 +1,12 @@
+-- Le dernier evenement de cycle de vie applique a ce profil.
+--
+-- Les trois evenements de suppression de compte partagent la meme cle Kafka
+-- (l'identifiant du compte), donc la meme partition, donc l'ordre. Cette
+-- colonne est la ceinture par-dessus cette bretelle : un evenement plus ancien
+-- que le dernier applique est ignore, meme s'il arrive apres lui — ce qui peut
+-- se produire apres une reprise, un rejeu manuel ou un changement de nombre de
+-- partitions.
+--
+-- NULL pour tous les profils existants : le premier evenement de cycle sera
+-- applique sans comparaison.
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS lifecycle_event_at TIMESTAMP WITH TIME ZONE;

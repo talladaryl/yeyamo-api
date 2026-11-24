@@ -42,6 +42,11 @@ export interface AppApiError {
   code?: string;
   kind?: ApiErrorKind;
   message: string;
+  /**
+   * Les pieces KYC manquantes d'un 422 `PARTNER_DOCUMENTS_MISSING`, par exemple
+   * `['OWNER_IDENTITY:NATIONAL_ID_CARD:BACK']`.
+   */
+  missingDocuments?: string[];
   /** Raw backend sentence, for development traces only — never displayed. */
   backendMessage?: string;
   /** Value of the Gateway's X-Gateway-Fallback-Reason header, when present. */
@@ -52,6 +57,24 @@ export interface AppApiError {
   requestUrl?: string;
   method?: string;
   isNetworkError?: boolean;
+  /**
+   * Present uniquement sur un 403 ACCOUNT_PENDING_DELETION (X5).
+   *
+   * Le corps de cette erreur porte deux champs de plus que les autres, dont
+   * l'ecran de connexion a besoin pour proposer la reactivation sans
+   * redemander le mot de passe. La normalisation ramene toute erreur a cette
+   * forme fixe, donc sans ce champ les deux valeurs seraient perdues avant
+   * d'atteindre l'ecran.
+   */
+  accountDeletion?: {
+    scheduledDeletionAt: string | null;
+    reactivationToken: string;
+  };
+  /**
+   * Essais restants, sur un 400 DELETION_CODE_INVALID (X5). Meme raison que
+   * `accountDeletion` : ce champ ne survivrait pas a la normalisation.
+   */
+  deletionAttemptsLeft?: number;
 }
 
 declare module '@tanstack/react-query' {
@@ -64,6 +87,16 @@ declare module '@tanstack/react-query' {
 
 export type EntityId = string | number;
 
+/**
+ * L'etat du compte derriere une identite d'auteur (X5).
+ *
+ * `ACTIVE` : rien de particulier. `UNAVAILABLE` : profil introuvable ou
+ * inaccessible. `DELETED` : compte supprime -- user-service renvoie alors le
+ * libelle « Compte supprime » et aucune photo, et l'ecran ne doit proposer ni
+ * avatar ni lien vers un profil qui n'existe plus.
+ */
+export type AccountState = 'ACTIVE' | 'UNAVAILABLE' | 'DELETED';
+
 export interface UserSummary {
   id: EntityId;
   username: string;
@@ -71,6 +104,9 @@ export interface UserSummary {
   avatar_url: string | null;
   is_verified: boolean;
   user_type?: 'local' | 'diaspora' | 'partner' | string;
+  /** Absent vaut `ACTIVE` : les listes qui ne portent pas ce champ n'exposent
+   * de toute facon aucun compte supprime, le serveur les filtre. */
+  account_state?: AccountState;
 }
 
 export interface MediaAttachment {

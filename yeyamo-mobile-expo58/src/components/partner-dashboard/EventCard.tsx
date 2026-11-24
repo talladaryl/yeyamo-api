@@ -33,7 +33,7 @@ export function EventCard({ event, onPress, onTicketingPress }: EventCardProps) 
       </TouchableOpacity>
       {onTicketingPress ? (
         <TouchableOpacity onPress={onTicketingPress} className="flex-row items-center justify-center gap-2 border-t py-3" style={{ borderColor: colors.border }}>
-          <Icon name="ticket-outline" size={18} color="#EF4444" />
+          <Icon name="ticket-outline" size={18} color={colors.primary} />
           <Text className="text-sm font-bold text-[#EF4444]">Billetterie</Text>
         </TouchableOpacity>
       ) : null}

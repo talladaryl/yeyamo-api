@@ -68,18 +68,23 @@ public class AccountDeletionEventConsumer {
             return;
         }
         String correlationId = text(event, "correlationId");
+        // La date de l'evenement, lue dans la charge utile puis dans
+        // l'enveloppe : c'est elle qui permet d'ecarter un evenement arrive en
+        // retard. Absente, les transitions gardent l'ancien comportement.
+        Instant occurredAt = instant(event.path("payload"), "occurredAt");
+        if (occurredAt == null) occurredAt = instant(event, "occurredAt");
 
         switch (eventType) {
             case DELETION_REQUESTED -> {
-                posts.maskAuthor(authorId);
-                log.info("event=CONTENT_AUTHOR_MASKED authorId={}", authorId);
+                boolean applied = posts.maskAuthor(authorId, occurredAt);
+                log.info("event=CONTENT_AUTHOR_MASKED authorId={} applied={}", authorId, applied);
             }
             case DELETION_CANCELLED -> {
-                posts.unmaskAuthor(authorId);
-                log.info("event=CONTENT_AUTHOR_UNMASKED authorId={}", authorId);
+                boolean applied = posts.unmaskAuthor(authorId, occurredAt);
+                log.info("event=CONTENT_AUTHOR_UNMASKED authorId={} applied={}", authorId, applied);
             }
             case DELETED -> {
-                int deleted = posts.eraseAuthorContent(authorId, correlationId);
+                int deleted = posts.eraseAuthorContent(authorId, correlationId, occurredAt);
                 log.info("event=CONTENT_AUTHOR_ERASED authorId={} posts={}", authorId, deleted);
             }
             default -> throw new IllegalStateException("Unreachable event type: " + eventType);
@@ -94,6 +99,26 @@ public class AccountDeletionEventConsumer {
         row.setEventType(eventType);
         row.setProcessedAt(Instant.now());
         receipts.save(row);
+    }
+
+    /**
+     * Une date ISO-8601, ou un nombre de secondes.
+     *
+     * <p>Les deux formes sont acceptees : le mapper auto-configure de Spring
+     * ecrit une chaine ISO-8601, mais un producteur mal configure ecrirait un
+     * nombre, et la garde d'ordre ne doit pas se desactiver en silence pour
+     * autant.</p>
+     */
+    private Instant instant(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        if (value == null || value.isNull()) return null;
+        try {
+            if (value.isNumber()) return Instant.ofEpochMilli(Math.round(value.asDouble() * 1000));
+            return Instant.parse(value.asText());
+        } catch (RuntimeException exception) {
+            log.warn("event=CONTENT_ACCOUNT_DELETION_BAD_DATE field={}", field);
+            return null;
+        }
     }
 
     private String required(JsonNode node, String field) {

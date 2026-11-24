@@ -125,7 +125,7 @@ export default function ChatToolScreen() {
       <Text className="text-sm font-bold" style={{ color: colors.text }}>{item.sender.display_name}</Text>
       {item.body ? <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>{item.body}</Text> : null}
       {item.media_url ? <Image source={{ uri: item.media_url }} style={{ height: 180, marginTop: 10, borderRadius: 14 }} contentFit="cover" /> : null}
-      {item.attachments.map((attachment) => <View key={attachment.id} className="mt-3 flex-row items-center rounded-xl p-3" style={{ backgroundColor: colors.elevated }}><Icon name="document-outline" size={20} color="#EF4444" /><Text className="ml-2 flex-1 text-sm" style={{ color: colors.text }}>{attachment.name}</Text></View>)}
+      {item.attachments.map((attachment) => <View key={attachment.id} className="mt-3 flex-row items-center rounded-xl p-3" style={{ backgroundColor: colors.elevated }}><Icon name="document-outline" size={20} color={colors.primary} /><Text className="ml-2 flex-1 text-sm" style={{ color: colors.text }}>{attachment.name}</Text></View>)}
     </View>
   );
 

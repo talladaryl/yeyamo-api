@@ -1,0 +1,88 @@
+package com.yeyamo_mobile.api.gamification_service.infrastructure.messaging;
+
+import java.time.Instant;
+import java.util.Set;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yeyamo_mobile.api.gamification_service.application.AccountLifecycleService;
+
+/**
+ * Les trois evenements de suppression de compte, cote jeu.
+ *
+ * <p><strong>Rejouable</strong> : le masquage reecrit la meme ligne,
+ * l'effacement ne trouve plus rien au second passage, et la garde d'ordre
+ * ecarte un evenement perime.</p>
+ */
+@Component
+public class AccountDeletionEventConsumer {
+    private static final Logger log = LoggerFactory.getLogger(AccountDeletionEventConsumer.class);
+
+    private static final String DELETION_REQUESTED = "user.deletion_requested";
+    private static final String DELETION_CANCELLED = "user.deletion_cancelled";
+    private static final String DELETED = "user.deleted";
+    private static final Set<String> HANDLED = Set.of(DELETION_REQUESTED, DELETION_CANCELLED, DELETED);
+
+    private final ObjectMapper mapper;
+    private final AccountLifecycleService lifecycle;
+
+    public AccountDeletionEventConsumer(ObjectMapper mapper, AccountLifecycleService lifecycle) {
+        this.mapper = mapper;
+        this.lifecycle = lifecycle;
+    }
+
+    @KafkaListener(
+            id = "gamification-account-deletion",
+            topics = "${yeyamo.kafka.topics.user-events:user-events}",
+            groupId = "${spring.kafka.consumer.group-id:gamification-service}-account-deletion")
+    @Transactional
+    public void consume(String raw) throws Exception {
+        JsonNode event = mapper.readTree(raw);
+        String eventType = text(event, "eventType");
+        if (eventType == null || !HANDLED.contains(eventType)) return;
+
+        JsonNode payload = event.path("payload");
+        String userId = text(payload, "authUserId");
+        if (userId == null || userId.isBlank()) {
+            log.warn("event=GAMIFICATION_ACCOUNT_DELETION_IGNORED eventType={} reason=NO_AUTH_USER_ID", eventType);
+            return;
+        }
+
+        Instant occurredAt = instant(payload, "occurredAt");
+        if (occurredAt == null) occurredAt = instant(event, "occurredAt");
+
+        switch (eventType) {
+            case DELETION_REQUESTED -> log.info("event=GAMIFICATION_PROFILE_MASKED userId={} applied={}",
+                    userId, lifecycle.mask(userId, occurredAt));
+            case DELETION_CANCELLED -> log.info("event=GAMIFICATION_PROFILE_UNMASKED userId={} applied={}",
+                    userId, lifecycle.unmask(userId, occurredAt));
+            case DELETED -> log.info("event=GAMIFICATION_ACCOUNT_ERASED userId={} ledger={}",
+                    userId, lifecycle.erase(userId));
+            default -> throw new IllegalStateException("Unreachable event type: " + eventType);
+        }
+    }
+
+    /** Une date ISO-8601, ou un nombre de secondes. */
+    private Instant instant(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        if (value == null || value.isNull()) return null;
+        try {
+            if (value.isNumber()) return Instant.ofEpochMilli(Math.round(value.asDouble() * 1000));
+            return Instant.parse(value.asText());
+        } catch (RuntimeException exception) {
+            log.warn("event=GAMIFICATION_ACCOUNT_DELETION_BAD_DATE field={}", field);
+            return null;
+        }
+    }
+
+    private String text(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        return value == null || value.isNull() ? null : value.asText();
+    }
+}

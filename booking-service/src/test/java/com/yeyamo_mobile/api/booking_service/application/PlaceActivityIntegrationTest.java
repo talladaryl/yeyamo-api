@@ -100,7 +100,7 @@ class PlaceActivityIntegrationTest {
         ActivitySlotEntity slot1 = ActivitySlotEntity.create("act-1", "partner-1", Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200), 10, BigDecimal.TEN, "EUR", "CI", placeId);
         Pageable pageable = PageRequest.of(0, 20);
 
-        when(slots.findByPlaceIdAndStartsAtAfterOrderByStartsAtAsc(eq(placeId), any(Instant.class), eq(pageable)))
+        when(slots.findVisibleByPlaceIdAfter(eq(placeId), any(Instant.class), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(slot1), pageable, 1));
 
         Page<SlotView> page = service.listActivities(placeId, pageable);

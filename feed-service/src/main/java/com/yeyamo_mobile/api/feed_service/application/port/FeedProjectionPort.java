@@ -1,4 +1,4 @@
-package com.yeyamo_mobile.api.feed_service.application.port;import java.util.*;import com.yeyamo_mobile.api.feed_service.domain.model.*;
+package com.yeyamo_mobile.api.feed_service.application.port;import java.time.Instant;import java.util.*;import com.yeyamo_mobile.api.feed_service.domain.model.*;
 public interface FeedProjectionPort{void savePost(FeedPost p);Optional<FeedPost>findPost(UUID id);FeedMetric metric(UUID id);void saveMetric(FeedMetric m);void adjustSignal(String user,UUID post,double weight);List<FeedCandidate>candidates(int limit);default List<FeedCandidate>candidatesByAuthor(String authorId,int limit){return List.of();}default List<FeedCandidate> candidatesByAuthors(Set<String> authorIds,int limit){return List.of();}
  /**
   * Les memes candidats, sans les publications que ce porteur a ecartees.
@@ -11,4 +11,16 @@ public interface FeedProjectionPort{void savePost(FeedPost p);Optional<FeedPost>
  default List<FeedCandidate> candidatesByAuthorsForViewer(Set<String> authorIds,String viewerId,int limit){return candidatesByAuthors(authorIds,limit);}
  /** Enregistre l'avis du porteur ; le dernier gagne. */
  default void recordFeedback(String viewerId,UUID postId,PostFeedbackSignal signal){}
+ /**
+  * Le cycle de vie d'un auteur : masque, efface, et date du dernier evenement.
+  *
+  * <p>Methodes par defaut inoffensives : les doubles de test qui ne connaissent
+  * pas la suppression de compte gardent leur comportement.</p>
+  */
+ default AuthorLifecycleState authorLifecycle(String authorId){return AuthorLifecycleState.UNKNOWN;}
+ default void saveAuthorLifecycle(String authorId,boolean masked,boolean erased,Instant lastEventAt){}
+ /** Les signaux d'affinite de ce spectateur, supprimes a l'effacement. */
+ default int deleteViewerSignals(String viewerId){return 0;}
+ /** Les avis de ce spectateur sur des publications, supprimes a l'effacement. */
+ default int deleteViewerFeedback(String viewerId){return 0;}
  Map<String,Double>authorAffinities(String user);default void saveCultureContent(CultureContentLink content){}default Optional<CultureContentLink> findCultureContent(UUID contentId){return Optional.empty();}default void muteAuthor(String viewerId,String authorId){}default void unmuteAuthor(String viewerId,String authorId){}default Set<String> mutedAuthors(String viewerId){return Set.of();}}

@@ -1,5 +1,6 @@
 package com.yeyamo_mobile.api.user_service.application;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -53,9 +54,9 @@ public class AccountLifecycleService {
      * exactement l'etat precedent.</p>
      */
     @Transactional
-    public void maskForDeletion(String authUserId) {
+    public void maskForDeletion(String authUserId, Instant occurredAt) {
         profile(authUserId).ifPresent(profile -> {
-            profile.maskForPendingDeletion();
+            profile.maskForPendingDeletion(occurredAt);
             profiles.save(profile);
             log.info("event=PROFILE_MASKED_FOR_DELETION authUserId={} profileId={}", authUserId, profile.getId());
         });
@@ -63,9 +64,9 @@ public class AccountLifecycleService {
 
     /** Suppression annulee : retour exact a l'etat precedent. */
     @Transactional
-    public void cancelDeletion(String authUserId) {
+    public void cancelDeletion(String authUserId, Instant occurredAt) {
         profile(authUserId).ifPresent(profile -> {
-            profile.cancelPendingDeletion();
+            profile.cancelPendingDeletion(occurredAt);
             profiles.save(profile);
             log.info("event=PROFILE_DELETION_CANCELLED authUserId={} profileId={}", authUserId, profile.getId());
         });
@@ -80,7 +81,7 @@ public class AccountLifecycleService {
      * vraiment, dans les deux sens.</p>
      */
     @Transactional
-    public void erase(String authUserId) {
+    public void erase(String authUserId, Instant occurredAt) {
         Optional<UserProfile> found = profile(authUserId);
         if (found.isEmpty()) {
             // Aucun profil : rien a effacer, et surtout rien a signaler. Un
@@ -99,7 +100,7 @@ public class AccountLifecycleService {
         int removedBlocks = blocks.deleteAllInvolving(profileId);
         int removedMutes = mutes.deleteAllInvolving(profileId);
 
-        profile.delete();
+        profile.delete(occurredAt);
         profiles.save(profile);
 
         log.info("event=PROFILE_ERASED authUserId={} profileId={} follows={} blocks={} mutes={}",

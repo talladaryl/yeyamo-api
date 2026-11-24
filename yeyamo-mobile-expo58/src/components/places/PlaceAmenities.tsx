@@ -31,7 +31,7 @@ export function PlaceAmenities() {
                 library={amenity.library || 'ionicons'}
                 name={amenity.icon}
                 size={24}
-                color="#EF4444"
+                color={colors.primary}
               />
             </View>
             <Text className="text-center text-xs" style={{ color: colors.text }}>{amenity.label}</Text>

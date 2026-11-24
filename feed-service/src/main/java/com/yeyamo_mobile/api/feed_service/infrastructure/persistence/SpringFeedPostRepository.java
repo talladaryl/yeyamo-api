@@ -9,25 +9,59 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * Les candidats du Feed.
+ *
+ * <p>Les cinq lectures excluent les auteurs masques par un NOT EXISTS, et les
+ * deux qui connaissent le porteur excluent en plus les publications qu'il a
+ * ecartees. Dans la requete et non en memoire : une publication exclue ne doit
+ * pas occuper une place dans la fenetre de candidats, sinon le porteur recoit
+ * des pages plus courtes.</p>
+ *
+ * <p>Le masquage porte sur l'<strong>auteur</strong> et non sur la publication,
+ * parce qu'un jeton d'acces reste valide jusqu'a trente minutes apres la
+ * desactivation : une publication projetee apres l'evenement doit disparaitre
+ * elle aussi.</p>
+ */
 public interface SpringFeedPostRepository extends JpaRepository<FeedPostEntity, UUID> {
-    List<FeedPostEntity> findByAvailableTrueOrderByPublishedAtDesc(Pageable p);
 
-    List<FeedPostEntity> findByAuthorIdAndAvailableTrueOrderByPublishedAtDesc(String authorId, Pageable p);
-
-    List<FeedPostEntity> findByAuthorIdInAndAvailableTrueOrderByPublishedAtDesc(Collection<String> authorIds,
-            Pageable pageable);
-
-    /**
-     * Les candidats de l'audience « Pour toi », sans ce que le porteur a ecarte.
-     *
-     * <p>Le NOT EXISTS est dans la requete, et non un filtre en memoire : une
-     * publication ecartee ne doit pas occuper une place dans la fenetre de
-     * candidats, sinon le porteur recoit des pages plus courtes a mesure qu'il
-     * ecarte des publications.</p>
-     */
     @Query("""
             select p from FeedPostEntity p
             where p.available = true
+              and not exists (
+                select 1 from DeactivatedAuthorEntity d
+                where d.authorId = p.authorId and d.masked = true)
+            order by p.publishedAt desc
+            """)
+    List<FeedPostEntity> findAvailableCandidates(Pageable pageable);
+
+    @Query("""
+            select p from FeedPostEntity p
+            where p.available = true and p.authorId = :authorId
+              and not exists (
+                select 1 from DeactivatedAuthorEntity d
+                where d.authorId = p.authorId and d.masked = true)
+            order by p.publishedAt desc
+            """)
+    List<FeedPostEntity> findAvailableByAuthor(@Param("authorId") String authorId, Pageable pageable);
+
+    @Query("""
+            select p from FeedPostEntity p
+            where p.available = true and p.authorId in :authorIds
+              and not exists (
+                select 1 from DeactivatedAuthorEntity d
+                where d.authorId = p.authorId and d.masked = true)
+            order by p.publishedAt desc
+            """)
+    List<FeedPostEntity> findAvailableByAuthors(@Param("authorIds") Collection<String> authorIds, Pageable pageable);
+
+    /** Les candidats de l'audience « Pour toi », pour ce porteur. */
+    @Query("""
+            select p from FeedPostEntity p
+            where p.available = true
+              and not exists (
+                select 1 from DeactivatedAuthorEntity d
+                where d.authorId = p.authorId and d.masked = true)
               and not exists (
                 select 1 from PostFeedbackEntity f
                 where f.postId = p.postId
@@ -42,6 +76,9 @@ public interface SpringFeedPostRepository extends JpaRepository<FeedPostEntity, 
             select p from FeedPostEntity p
             where p.available = true
               and p.authorId in :authorIds
+              and not exists (
+                select 1 from DeactivatedAuthorEntity d
+                where d.authorId = p.authorId and d.masked = true)
               and not exists (
                 select 1 from PostFeedbackEntity f
                 where f.postId = p.postId

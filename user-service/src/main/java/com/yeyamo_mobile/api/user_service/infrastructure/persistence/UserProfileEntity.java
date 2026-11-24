@@ -78,6 +78,7 @@ public class UserProfileEntity {
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "deleted_at") private Instant deletedAt;
+    @Column(name = "lifecycle_event_at") private Instant lifecycleEventAt;
     @Version private long version;
 
     public UUID getId() { return id; }
@@ -171,6 +172,8 @@ public class UserProfileEntity {
     public void setUpdatedAt(Instant value) { this.updatedAt = value; }
     public Instant getDeletedAt() { return deletedAt; }
     public void setDeletedAt(Instant value) { this.deletedAt = value; }
+    public Instant getLifecycleEventAt() { return lifecycleEventAt; }
+    public void setLifecycleEventAt(Instant value) { this.lifecycleEventAt = value; }
     public long getVersion() { return version; }
     public void setVersion(long value) { this.version = value; }
 }

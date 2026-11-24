@@ -3,9 +3,11 @@ import { useRouter, Stack } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useV1Features } from '@/config/features';
 
 export default function AuthAccountTypeScreen() {
   const router = useRouter();
+  const features = useV1Features();
   const colors = useThemeStore((state) => state.colors);
 
   return (
@@ -52,7 +54,9 @@ export default function AuthAccountTypeScreen() {
             icon="business-outline"
             accent="#7C3AED"
             benefits={['Formulaire partenaire complet', 'Documents et galerie', 'Dashboard professionnel']}
-            onPress={() => router.push('/(auth)/register-partner-multistep')}
+            onPress={() => router.push(features.partnerMultistepRegistration
+              ? '/(auth)/register-partner-multistep'
+              : '/(auth)/register-partner')}
           />
         </View>
       </ScrollView>

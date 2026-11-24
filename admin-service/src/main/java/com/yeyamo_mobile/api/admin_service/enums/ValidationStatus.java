@@ -7,5 +7,9 @@ public enum ValidationStatus {
     REJECTED,
     NEEDS_INFO,
     REQUIRES_CHANGES,
-    CORRECTIONS_REQUIRED
+    CORRECTIONS_REQUIRED,
+    /** Decision P3 : un partenaire approuve est suspendu, motif obligatoire. */
+    SUSPENDED,
+    /** Decision P3 : un partenaire suspendu est reintegre, motif obligatoire. */
+    REINSTATED
 }

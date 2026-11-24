@@ -26,10 +26,16 @@ public class Post{
   * {@code updatedAt} ne permet pas de savoir (il bouge aussi pour un
   * archivage ou un changement de visibilite).</p>
   *
-  * <p>Une legende vide est acceptee : c'est la facon de retirer un texte.</p>
+  * <p>Une legende vide est acceptee <strong>si la publication porte au moins
+  * un media</strong> : c'est la facon de retirer un texte d'une photo. Sur une
+  * publication sans media, la vider ne laisserait rien a voir -- une carte
+  * blanche dans le Feed. La regle est donc exactement celle de {@link #publish}
+  * et le message est le meme, ce qui donne le code INVALID_POST_OPERATION du
+  * GlobalExceptionHandler.</p>
   */
  public void editCaption(String caption){if(status==PostStatus.DELETED)throw new IllegalStateException("A deleted post cannot be edited");
   String next=trim(caption);if(next!=null&&next.length()>5000)throw new IllegalArgumentException("caption exceeds 5000 characters");
+  if(next==null&&mediaIds.isEmpty())throw new IllegalStateException("A post requires a caption or media");
   this.caption=next;editedAt=Instant.now();updatedAt=editedAt;}
  public boolean publiclyVisible(){return status==PostStatus.PUBLISHED&&visibility==PostVisibility.PUBLIC;}
  private void apply(String caption,PostVisibility visibility,UUID catalogAssetId,Collection<UUID> mediaIds,Collection<String> hashtags){

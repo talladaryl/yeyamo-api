@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -130,10 +131,27 @@ public class ArtworkCommerceController {
         throw new SecurityException("Partner identity missing");
     }
 
+    /**
+     * Le pays porte par le jeton, exige par le catalogue.
+     *
+     * <p>Un jeton emis avant l'introduction de cette revendication est
+     * <strong>valide</strong> : il manque seulement une information. La reponse
+     * doit donc etre un <strong>401</strong> avec le code
+     * {@code TOKEN_REFRESH_REQUIRED}, que le client HTTP du mobile sait
+     * rattraper en rafraichissant le jeton
+     * ({@code src/services/api/client.ts}) -- comme le fait deja
+     * {@code TicketApiExceptionHandler}.</p>
+     *
+     * <p>C'etait un {@code IllegalStateException} nu, donc un <strong>500</strong>
+     * via le gestionnaire de dernier recours : le mobile ne pouvait pas le
+     * rattraper et la personne restait bloquee. Le {@code ResponseStatusException}
+     * passe par {@code GlobalExceptionHandler.status(...)}, qui reconnait une
+     * raison en forme de code et la place dans {@code code}.</p>
+     */
     private String countryClaim(Jwt jwt) {
         String country = jwt.getClaimAsString("country");
         if (country == null || !country.matches("[A-Z]{2}")) {
-            throw new IllegalStateException("TOKEN_REFRESH_REQUIRED");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "TOKEN_REFRESH_REQUIRED");
         }
         return country;
     }

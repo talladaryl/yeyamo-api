@@ -1,19 +1,66 @@
 package com.yeyamo_mobile.api.ticket_service.interfaces.rest;
-import com.yeyamo_mobile.api.ticket_service.application.*;import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.*;import jakarta.validation.*;import jakarta.validation.constraints.*;import org.springframework.beans.factory.annotation.*;import org.springframework.http.*;import org.springframework.web.bind.annotation.*;import org.springframework.web.client.*;import java.math.*;import java.time.*;import java.util.*;
+import com.yeyamo_mobile.api.ticket_service.application.*;import com.yeyamo_mobile.api.ticket_service.partner.PartnerStatusGuard;import com.yeyamo_mobile.api.ticket_service.staff.StaffInvitationService;import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.*;import jakarta.validation.*;import jakarta.validation.constraints.*;import org.springframework.beans.factory.annotation.*;import org.springframework.http.*;import org.springframework.web.bind.annotation.*;import org.springframework.web.client.*;import java.math.*;import java.time.*;import java.util.*;
 @RestController @RequestMapping("/api/v1/partners/{partnerId}/tickets")public class PartnerTicketController{
- private final TicketManagementService service;private final RestClient partners;private final RestClient users;public PartnerTicketController(TicketManagementService s,@Value("${yeyamo.services.partner-url:http://partner-service:8080}")String url,@Value("${yeyamo.services.user-url:http://user-service:8080}")String userUrl){service=s;partners=RestClient.create(url);users=RestClient.create(userUrl);}
+ private final TicketManagementService service;private final RestClient partners;private final RestClient users;private final PartnerStatusGuard partnerStatus;private final StaffInvitationService staffInvitations;public PartnerTicketController(TicketManagementService s,PartnerStatusGuard partnerStatus,StaffInvitationService staffInvitations,@Value("${yeyamo.services.partner-url:http://partner-service:8080}")String url,@Value("${yeyamo.services.user-url:http://user-service:8080}")String userUrl){service=s;this.partnerStatus=partnerStatus;this.staffInvitations=staffInvitations;partners=RestClient.create(url);users=RestClient.create(userUrl);}
  public record SaleRequest(@NotBlank String eventId,@NotNull Instant salesStartAt,@NotNull Instant salesEndAt,@Min(1)int maxTicketsPerBuyer,@Pattern(regexp="[A-Z]{3}")String currency){}
- public record TypeRequest(@NotBlank String code,@NotBlank String name,String description,@NotNull@DecimalMin("0")BigDecimal price,@Min(0)int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions){}
+ public record TypeRequest(@NotBlank String code,@NotBlank String name,String description,@NotNull@DecimalMin("0")BigDecimal price,@Min(1)int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions){}
  public record StaffRequest(@NotBlank String eventId,@NotBlank String userId,@NotNull StaffRole role,@NotNull Instant validFrom,@NotNull Instant validUntil){}
- @PutMapping("/configuration")public TicketSaleConfigurationEntity config(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody SaleRequest r){allow(partnerId,"partner:ticket-manage",auth);return service.configure(new TicketManagementService.SaleConfig(r.eventId(),partnerId,r.salesStartAt(),r.salesEndAt(),r.maxTicketsPerBuyer(),r.currency()));}
- @PostMapping("/configurations/{id}/types")public TicketTypeEntity type(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){allow(partnerId,"partner:ticket-manage",auth);return service.type(id,partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions()));}
+ @PutMapping("/configuration")public TicketSaleConfigurationEntity config(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody SaleRequest r){allowWrite(partnerId,"partner:ticket-manage",auth);return service.configure(new TicketManagementService.SaleConfig(r.eventId(),partnerId,r.salesStartAt(),r.salesEndAt(),r.maxTicketsPerBuyer(),r.currency()));}
+ @PostMapping("/configurations/{id}/types")public TicketTypeEntity type(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){allowWrite(partnerId,"partner:ticket-manage",auth);return service.type(id,partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions()));}
+ /**
+  * Ajoute un type de billet a un evenement, en creant la configuration de vente au
+  * premier appel. Le partenaire et la devise viennent d'event-service, jamais du
+  * client.
+  */
+ @PostMapping("/events/{eventId}/types")public TicketTypeEntity typeForEvent(@PathVariable String partnerId,@PathVariable String eventId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){
+  allowWrite(partnerId,"partner:ticket-manage",auth);
+  TicketSaleConfigurationEntity configuration=service.configurationFor(eventId,partnerId);
+  return service.type(configuration.getId(),partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions()));
+ }
+ /** Modifie un type. La quantite ne descend jamais sous les billets deja emis. */
+ @PutMapping("/types/{typeId}")public TicketTypeEntity updateType(@PathVariable String partnerId,@PathVariable UUID typeId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){
+  allowWrite(partnerId,"partner:ticket-manage",auth);
+  return service.updateType(typeId,partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions()));
+ }
+ public record TypeActiveRequest(boolean active){}
+ /** Arrete ou reprend les ventes d'un type, sans toucher aux billets emis. */
+ @PatchMapping("/types/{typeId}/active")public TicketTypeEntity typeActive(@PathVariable String partnerId,@PathVariable UUID typeId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeActiveRequest r){
+  allowWrite(partnerId,"partner:ticket-manage",auth);
+  return service.setTypeActive(typeId,partnerId,r.active());
+ }
+ /** Supprime un type, interdit des qu'il a vendu. */
+ @DeleteMapping("/types/{typeId}")public void deleteType(@PathVariable String partnerId,@PathVariable UUID typeId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){
+  allowWrite(partnerId,"partner:ticket-manage",auth);
+  service.deleteType(typeId,partnerId);
+ }
  @GetMapping("/events/{eventId}/types")public List<TicketTypeEntity>types(@PathVariable String partnerId,@PathVariable String eventId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,"partner:ticket-view",auth);return service.typesForPartnerEvent(eventId,partnerId);}
- @PostMapping("/staff")public EventStaffAssignmentEntity staff(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffRequest r){allow(partnerId,"partner:staff-manage",auth);return service.assign(r.eventId(),partnerId,r.userId(),r.role(),r.validFrom(),r.validUntil());}
+ @PostMapping("/staff")public EventStaffAssignmentEntity staff(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffRequest r){allowWrite(partnerId,"partner:staff-manage",auth);staffInvitations.requirePartnerRole(r.role());return service.assign(r.eventId(),partnerId,r.userId(),r.role(),r.validFrom(),r.validUntil());}
+ public record StaffByEmailRequest(@NotBlank @jakarta.validation.constraints.Email String email,String eventId){}
+ public record StaffByEmailResponse(UUID assignmentId,String displayName,String eventId,StaffRole role){}
+ /**
+  * Ajoute un membre d'equipe par l'adresse e-mail de son compte YeYamo.
+  *
+  * <p>La reponse ne porte que le nom affiche : ni l'adresse, ni aucune autre donnee
+  * du compte. L'adresse ne voyage que dans le corps de la requete interne, jamais
+  * dans une URL ni dans un journal.</p>
+  *
+  * <p>Le partenaire ne peut attribuer que {@link StaffRole#ACCESS_CONTROLLER}, le
+  * controle des billets. Les autres roles restent a l'administrateur.</p>
+  */
+ @PostMapping("/staff/by-email")public StaffByEmailResponse staffByEmail(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffByEmailRequest r){
+  allowWrite(partnerId,"partner:staff-manage",auth);
+  return staffInvitations.invite(partnerId,r.email(),r.eventId());
+ }
  public record StaffResponse(UUID id,String eventId,String partnerId,String userId,String displayName,String avatarUrl,StaffRole role,String status,Instant validFrom,Instant validUntil,Instant createdAt,Instant updatedAt){}
  @GetMapping("/events/{eventId}/staff")public List<StaffResponse>staff(@PathVariable String partnerId,@PathVariable String eventId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,"partner:staff-manage",auth);return service.staffForPartnerEvent(eventId,partnerId).stream().map(x->staffResponse(x,auth)).toList();}
  public record StaffRoleRequest(@NotNull StaffRole role){}
- @PutMapping("/events/{eventId}/staff/{assignmentId}/role")public EventStaffAssignmentEntity staffRole(@PathVariable String partnerId,@PathVariable String eventId,@PathVariable UUID assignmentId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffRoleRequest r){allow(partnerId,"partner:staff-manage",auth);return service.changeStaffRole(assignmentId,eventId,partnerId,r.role());}
- @DeleteMapping("/events/{eventId}/staff/{assignmentId}")public void revokeEventStaff(@PathVariable String partnerId,@PathVariable String eventId,@PathVariable UUID assignmentId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,"partner:staff-manage",auth);service.revokeStaff(assignmentId,partnerId);}
- @DeleteMapping("/staff/{id}")public void revoke(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,"partner:staff-manage",auth);service.revokeStaff(id,partnerId);}
+ @PutMapping("/events/{eventId}/staff/{assignmentId}/role")public EventStaffAssignmentEntity staffRole(@PathVariable String partnerId,@PathVariable String eventId,@PathVariable UUID assignmentId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffRoleRequest r){allowWrite(partnerId,"partner:staff-manage",auth);staffInvitations.requirePartnerRole(r.role());return service.changeStaffRole(assignmentId,eventId,partnerId,r.role());}
+ @DeleteMapping("/events/{eventId}/staff/{assignmentId}")public void revokeEventStaff(@PathVariable String partnerId,@PathVariable String eventId,@PathVariable UUID assignmentId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allowWrite(partnerId,"partner:staff-manage",auth);service.revokeStaff(assignmentId,partnerId);}
+ @DeleteMapping("/staff/{id}")public void revoke(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allowWrite(partnerId,"partner:staff-manage",auth);service.revokeStaff(id,partnerId);}
  private StaffResponse staffResponse(EventStaffAssignmentEntity x,String auth){String name=x.getUserId(),avatar=null;try{Map<?,?>p=users.get().uri("/api/v1/users/{id}",UUID.fromString(x.getUserId())).header(HttpHeaders.AUTHORIZATION,auth).retrieve().body(Map.class);if(p!=null){name=Objects.toString(p.get("displayName"),name);avatar=p.get("avatarUrl")==null?null:p.get("avatarUrl").toString();}}catch(RuntimeException ignored){}return new StaffResponse(x.getId(),x.getEventId(),x.getPartnerId(),x.getUserId(),name,avatar,x.getRole(),x.getStatus(),x.getValidFrom(),x.getValidUntil(),x.getCreatedAt(),x.getUpdatedAt());}
+ /**
+  * La permission dit que cette personne peut agir pour ce partenaire ; le statut dit
+  * que ce partenaire a encore le droit d'agir. Les deux sont exiges pour une ecriture.
+  */
+ private void allowWrite(String partner,String permission,String auth){allow(partner,permission,auth);partnerStatus.requireWritablePartner(partner);}
  private void allow(String partner,String permission,String auth){Map<?,?>r=partners.get().uri("/api/v1/partners/{p}/staff/permissions/{x}",partner,permission).header(HttpHeaders.AUTHORIZATION,auth).retrieve().body(Map.class);if(r==null||!Boolean.TRUE.equals(r.get("allowed")))throw new SecurityException("Partner permission denied");}}

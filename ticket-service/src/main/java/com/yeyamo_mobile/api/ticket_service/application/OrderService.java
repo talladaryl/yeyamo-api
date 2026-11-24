@@ -25,6 +25,12 @@ public class OrderService {
     private final SpringTicketSaleConfigurationRepository configRepository;
     private final OutboxService outboxService;
     private final BigDecimal serviceFeePercent;
+    private final SpringTicketRepository ticketRepository;
+    private final InventoryService inventoryService;
+    private final TicketIssuanceService issuanceService;
+
+    /** Plafond de billets gratuits qu'un compte peut detenir pour un meme evenement. */
+    static final int FREE_TICKETS_PER_EVENT = 10;
     
     public OrderService(
             SpringTicketOrderRepository orderRepository,
@@ -32,7 +38,13 @@ public class OrderService {
             SpringTicketTypeRepository ticketTypeRepository,
             SpringTicketSaleConfigurationRepository configRepository,
             OutboxService outboxService,
-            @Value("${yeyamo.tickets.service-fee-percent:5.0}") BigDecimal serviceFeePercent) {
+            SpringTicketRepository ticketRepository,
+            InventoryService inventoryService,
+            TicketIssuanceService issuanceService,
+            @Value("${yeyamo.tickets.service-fee-percent:0}") BigDecimal serviceFeePercent) {
+        this.ticketRepository = ticketRepository;
+        this.inventoryService = inventoryService;
+        this.issuanceService = issuanceService;
         this.orderRepository = orderRepository;
         this.holdRepository = holdRepository;
         this.ticketTypeRepository = ticketTypeRepository;
@@ -48,9 +60,6 @@ public class OrderService {
     @Transactional
     public TicketOrderEntity createOrder(CreateOrderRequest request) {
         logger.info("Creating order for user: {} from hold: {}", request.userId(), request.holdId());
-        String operator = validatedOperator(request.operator());
-        String phoneNumber = validatedPhoneNumber(request.phoneNumber());
-        String paymentCountryCode = validatedCountryCode(request.countryCode());
         
         // 1. Load hold
         TicketHoldEntity hold = holdRepository.findById(request.holdId())
@@ -104,6 +113,19 @@ public class OrderService {
             .subtract(discount)
             .add(serviceFee);
         
+        // Un billet gratuit ne passe par aucun paiement : ni operateur, ni numero,
+        // ni pays, et aucune commande de paiement publiee.
+        boolean free = total.signum() == 0;
+        String operator = free ? null : validatedOperator(request.operator());
+        String phoneNumber = free ? null : validatedPhoneNumber(request.phoneNumber());
+        String paymentCountryCode = free ? null : validatedCountryCode(request.countryCode());
+        if (free) {
+            long held = ticketRepository.countFreeTicketsHeld(request.userId(), hold.getEventId());
+            if (held + hold.getQuantity() > FREE_TICKETS_PER_EVENT) {
+                throw new FreeTicketLimitReachedException(FREE_TICKETS_PER_EVENT);
+            }
+        }
+
         // 7. Create order
         TicketOrderEntity order = new TicketOrderEntity();
         order.setReference(generateOrderReference());
@@ -131,12 +153,24 @@ public class OrderService {
         holdRepository.save(hold);
         
         // 9. Update order status
-        order.setStatus(TicketOrderStatus.AWAITING_PAYMENT);
+        order.setStatus(free ? TicketOrderStatus.PAID : TicketOrderStatus.AWAITING_PAYMENT);
+        if (free) {
+            order.setPaymentStatus("CONFIRMED");
+        }
         orderRepository.save(order);
         outboxService.publishTicketOrderCreated(order.getId().toString(),
             order.getPartnerId(), order.getEventId(), ticketType.getId().toString(),
             hold.getQuantity(), order.getTotalAmount(), order.getCurrency());
         
+        if (free) {
+            // Place consommee et billets emis tout de suite, avec leur QR.
+            inventoryService.confirmSale(ticketType.getId(), hold.getQuantity());
+            issuanceService.issueTickets(order.getId());
+            logger.info("event=FREE_TICKET_ORDER_ISSUED orderId={} eventId={} quantity={}",
+                order.getId(), order.getEventId(), hold.getQuantity());
+            return orderRepository.findById(order.getId()).orElse(order);
+        }
+
         // 10. Publish payment request event (via outbox)
         outboxService.publishPaymentRequested(
             order.getId().toString(),
@@ -251,4 +285,18 @@ public class OrderService {
         String phoneNumber,
         String countryCode
     ) {}
+
+    /** Levee quand un compte depasse le plafond de billets gratuits pour un evenement. */
+    public static class FreeTicketLimitReachedException extends RuntimeException {
+        private final int limit;
+
+        FreeTicketLimitReachedException(int limit) {
+            super("Au maximum " + limit + " billets gratuits par evenement et par compte");
+            this.limit = limit;
+        }
+
+        public int getLimit() {
+            return limit;
+        }
+    }
 }

@@ -3,6 +3,7 @@ package com.yeyamo_mobile.api.payment_service;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -83,6 +84,31 @@ public class HrSkillsPayIntegrationTest {
     static void dynamicProperties(DynamicPropertyRegistry registry) {
         registry.add("payment.provider.name", () -> "hr-skills-pay");
         registry.add("payment.aggregator.base-url", () -> wireMockServer.baseUrl());
+    }
+
+    /**
+     * Simule la relecture de statut d'une reference.
+     *
+     * <p>Depuis la cloture X5-X7, le webhook ne decide plus rien a partir de son
+     * corps : il declenche un {@code GET /v1/payments/{reference}} et c'est ce
+     * statut-la qui est applique. Sans cette doublure, le webhook n'a plus
+     * aucun effet — ce qui est precisement la protection recherchee contre un
+     * corps forge.</p>
+     */
+    private void stubStatus(String reference, String state, String amount, String currency) {
+        // La relecture est authentifiee : sans jeton de transaction, elle
+        // n'atteint meme pas l'endpoint de statut.
+        wireMockServer.stubFor(post(urlEqualTo("/v1/auth/transaction-token"))
+                .willReturn(aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"transaction_token\":\"tok-statut\",\"expires_in\":2700}")));
+        wireMockServer.stubFor(get(urlEqualTo("/v1/payments/" + reference))
+                .willReturn(aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"success\":true,\"data\":{\"status\":\"" + state
+                                + "\",\"reference\":\"" + reference
+                                + "\",\"amount\":" + amount
+                                + ",\"currency\":\"" + currency + "\"}}")));
     }
 
     @BeforeEach
@@ -265,6 +291,7 @@ public class HrSkillsPayIntegrationTest {
                 "booking:" + ref
         );
         attemptRepository.save(attempt);
+        stubStatus(ref, "SUCCESS", "2000", "XOF");
 
         byte[] payload = String.format("{\"event\":\"payment.succeeded\",\"reference\":\"%s\",\"amount\":2000,\"currency\":\"XOF\"}", ref)
                 .getBytes(StandardCharsets.UTF_8);
@@ -293,6 +320,7 @@ public class HrSkillsPayIntegrationTest {
                 "booking:" + ref
         );
         attemptRepository.save(attempt);
+        stubStatus(ref, "FAILED", "2000", "XOF");
 
         byte[] payload = String.format("{\"event\":\"payment.failed\",\"reference\":\"%s\",\"reason\":\"INSUFFICIENT_FUNDS\"}", ref)
                 .getBytes(StandardCharsets.UTF_8);
@@ -306,7 +334,13 @@ public class HrSkillsPayIntegrationTest {
 
         PaymentAttemptEntity updated = attemptRepository.findByReference(ref).orElseThrow();
         assertEquals(PaymentAttemptStatus.FAILED, updated.getStatus());
-        assertEquals("INSUFFICIENT_FUNDS", updated.getFailureReason());
+        // La raison ne vient plus du corps du webhook. Elle en venait avant, et
+        // c'etait le defaut : un corps forge avec une signature valide pouvait
+        // ecrire ce qu'il voulait dans nos livres. Depuis la cloture X5-X7,
+        // seul le statut relu decide, et il ne porte pas de message -- d'ou une
+        // raison fixe. Le detail de l'echec reste visible dans le tableau de
+        // bord de l'agregateur.
+        assertEquals("Paiement refuse par l'operateur", updated.getFailureReason());
     }
 
     @Test
@@ -322,6 +356,7 @@ public class HrSkillsPayIntegrationTest {
                 "booking:" + ref
         );
         attemptRepository.save(attempt);
+        stubStatus(ref, "SUCCESS", "2000", "XOF");
 
         byte[] payload = String.format("{\"event\":\"payment.succeeded\",\"reference\":\"%s\",\"amount\":2000,\"currency\":\"XOF\"}", ref)
                 .getBytes(StandardCharsets.UTF_8);

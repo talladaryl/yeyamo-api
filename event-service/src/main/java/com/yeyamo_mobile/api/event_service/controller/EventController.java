@@ -29,6 +29,7 @@ import com.yeyamo_mobile.api.event_service.dto.EventSummaryResponse;
 import com.yeyamo_mobile.api.event_service.dto.EventUpdateRequest;
 import com.yeyamo_mobile.api.event_service.dto.EventInvitationRequest;
 import com.yeyamo_mobile.api.event_service.dto.EventInvitationResponse;
+import com.yeyamo_mobile.api.event_service.partner.PartnerStatusGuard;
 import com.yeyamo_mobile.api.event_service.service.EventService;
 
 import jakarta.validation.Valid;
@@ -41,9 +42,11 @@ import jakarta.validation.constraints.Min;
 public class EventController {
 
     private final EventService eventService;
+    private final PartnerStatusGuard partnerStatus;
 
-    public EventController(EventService eventService) {
+    public EventController(EventService eventService, PartnerStatusGuard partnerStatus) {
         this.eventService = eventService;
+        this.partnerStatus = partnerStatus;
     }
 
     @PostMapping
@@ -54,6 +57,7 @@ public class EventController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             Authentication authentication
     ) {
+        partnerStatus.requireWritable(authentication);
         return eventService.create(request, correlationId, authentication.getName(), idempotencyKey);
     }
 
@@ -100,6 +104,7 @@ public class EventController {
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
             Authentication authentication
     ) {
+        partnerStatus.requireWritable(authentication);
         return eventService.update(id, request, correlationId, authentication.getName());
     }
 
@@ -110,6 +115,7 @@ public class EventController {
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
             Authentication authentication
     ) {
+        partnerStatus.requireWritable(authentication);
         return eventService.updateStatus(id, request, correlationId, authentication.getName(), admin(authentication));
     }
 
@@ -128,6 +134,37 @@ public class EventController {
             Authentication authentication
     ) {
         return eventService.unregister(id, authentication.getName());
+    }
+
+    /** Publie un evenement de partenaire. Exige un type de billet actif et une image. */
+    @PostMapping("/{id}/publish")
+    public EventResponse publish(
+            @PathVariable UUID id,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
+            Authentication authentication
+    ) {
+        partnerStatus.requireWritable(authentication);
+        return eventService.publish(id, authentication.getName(), correlationId);
+    }
+
+    /** Retour en brouillon, tant qu'aucun billet n'a ete emis. */
+    @PostMapping("/{id}/unpublish")
+    public EventResponse unpublish(
+            @PathVariable UUID id,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
+            Authentication authentication
+    ) {
+        partnerStatus.requireWritable(authentication);
+        return eventService.unpublish(id, authentication.getName(), correlationId);
+    }
+
+    /** « Mes evenements » : {@code scope} vaut {@code upcoming}, {@code draft} ou {@code past}. */
+    @GetMapping("/partner/me")
+    public java.util.List<com.yeyamo_mobile.api.event_service.dto.PartnerEventSummaryResponse> mineAsPartner(
+            @RequestParam(defaultValue = "upcoming") String scope,
+            Authentication authentication
+    ) {
+        return eventService.organizedByPartner(authentication.getName(), scope);
     }
 
     @GetMapping("/organized/me")

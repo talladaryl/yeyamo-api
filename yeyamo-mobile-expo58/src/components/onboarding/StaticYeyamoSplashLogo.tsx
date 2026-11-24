@@ -52,7 +52,7 @@ export function StaticYeyamoSplashLogo({ width = 116, height = 86 }: StaticYeyam
         if (active) setHtml(value);
       })
       .catch((error) => {
-        console.error('Unable to load the static Yeyamo splash logo.', error);
+        if (__DEV__) console.error('Unable to load the static Yeyamo splash logo.', error);
       });
 
     return () => { active = false; };

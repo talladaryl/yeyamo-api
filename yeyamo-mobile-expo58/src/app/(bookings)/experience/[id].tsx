@@ -79,9 +79,9 @@ export default function ExperienceBooking() {
         {!bookingId && selectedSlot.isPaid ? <View className="mt-5"><MobileMoneyForm amount={selectedSlot.amount * quantity} currency={selectedSlot.currency ?? 'XAF'} submitLabel="Payer et réserver" isSubmitting={booking.isPending} onSubmit={submit} /></View> : null}
         {!bookingId && !selectedSlot.isPaid ? <View className="mt-5"><Button label="Confirmer la réservation" onPress={() => void submit()} isLoading={booking.isPending} /></View> : null}
         {pending && !pollingTimedOut ? <Status color="#F59E0B" title="Paiement en attente" detail="Confirmez le paiement sur votre téléphone ; le statut est vérifié auprès du backend." /> : null}
-        {status.isError && !pollingTimedOut ? <Status color="#EF4444" title="Vérification interrompue" detail="Le statut du paiement ne peut pas être vérifié actuellement." /> : null}
-        {failed ? <View><Status color="#EF4444" title="Paiement échoué" detail="Aucune réservation confirmée n’a été créée." /><View className="mt-3"><Button label="Réessayer" onPress={resetPayment} /></View></View> : null}
-        {pollingTimedOut ? <View><Status color="#EF4444" title="Confirmation trop longue" detail="Vérifiez l’opération puis consultez vos réservations avant de réessayer." /><View className="mt-3"><Button label="Réessayer" onPress={resetPayment} /></View></View> : null}
+        {status.isError && !pollingTimedOut ? <Status color={colors.primary} title="Vérification interrompue" detail="Le statut du paiement ne peut pas être vérifié actuellement." /> : null}
+        {failed ? <View><Status color={colors.primary} title="Paiement échoué" detail="Aucune réservation confirmée n’a été créée." /><View className="mt-3"><Button label="Réessayer" onPress={resetPayment} /></View></View> : null}
+        {pollingTimedOut ? <View><Status color={colors.primary} title="Confirmation trop longue" detail="Vérifiez l’opération puis consultez vos réservations avant de réessayer." /><View className="mt-3"><Button label="Réessayer" onPress={resetPayment} /></View></View> : null}
         {confirmed && bookingId ? <View><Status color="#22C55E" title="Réservation confirmée" detail="La confirmation provient du backend." /><View className="mt-3"><Button label="Voir mes réservations" onPress={() => router.replace('/(profile)/reservations')} /></View></View> : null}
       </View> : null}
     </View>

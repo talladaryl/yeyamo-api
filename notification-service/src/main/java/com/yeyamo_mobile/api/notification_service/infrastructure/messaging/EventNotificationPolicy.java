@@ -102,7 +102,8 @@ public class EventNotificationPolicy {
             case "user.created", "user.role_added", "user.password_changed", "social.followed",
                     "interaction.like.added", "interaction.comment.created", "interaction.post.shared",
                     "partner.submitted", "partner.approved", "partner.rejected", "partner.needs_info",
-                    "partner.requires_changes", "moderation.report.approved", "moderation.report.rejected" -> eventType;
+                    "partner.requires_changes", "partner.suspended", "partner.reinstated",
+                    "moderation.report.approved", "moderation.report.rejected" -> eventType;
             case "place.suggestion.approved" -> "PLACE_SUGGESTION_APPROVED";
             case "place.suggestion.rejected" -> "PLACE_SUGGESTION_REJECTED";
             case "CultureContributionApproved", "CultureContentVerified" -> "CULTURE_CONTRIBUTION_APPROVED";
@@ -132,7 +133,8 @@ public class EventNotificationPolicy {
             case "interaction.like.added", "interaction.post.shared" -> postOwnerUnlessSelf(payload);
             case "interaction.comment.created" -> replyRecipient(payload);
             case "partner.submitted" -> required(payload, "requesterId");
-            case "partner.approved", "partner.rejected", "partner.needs_info", "partner.requires_changes" -> required(payload, "ownerUserId");
+            case "partner.approved", "partner.rejected", "partner.needs_info", "partner.requires_changes",
+                    "partner.suspended", "partner.reinstated" -> required(payload, "ownerUserId");
             case "moderation.report.approved", "moderation.report.rejected" -> required(payload, "reporterId");
             case "place.suggestion.approved", "place.suggestion.rejected" -> required(payload, "userId");
             case "CultureContributionApproved", "CultureContributionRejected", "CultureContentVerified", "CultureContentRejected" -> requiredAny(payload, "contributorId", "authorId", "createdBy");

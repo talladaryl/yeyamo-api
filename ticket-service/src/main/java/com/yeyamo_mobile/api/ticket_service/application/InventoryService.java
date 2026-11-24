@@ -29,7 +29,14 @@ public class InventoryService {
             SpringTicketTypeRepository ticketTypeRepository,
             SpringTicketSaleConfigurationRepository configurationRepository,
             SpringTicketRepository ticketRepository,
-            @Value("${yeyamo.tickets.hold-ttl-minutes:10}") int holdTtlMinutes) {
+            // 15 minutes, et non 10 (X7 §3.6). L'operateur Mobile Money fait
+            // echouer l'operation de lui-meme au bout de 10 minutes : une
+            // reservation de place de 10 minutes expirait donc **en meme temps**
+            // que le paiement, sans laisser a la personne le temps de saisir son
+            // numero puis son code secret. `OrderService` fait heriter la
+            // commande de cette echeance, et le compte a rebours du mobile la
+            // lit depuis le serveur : cette valeur gouverne toute la chaine.
+            @Value("${yeyamo.tickets.hold-ttl-minutes:15}") int holdTtlMinutes) {
         this.holdRepository = holdRepository;
         this.ticketTypeRepository = ticketTypeRepository;
         this.configurationRepository = configurationRepository;

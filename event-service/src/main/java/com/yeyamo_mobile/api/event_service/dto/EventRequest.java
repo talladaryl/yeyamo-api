@@ -18,6 +18,23 @@ public class EventRequest {
 
     private UUID placeId;
 
+    /**
+     * {@code EXPLORER} par defaut : une requete qui ne dit rien garde exactement le
+     * comportement actuel des sorties.
+     */
+    private com.yeyamo_mobile.api.event_service.enums.OrganizerType organizerType =
+            com.yeyamo_mobile.api.event_service.enums.OrganizerType.EXPLORER;
+
+    /** De 1 a 5 identifiants de medias, le premier servant de couverture. */
+    @Size(max = 5)
+    private java.util.List<UUID> mediaIds;
+
+    /**
+     * Un lieu que le partenaire signale lui-meme. Exclusif avec {@code placeId}.
+     */
+    @jakarta.validation.Valid
+    private ProposedPlaceRequest proposedPlace;
+
     @Size(max = 255)
     private String locationName;
 
@@ -53,7 +70,10 @@ public class EventRequest {
     @NotNull
     private Instant endAt;
 
-    @NotNull
+    /**
+     * Obligatoire pour une sortie d'explorateur, verifie dans le service. Facultative
+     * pour un evenement de partenaire : les quantites des types de billets suffisent.
+     */
     @Min(1)
     private Integer capacity;
 
@@ -69,6 +89,24 @@ public class EventRequest {
     @DecimalMin("-90.0") @DecimalMax("90.0") private Double latitude;
     @DecimalMin("-180.0") @DecimalMax("180.0") private Double longitude;
     @Size(max = 10) private String languageCode;
+
+    public com.yeyamo_mobile.api.event_service.enums.OrganizerType getOrganizerType() {
+        return organizerType == null
+                ? com.yeyamo_mobile.api.event_service.enums.OrganizerType.EXPLORER
+                : organizerType;
+    }
+
+    public void setOrganizerType(com.yeyamo_mobile.api.event_service.enums.OrganizerType organizerType) {
+        this.organizerType = organizerType;
+    }
+
+    public ProposedPlaceRequest getProposedPlace() { return proposedPlace; }
+
+    public void setProposedPlace(ProposedPlaceRequest proposedPlace) { this.proposedPlace = proposedPlace; }
+
+    public java.util.List<UUID> getMediaIds() { return mediaIds; }
+
+    public void setMediaIds(java.util.List<UUID> mediaIds) { this.mediaIds = mediaIds; }
 
     public UUID getPlaceId() {
         return placeId;

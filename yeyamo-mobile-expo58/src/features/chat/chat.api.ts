@@ -71,10 +71,14 @@ function messageType(type: BackendMessage['type']): ChatMessage['type'] {
 
 function userForAuthId(authUserId: string, identities: IdentityByAuthId): UserSummary {
   const identity = identities.get(authUserId);
-  if (!identity) return fallbackUser(authUserId, 'Compte indisponible');
+  if (!identity) return { ...fallbackUser(authUserId, 'Compte indisponible'), account_state: 'UNAVAILABLE' };
+  const state = identity.accountState ?? 'ACTIVE';
   return {
     ...fallbackUser(identity.authUserId, identity.displayName),
-    avatar_url: identity.avatarUrl,
+    // Un compte supprime garde ses messages -- ils appartiennent a la
+    // conversation des autres -- mais n'a plus de photo ni de profil (X5).
+    avatar_url: state === 'DELETED' ? null : identity.avatarUrl,
+    account_state: state,
   };
 }
 

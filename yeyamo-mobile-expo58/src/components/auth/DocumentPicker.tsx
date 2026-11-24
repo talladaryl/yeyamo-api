@@ -37,7 +37,7 @@ export function DocumentPicker({
         onValueChange(result.assets[0].uri);
       }
     } catch (error) {
-      console.error('Error picking document:', error);
+      if (__DEV__) console.error('Error picking document:', error);
     }
   };
 

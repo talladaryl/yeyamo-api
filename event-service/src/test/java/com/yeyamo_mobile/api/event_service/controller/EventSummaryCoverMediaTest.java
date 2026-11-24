@@ -17,6 +17,7 @@ import com.yeyamo_mobile.api.event_service.dto.EventSummaryResponse;
 import com.yeyamo_mobile.api.event_service.enums.EventStatus;
 import com.yeyamo_mobile.api.event_service.enums.EventVisibility;
 import com.yeyamo_mobile.api.event_service.models.Event;
+import com.yeyamo_mobile.api.event_service.partner.PartnerStatusGuard;
 import com.yeyamo_mobile.api.event_service.service.EventService;
 
 /**
@@ -30,7 +31,7 @@ import com.yeyamo_mobile.api.event_service.service.EventService;
 class EventSummaryCoverMediaTest {
 
     private final EventService eventService = mock(EventService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new EventController(eventService)).build();
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new EventController(eventService, mock(PartnerStatusGuard.class))).build();
 
     @Test
     void upcomingCarriesTheCoverMediaIdWhenTheEventHasOne() throws Exception {

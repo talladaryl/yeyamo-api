@@ -21,7 +21,7 @@ export function CategoryCard({ category, onPress }: CategoryCardProps) {
           library={category.iconLibrary}
           name={category.icon}
           size={28}
-          color="#EF4444"
+          color={colors.primary}
         />
       </View>
       <Text className="text-center text-[11px] leading-4" style={{ color: colors.text }} numberOfLines={2}>{category.label}</Text>

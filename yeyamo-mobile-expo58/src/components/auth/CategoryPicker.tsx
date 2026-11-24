@@ -89,7 +89,7 @@ export function CategoryPicker({
                 </Text>
                 {value === category.id && (
                   <View className="ml-auto">
-                    <Icon name="checkmark" size={18} color="#EF4444" />
+                    <Icon name="checkmark" size={18} color={colors.primary} />
                   </View>
                 )}
               </TouchableOpacity>

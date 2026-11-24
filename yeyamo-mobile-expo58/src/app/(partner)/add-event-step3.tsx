@@ -59,7 +59,7 @@ export default function AddEventStep3Screen() {
           {/* Icon Illustration */}
           <View className="items-center mb-6 mt-4">
             <View className="w-24 h-24 bg-[#EF4444]/20 rounded-full items-center justify-center mb-4">
-              <Icon library="ionicons" name="ticket" size={48} color="#EF4444" />
+              <Icon library="ionicons" name="ticket" size={48} color={colors.primary} />
             </View>
           </View>
 
@@ -165,7 +165,7 @@ export default function AddEventStep3Screen() {
                   </Text>
                   {paymentMethod === 'credit' && (
                     <View className="ml-auto">
-                      <Icon library="ionicons" name="checkmark-circle" size={20} color="#EF4444" />
+                      <Icon library="ionicons" name="checkmark-circle" size={20} color={colors.primary} />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -192,7 +192,7 @@ export default function AddEventStep3Screen() {
                   </Text>
                   {paymentMethod === 'paypal' && (
                     <View className="ml-auto">
-                      <Icon library="ionicons" name="checkmark-circle" size={20} color="#EF4444" />
+                      <Icon library="ionicons" name="checkmark-circle" size={20} color={colors.primary} />
                     </View>
                   )}
                 </TouchableOpacity>

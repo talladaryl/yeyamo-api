@@ -72,6 +72,22 @@ public class OutboxService {
         
         publishEvent("TicketOrder", orderId, "payment.authorization.requested", payload);
     }
+
+    /**
+     * Paiement encaisse mais place perdue : remboursement a faire (X7).
+     *
+     * <p>Emis par {@code PaymentEventConsumer} quand un paiement reussit apres
+     * que {@code OrderExpiryService} a rendu les places. payment-service passe
+     * alors le paiement en {@code REFUND_REQUIRED}. Le remboursement est
+     * <strong>manuel en V1</strong> : cet evenement sert a le rendre visible,
+     * pas a le declencher.</p>
+     *
+     * <p>La charge utile ne porte <strong>aucun numero de telephone</strong>.</p>
+     */
+    @Transactional
+    public void publishRefundRequired(String orderId, Map<String, Object> payload) {
+        publishEvent("TicketOrder", orderId, "ticket.refund_required", payload);
+    }
     
     @Transactional
     public void publishTicketsIssued(

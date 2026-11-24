@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useUnreadCount } from '@/features/notifications/useNotifications';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { traceProfileRuntime } from '@/features/social/social.runtime-trace';
+import { useV1Features, type V1Features } from '@/config/features';
 
 const explorerSections = [
   ['Accès rapide', [['images-outline', 'Mes publications', '/(profile)/publications'], ['heart-outline', 'Mes favoris', '/(profile)/favorites'], ['calendar-outline', 'Mes sorties', '/(profile)/events'], ['star-outline', 'Mes avis', '/(profile)/reviews'], ['notifications-outline', 'Notifications', '/(profile)/notifications'], ['settings-outline', 'Paramètres', '/(profile)/settings']]],
@@ -15,18 +16,43 @@ const explorerSections = [
   ['Culture et découvertes', [['language-outline', 'Progression linguistique', '/(profile)/language-progress'], ['leaf-outline', 'Mes contributions culturelles', '/(profile)/culture-contributions'], ['trophy-outline', 'Mes défis culturels', '/(profile)/culture-challenges'], ['color-palette-outline', 'Œuvres enregistrées', '/(profile)/saved-artworks'], ['people-circle-outline', 'Artisans suivis', '/(profile)/followed-artisans'], ['receipt-outline', 'Commandes d’œuvres', '/(profile)/artwork-orders']]],
 ] as const;
 const explorerPlannerSection = ['Aventures', [['calendar-clear-outline', 'Gérer vos plannings', '/(profile)/plannings']]] as const;
-const partnerSections = [
-  ['Gestion partenaire', [['business-outline', 'Mes établissements', '/(partner-dashboard)/establishments'], ['calendar-outline', 'Mes événements', '/(partner-dashboard)/events'], ['calendar-number-outline', 'Réservations', '/(partner-dashboard)/reservations'], ['star-outline', 'Avis clients', '/(partner-dashboard)/reviews']]],
-  ['Créer et publier', [['add-circle-outline', 'Ajouter un établissement', '/(partner)/add-place-step1'], ['calendar-clear-outline', 'Créer un événement', '/(partner)/add-event-step1'], ['images-outline', 'Nouvelle publication', '/(partner)/publication'], ['book-outline', 'Partager une story', '/(partner)/story']]],
-  ['Compte professionnel', [['stats-chart-outline', 'Statistiques', '/(partner-dashboard)/statistics'], ['settings-outline', 'Paramètres partenaire', '/(partner-dashboard)/settings'], ['help-circle-outline', 'Aide et assistance', '/(profile)/support']]],
-] as const;
+type MenuEntry = readonly [string, string, string];
+type MenuSection = readonly [string, readonly MenuEntry[]];
+
+/**
+ * Les sections partenaire, selon ce que la V1 ouvre.
+ *
+ * <p>« Réservations » et « Avis clients » mènent à des écrans qui affichent une
+ * liste vide hors mode démonstration : leur entrée est retirée tant que leur
+ * indicateur de `src/config/features.ts` vaut `false`.</p>
+ */
+function buildPartnerSections(features: V1Features): readonly MenuSection[] {
+  const management: MenuEntry[] = [
+    ['business-outline', 'Mes établissements', '/(partner-dashboard)/establishments'],
+    ['calendar-outline', 'Mes événements', '/(partner-dashboard)/events'],
+  ];
+  if (features.partnerReservations) {
+    management.push(['calendar-number-outline', 'Réservations', '/(partner-dashboard)/reservations']);
+  }
+  if (features.partnerReviews) {
+    management.push(['star-outline', 'Avis clients', '/(partner-dashboard)/reviews']);
+  }
+  return [
+    ['Gestion partenaire', management],
+    ['Créer et publier', [['add-circle-outline', 'Ajouter un établissement', '/(partner)/add-place-step1'], ['calendar-clear-outline', 'Créer un événement', '/(partner)/add-event-step1'], ['images-outline', 'Nouvelle publication', '/(partner)/publication'], ['book-outline', 'Partager une story', '/(partner)/story']]],
+    ['Compte professionnel', [['stats-chart-outline', 'Statistiques', '/(partner-dashboard)/statistics'], ['settings-outline', 'Paramètres partenaire', '/(partner-dashboard)/settings'], ['help-circle-outline', 'Aide et assistance', '/(profile)/support']]],
+  ];
+}
 
 export default function ProfileMenuScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const unread = useUnreadCount();
   const colors = useThemeStore((state) => state.colors);
-  const sections = user?.user_type === 'partner' ? partnerSections : [explorerPlannerSection, ...explorerSections];
+  const features = useV1Features();
+  const sections = user?.user_type === 'partner'
+    ? buildPartnerSections(features)
+    : [explorerPlannerSection, ...explorerSections];
 
   const navigate = (route: string) => {
     traceProfileRuntime('PROFILE_MENU_NAVIGATION', { flow: 'profile-menu', viewerAuthUserId: user?.id ?? null, destination: route });
@@ -46,7 +72,7 @@ export default function ProfileMenuScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <View className="flex-row items-center px-5 pb-2 pt-5"><Avatar uri={user?.avatar_url ?? null} displayName={user?.display_name ?? 'Yeyamo'} size={48} /><View className="ml-3"><Text className="font-extrabold" style={{ color: colors.text }}>{user?.display_name}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>@{user?.username}</Text></View></View>
         {sections.map(([title, items]) => <View key={title} className="px-4 pt-6"><Text className="mb-2 px-1 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>{title}</Text><View className="overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>{items.map(([icon, label, route], index) => <MenuRow key={route} icon={icon} label={label} badge={route.includes('notifications') ? unread.data : undefined} isLast={index === items.length - 1} onPress={() => navigate(route)} />)}</View></View>)}
-        <View className="px-4 pt-6"><TouchableOpacity onPress={confirmLogout} className="flex-row items-center rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Se déconnecter"><Icon name="log-out-outline" size={21} color="#EF4444" /><Text className="ml-3 font-bold text-[#EF4444]">Se déconnecter</Text></TouchableOpacity></View>
+        <View className="px-4 pt-6"><TouchableOpacity onPress={confirmLogout} className="flex-row items-center rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Se déconnecter"><Icon name="log-out-outline" size={21} color={colors.primary} /><Text className="ml-3 font-bold text-[#EF4444]">Se déconnecter</Text></TouchableOpacity></View>
       </ScrollView>
     </SafeAreaView>
   );

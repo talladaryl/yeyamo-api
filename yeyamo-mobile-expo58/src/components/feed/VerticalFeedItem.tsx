@@ -156,9 +156,14 @@ function VerticalFeedItemComponent({
   const descriptionExpandable = description.length > 200 || description.split(/\r?\n/).length > COLLAPSED_DESCRIPTION_LINES;
   const isOuting = post.reference_type === 'EVENT' && Boolean(post.reference_id);
   const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isOuting);
+  // Compte supprime ou indisponible (X5) : il n'y a plus de profil a ouvrir ni
+  // personne a suivre. L'avatar passe en silhouette grise et le nom cesse
+  // d'etre un lien, plutot que de mener a un ecran « profil introuvable ».
+  const reachable = (post.author.account_state ?? 'ACTIVE') === 'ACTIVE';
   // Same rule as the former `canFollow` prop: a post of one's own, or one whose
   // author has no social profile, has nothing to follow.
-  const canFollow = !isOwnPost && post.author_profile_id !== null && post.author_profile_id !== undefined;
+  const canFollow = reachable && !isOwnPost
+    && post.author_profile_id !== null && post.author_profile_id !== undefined;
 
   return <View style={{ height: itemHeight }} className="bg-[#0A0A0A]">
     <View className="flex-1 overflow-hidden bg-[#0A0A0A]">
@@ -184,7 +189,9 @@ function VerticalFeedItemComponent({
 
       <View className="absolute right-3 gap-4" style={{ bottom: bottomOverlayInset + 18 }}>
         <View className="items-center pb-1">
-          <TouchableOpacity onPress={() => onAuthorPress(postId)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Ouvrir le profil de ${post.author.display_name}`}><Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size={44} /></TouchableOpacity>
+          {reachable
+            ? <TouchableOpacity onPress={() => onAuthorPress(postId)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Ouvrir le profil de ${post.author.display_name}`}><Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size={44} /></TouchableOpacity>
+            : <Avatar displayName={post.author.display_name} size={44} muted />}
           {canFollow ? <TouchableOpacity onPress={() => onFollow(postId)} activeOpacity={0.8} className="-mt-2 h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#EF4444]" accessibilityRole="button" accessibilityLabel={isFollowing ? `Ne plus suivre ${post.author.display_name}` : `Suivre ${post.author.display_name}`}><Icon library="ionicons" name={isFollowing ? 'checkmark' : 'add'} size={16} color="#FFFFFF" /></TouchableOpacity> : null}
         </View>
         <FeedAction icon={post.is_liked ? 'heart' : 'heart-outline'} active={post.is_liked} label={formatCount(post.likes_count)} accessibilityLabel="Aimer la publication" onPress={() => onLike(postId)} />
@@ -194,7 +201,9 @@ function VerticalFeedItemComponent({
       </View>
 
       {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + 8 }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
-        <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}</Pressable>
+        {reachable
+          ? <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}</Pressable>
+          : <View className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white/70" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text></View>}
         {description ? <>
           <Text
             className="text-sm leading-5 text-white"

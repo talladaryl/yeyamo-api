@@ -50,7 +50,7 @@ export default function CampaignDetailScreen() {
   if (campaignQuery.isLoading) return <SafeScreen><CampaignListSkeleton /></SafeScreen>;
 
   if (!campaign) {
-    return <SafeScreen><Header title="Campagne" subtitle="Introuvable" onBack={goBack} /><View className="items-center px-6 py-20"><Icon name="alert-circle-outline" size={38} color="#EF4444" /><Text className="mt-3" style={{ color: colors.text }}>Impossible de charger cette campagne.</Text></View></SafeScreen>;
+    return <SafeScreen><Header title="Campagne" subtitle="Introuvable" onBack={goBack} /><View className="items-center px-6 py-20"><Icon name="alert-circle-outline" size={38} color={colors.primary} /><Text className="mt-3" style={{ color: colors.text }}>Impossible de charger cette campagne.</Text></View></SafeScreen>;
   }
 
   const remaining = Math.max(0, campaign.totalBudget - campaign.amountSpent);
@@ -124,8 +124,8 @@ export default function CampaignDetailScreen() {
         <SectionTitle title="Évolution" />
         <FilterChips values={PERIODS} selected={period} onSelect={(value) => setPeriod(value as (typeof PERIODS)[number])} />
         <View className="rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-          {analyticsQuery.isFetching ? <ActivityIndicator color="#EF4444" /> : <PerformanceChart points={analytics?.points ?? []} />}
-          <View className="mt-4 flex-row justify-center gap-4"><Legend color="#EF4444" label="Impressions" /><Legend color="#7C3AED" label="Clics" /><Legend color="#22C55E" label="Conversions" /></View>
+          {analyticsQuery.isFetching ? <ActivityIndicator color={colors.primary} /> : <PerformanceChart points={analytics?.points ?? []} />}
+          <View className="mt-4 flex-row justify-center gap-4"><Legend color={colors.primary} label="Impressions" /><Legend color="#7C3AED" label="Clics" /><Legend color="#22C55E" label="Conversions" /></View>
         </View>
 
         <SectionTitle title="Audience agrégée" />

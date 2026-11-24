@@ -16,4 +16,9 @@ public interface AdventurePlanRepository extends JpaRepository<AdventurePlanEnti
     @EntityGraph(attributePaths = { "days", "days.items" })
     @Query("select p from AdventurePlanEntity p where p.id = :id and p.userId = :userId")
     Optional<AdventurePlanEntity> findDetailByIdAndUserId(@Param("id") UUID id, @Param("userId") String userId);
+
+    /** Les plans d'aventure de cette personne. Leurs jours et elements partent par la cascade de la cle etrangere. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from AdventurePlanEntity e where e.userId = :userId")
+    int deleteByUserId(@org.springframework.data.repository.query.Param("userId") String userId);
 }

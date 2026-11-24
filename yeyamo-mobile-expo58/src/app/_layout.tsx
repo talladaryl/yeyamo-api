@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Appearance, Platform, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { queryClient } from '@/services/query/query-client';
 import NetInfo from '@react-native-community/netinfo';
 import { StatusBar } from 'expo-status-bar';
 import * as NavigationBar from 'expo-navigation-bar';
@@ -41,16 +42,7 @@ import type { AppApiError } from '@/types/api.types';
 import ENV from '@/config/env';
 import { clearLocalDevelopmentSession } from '@/features/auth/dev-session';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 2,
-      staleTime: 1000 * 60 * 2, // 2 min
-      gcTime: 1000 * 60 * 10,   // 10 min
-    },
-    mutations: { networkMode: 'always' },
-  },
-});
+
 
 export const unstable_settings = {
   initialRouteName: 'index',
@@ -154,7 +146,7 @@ function RootNavigator() {
       // A terminal 401 must also tear down the persisted session and STOMP
       // connection so a subsequent account cannot inherit this identity.
       void authService.clearLocalSession();
-      Alert.alert('Session expirée', 'Reconnectez-vous pour continuer.');
+      Alert.alert('Session expirée', 'Votre session a expiré. Reconnectez-vous.');
       router.replace('/(auth)/login');
     });
   }, [router]);
@@ -541,7 +533,6 @@ function RootNavigator() {
           options={{ presentation: 'fullScreenModal', animation: 'fade' }}
         />
         <Stack.Screen name="(places)/[id]" />
-        <Stack.Screen name="(places)/route/[id]" />
         <Stack.Screen name="(events)/[id]" />
         <Stack.Screen name="(events)/[id]/tickets" />
         <Stack.Screen name="(events)/[id]/checkout" />
@@ -568,6 +559,7 @@ function RootNavigator() {
         <Stack.Screen name="(partner)/add-event-step4" />
         <Stack.Screen name="(partner)/offer" />
         <Stack.Screen name="(partner-dashboard)/dashboard" />
+        <Stack.Screen name="(partner-dashboard)/dossier" />
         <Stack.Screen name="(partner-dashboard)/establishments" />
         <Stack.Screen name="(partner-dashboard)/events" />
         <Stack.Screen name="(partner-dashboard)/reservations" />

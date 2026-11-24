@@ -2,12 +2,14 @@ package com.yeyamo_mobile.api.user_service.infrastructure.messaging;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +28,9 @@ import com.yeyamo_mobile.api.user_service.application.AccountLifecycleService;
  * sujet {@code user-events} sont ignorés sans être marqués comme traités.</p>
  */
 class AccountDeletionEventConsumerTests {
+
+    /** La date que portent les charges utiles de ce fichier. */
+    private static final Instant OCCURRED_AT = Instant.parse("2026-11-17T10:00:00Z");
 
     private AccountLifecycleService lifecycle;
     private ProcessedEventRepository processedEvents;
@@ -53,25 +58,25 @@ class AccountDeletionEventConsumerTests {
     void aDeletionRequestMasksTheProfile() throws Exception {
         consumer.consume(event("user.deletion_requested", UUID.randomUUID(), "42"));
 
-        verify(lifecycle).maskForDeletion("42");
-        verify(lifecycle, never()).erase(any());
-        verify(lifecycle, never()).cancelDeletion(any());
+        verify(lifecycle).maskForDeletion(eq("42"), eq(OCCURRED_AT));
+        verify(lifecycle, never()).erase(any(), any());
+        verify(lifecycle, never()).cancelDeletion(any(), any());
     }
 
     @Test
     void aCancellationRestoresTheProfile() throws Exception {
         consumer.consume(event("user.deletion_cancelled", UUID.randomUUID(), "42"));
 
-        verify(lifecycle).cancelDeletion("42");
-        verify(lifecycle, never()).erase(any());
+        verify(lifecycle).cancelDeletion(eq("42"), eq(OCCURRED_AT));
+        verify(lifecycle, never()).erase(any(), any());
     }
 
     @Test
     void anErasureErasesTheProfile() throws Exception {
         consumer.consume(event("user.deleted", UUID.randomUUID(), "42"));
 
-        verify(lifecycle).erase("42");
-        verify(lifecycle, never()).maskForDeletion(any());
+        verify(lifecycle).erase(eq("42"), eq(OCCURRED_AT));
+        verify(lifecycle, never()).maskForDeletion(any(), any());
     }
 
     @Test
@@ -85,7 +90,7 @@ class AccountDeletionEventConsumerTests {
         consumer.consume(raw);
         consumer.consume(raw);
 
-        verify(lifecycle, times(1)).erase("42");
+        verify(lifecycle, times(1)).erase(eq("42"), any());
         verify(processedEvents, times(1)).save(any(ProcessedEventEntity.class));
     }
 
@@ -96,9 +101,9 @@ class AccountDeletionEventConsumerTests {
         consumer.consume(event("user.deletion_requested", UUID.randomUUID(), "42"));
         consumer.consume(event("user.deleted", UUID.randomUUID(), "42"));
 
-        verify(lifecycle, times(2)).maskForDeletion("42");
-        verify(lifecycle, times(1)).cancelDeletion("42");
-        verify(lifecycle, times(1)).erase("42");
+        verify(lifecycle, times(2)).maskForDeletion(eq("42"), any());
+        verify(lifecycle, times(1)).cancelDeletion(eq("42"), any());
+        verify(lifecycle, times(1)).erase(eq("42"), any());
         assertEquals(4, processed.size());
     }
 
@@ -110,9 +115,9 @@ class AccountDeletionEventConsumerTests {
         consumer.consume(event("user.created", UUID.randomUUID(), "42"));
         consumer.consume(event("user.password_changed", UUID.randomUUID(), "42"));
 
-        verify(lifecycle, never()).maskForDeletion(any());
-        verify(lifecycle, never()).cancelDeletion(any());
-        verify(lifecycle, never()).erase(any());
+        verify(lifecycle, never()).maskForDeletion(any(), any());
+        verify(lifecycle, never()).cancelDeletion(any(), any());
+        verify(lifecycle, never()).erase(any(), any());
         verify(processedEvents, never()).save(any(ProcessedEventEntity.class));
     }
 
@@ -129,7 +134,7 @@ class AccountDeletionEventConsumerTests {
                 """.formatted(eventId));
 
         // Rien à faire, mais surtout : pas de boucle de redélivrance.
-        verify(lifecycle, never()).erase(any());
+        verify(lifecycle, never()).erase(any(), any());
         verify(processedEvents).save(any(ProcessedEventEntity.class));
     }
 
@@ -138,7 +143,33 @@ class AccountDeletionEventConsumerTests {
         // auth-service l'omet quand sa projection n'a pas encore reçu le
         // profil. authUserId suffit : c'est la clé des contenus.
         consumer.consume(event("user.deleted", UUID.randomUUID(), "42"));
-        verify(lifecycle).erase("42");
+        verify(lifecycle).erase(eq("42"), any());
+    }
+
+    @Test
+    void theMomentOfTheEventIsForwardedSoTheGuardCanCompareIt() throws Exception {
+        consumer.consume(event("user.deletion_requested", UUID.randomUUID(), "42"));
+
+        // C'est cette date que le domaine compare au curseur : sans elle, la
+        // garde d'ordre serait inopérante.
+        verify(lifecycle).maskForDeletion("42", OCCURRED_AT);
+    }
+
+    @Test
+    void anEventWithoutItsMomentIsStillApplied() throws Exception {
+        UUID eventId = UUID.randomUUID();
+
+        consumer.consume("""
+                {
+                  "eventType": "user.deletion_requested",
+                  "eventId": "%s",
+                  "payload": { "authUserId": "42" }
+                }
+                """.formatted(eventId));
+
+        // Un producteur qui n'envoie pas occurredAt garde l'ancien
+        // comportement : le plus récent gagne. Mieux que de ne rien appliquer.
+        verify(lifecycle).maskForDeletion("42", null);
     }
 
     private String event(String eventType, UUID eventId, String authUserId) {

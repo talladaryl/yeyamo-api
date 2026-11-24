@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "yeyamo-mobile",
+    "name": "YeYamo",
     "slug": "yeyamo-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,10 +12,11 @@
       "bundleIdentifier": "com.yeyamo.mobile",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Yeyamo uses your location to show nearby places and events.",
-        "NSCameraUsageDescription": "Yeyamo needs camera access to create posts and stories.",
-        "NSMicrophoneUsageDescription": "Yeyamo needs microphone access to record videos.",
-        "NSPhotoLibraryUsageDescription": "Yeyamo needs photo library access to upload media.",
+        "CFBundleDevelopmentRegion": "fr",
+        "NSLocationWhenInUseUsageDescription": "YeYamo utilise votre position pour vous montrer les lieux et les sorties à proximité.",
+        "NSCameraUsageDescription": "YeYamo utilise la caméra pour prendre des photos et des vidéos à publier.",
+        "NSMicrophoneUsageDescription": "YeYamo utilise le micro pour enregistrer le son de vos vidéos.",
+        "NSPhotoLibraryUsageDescription": "YeYamo accède à vos photos pour que vous puissiez en publier.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -48,21 +49,21 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Yeyamo needs photo access to upload media.",
-          "cameraPermission": "Yeyamo needs camera access to create posts."
+          "photosPermission": "YeYamo accède à vos photos pour que vous puissiez en publier.",
+          "cameraPermission": "YeYamo utilise la caméra pour prendre des photos et des vidéos à publier."
         }
       ],
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Yeyamo uses location to show nearby events."
+          "locationAlwaysAndWhenInUsePermission": "YeYamo utilise votre position pour vous montrer les lieux et les sorties à proximité."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Yeyamo needs camera access.",
-          "microphonePermission": "Yeyamo needs microphone to record video."
+          "cameraPermission": "YeYamo utilise la caméra pour prendre des photos et des vidéos à publier.",
+          "microphonePermission": "YeYamo utilise le micro pour enregistrer le son de vos vidéos."
         }
       ],
       [

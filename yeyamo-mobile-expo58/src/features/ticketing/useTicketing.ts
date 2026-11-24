@@ -183,8 +183,11 @@ export function useTicketOrderStatus(orderId: string, shouldPoll = true) {
     enabled: FEATURE_FLAGS.ticketing_enabled && Boolean(orderId) && shouldPoll,
     refetchInterval: (query) => {
       const order = query.state.data;
+      // 3 s pendant l'attente, puis plus rien des que l'etat est terminal.
+      // Un paiement Mobile Money se confirme en quelques dizaines de secondes :
+      // 5 s laissaient la personne devant un ecran qui semblait fige.
       return order && ['PAID', 'ISSUED', 'CANCELLED', 'EXPIRED', 'REFUNDED'].includes(order.status)
-        ? false : 5_000;
+        ? false : 3_000;
     },
     staleTime: 0,
   });

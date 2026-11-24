@@ -105,13 +105,35 @@ class PostActionsTests {
     }
 
     @Test
-    void anEmptyCaptionRemovesTheText() {
-        Post post = published("Premiere version");
+    void anEmptyCaptionRemovesTheTextWhenThePostCarriesMedia() {
+        Post post = publishedWithMedia("Premiere version");
 
         Post edited = service.editCaption(post.getId(), "author", false, "   ", null);
 
         assertNull(edited.getCaption());
         assertNotNull(edited.getEditedAt());
+    }
+
+    @Test
+    void aPostWithoutMediaCannotHaveItsCaptionEmptied() {
+        Post post = published("Seul texte");
+
+        // Meme regle que publish() : sans media, vider la legende ne laisserait
+        // rien a voir. Meme message, donc meme code INVALID_POST_OPERATION que
+        // le GlobalExceptionHandler produit pour IllegalStateException.
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> service.editCaption(post.getId(), "author", false, "   ", null));
+
+        assertEquals("A post requires a caption or media", failure.getMessage());
+        assertEquals("Seul texte", repository.data.get(post.getId()).getCaption());
+    }
+
+    @Test
+    void aPostWithoutMediaCanStillHaveItsCaptionRewritten() {
+        Post post = published("Seul texte");
+
+        assertEquals("Texte corrige",
+                service.editCaption(post.getId(), "author", false, "Texte corrige", null).getCaption());
     }
 
     @Test
@@ -173,6 +195,13 @@ class PostActionsTests {
     private Post published(String caption) {
         Post post = service.createDraft("author",
                 new PostCommand(caption, PostVisibility.PUBLIC, null, List.of(), Set.of()), null);
+        return service.publish(post.getId(), "author", false, null);
+    }
+
+    /** Une publication qui porte un media : sa legende peut etre videe. */
+    private Post publishedWithMedia(String caption) {
+        Post post = service.createDraft("author", new PostCommand(caption, PostVisibility.PUBLIC, null,
+                List.of(java.util.UUID.randomUUID()), Set.of()), null);
         return service.publish(post.getId(), "author", false, null);
     }
 }

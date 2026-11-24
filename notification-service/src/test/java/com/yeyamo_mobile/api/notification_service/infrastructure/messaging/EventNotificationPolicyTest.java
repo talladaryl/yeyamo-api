@@ -31,6 +31,42 @@ class EventNotificationPolicyTest {
         assertEquals("7", result.getFirst().recipientId());
     }
 
+    /**
+     * Suspension et reintegration suivent le meme chemin que les autres decisions :
+     * le destinataire est le responsable du dossier, et le motif voyage avec
+     * l'evenement pour que le message puisse le citer.
+     */
+    @Test
+    void mapsPartnerSuspensionToOwnerWithTheReason() throws Exception {
+        var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"partner.suspended\",\"eventVersion\":1,\"payload\":{"
+                + "\"ownerUserId\":\"7\",\"legalName\":\"Travel Co\",\"status\":\"SUSPENDED\","
+                + "\"reason\":\"Documents expires\",\"link\":\"/partner/profile\"}}"));
+        assertEquals(1, result.size());
+        assertEquals("partner.suspended", result.getFirst().eventType());
+        assertEquals("7", result.getFirst().recipientId());
+        assertEquals("Documents expires", result.getFirst().variables().get("reason"));
+        assertEquals("/partner/profile", result.getFirst().variables().get("link"));
+    }
+
+    @Test
+    void mapsPartnerReinstatementToOwner() throws Exception {
+        var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"partner.reinstated\",\"eventVersion\":1,\"payload\":{"
+                + "\"ownerUserId\":\"7\",\"status\":\"APPROVED\",\"reason\":\"Dossier regularise\"}}"));
+        assertEquals("partner.reinstated", result.getFirst().eventType());
+        assertEquals("7", result.getFirst().recipientId());
+    }
+
+    /** Le changement de statut est consomme par les services, pas notifie deux fois. */
+    @Test
+    void doesNotNotifyOnTheStatusProjectionEvent() throws Exception {
+        var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"partner.status_changed\",\"eventVersion\":1,\"payload\":{"
+                + "\"partnerId\":\"" + UUID.randomUUID() + "\",\"ownerUserId\":\"7\",\"status\":\"SUSPENDED\"}}"));
+        assertEquals(0, result.size());
+    }
+
     @Test
     void mapsMessagingRecipientsIndividually() throws Exception {
         var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()

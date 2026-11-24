@@ -1,6 +1,7 @@
 package com.yeyamo_mobile.api.admin_service.service;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -69,12 +70,18 @@ public class ValidationService {
     public PartnerValidation reviewPartner(UUID id, PartnerReviewRequest request, HttpServletRequest httpRequest) {
         PartnerValidation validation = partnerRepository.findById(id)
                 .orElseThrow(() -> new ApiException("PARTNER_VALIDATION_NOT_FOUND", "Validation partenaire introuvable", HttpStatus.NOT_FOUND));
+        // Une suspension et une reintegration privent ou rendent l'acces a la vente :
+        // le motif est obligatoire et sera lu par le partenaire.
+        if (request.decision() == ValidationStatus.SUSPENDED || request.decision() == ValidationStatus.REINSTATED) {
+            String motive = request.reason() == null ? request.comment() : request.reason();
+            if (motive == null || motive.isBlank()) {
+                throw new ApiException("PARTNER_STATUS_REASON_REQUIRED", "Le motif est obligatoire", HttpStatus.BAD_REQUEST);
+            }
+        }
         validation.setStatus(request.decision());
         validation.setReviewComment(request.reason() == null ? request.comment() : request.reason());
         validation.setRiskScore(request.riskScore());
-        if (request.decision() == ValidationStatus.APPROVED || request.decision() == ValidationStatus.REJECTED
-                || request.decision() == ValidationStatus.REQUIRES_CHANGES || request.decision() == ValidationStatus.CORRECTIONS_REQUIRED
-                || request.decision() == ValidationStatus.NEEDS_INFO) {
+        if (request.decision() != ValidationStatus.PENDING && request.decision() != ValidationStatus.UNDER_REVIEW) {
             validation.setValidatedBy(auditService.currentAdminId());
             validation.setValidatedAt(LocalDateTime.now());
         }
@@ -103,6 +110,33 @@ public class ValidationService {
         return placeRepository.save(validation);
     }
 
+    /**
+     * Fait entrer un lieu propose dans la file de validation, depuis
+     * {@code place.validation_requested}. Meme chemin que
+     * {@link #createPartnerValidationFromEvent} pour un dossier partenaire.
+     *
+     * <p>Idempotent par lieu : une seconde proposition pour le meme lieu reutilise la
+     * validation en attente plutot que d'en creer une seconde a traiter.</p>
+     */
+    @Transactional
+    public PlaceValidation createPlaceValidationFromEvent(UUID placeId, UUID proposedByPartnerId, String name) {
+        PlaceValidation existing = placeRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(validation -> placeId.equals(validation.getPlaceId()))
+                .filter(validation -> validation.getStatus() == ValidationStatus.PENDING
+                        || validation.getStatus() == ValidationStatus.UNDER_REVIEW)
+                .findFirst()
+                .orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+        PlaceValidation validation = new PlaceValidation();
+        validation.setPlaceId(placeId);
+        // `submitted_by` est non nul : pour une proposition, c'est le partenaire.
+        validation.setSubmittedBy(proposedByPartnerId == null ? placeId : proposedByPartnerId);
+        validation.setReviewComment("Lieu propose depuis un evenement de partenaire : " + name);
+        return placeRepository.save(validation);
+    }
+
     @Transactional
     public PlaceValidation reviewPlace(UUID id, PlaceReviewRequest request, HttpServletRequest httpRequest) {
         PlaceValidation validation = placeRepository.findById(id)
@@ -116,7 +150,31 @@ public class ValidationService {
         }
         PlaceValidation saved = placeRepository.save(validation);
         auditService.record("VALIDATE_PLACE", "PLACE", saved.getPlaceId(), Map.of("status", saved.getStatus().name()), httpRequest);
+        // Sans cet evenement, valider un lieu dans la console ne changeait rien dans
+        // place-service : le lieu restait invisible et les evenements non rattaches.
+        String decision = placeDecisionEventType(saved.getStatus());
+        if (decision != null) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("placeId", saved.getPlaceId());
+            payload.put("validationId", saved.getId());
+            payload.put("status", saved.getStatus().name());
+            payload.put("reviewComment", saved.getReviewComment());
+            eventOutbox.domainEvent(decision, saved.getPlaceId().toString(), payload,
+                    String.valueOf(saved.getReviewedBy()), httpRequest.getHeader("X-Correlation-ID"));
+        }
         return saved;
+    }
+
+    /**
+     * Seules une approbation et un refus changent quelque chose pour place-service :
+     * les etats intermediaires ne publient rien.
+     */
+    private String placeDecisionEventType(ValidationStatus status) {
+        return switch (status) {
+            case APPROVED -> "place.validation_approved";
+            case REJECTED -> "place.validation_rejected";
+            default -> null;
+        };
     }
 
     private String partnerEventType(ValidationStatus status) {
@@ -127,6 +185,8 @@ public class ValidationService {
             case NEEDS_INFO -> "partner.needs_info";
             case REQUIRES_CHANGES -> "partner.requires_changes";
             case CORRECTIONS_REQUIRED -> "partner.requires_changes";
+            case SUSPENDED -> "partner.suspended";
+            case REINSTATED -> "partner.reinstated";
             case PENDING -> null;
         };
     }

@@ -51,6 +51,8 @@ public class UserProfile {
     private Instant createdAt;
     private Instant updatedAt;
     private Instant deletedAt;
+    /** Date du dernier evenement de cycle de vie applique (migration V8). */
+    private Instant lifecycleEventAt;
     private long version;
 
     public static UserProfile create(String authUserId, String displayName) {
@@ -170,6 +172,12 @@ public class UserProfile {
      * une fois le compte parti.</p>
      */
     public void delete() {
+        this.delete(null);
+    }
+
+    /** Efface le profil et fige le curseur : rien d'ulterieur ne le rouvrira. */
+    public void delete(Instant occurredAt) {
+        if (occurredAt != null) this.lifecycleEventAt = occurredAt;
         this.status = ProfileStatus.DELETED;
         this.deletedAt = Instant.now();
         this.updatedAt = this.deletedAt;
@@ -209,8 +217,8 @@ public class UserProfile {
      *
      * <p>Idempotent : rejouer l'evenement ne change rien.</p>
      */
-    public void maskForPendingDeletion() {
-        if (status == ProfileStatus.DELETED) return;
+    public void maskForPendingDeletion(Instant occurredAt) {
+        if (!acceptLifecycleEvent(occurredAt)) return;
         this.status = ProfileStatus.INACTIVE;
         this.updatedAt = Instant.now();
     }
@@ -221,10 +229,28 @@ public class UserProfile {
      * <p>Rien n'a ete detruit, donc il n'y a rien a restaurer : seul le statut
      * revient. Un profil deja efface n'est jamais ressuscite.</p>
      */
-    public void cancelPendingDeletion() {
-        if (status == ProfileStatus.DELETED) return;
+    public void cancelPendingDeletion(Instant occurredAt) {
+        if (!acceptLifecycleEvent(occurredAt)) return;
         this.status = ProfileStatus.ACTIVE;
         this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Decide si cet evenement de cycle doit etre applique, et avance le curseur.
+     *
+     * <p>Deux refus : un profil deja efface est <strong>absorbant</strong>, plus
+     * rien ne le change ; et un evenement anterieur au dernier applique est
+     * ignore, pour qu'un {@code user.deletion_requested} arrive en retard ne
+     * remasque pas un compte deja reactive.</p>
+     *
+     * <p>Une date nulle est acceptee : un producteur qui n'envoie pas
+     * {@code occurredAt} garde l'ancien comportement, le plus recent gagne.</p>
+     */
+    private boolean acceptLifecycleEvent(Instant occurredAt) {
+        if (status == ProfileStatus.DELETED) return false;
+        if (occurredAt != null && lifecycleEventAt != null && occurredAt.isBefore(lifecycleEventAt)) return false;
+        if (occurredAt != null) this.lifecycleEventAt = occurredAt;
+        return true;
     }
 
     public boolean isVisibleTo(String requesterAuthUserId) {
@@ -346,6 +372,8 @@ public class UserProfile {
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
     public Instant getDeletedAt() { return deletedAt; }
+    public Instant getLifecycleEventAt() { return lifecycleEventAt; }
+    public void setLifecycleEventAt(Instant value) { this.lifecycleEventAt = value; }
     public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
     public long getVersion() { return version; }
     public void setVersion(long version) { this.version = version; }

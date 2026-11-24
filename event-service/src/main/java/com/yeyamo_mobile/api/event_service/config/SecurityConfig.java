@@ -31,6 +31,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST,"/api/v1/events/*/invitations").authenticated()
                     .requestMatchers(HttpMethod.GET,"/api/v1/events/*/invitations").authenticated()
                     .requestMatchers(HttpMethod.DELETE,"/api/v1/events/*/invitations/*").authenticated()
+                    .requestMatchers(HttpMethod.GET,"/api/v1/events/partner/me").hasAnyRole("ADMIN","SUPER_ADMIN","PARTNER")
                     .requestMatchers(HttpMethod.GET,"/api/v1/events/**","/api/v1/places/*/events").permitAll()
                     .requestMatchers(HttpMethod.POST,"/api/v1/events/*/register").authenticated()
                     .requestMatchers(HttpMethod.DELETE,"/api/v1/events/*/unregister").authenticated()

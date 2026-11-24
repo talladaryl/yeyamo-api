@@ -6,4 +6,22 @@ import com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus;
 public interface SpringMediaRepository extends JpaRepository<MediaEntity,UUID>{boolean existsByChecksumAndOwnerId(String checksum,String ownerId);
  List<MediaEntity> findByTypeAndThumbnailStatusAndStatusOrderByCreatedAtAsc(MediaType type,ThumbnailStatus thumbnailStatus,MediaStatus status,Pageable pageable);
  Optional<MediaEntity> findFirstByChecksumAndOwnerIdAndStatusNotOrderByCreatedAtAsc(String checksum,String ownerId,MediaStatus excludedStatus);
+
+ /**
+  * Les medias vivants de cette personne, hors documents a valeur legale.
+  *
+  * <p>CERTIFICATE_DOCUMENT est exclu : ce sont les preuves d'authenticite
+  * d'une oeuvre, referencees par {@code authenticity_evidence} dans
+  * moderation-trust-service. Les detruire effacerait la preuve pour
+  * l'acheteur, pas seulement pour le vendeur.</p>
+  */
+ @org.springframework.data.jpa.repository.Query("select m from MediaEntity m where m.ownerId = :ownerId "
+   +"and m.status <> com.yeyamo_mobile.api.media_service.domain.model.MediaStatus.DELETED "
+   +"and (m.usageType is null or m.usageType <> com.yeyamo_mobile.api.media_service.domain.model.MediaUsageType.CERTIFICATE_DOCUMENT)")
+ List<MediaEntity> findErasableByOwner(@org.springframework.data.repository.query.Param("ownerId")String ownerId);
+
+ /** Les documents a valeur legale de cette personne : comptes, jamais effaces. */
+ @org.springframework.data.jpa.repository.Query("select count(m) from MediaEntity m where m.ownerId = :ownerId "
+   +"and m.usageType = com.yeyamo_mobile.api.media_service.domain.model.MediaUsageType.CERTIFICATE_DOCUMENT")
+ long countLegalDocumentsOf(@org.springframework.data.repository.query.Param("ownerId")String ownerId);
 }

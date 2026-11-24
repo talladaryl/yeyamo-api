@@ -65,7 +65,7 @@ export default function CampaignsScreen() {
           renderItem={({ item }) => <CampaignCard campaign={item} onPress={() => router.push(`/(partner-dashboard)/campaign/${item.id}` as Href)} />}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, flexGrow: 1 }}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={query.refetch} tintColor="#EF4444" colors={['#EF4444']} />}
+          refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={query.refetch} tintColor={colors.primary} colors={['#EF4444']} />}
           ListHeaderComponent={
             <>
               <View className="mt-2 flex-row flex-wrap gap-3">
@@ -101,7 +101,7 @@ function State({ icon, title, description, action, onPress }: { icon: string; ti
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="items-center px-7 py-14">
-      <View className="h-14 w-14 items-center justify-center rounded-2xl" style={{ backgroundColor: colors.elevated }}><Icon name={icon} size={28} color="#EF4444" /></View>
+      <View className="h-14 w-14 items-center justify-center rounded-2xl" style={{ backgroundColor: colors.elevated }}><Icon name={icon} size={28} color={colors.primary} /></View>
       <Text className="mt-4 text-center text-base font-extrabold" style={{ color: colors.text }}>{title}</Text>
       <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>{description}</Text>
       <TouchableOpacity onPress={onPress} className="mt-5 rounded-xl bg-[#EF4444] px-5 py-3"><Text className="font-bold text-white">{action}</Text></TouchableOpacity>

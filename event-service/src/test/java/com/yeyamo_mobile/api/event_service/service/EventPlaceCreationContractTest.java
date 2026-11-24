@@ -100,7 +100,10 @@ class EventPlaceCreationContractTest {
 
         // A physical event may now use either a canonical place or a complete
         // free-form location; that cross-field rule is enforced by EventService.
-        assertEquals(4, violations.size());
+        // La capacite n'est plus @NotNull depuis P4b : elle est facultative pour un
+        // evenement de partenaire, et EventService l'exige pour une sortie
+        // d'explorateur. D'ou trois violations de schema au lieu de quatre.
+        assertEquals(3, violations.size());
     }
 
     private EventService service(EventRepository events, PlaceReadModelRepository places) {

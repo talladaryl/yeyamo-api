@@ -8,10 +8,12 @@ import { useInterestsStore } from '@/features/interests/interests.store';
 import { useCountryStore } from '@/features/country/country.store';
 import { invalidatePendingRefresh, registerTokenRefreshedHandler, resetUnauthenticatedSessionHandler } from '@/services/api/client';
 import { synchronizePushToken, unregisterCurrentPushToken } from '@/features/notifications/push.service';
-import ENV from '@/config/env';
+import { isDemoAllowed } from '@/config/env';
 import NetInfo from '@react-native-community/netinfo';
 import { interestsApi } from '@/features/interests/interests.api';
 import { completePartnerRegistration } from '@/features/partner/partner-registration-draft';
+import { queryClient } from '@/services/query/query-client';
+import { accountDeletionApi } from './account-deletion.api';
 
 function toAuthUser(user: AuthApiUser, displayName?: string): AuthUser {
   // Le repli etait `identifier.split('@')[0]`, qui affichait un fragment de
@@ -96,7 +98,7 @@ export const authService = {
    * Called once on app boot — restores session from SecureStore.
    */
   async hydrate(): Promise<void> {
-    console.info('SESSION_BOOTSTRAP_START');
+    if (__DEV__) console.info('SESSION_BOOTSTRAP_START');
     try {
       const [token, refreshToken, cachedUserJson] = await Promise.all([
         secureStore.get(secureStore.KEYS.AUTH_TOKEN),
@@ -104,10 +106,13 @@ export const authService = {
         secureStore.get(secureStore.KEYS.AUTH_USER),
       ]);
       if (token) {
-        console.info('SESSION_CREDENTIAL_FOUND');
+        if (__DEV__) console.info('SESSION_CREDENTIAL_FOUND');
         const storedMode = await secureStore.get(secureStore.KEYS.SESSION_MODE);
         if (storedMode === 'demo-user' || storedMode === 'demo-partner') {
-          if (!__DEV__ && ENV.APP_ENV === 'production') {
+          // Une session de demonstration enregistree avant une mise a jour ne
+          // doit pas ressusciter dans un build de sortie. `preview` compris :
+          // c'est la que l'ancienne garde laissait passer.
+          if (!isDemoAllowed()) {
             await secureStore.clearAuthSession();
             useAuthStore.getState().clearAuth();
             return;
@@ -123,7 +128,7 @@ export const authService = {
         if (network.isConnected === false && cachedUser && refreshToken && isEligibleCachedUser(cachedUser)) {
           useAuthStore.getState().setAuth(cachedUser, token, 'backend');
           resetUnauthenticatedSessionHandler();
-          console.info('SESSION_OFFLINE_RESTORE');
+          if (__DEV__) console.info('SESSION_OFFLINE_RESTORE');
           return;
         }
         const apiUser = await authApi.me();
@@ -142,16 +147,16 @@ export const authService = {
         if (apiUser.accountType === 'PARTNER' && apiUser.email) {
           try { await completePartnerRegistration(apiUser.email); } catch { }
         }
-        console.info('SESSION_RESTORE_SUCCESS');
+        if (__DEV__) console.info('SESSION_RESTORE_SUCCESS');
       } else {
-        console.info('SESSION_CREDENTIAL_NOT_FOUND');
+        if (__DEV__) console.info('SESSION_CREDENTIAL_NOT_FOUND');
       }
     } catch (error: unknown) {
       const status = typeof error === 'object' && error !== null && 'status' in error
         ? Number(error.status)
         : undefined;
       if (status === 401 || status === 403) {
-        console.info('SESSION_INVALID');
+        if (__DEV__) console.info('SESSION_INVALID');
         await secureStore.clearAuthSession();
         useAuthStore.getState().clearAuth();
       } else {
@@ -168,7 +173,7 @@ export const authService = {
             }
             useAuthStore.getState().setAuth(cachedUser, token, 'backend');
             resetUnauthenticatedSessionHandler();
-            console.info('SESSION_OFFLINE_RESTORE');
+            if (__DEV__) console.info('SESSION_OFFLINE_RESTORE');
           } catch { /* An unreadable identity cannot establish an offline session. */ }
         }
       }
@@ -206,11 +211,24 @@ export const authService = {
     await persistSession(await authApi.oauthGoogle(idToken));
   },
 
+  /**
+   * Annule une suppression en cours et ouvre la session.
+   *
+   * <p>Le jeton a usage unique vient du corps du 403 renvoye par la connexion :
+   * la personne a deja prouve qu'elle connait son mot de passe, on ne le lui
+   * redemande pas. La reponse a la meme forme qu'une connexion, donc la
+   * session est posee par le meme chemin -- jeton, profil, socket et jeton de
+   * notification compris.</p>
+   */
+  async reactivateAccount(reactivationToken: string): Promise<void> {
+    await persistSession(await accountDeletionApi.reactivate(reactivationToken));
+  },
+
   async loginDemo(kind: 'user' | 'partner'): Promise<void> {
-    if (!__DEV__ && ENV.APP_ENV === 'production') throw new Error('DEMO_DISABLED_IN_PRODUCTION');
+    if (!isDemoAllowed()) throw new Error('DEMO_DISABLED_IN_PRODUCTION');
     const mode = kind === 'partner' ? 'demo-partner' : 'demo-user';
     await persistDemoSession(mode);
-    console.info('DEMO_SESSION_STARTED', mode);
+    if (__DEV__) console.info('DEMO_SESSION_STARTED', mode);
   },
 
   async logout(): Promise<void> {
@@ -231,12 +249,22 @@ export const authService = {
 
   /** Clears protected data only after an explicit server-side account action. */
   async clearLocalSession(): Promise<void> {
-    console.info('SESSION_LOGOUT');
+    if (__DEV__) console.info('SESSION_LOGOUT');
     invalidatePendingRefresh();
     reverbClient.disconnect();
     await secureStore.clearAuthSession();
     useAuthStore.getState().clearAuth();
     useInterestsStore.getState().reset();
+    // Le pays reste : c'est une preference d'appareil, pas une donnee de
+    // compte, et la reinitialiser renverrait la personne sur l'amorcage pays
+    // alors qu'elle vient seulement de se deconnecter.
     await useCountryStore.getState().reset();
+    // Le vidage complet du cache, et non le retrait des quelques cles que
+    // _layout.tsx enumere au changement d'utilisateur. Apres une suppression
+    // de compte, aucune reponse ne doit survivre : ni le Feed, ni les
+    // messages, ni les oeuvres, ni la culture, ni le jeu. Une cle oubliee
+    // dans une liste, c'est un contenu de l'ancien compte qui reapparait au
+    // premier rendu du suivant.
+    queryClient.clear();
   },
 };

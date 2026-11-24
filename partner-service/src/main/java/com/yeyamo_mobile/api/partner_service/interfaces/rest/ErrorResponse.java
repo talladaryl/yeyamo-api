@@ -1,2 +1,17 @@
 package com.yeyamo_mobile.api.partner_service.interfaces.rest;
-import java.time.Instant;import java.util.List;public record ErrorResponse(String code,String message,List<FieldError>details,Instant timestamp,String correlationId){public static ErrorResponse of(String c,String m,List<FieldError>d,String id){return new ErrorResponse(c,m,d,Instant.now(),id==null?"":id);}public record FieldError(String field,String message){}}
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * {@code details} porte la liste des champs invalides pour une erreur de validation,
+ * et un objet pour les erreurs metier qui le renseignent ({@code details.missing}).
+ */
+public record ErrorResponse(String code, String message, Object details, Instant timestamp, String correlationId) {
+    public static ErrorResponse of(String code, String message, Object details, String correlationId) {
+        return new ErrorResponse(code, message, details == null ? List.of() : details, Instant.now(),
+                correlationId == null ? "" : correlationId);
+    }
+
+    public record FieldError(String field, String message) {}
+}

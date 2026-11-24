@@ -22,6 +22,22 @@ public class EventUpdateRequest {
 
     private UUID coverMediaId;
 
+    /** De 1 a 5 identifiants de medias. Absente, la galerie n'est pas touchee. */
+    @Size(max = 5)
+    private java.util.List<UUID> mediaIds;
+
+    /** Rattacher l'evenement a un lieu publie. Exclusif avec {@code proposedPlace}. */
+    private UUID placeId;
+
+    /** Signaler un nouveau lieu. Exclusif avec {@code placeId}. */
+    @Valid
+    private ProposedPlaceRequest proposedPlace;
+
+    @Size(max = 255) private String locationName;
+    @Size(max = 500) private String locationAddress;
+    private Double locationLatitude;
+    private Double locationLongitude;
+
     @NotNull
     @Future
     private Instant startAt;
@@ -29,12 +45,40 @@ public class EventUpdateRequest {
     @NotNull
     private Instant endAt;
 
-    @NotNull
+    /** Facultative pour un evenement de partenaire. */
     @Min(1)
     private Integer capacity;
 
     @Valid
     private SocialDistributionRequest socialDistribution;
+
+    public UUID getPlaceId() { return placeId; }
+
+    public void setPlaceId(UUID placeId) { this.placeId = placeId; }
+
+    public ProposedPlaceRequest getProposedPlace() { return proposedPlace; }
+
+    public void setProposedPlace(ProposedPlaceRequest proposedPlace) { this.proposedPlace = proposedPlace; }
+
+    public String getLocationName() { return locationName; }
+
+    public void setLocationName(String locationName) { this.locationName = locationName; }
+
+    public String getLocationAddress() { return locationAddress; }
+
+    public void setLocationAddress(String locationAddress) { this.locationAddress = locationAddress; }
+
+    public Double getLocationLatitude() { return locationLatitude; }
+
+    public void setLocationLatitude(Double locationLatitude) { this.locationLatitude = locationLatitude; }
+
+    public Double getLocationLongitude() { return locationLongitude; }
+
+    public void setLocationLongitude(Double locationLongitude) { this.locationLongitude = locationLongitude; }
+
+    public java.util.List<UUID> getMediaIds() { return mediaIds; }
+
+    public void setMediaIds(java.util.List<UUID> mediaIds) { this.mediaIds = mediaIds; }
 
     public String getTitle() {
         return title;

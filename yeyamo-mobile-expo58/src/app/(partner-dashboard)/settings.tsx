@@ -31,7 +31,7 @@ export default function SettingsScreen() {
       <View className="my-3 flex-row items-center rounded-2xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
         {isDemo ? <Image source={{ uri: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=300' }} style={{ width: 62, height: 62, borderRadius: 14 }} contentFit="cover" /> : <View className="h-[62px] w-[62px] items-center justify-center rounded-[14px]" style={{ backgroundColor: colors.elevated }}><Icon name="business" size={28} color={colors.textSecondary} /></View>}
         <View className="ml-3 flex-1"><Text className="font-bold" style={{ color: colors.text }}>{profile?.tradeName || profile?.legalName || 'Profil partenaire'}</Text><Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{profile?.status ?? 'Chargement'}</Text><Text className="mt-1 text-xs font-semibold text-[#E60012]">Voir mon profil public</Text></View>
-        {profile?.status === 'VERIFIED' ? <Icon name="checkmark-circle" size={20} color="#16A34A" /> : null}
+        {profile?.status === 'APPROVED' ? <Icon name="checkmark-circle" size={20} color="#16A34A" /> : null}
       </View>
       {settingsSections.map((section) => (
         <View key={section.title} className="mb-5">

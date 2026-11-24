@@ -60,6 +60,7 @@ public class JpaUserProfileRepositoryAdapter implements UserProfileRepository {
         e.setInterestsOnboardingCompleted(p.isInterestsOnboardingCompleted());
         e.setLastLoginAt(p.getLastLoginAt()); e.setLastActiveAt(p.getLastActiveAt());
         e.setCreatedAt(p.getCreatedAt()); e.setUpdatedAt(p.getUpdatedAt()); e.setDeletedAt(p.getDeletedAt());
+        e.setLifecycleEventAt(p.getLifecycleEventAt());
         e.setVersion(p.getVersion()); return e;
     }
 
@@ -85,6 +86,7 @@ public class JpaUserProfileRepositoryAdapter implements UserProfileRepository {
         p.setInterestsOnboardingCompleted(e.isInterestsOnboardingCompleted());
         p.setLastLoginAt(e.getLastLoginAt()); p.setLastActiveAt(e.getLastActiveAt());
         p.setCreatedAt(e.getCreatedAt()); p.setUpdatedAt(e.getUpdatedAt()); p.setDeletedAt(e.getDeletedAt());
+        p.setLifecycleEventAt(e.getLifecycleEventAt());
         p.setVersion(e.getVersion()); return p;
     }
 }

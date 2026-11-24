@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import com.yeyamo_mobile.api.booking_service.application.BookingApplicationService;
+import com.yeyamo_mobile.api.booking_service.partner.PartnerStatusGuard;
 import com.yeyamo_mobile.api.booking_service.application.BookingReferenceGenerator;
 import com.yeyamo_mobile.api.booking_service.application.BookingDtos.CreateBooking;
 import com.yeyamo_mobile.api.booking_service.domain.BookingException;
@@ -38,7 +39,7 @@ class BookingLegacyCountryClaimTest {
                 slots, mock(BookingRepository.class), mock(PaymentSagaRepository.class),
                 mock(CommandReceiptRepository.class), mock(BookingHistoryRepository.class),
                 mock(BookingOutboxPort.class), mock(BookingReferenceGenerator.class));
-        BookingController controller = new BookingController(service);
+        BookingController controller = new BookingController(service, mock(PartnerStatusGuard.class));
         Jwt legacyJwt = new Jwt("legacy-token", Instant.now(), Instant.now().plusSeconds(60),
                 Map.of("alg", "none"), Map.of("sub", "user-1"));
 

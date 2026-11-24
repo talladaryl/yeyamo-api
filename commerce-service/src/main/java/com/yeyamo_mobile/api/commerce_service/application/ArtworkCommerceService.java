@@ -1,5 +1,6 @@
 package com.yeyamo_mobile.api.commerce_service.application;
 
+import com.yeyamo_mobile.api.commerce_service.partner.PartnerStatusGuard;
 import com.yeyamo_mobile.api.commerce_service.domain.CommerceTypes.ProductType;
 import com.yeyamo_mobile.api.commerce_service.messaging.OutboxService;
 import com.yeyamo_mobile.api.commerce_service.persistence.ArtworkCommerceRepositories;
@@ -25,10 +26,20 @@ public class ArtworkCommerceService {
     private final ArtworkCommerceRepositories.Orders orders;
     private final ArtworkCommerceRepositories.History history;
     private final CommerceService commerce;
+    private final PartnerStatusGuard partnerStatus;
     private final OutboxService outbox;
 
     public ArtworkCommerceService(ArtworkCommerceRepositories.Offers offers, ArtworkCommerceRepositories.Orders orders,
             ArtworkCommerceRepositories.History history, CommerceService commerce, OutboxService outbox) {
+        this(offers, orders, history, commerce, outbox, null);
+    }
+
+    /** La garde de statut est facultative : absente, elle n'est pas appelee (tests unitaires). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public ArtworkCommerceService(ArtworkCommerceRepositories.Offers offers, ArtworkCommerceRepositories.Orders orders,
+            ArtworkCommerceRepositories.History history, CommerceService commerce, OutboxService outbox,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) PartnerStatusGuard partnerStatus) {
+        this.partnerStatus = partnerStatus;
         this.offers = offers;
         this.orders = orders;
         this.history = history;
@@ -91,6 +102,9 @@ public class ArtworkCommerceService {
         Optional<ArtworkOrder> replay = orders.findByIdempotencyKey(idempotencyKey);
         if (replay.isPresent()) return replay.get();
         ArtworkOffer offer = offers.locked(command.offerId()).orElseThrow();
+        // Aucune nouvelle commande chez un partenaire suspendu. Les commandes deja
+        // payees ne sont pas touchees : la garde est a la creation.
+        if (partnerStatus != null) partnerStatus.requireSellable(offer.artisanPartnerId);
         if (offer.status != ArtworkOffer.Status.ACTIVE) throw new IllegalStateException("Offer is not active");
         if (offer.saleType != ArtworkOffer.SaleType.FIXED_PRICE) {
             throw new IllegalStateException("Offer requires artisan request workflow");

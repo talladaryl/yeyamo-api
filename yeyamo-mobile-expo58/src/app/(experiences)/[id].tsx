@@ -322,7 +322,7 @@ function CatalogExperienceEnrichedDetail({ experience }: { experience: CatalogEx
           ) : null}
 
           {experience.includedItems.length > 0 ? <ItemList title="Inclus" icon="checkmark-circle-outline" color="#10B981" items={experience.includedItems} /> : null}
-          {experience.excludedItems.length > 0 ? <ItemList title="Non inclus" icon="close-circle-outline" color="#EF4444" items={experience.excludedItems} /> : null}
+          {experience.excludedItems.length > 0 ? <ItemList title="Non inclus" icon="close-circle-outline" color={colors.primary} items={experience.excludedItems} /> : null}
 
           {experience.placeId ? <TouchableOpacity onPress={() => router.push(`/(places)/${experience.placeId}`)} className="mt-6 flex-row items-center justify-between rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="flex-row items-center"><Ionicons name="location-outline" size={21} color={colors.primary} /><Text className="ml-3 text-sm font-semibold" style={{ color: colors.text }}>Voir le lieu associé</Text></View><Ionicons name="chevron-forward" size={20} color={colors.textMuted} /></TouchableOpacity> : null}
 

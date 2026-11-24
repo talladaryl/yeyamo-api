@@ -7,6 +7,7 @@ import { recentActivities } from '@/features/partner-dashboard/mockData';
 import { FEATURE_FLAGS } from '@/config/featureFlags';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { usePartnerProfile, usePartnerStatistics } from '@/features/partner-dashboard/usePartnerDashboard';
+import type { PartnerStatus } from '@/features/partner-dashboard/partner.api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const QUICK_ACTIONS = [
@@ -14,8 +15,6 @@ const QUICK_ACTIONS = [
   { label: 'Commandes d’œuvres', subtitle: 'Suivez les commandes', icon: 'receipt-outline', route: '/(partner-dashboard)/artwork-orders' },
   { label: 'Établissements', subtitle: 'Gérez vos lieux', icon: 'business-outline', route: '/(partner-dashboard)/establishments' },
   { label: 'Événements', subtitle: 'Créez et publiez', icon: 'calendar-outline', route: '/(partner-dashboard)/events' },
-  { label: 'Réservations', subtitle: 'Suivez les demandes', icon: 'ticket-outline', route: '/(partner-dashboard)/reservations' },
-  { label: 'Avis clients', subtitle: 'Répondez aux clients', icon: 'star-outline', route: '/(partner-dashboard)/reviews' },
 ] as const;
 
 const BUSINESS_TOOLS = [
@@ -46,6 +45,8 @@ export function PartnerProfileDashboard() {
   const insets = useSafeAreaInsets();
   const profile = usePartnerProfile();
   const statistics = usePartnerStatistics();
+  // Hors APPROVED, le partenaire ne peut rien creer ni modifier : les entrees sont inertes.
+  const canPublish = profile.data?.status === 'APPROVED';
   const businessTools = BUSINESS_TOOLS.filter((item) =>
     (item.route !== '/(partner-dashboard)/campaigns' || FEATURE_FLAGS.campaigns_enabled)
     && (item.route !== '/(partner-dashboard)/promotions' || FEATURE_FLAGS.promotions_enabled)
@@ -75,16 +76,19 @@ export function PartnerProfileDashboard() {
         </View>
 
         <View className="mx-5 flex-row items-center rounded-2xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-          <View className="h-16 w-16 items-center justify-center rounded-2xl bg-[#FEE2E2]"><Icon name="business-outline" size={27} color="#EF4444" /></View>
+          <View className="h-16 w-16 items-center justify-center rounded-2xl bg-[#FEE2E2]"><Icon name="business-outline" size={27} color={colors.primary} /></View>
           <View className="ml-3 flex-1">
             <View className="flex-row items-center gap-1">
               <Text className="text-base font-bold" style={{ color: colors.text }}>{profile.data?.tradeName ?? profile.data?.legalName ?? 'Profil partenaire'}</Text>
-              {profile.data?.status === 'VERIFIED' ? <Icon name="checkmark-circle" size={16} color="#16A34A" /> : null}
+              {profile.data?.status === 'APPROVED' ? <Icon name="checkmark-circle" size={16} color="#16A34A" /> : null}
             </View>
             <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>Hôtel & Resort • Partenaire vérifié</Text>
           </View>
           <Icon name="chevron-forward" size={20} color={colors.textMuted} />
         </View>
+
+        <SuspensionBanner status={profile.data?.status} reason={profile.data?.statusReason ?? null} />
+        <DossierCard status={profile.data?.status} submittedAt={profile.data?.submittedAt ?? null} />
 
         <View className="mx-5 mt-4 rounded-2xl bg-[#EF4444] p-4">
           <View className="mb-4 flex-row items-center justify-between">
@@ -98,8 +102,8 @@ export function PartnerProfileDashboard() {
           </View>
         </View>
 
-        <DashboardSection title="Accès rapides" items={QUICK_ACTIONS} />
-        <DashboardSection title="Outils business" items={businessTools} />
+        <DashboardSection title="Accès rapides" items={QUICK_ACTIONS} locked={!canPublish} />
+        <DashboardSection title="Outils business" items={businessTools} locked={!canPublish} />
         <DashboardSection title="Plus d’outils" items={SECONDARY_ACTIONS} />
 
         <SectionTitle title="Activité récente" />
@@ -107,7 +111,7 @@ export function PartnerProfileDashboard() {
           {isDemo ? recentActivities.map((activity, index) => (
             <View key={activity.id} className="flex-row items-center p-3.5" style={{ borderBottomWidth: index === recentActivities.length - 1 ? 0 : 1, borderColor: colors.border }}>
               <View className="h-10 w-10 items-center justify-center rounded-full bg-[#FEE2E2]">
-                <Icon name={activity.icon} size={19} color="#EF4444" />
+                <Icon name={activity.icon} size={19} color={colors.primary} />
               </View>
               <View className="ml-3 flex-1">
                 <Text className="text-sm font-semibold" style={{ color: colors.text }}>{activity.title}</Text>
@@ -122,7 +126,11 @@ export function PartnerProfileDashboard() {
   );
 }
 
-function DashboardSection({ title, items }: { title: string; items: readonly DashboardItem[] }) {
+/**
+ * `locked` rend les entrees inertes : hors APPROVED, le partenaire ne peut rien
+ * creer ni modifier. Les ecrans de consultation restent accessibles.
+ */
+function DashboardSection({ title, items, locked = false }: { title: string; items: readonly DashboardItem[]; locked?: boolean }) {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
 
@@ -134,11 +142,13 @@ function DashboardSection({ title, items }: { title: string; items: readonly Das
           <TouchableOpacity
             key={item.label}
             onPress={() => router.push(item.route)}
+            disabled={locked}
+            accessibilityState={{ disabled: locked }}
             className="mb-3 w-[48.5%] rounded-2xl border p-3.5"
-            style={{ backgroundColor: colors.card, borderColor: colors.border }}
+            style={{ backgroundColor: colors.card, borderColor: colors.border, opacity: locked ? 0.5 : 1 }}
           >
             <View className="mb-3 h-10 w-10 items-center justify-center rounded-xl bg-[#FEE2E2]">
-              <Icon name={item.icon} size={21} color="#EF4444" />
+              <Icon name={item.icon} size={21} color={colors.primary} />
             </View>
             <Text className="text-sm font-bold" style={{ color: colors.text }}>{item.label}</Text>
             <Text className="mt-1 text-[11px]" style={{ color: colors.textSecondary }}>{item.subtitle}</Text>
@@ -162,4 +172,79 @@ function Metric({ label, value, change, divided = false }: { label: string; valu
 function SectionTitle({ title }: { title: string }) {
   const colors = useThemeStore((state) => state.colors);
   return <Text className="mb-3 mt-6 px-5 text-base font-extrabold" style={{ color: colors.text }}>{title}</Text>;
+}
+
+/** Délai d'examen annoncé au partenaire. */
+const REVIEW_HOURS = 24;
+
+const DOSSIER_LABELS: Record<PartnerStatus, { title: string; detail: string; action: string | null }> = {
+  DRAFT: { title: 'Dossier incomplet', detail: 'Il manque des informations ou la photo de votre pièce d’identité.', action: 'Compléter mon dossier' },
+  NEEDS_INFO: { title: 'Compléments demandés', detail: 'Reprenez votre dossier puis renvoyez-le.', action: 'Compléter mon dossier' },
+  REQUIRES_CHANGES: { title: 'Modifications demandées', detail: 'Reprenez votre dossier puis renvoyez-le.', action: 'Compléter mon dossier' },
+  SUBMITTED: { title: 'Dossier en cours d’examen', detail: `Réponse sous ${REVIEW_HOURS} heures.`, action: 'Voir mon dossier' },
+  UNDER_REVIEW: { title: 'Dossier en cours d’examen', detail: `Réponse sous ${REVIEW_HOURS} heures.`, action: 'Voir mon dossier' },
+  REJECTED: { title: 'Dossier refusé', detail: 'Le motif figure dans votre dossier.', action: 'Voir le motif' },
+  APPROVED: { title: 'Dossier validé', detail: 'Votre espace partenaire est ouvert.', action: null },
+  SUSPENDED: { title: 'Compte suspendu', detail: 'Contactez l’assistance.', action: null },
+  DELETED: { title: 'Dossier clos', detail: 'Ce dossier partenaire n’est plus actif.', action: null },
+};
+
+/**
+ * L'etat du dossier, avec le chemin vers la premiere etape incomplete. Sans cette
+ * carte, un partenaire au dossier incomplet voyait un tableau de bord vide sans
+ * savoir ce qui lui manquait.
+ */
+function DossierCard({ status, submittedAt }: { status: PartnerStatus | undefined; submittedAt: string | null }) {
+  const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  if (!status) return null;
+  const entry = DOSSIER_LABELS[status];
+  if (!entry) return null;
+  const sentOn = submittedAt ? new Date(submittedAt).toLocaleDateString('fr-FR') : null;
+  const pending = status === 'DRAFT' || status === 'NEEDS_INFO' || status === 'REQUIRES_CHANGES';
+  return (
+    <View
+      className="mx-5 mt-4 p-4"
+      style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: pending ? colors.primary : colors.border }}
+    >
+      <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>Espace partenaire</Text>
+      <Text className="mt-1 text-base font-bold" style={{ color: colors.text }}>{entry.title}</Text>
+      <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
+        {entry.detail}{sentOn && !pending ? ` Envoyé le ${sentOn}.` : ''}
+      </Text>
+      {entry.action ? (
+        <TouchableOpacity
+          onPress={() => router.push('/(partner-dashboard)/dossier')}
+          accessibilityRole="button"
+          className="mt-3 flex-row items-center justify-center px-4"
+          style={{ minHeight: 44, borderRadius: 12, backgroundColor: colors.primary }}
+        >
+          <Text className="text-sm font-bold text-white">{entry.action}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Un partenaire suspendu voit d'abord pourquoi. Ses offres ne sont plus visibles et
+ * il ne peut plus rien publier, mais il garde la lecture de ses ventes passees.
+ */
+function SuspensionBanner({ status, reason }: { status: PartnerStatus | undefined; reason: string | null }) {
+  const colors = useThemeStore((state) => state.colors);
+  if (status !== 'SUSPENDED') return null;
+  return (
+    <View className="mx-5 mt-4 p-4" style={{ borderRadius: 12, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.danger }}>
+      <View className="flex-row items-center">
+        <Icon library="feather" name="alert-triangle" size={18} color={colors.danger} />
+        <Text className="ml-2 text-sm font-bold" style={{ color: colors.danger }}>Compte partenaire suspendu</Text>
+      </View>
+      <Text className="mt-2 text-xs" style={{ color: colors.text }}>
+        Votre compte partenaire est suspendu. Vos offres ne sont plus visibles.{reason ? ` Motif : ${reason}.` : ''}
+      </Text>
+      <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
+        Vos ventes et vos reservations passees restent consultables.
+      </Text>
+    </View>
+  );
 }

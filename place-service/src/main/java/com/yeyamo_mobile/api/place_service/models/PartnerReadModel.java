@@ -18,5 +18,6 @@ public class PartnerReadModel {
     public void setOwnerUserId(String value) { ownerUserId=value; }
     public void setStatus(String value) { status=value; }
     public void setUpdatedAt(Instant value) { updatedAt=value; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public boolean isApproved() { return "APPROVED".equals(status); }
 }

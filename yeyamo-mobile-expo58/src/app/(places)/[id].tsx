@@ -10,6 +10,7 @@ import { useInteractionStatus, useToggleInteraction } from '@/features/interacti
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
 import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
 import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
+import { openDirections } from '@/features/maps/directions';
 
 const { width } = Dimensions.get('window');
 
@@ -38,7 +39,14 @@ export default function PlaceDetailScreen() {
     return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Lieu' }} /><ErrorState title="Lieu indisponible" message="Les informations de ce lieu n’ont pas pu être récupérées." retry={() => void refetchPlace()} /></View>;
   }
 
-  const openDirections = () => router.push(`/(places)/route/${place.id}`);
+  // L'itineraire part dans l'application de cartes du telephone : Apple Maps
+  // sur iOS, Google Maps sur Android. L'ecran interne qui tracait la
+  // polyligne reposait sur une API d'itineraire payante.
+  const openPlaceDirections = () => void openDirections({
+    latitude: Number(place.lat),
+    longitude: Number(place.lng),
+    label: place.name,
+  });
   const availableActivities = activities.data?.content ?? [];
   const openBooking = (activityId: string) => {
     setActivityPickerOpen(false);
@@ -147,7 +155,7 @@ export default function PlaceDetailScreen() {
               <Text className="text-base font-semibold text-white">Réserver</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={openDirections}
+              onPress={openPlaceDirections}
               className="border px-5 py-3.5 rounded-xl items-center justify-center"
               style={{ backgroundColor: colors.card, borderColor: colors.border }}
               activeOpacity={0.8}

@@ -242,7 +242,7 @@ export default function EventDetailScreen() {
             <View className="mb-5 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
               <View className="flex-row items-center gap-2">
                 <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FEE2E2]">
-                  <Ionicons name="ticket-outline" size={21} color="#EF4444" />
+                  <Ionicons name="ticket-outline" size={21} color={colors.primary} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-base font-bold" style={{ color: colors.text }}>Billets disponibles</Text>

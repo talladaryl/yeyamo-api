@@ -1,6 +1,8 @@
 package com.yeyamo_mobile.api.content_service.application;
 import java.util.*;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import org.springframework.beans.factory.annotation.Autowired;
 import com.yeyamo_mobile.api.content_service.infrastructure.outbox.ContentOutboxPort;import com.yeyamo_mobile.api.content_service.application.port.ReferenceVisibilityPort;import com.yeyamo_mobile.api.content_service.domain.model.*;
+import java.time.Instant;import java.util.Objects;
+import com.yeyamo_mobile.api.content_service.domain.port.AuthorLifecycleState;
 import com.yeyamo_mobile.api.content_service.domain.port.DeactivatedAuthorRepository;
 import com.yeyamo_mobile.api.content_service.domain.port.PostRepository;
 import com.yeyamo_mobile.shared.country.CountryConfigClient;
@@ -10,14 +12,28 @@ import com.yeyamo_mobile.shared.geography.GeographicFields;
 public class PostApplicationService{
  private final PostRepository repository;private final ContentOutboxPort outbox;private final ReferenceVisibilityPort references;private final CountryConfigClient countries;
  /**
-  * Les auteurs desactives. Injecte par mutateur et non par constructeur : trois
-  * classes de tests construisent ce service positionnellement, et un parametre
-  * de plus les casserait. Nul dans ces tests, ou aucun auteur n'est desactive.
+  * Les auteurs desactives.
+  *
+  * <p>Injecte par mutateur et non par constructeur : trois classes de tests
+  * construisent ce service positionnellement, et un parametre de plus les
+  * casserait. {@code required = true} : si le bean manque, le contexte Spring
+  * refuse de demarrer.</p>
   */
  private DeactivatedAuthorRepository deactivatedAuthors;
  public PostApplicationService(PostRepository r,ContentOutboxPort o,ReferenceVisibilityPort references){this(r,o,references,null);}
  @Autowired public PostApplicationService(PostRepository r,ContentOutboxPort o,ReferenceVisibilityPort references,CountryConfigClient countries){repository=r;outbox=o;this.references=references;this.countries=countries;}
- @Autowired(required=false) public void setDeactivatedAuthors(DeactivatedAuthorRepository value){deactivatedAuthors=value;}
+ @Autowired(required=true) public void setDeactivatedAuthors(DeactivatedAuthorRepository value){deactivatedAuthors=value;}
+ /**
+  * Le depot des auteurs desactives, ou un echec bruyant.
+  *
+  * <p>Jamais de repli silencieux : sans ce depot, le filtrage par auteur serait
+  * desactive et le contenu d'un compte en attente de suppression resterait
+  * visible de tous. Mieux vaut echouer a l'endroit exact.</p>
+  */
+ private DeactivatedAuthorRepository deactivatedAuthors(){
+  return Objects.requireNonNull(deactivatedAuthors,
+    "DeactivatedAuthorRepository est absent : le contenu d'un compte en attente de suppression "
+    +"resterait visible. Verifiez l'injection de PostApplicationService.");}
  @Transactional public Post createDraft(String authorId,PostCommand c,String correlationId){validateTarget(c);validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.created",p,correlationId,authorId);return p;}
  @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setGeography(geography(c));
@@ -84,10 +100,29 @@ public class PostApplicationService{
   * publications par {@code /posts/me} : la reactivation doit etre
   * comprehensible.</p>
   */
- @Transactional public void maskAuthor(String authorId){if(deactivatedAuthors!=null)deactivatedAuthors.deactivate(authorId);}
+ @Transactional public boolean maskAuthor(String authorId,Instant occurredAt){return applyLifecycle(authorId,occurredAt,true,false);}
 
  /** Suppression annulee : les publications redeviennent visibles telles quelles. */
- @Transactional public void unmaskAuthor(String authorId){if(deactivatedAuthors!=null)deactivatedAuthors.reactivate(authorId);}
+ @Transactional public boolean unmaskAuthor(String authorId,Instant occurredAt){return applyLifecycle(authorId,occurredAt,false,false);}
+
+ /**
+  * Ecrit l'etat de cycle de vie, si cet evenement n'est pas perime.
+  *
+  * <p>Ceinture par-dessus la bretelle de la cle de partition : les trois
+  * evenements d'un compte partagent la meme cle Kafka, donc la meme partition,
+  * donc l'ordre -- mais une reprise, un rejeu manuel ou un changement du nombre
+  * de partitions peut encore inverser deux messages. Un evenement anterieur au
+  * dernier applique est donc ignore, et un auteur efface est absorbant.</p>
+  *
+  * @return vrai si l'etat a bien ete ecrit
+  */
+ private boolean applyLifecycle(String authorId,Instant occurredAt,boolean masked,boolean erased){
+  if(authorId==null||authorId.isBlank())return false;
+  AuthorLifecycleState current=deactivatedAuthors().state(authorId);
+  if(!current.accepts(occurredAt))return false;
+  Instant cursor=occurredAt!=null?occurredAt:current.lastEventAt();
+  deactivatedAuthors().save(authorId,masked,erased||current.erased(),cursor);
+  return true;}
 
  /**
   * Effacement : suppression douce de toutes les publications de l'auteur.
@@ -104,9 +139,11 @@ public class PostApplicationService{
   *
   * @return le nombre de publications effectivement supprimees par cet appel
   */
- @Transactional public int eraseAuthorContent(String authorId,String correlationId){
+ @Transactional public int eraseAuthorContent(String authorId,String correlationId,Instant occurredAt){
   if(authorId==null||authorId.isBlank())return 0;
-  if(deactivatedAuthors!=null)deactivatedAuthors.deactivate(authorId);
+  // L'auteur reste masque et devient absorbant : aucun evenement ulterieur ne
+  // redonnera de la visibilite a ses publications.
+  if(!applyLifecycle(authorId,occurredAt,true,true))return 0;
   int deleted=0;
   for(Post post:repository.findAllByAuthor(authorId)){
    if(post.getStatus()==PostStatus.DELETED)continue;
@@ -115,7 +152,7 @@ public class PostApplicationService{
    deleted++;}
   return deleted;}
 
- private boolean authorDeactivated(String authorId){return deactivatedAuthors!=null&&deactivatedAuthors.isDeactivated(authorId);}
+ private boolean authorDeactivated(String authorId){return deactivatedAuthors().isDeactivated(authorId);}
 
  private Post owned(UUID id,String actor,boolean admin){Post p=required(id);if(!admin&&!p.getAuthorId().equals(actor))throw new ContentException("POST_FORBIDDEN","Only the author can modify this post");return p;}
  private void validateTarget(PostCommand command){if((command.targetType()==null)!=(command.targetId()==null))throw new ContentException("CULTURE_TARGET_INVALID","targetType and targetId must be supplied together");if(command.targetType()!=null&&command.referenceType()!=PostReferenceType.CULTURE_CONTENT&&command.referenceType()!=PostReferenceType.NONE)throw new ContentException("CULTURE_TARGET_INVALID","A cultural target requires a CULTURE_CONTENT reference");}

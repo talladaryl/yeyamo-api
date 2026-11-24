@@ -59,6 +59,8 @@ public class OutboxPublisher {
     private String mapEventTypeToTopic(String eventType) {
         return switch (eventType) {
             case "payment.authorization.requested" -> "payment.commands";
+            // Remboursement a faire : payment-service ecoute payment.commands.
+            case "ticket.refund_required" -> "payment.commands";
             case "ticket.issued", "TicketCancelled" -> "ticket.events";
             case "ticket.validated", "ticket.scan.rejected" -> "ticket.scan.events";
             default -> "ticket.events";

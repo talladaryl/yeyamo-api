@@ -17,8 +17,11 @@ import { useInterestsStore } from '@/features/interests/interests.store';
 import { TurnstileWidget } from '@/components/security/TurnstileWidget';
 import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
 import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
-import { useMicrosoftIdToken } from '@/features/auth/useMicrosoftIdToken';
-import ENV from '@/config/env';
+import ENV, { isDemoAllowed } from '@/config/env';
+import { authService } from '@/features/auth/auth.service';
+import { readPendingDeletion, type PendingDeletionDetails } from '@/features/auth/account-deletion.api';
+import { getUserMessage } from '@/services/api/errors';
+import { formatDate } from '@/utils/format';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -28,9 +31,13 @@ export default function LoginScreen() {
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileVersion, setTurnstileVersion] = useState(0);
   const [turnstileMessage, setTurnstileMessage] = useState<string | null>(null);
+  // Le panneau de reactivation : present uniquement quand le serveur vient de
+  // repondre ACCOUNT_PENDING_DELETION, avec un jeton a usage unique.
+  const [pendingDeletion, setPendingDeletion] = useState<PendingDeletionDetails | null>(null);
+  const [reactivating, setReactivating] = useState(false);
+  const [reactivationFailure, setReactivationFailure] = useState<string | null>(null);
   const { googleRequest, requestGoogleIdToken, googleError } = useGoogleIdToken();
   const { appleError, requestAppleIdToken } = useAppleIdToken();
-  const { microsoftError, requestMicrosoftIdToken } = useMicrosoftIdToken();
   const { control, handleSubmit, formState: { errors, isValid } } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
     mode: 'onChange',
@@ -56,12 +63,39 @@ export default function LoginScreen() {
         setTurnstileMessage('La vérification a expiré. Veuillez la recommencer.');
         return;
       }
+      // Identifiants valides, mais compte en attente de suppression : plutot
+      // qu'un message d'echec, l'ecran propose d'annuler la suppression. Le
+      // jeton du corps evite de redemander le mot de passe.
+      const deletion = readPendingDeletion(requestError);
+      if (deletion) {
+        setPendingDeletion(deletion);
+        setReactivationFailure(null);
+        return;
+      }
       if (code === 'EMAIL_NOT_VERIFIED') {
         router.push({
           pathname: '/(auth)/verify-code',
           params: { email: data.email.trim() },
         });
       } else Alert.alert('Connexion impossible', 'Veuillez vérifier vos informations puis réessayer.');
+    }
+  };
+
+  const reactivate = async () => {
+    if (!pendingDeletion) return;
+    setReactivating(true);
+    setReactivationFailure(null);
+    try {
+      await authService.reactivateAccount(pendingDeletion.reactivationToken);
+      setPendingDeletion(null);
+      router.replace('/(tabs)');
+    } catch (requestError: unknown) {
+      // Jeton deja consomme ou expire : le panneau disparait, la personne
+      // reessaie une connexion, ce qui en emet un nouveau.
+      setPendingDeletion(null);
+      setReactivationFailure(getUserMessage(requestError));
+    } finally {
+      setReactivating(false);
     }
   };
 
@@ -87,17 +121,6 @@ export default function LoginScreen() {
       router.replace('/(tabs)');
     } catch {
       // The backend error is exposed by useAuth.
-    }
-  };
-
-  const handleMicrosoftLogin = async () => {
-    const idToken = await requestMicrosoftIdToken();
-    if (!idToken) return;
-    try {
-      await socialLogin({ provider: 'microsoft', token: idToken });
-      router.replace('/(tabs)');
-    } catch {
-      // The normalized backend error is exposed by useAuth.
     }
   };
 
@@ -191,9 +214,25 @@ export default function LoginScreen() {
                 />
                 {turnstileMessage ? <Text className="text-center text-xs text-[#B45309]">{turnstileMessage}</Text> : null}
               </> : null}
-              {error || googleError || appleError || microsoftError ? <Text className="text-center text-sm" style={{ color: colors.primary }}>{error ?? googleError ?? appleError ?? microsoftError}</Text> : null}
+              {pendingDeletion ? <View className="rounded-2xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.surface }}>
+                <View className="flex-row items-center">
+                  <Icon library="feather" name="rotate-ccw" size={20} color={colors.primary} />
+                  <Text className="ml-2 flex-1 font-bold" style={{ color: colors.text }}>Ce compte doit etre supprime</Text>
+                </View>
+                <Text className="mt-2 text-sm leading-5" style={{ color: colors.textSecondary }}>
+                  {pendingDeletion.scheduledDeletionAt
+                    ? `Vos donnees seront effacees le ${formatDate(pendingDeletion.scheduledDeletionAt)}. Annulez la suppression pour retrouver votre compte intact.`
+                    : 'Annulez la suppression pour retrouver votre compte intact.'}
+                </Text>
+                <Button label="Annuler la suppression et me connecter" onPress={reactivate} isLoading={reactivating} fullWidth className="mt-4" />
+                <TouchableOpacity onPress={() => setPendingDeletion(null)} className="mt-2 items-center py-2" accessibilityRole="button">
+                  <Text className="text-sm" style={{ color: colors.textSecondary }}>Laisser la suppression se poursuivre</Text>
+                </TouchableOpacity>
+              </View> : null}
+              {reactivationFailure ? <Text className="text-center text-sm" style={{ color: colors.primary }}>{reactivationFailure}</Text> : null}
+              {error || googleError || appleError ? <Text className="text-center text-sm" style={{ color: colors.primary }}>{error ?? googleError ?? appleError}</Text> : null}
               <Button label="Se connecter" onPress={handleSubmit(signIn)} isLoading={isLoading} disabled={!isValid || isLoading} />
-              {(__DEV__ || ENV.APP_ENV !== 'production') ? <TouchableOpacity
+              {isDemoAllowed() ? <TouchableOpacity
                 onPress={demoLogin}
                 disabled={isLoading}
                 activeOpacity={0.8}
@@ -202,7 +241,7 @@ export default function LoginScreen() {
               >
                 <Text className="font-semibold" style={{ color: colors.text }}>Se connecter en mode démo Explorateur</Text>
               </TouchableOpacity> : null}
-              {(__DEV__ || ENV.APP_ENV !== 'production') ? <TouchableOpacity
+              {isDemoAllowed() ? <TouchableOpacity
                 onPress={partnerDemoLogin}
                 disabled={isLoading}
                 activeOpacity={0.8}
@@ -224,7 +263,6 @@ export default function LoginScreen() {
             <View className="gap-3">
               <SocialButton provider="google" onPress={() => void handleGoogleLogin()} disabled={isLoading || !googleRequest} />
               <SocialButton provider="apple" onPress={() => void handleAppleLogin()} disabled={isLoading} />
-              <SocialButton provider="microsoft" onPress={() => void handleMicrosoftLogin()} disabled={isLoading} />
             </View>
 
             <View className="mt-7 flex-row items-center justify-center">

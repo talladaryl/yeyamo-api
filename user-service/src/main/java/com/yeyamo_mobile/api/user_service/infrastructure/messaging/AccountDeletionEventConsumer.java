@@ -1,5 +1,6 @@
 package com.yeyamo_mobile.api.user_service.infrastructure.messaging;
 
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
@@ -73,15 +74,41 @@ public class AccountDeletionEventConsumer {
             return;
         }
 
+        // La date de l'evenement, lue dans la charge utile puis dans
+        // l'enveloppe : c'est elle qui permet d'ecarter un evenement arrive en
+        // retard. Absente, les transitions gardent l'ancien comportement.
+        Instant occurredAt = instant(payload, "occurredAt");
+        if (occurredAt == null) occurredAt = instant(event, "occurredAt");
+
         switch (eventType) {
-            case DELETION_REQUESTED -> lifecycle.maskForDeletion(authUserId);
-            case DELETION_CANCELLED -> lifecycle.cancelDeletion(authUserId);
-            case DELETED -> lifecycle.erase(authUserId);
+            case DELETION_REQUESTED -> lifecycle.maskForDeletion(authUserId, occurredAt);
+            case DELETION_CANCELLED -> lifecycle.cancelDeletion(authUserId, occurredAt);
+            case DELETED -> lifecycle.erase(authUserId, occurredAt);
             default -> throw new IllegalStateException("Unreachable event type: " + eventType);
         }
 
         processedEvents.save(new ProcessedEventEntity(eventId, eventType));
         log.info("event=ACCOUNT_DELETION_EVENT_APPLIED eventType={} authUserId={}", eventType, authUserId);
+    }
+
+    /**
+     * Une date ISO-8601, ou un nombre de secondes.
+     *
+     * <p>Les deux formes sont acceptees : le mapper auto-configure de Spring
+     * ecrit une chaine ISO-8601, mais un producteur mal configure ecrirait un
+     * nombre, et la garde d'ordre ne doit pas se desactiver en silence pour
+     * autant.</p>
+     */
+    private Instant instant(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        if (value == null || value.isNull()) return null;
+        try {
+            if (value.isNumber()) return Instant.ofEpochMilli(Math.round(value.asDouble() * 1000));
+            return Instant.parse(value.asText());
+        } catch (RuntimeException exception) {
+            log.warn("event=ACCOUNT_DELETION_EVENT_BAD_DATE field={}", field);
+            return null;
+        }
     }
 
     private String required(JsonNode node, String field) {

@@ -142,13 +142,19 @@ function mapAuthor(authUserId: string, identity?: ContentAuthorIdentity) {
     display_name: 'Profil indisponible',
     avatar_url: null,
     is_verified: false,
+    // Pas d'identite resolue : il n'y a pas de profil a ouvrir, donc le meme
+    // traitement qu'un compte indisponible renvoye par le serveur.
+    account_state: 'UNAVAILABLE' as const,
   };
   return {
     id: identity.profileId,
     username: identity.profileId,
     display_name: identity.displayName,
-    avatar_url: identity.avatarUrl,
+    // Un compte supprime n'a plus de photo : user-service renvoie deja null,
+    // mais on ne depend pas de lui pour ca.
+    avatar_url: identity.accountState === 'DELETED' ? null : identity.avatarUrl,
     is_verified: false,
+    account_state: identity.accountState ?? 'ACTIVE',
   };
 }
 

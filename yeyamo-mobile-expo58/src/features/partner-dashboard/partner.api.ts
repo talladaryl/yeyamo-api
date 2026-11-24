@@ -1,17 +1,29 @@
 import { apiGet, apiPost, apiPut } from '@/services/api/client';
 
+export const PARTNER_STATUSES = [
+  'DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFO',
+  'REQUIRES_CHANGES', 'APPROVED', 'REJECTED', 'SUSPENDED', 'DELETED',
+] as const;
+
+export type PartnerStatus = (typeof PARTNER_STATUSES)[number];
+
+
 export interface PartnerProfile {
   id: string;
   legalName: string;
   tradeName: string | null;
   businessType: string;
-  registrationNumber: string | null;
-  taxId: string | null;
   contactEmail: string;
   contactPhone: string | null;
   websiteUrl: string | null;
   description: string | null;
-  status: string;
+  primaryCountryCode: string | null;
+  status: PartnerStatus;
+  reviewComment: string | null;
+  statusReason: string | null;
+  statusChangedAt: string | null;
+  submittedAt: string | null;
+  verifiedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -50,12 +62,11 @@ export interface CreatePartnerInput {
   legalName: string;
   tradeName: string | null;
   businessType: string;
-  registrationNumber: string | null;
-  taxId: string | null;
   contactEmail: string;
   contactPhone: string | null;
   websiteUrl: string | null;
   description: string | null;
+  primaryCountryCode: string | null;
 }
 
 export const partnerApi = {

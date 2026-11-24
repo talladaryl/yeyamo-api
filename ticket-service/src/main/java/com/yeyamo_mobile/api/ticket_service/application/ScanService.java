@@ -5,6 +5,7 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.TicketStatus;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.crypto.QrTokenService;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.*;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.outbox.OutboxService;
+import com.yeyamo_mobile.api.ticket_service.partner.PartnerStatusGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,8 @@ public class ScanService {
     private final SpringEventStaffAssignmentRepository staffRepository;
     private final SpringTicketTypeRepository ticketTypeRepository;
     private final OutboxService outbox;
+    private final SpringTicketSaleConfigurationRepository configurationRepository;
+    private final PartnerStatusGuard partnerStatus;
     
     public ScanService(
             QrTokenService qrTokenService,
@@ -35,7 +38,11 @@ public class ScanService {
             SpringTicketScanRepository scanRepository,
             SpringEventStaffAssignmentRepository staffRepository,
             SpringTicketTypeRepository ticketTypeRepository,
-            OutboxService outbox) {
+            OutboxService outbox,
+            SpringTicketSaleConfigurationRepository configurationRepository,
+            PartnerStatusGuard partnerStatus) {
+        this.configurationRepository = configurationRepository;
+        this.partnerStatus = partnerStatus;
         this.qrTokenService = qrTokenService;
         this.ticketRepository = ticketRepository;
         this.scanRepository = scanRepository;
@@ -168,8 +175,33 @@ public class ScanService {
         );
     }
     
+    /**
+     * Qui peut scanner : le partenaire proprietaire de l'evenement, et les membres
+     * d'equipe dont l'affectation est active. Personne d'autre.
+     *
+     * <p>Le proprietaire n'a pas d'affectation a son propre nom : sans cette regle, il
+     * ne pourrait pas controler l'entree de son propre evenement.</p>
+     */
     private boolean isStaffAuthorized(String userId, String eventId) {
-        return staffRepository.existsActiveAssignment(userId, eventId, Instant.now());
+        if (staffRepository.existsActiveAssignment(userId, eventId, Instant.now())) {
+            return true;
+        }
+        return isOwningPartner(userId, eventId);
+    }
+
+    private boolean isOwningPartner(String userId, String eventId) {
+        if (configurationRepository == null || partnerStatus == null) {
+            return false;
+        }
+        String eventPartner = configurationRepository.findByEventId(eventId)
+            .map(configuration -> configuration.getPartnerId())
+            .orElse(null);
+        if (eventPartner == null) {
+            return false;
+        }
+        return partnerStatus.byOwner(userId)
+            .map(projection -> eventPartner.equals(projection.getPartnerId()))
+            .orElse(false);
     }
     
     private boolean isGateAllowed(TicketEntity ticket, String requestedGate) {

@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import type { ApiErrorKind, AppApiError } from '@/types/api.types';
+import type { ServerErrorCode } from './server-error-codes';
 
 type JsonObject = Record<string, unknown>;
 const unsafe = /(?:stacktrace|sql|hibernate|postgres|kafka|jdbc|constraint \[|relation .* does not exist|org\.|java\.)/i;
@@ -20,6 +21,15 @@ const defaults: Record<number, string> = {
   503: 'Ce service est momentanément indisponible. Réessayez dans quelques instants.',
   504: 'Le serveur met trop de temps à répondre. Réessayez.',
 };
+
+/**
+ * Ce qu'on affiche pour un code que ce fichier ne connait pas.
+ *
+ * <p>Jamais la phrase anglaise du serveur : « This media was already
+ * uploaded » au milieu d'un ecran francais est exactement le defaut que X6
+ * ferme.</p>
+ */
+const UNKNOWN_CODE_MESSAGE = 'Une erreur est survenue. Réessayez dans un instant.';
 
 /** Fallback per transport class, used when the server code has no translation. */
 const kindMessages: Record<ApiErrorKind, string | undefined> = {
@@ -42,7 +52,86 @@ const kindMessages: Record<ApiErrorKind, string | undefined> = {
  * {@link normalizeApiError} falls back to the transport kind, then to the HTTP
  * status.</p>
  */
-const serverMessages: Record<string, string> = {
+/**
+ * Les codes traduits que le balayage des services Java ne retrouve pas.
+ *
+ * <p>`server-error-codes.ts` est derive par motifs (`new XException("CODE"`,
+ * `Problem("CODE"`, ...). Ce balayage est un **minorant** : il rate les codes
+ * emis autrement — par une enumeration, un assembleur, ou la configuration de
+ * l'api-gateway pour `SERVICE_UNAVAILABLE` et `TIME_LIMITER_TIMEOUT`. Ces
+ * codes-la sont listes ici a la main pour que le dictionnaire reste total sans
+ * perdre leur traduction.</p>
+ */
+export const ADDITIONAL_TRANSLATED_CODES = [
+  // ---- X7 : paiement Mobile Money
+  'PAYMENT_PHONE_INVALID',
+  'PAYMENT_DECLINED',
+  'PAYMENT_EXPIRED',
+  'PAYMENT_PROVIDER_UNAVAILABLE',
+  'PAYMENT_ALREADY_PROCESSED',
+  'REFUND_REQUIRED',
+  'APPLE_TOKEN_EXPIRED',
+  'APPLE_TOKEN_INVALID',
+  'AUTH_RATE_LIMITED',
+  'BOOKING_NOT_ELIGIBLE',
+  'CHECKIN_REQUIRED',
+  'COMMENT_DELETED',
+  'COMMENT_HIDDEN',
+  'COMMENT_LOCKED',
+  'CONTENT_DISTRIBUTION_FAILED',
+  'CONVERSATION_NOT_FOUND',
+  'DIRECT_MEMBERS_IMMUTABLE',
+  'EDIT_WINDOW_EXPIRED',
+  'EMPTY_MESSAGE',
+  'EVENT_NOT_COMPLETED',
+  'EVENT_NOT_PUBLIC',
+  'FORBIDDEN',
+  'GOOGLE_TOKEN_EXPIRED',
+  'GOOGLE_TOKEN_INVALID',
+  'GROUP_TITLE_REQUIRED',
+  'INTERACTION_CONFLICT',
+  'INVALID_DIRECT_MEMBERS',
+  'INVALID_MESSAGE',
+  'INVALID_MESSAGE_CONTENT',
+  'INVALID_MESSAGE_TYPE',
+  'INVALID_POST_OPERATION',
+  'INVALID_REPLY',
+  'MEDIA_CONSENT_NOT_GRANTED',
+  'MEDIA_DELETED',
+  'MEDIA_DUPLICATE',
+  'MEDIA_NOT_READY',
+  'MEDIA_OWNER_MISMATCH',
+  'MEDIA_TOO_LARGE',
+  'MEDIA_USAGE_NOT_ALLOWED',
+  'MESSAGE_DELETED',
+  'MESSAGE_NOT_FOUND',
+  'MESSAGE_TOO_LONG',
+  'NO_ELIGIBLE_COVER_MEDIA',
+  'OWNER_CANNOT_BE_REMOVED',
+  'OWNER_CANNOT_LEAVE',
+  'PARTNER_SERVICE_UNAVAILABLE',
+  'PENDING_MODERATION',
+  'REGISTRATION_NOT_CONFIRMED',
+  'SELF_CONVERSATION_FORBIDDEN',
+  'SERVICE_UNAVAILABLE',
+  'TIME_LIMITER_TIMEOUT',
+  'TOO_MANY_ATTACHMENTS',
+  'TOO_MANY_MEMBERS',
+] as const;
+
+type AdditionalErrorCode = (typeof ADDITIONAL_TRANSLATED_CODES)[number];
+
+/** Tout code auquel une phrase francaise est associee. */
+export type TranslatedErrorCode = ServerErrorCode | AdditionalErrorCode;
+
+/**
+ * **Contrat de compilation.** Le type est `Record<TranslatedErrorCode, string>`,
+ * donc un code present dans `server-error-codes.ts` et absent d'ici fait
+ * echouer `npx tsc --noEmit`. C'est ce qui remplace le test unitaire demande
+ * par X6 : ce depot n'a ni Jest, ni `tsx`, ni `ts-node`, et X6 n'autorise
+ * qu'une seule dependance nouvelle (`expo-updates`).
+ */
+const serverMessages: Record<TranslatedErrorCode, string> = {
   // ---- Gateway ------------------------------------------------------------
   SERVICE_UNAVAILABLE: 'Ce service est momentanément indisponible. Réessayez dans quelques instants.',
   TIME_LIMITER_TIMEOUT: 'Le serveur met trop de temps à répondre. Réessayez.',
@@ -98,6 +187,17 @@ const serverMessages: Record<string, string> = {
   CITY_NOT_FOUND_OR_INVALID: "Cette ville n'est pas reconnue.",
   TIMEZONE_INVALID: "Ce fuseau horaire n'est pas valide.",
   DISPLAY_NAME_INVALID: 'Le nom affiché doit contenir entre 2 et 50 caractères, au moins une lettre, et aucun « @ ».',
+
+  // ---- auth-service : suppression de compte (X5) --------------------------
+  // PROFILE_NOT_FOUND est deja traduit plus bas, dans la section user-service.
+  DELETION_CODE_INVALID: 'Ce code est incorrect.',
+  DELETION_CODE_EXPIRED: 'Ce code a expiré. Demandez-en un nouveau.',
+  DELETION_CODE_TOO_MANY_ATTEMPTS: 'Trop de codes incorrects. Demandez un nouveau code.',
+  DELETION_CODE_RESEND_TOO_SOON: 'Patientez avant de demander un nouveau code.',
+  DELETION_REQUEST_RATE_LIMITED: 'Trop de demandes de suppression. Réessayez plus tard.',
+  ACCOUNT_PENDING_DELETION: 'Ce compte doit être supprimé. Réactivez-le pour vous connecter.',
+  REACTIVATION_TOKEN_INVALID: 'Ce lien de réactivation n’est plus valide. Reconnectez-vous pour en obtenir un nouveau.',
+  PARTNER_ACCOUNT_ACTIVE: 'Votre espace partenaire est encore actif. Fermez-le avant de supprimer votre compte.',
 
   // ---- user-service -------------------------------------------------------
   PROFILE_NOT_FOUND: 'Ce profil est introuvable.',
@@ -238,7 +338,9 @@ const serverMessages: Record<string, string> = {
   MEDIA_NOT_USABLE: 'Ce média ne peut pas être utilisé ici.',
   DUPLICATE_MEDIA_ID: 'Ce média est déjà ajouté.',
   PARTNER_FORBIDDEN: "Vous n'avez pas accès à cet espace partenaire.",
-  PARTNER_NOT_APPROVED: "Ce compte partenaire n'est pas encore validé.",
+  PARTNER_NOT_APPROVED: 'Votre compte partenaire doit être validé pour effectuer cette action.',
+  PARTNER_UNAVAILABLE: 'Ce partenaire n’accepte plus de réservations pour le moment.',
+  OFFER_UNAVAILABLE: 'Cette offre n’est plus disponible.',
   PARTNER_VALIDATION_UNAVAILABLE: 'La validation du partenaire est momentanément indisponible.',
   SUGGESTION_NOT_FOUND: 'Cette suggestion est introuvable.',
   CERTAIN_DUPLICATE: 'Ce lieu existe déjà.',
@@ -269,7 +371,247 @@ const serverMessages: Record<string, string> = {
   RECIPE_REVISION_CONFLICT: 'Cette recette a été modifiée entre-temps. Rechargez-la.',
   RECIPE_REVISION_UNAVAILABLE: 'Les modifications de recette sont momentanément indisponibles.',
   FORBIDDEN: "Cette action n'est pas autorisée.",
+
+  // =====================================================================
+  // X6 — les 143 codes que le serveur emettait sans traduction mobile.
+  // Liste derivee des services Java ; voir `server-error-codes.ts`.
+  // =====================================================================
+
+  // ---- booking-service -----------------------------------------------
+  SLOT_UNAVAILABLE: 'Ce créneau vient d’être pris. Choisissez-en un autre.',
+  INVALID_SLOT: 'Ce créneau n’est pas valide.',
+  EXPERIENCE_NOT_AVAILABLE: 'Cette expérience n’est plus disponible.',
+  EXPERIENCE_NOT_BOOKABLE: 'Cette expérience ne peut pas être réservée.',
+  EXPERIENCE_CAPACITY_EXCEEDED: 'Il ne reste pas assez de places pour ce nombre de personnes.',
+  EXPERIENCE_CAPACITY_TOO_LOW: 'Indiquez au moins une place.',
+  EXPERIENCE_CATALOG_UNAVAILABLE: 'Le catalogue des expériences est momentanément indisponible. Réessayez dans un instant.',
+  EXPERIENCE_OWNER_FORBIDDEN: 'Vous ne pouvez pas réserver votre propre expérience.',
+  EXPERIENCE_OWNER_VALIDATION_UNAVAILABLE: 'La vérification de l’organisateur est momentanément indisponible. Réessayez dans un instant.',
+  ACTIVITY_NOT_ENDED: 'Cette activité n’est pas encore terminée.',
+  INVALID_ACTIVITY_PRICING: 'Le tarif de cette activité n’est pas valide.',
+  INVALID_BOOKING_TRANSITION: 'Cette action n’est pas possible sur cette réservation.',
+  BOOKING_FORBIDDEN: 'Vous n’avez pas accès à cette réservation.',
+  INVALID_PLACE: 'Ce lieu n’est pas valide.',
+  PAYMENT_SAGA_NOT_FOUND: 'Ce paiement est introuvable. Vérifiez vos réservations avant de réessayer.',
+  PAYMENT_COUNTRY_REQUIRED: 'Choisissez votre pays pour payer.',
+  PAYMENT_OPERATOR_REQUIRED: 'Choisissez votre opérateur Mobile Money.',
+  PAYMENT_PHONE_REQUIRED: 'Renseignez le numéro de téléphone à débiter.',
+  TOKEN_REFRESH_REQUIRED: 'Votre session doit être renouvelée. Réessayez dans un instant.',
+
+  // ---- commerce-service ----------------------------------------------
+  PAYMENT_DETAILS_REQUIRED: 'Complétez les informations de paiement.',
+  UNSUPPORTED_COMMERCE_SOURCE: 'Cet achat n’est pas disponible.',
+
+  // ---- payment-service -----------------------------------------------
+  PAYMENT_NOT_FOUND: 'Ce paiement est introuvable.',
+  PAYMENT_GATEWAY_ERROR: 'Le paiement n’a pas abouti. Aucun montant n’a été débité. Réessayez.',
+  PAYMENT_AMOUNT_MISMATCH: 'Le montant ne correspond pas. Reprenez la commande.',
+  PAYMENT_CURRENCY_MISMATCH: 'La devise ne correspond pas. Reprenez la commande.',
+  PAYMENT_REFERENCE_MISMATCH: 'Cette référence de paiement ne correspond pas. Reprenez la commande.',
+  INVALID_AMOUNT: 'Ce montant n’est pas valide.',
+  INVALID_CURRENCY: 'Cette devise n’est pas acceptée.',
+  INVALID_PAYMENT_TRANSITION: 'Cette action n’est pas possible sur ce paiement.',
+  INVALID_REFUND_AMOUNT: 'Ce montant de remboursement n’est pas valide.',
+  INVALID_REFUND_TRANSITION: 'Ce remboursement ne peut pas être effectué maintenant.',
+  IDEMPOTENCY_CONFLICT: 'Cette demande a déjà été envoyée. Vérifiez vos paiements avant de réessayer.',
+  TOKEN_RENEWAL_FAILED: 'Le service de paiement est momentanément indisponible. Réessayez dans quelques instants.',
+  AGGREGATOR_EMPTY_RESPONSE: 'Le service de paiement n’a pas répondu. Réessayez dans un instant.',
+  INVALID_COMMAND: 'Cette demande de paiement n’est pas valide.',
+  INVALID_SOURCE: 'Cette demande de paiement n’est pas valide.',
+  INVALID_WEBHOOK_PAYLOAD: 'Le service de paiement est momentanément indisponible. Réessayez dans quelques instants.',
+  INVALID_WEBHOOK_PROVIDER: 'Le service de paiement est momentanément indisponible. Réessayez dans quelques instants.',
+  INVALID_WEBHOOK_SIGNATURE: 'Le service de paiement est momentanément indisponible. Réessayez dans quelques instants.',
+  WEBHOOK_REPLAY_CONFLICT: 'Ce paiement a déjà été traité.',
+
+  // ---- X7 : ce que la personne voit pendant un paiement Mobile Money -----
+  PAYMENT_PHONE_INVALID: 'Ce numéro Mobile Money n’est pas valide. Saisissez neuf chiffres commençant par 6.',
+  PAYMENT_DECLINED: 'Le paiement a été refusé. Vérifiez votre solde, puis réessayez.',
+  PAYMENT_EXPIRED: 'Le délai de paiement est écoulé. Reprenez la commande.',
+  PAYMENT_PROVIDER_UNAVAILABLE: 'Le service de paiement est momentanément indisponible. Réessayez dans quelques instants.',
+  PAYMENT_ALREADY_PROCESSED: 'Ce paiement a déjà été traité. Vérifiez vos billets avant de réessayer.',
+  // Paiement encaissé mais place perdue : le remboursement est manuel en V1,
+  // donc le message dirige vers l'assistance plutôt que de promettre un délai.
+  REFUND_REQUIRED: 'Votre paiement a été reçu mais la place n’était plus disponible. Contactez l’assistance pour le remboursement.',
+
+  // ---- catalog-service -----------------------------------------------
+  ARTWORK_NOT_FOUND: 'Cette œuvre est introuvable.',
+  COLLECTION_NOT_FOUND: 'Cette collection est introuvable.',
+  COLLECTION_ITEM_NOT_FOUND: 'Cet élément de la collection est introuvable.',
+  ASSET_NOT_FOUND: 'Ce contenu est introuvable.',
+  CATALOG_ASSET_NOT_FOUND: 'Ce contenu est introuvable.',
+  CATALOG_REFERENCE_NOT_FOUND: 'Cette référence est introuvable.',
+  CATALOG_REGION_NOT_FOUND: 'Cette région est introuvable.',
+  CATALOG_PARENT_CATEGORY_NOT_FOUND: 'Cette catégorie est introuvable.',
+  PLACE_NOT_AVAILABLE: 'Ce lieu n’est pas disponible.',
+  INVALID_RADIUS: 'Ce rayon de recherche n’est pas valide.',
+  INVALID_EXTERNAL_ASSET: 'Ce contenu externe n’est pas valide.',
+  CATALOG_REFERENCE_EXISTS: 'Cette action n\'est pas disponible.',
+  CATALOG_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
+  INVALID_REFERENCE_TYPE: 'Cette action n\'est pas disponible.',
+  INVALID_SLUG: 'Cette action n\'est pas disponible.',
+
+  // ---- place-service -------------------------------------------------
+  REGION_NOT_FOUND: 'Cette région est introuvable.',
+  DISTRICT_NOT_FOUND: 'Ce quartier est introuvable.',
+  INVALID_SUGGESTION_STATUS: 'Cette suggestion ne peut pas changer d’état.',
+  CATEGORY_IN_USE: 'Cette action n\'est pas disponible.',
+  CATEGORY_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
+  CITY_IN_USE: 'Cette action n\'est pas disponible.',
+  CITY_REGION_MISMATCH: 'Cette action n\'est pas disponible.',
+  CITY_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
+  COUNTRY_REGION_MISMATCH: 'Cette action n\'est pas disponible.',
+  DISTRICT_CITY_MISMATCH: 'Cette action n\'est pas disponible.',
+  DISTRICT_EXISTS: 'Cette action n\'est pas disponible.',
+  DISTRICT_IN_USE: 'Cette action n\'est pas disponible.',
+  PLACE_PROTECTED_FIELD: 'Cette action n\'est pas disponible.',
+  PLACE_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
+  REGION_IN_USE: 'Cette action n\'est pas disponible.',
+  REGION_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
+
+  // ---- culture-service -----------------------------------------------
+  ORIGIN_LANGUAGE_NOT_FOUND: 'Cette langue d’origine est introuvable.',
+  ORIGIN_LANGUAGE_VALIDATION_UNAVAILABLE: 'La vérification de la langue est momentanément indisponible. Réessayez dans un instant.',
+  RECIPE_REVISION_NOT_FOUND: 'Cette proposition de recette est introuvable.',
+  RECIPE_REVISION_INVALID: 'Cette proposition de recette n’est pas valide.',
+  RECIPE_REVISION_SERIALIZATION_FAILED: 'Cette proposition n’a pas pu être enregistrée. Réessayez.',
+  CROSS_RECIPE_INGREDIENT_REFERENCE: 'Cet ingrédient appartient à une autre recette.',
+  FOREIGN_RECIPE_INGREDIENT_ID: 'Cet ingrédient n’appartient pas à cette recette.',
+  FOREIGN_RECIPE_STEP_ID: 'Cette étape n’appartient pas à cette recette.',
+  CULTURE_DETAILS_TYPE_MISMATCH: 'Ce contenu culturel n’est pas du type attendu.',
+  CULTURE_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
+  INVALID_REVIEW_DECISION: 'Cette action n\'est pas disponible.',
+
+  // ---- referral-service ----------------------------------------------
+  CODE_NOT_FOUND: 'Ce code de parrainage est introuvable.',
+  CODE_UNAVAILABLE: 'Ce code de parrainage n’est plus utilisable.',
+  ALREADY_INVITED: 'Cette personne a déjà été invitée.',
+  INVALID_EXPIRY: 'Cette date d’expiration n’est pas valide.',
+  NOT_CODE_OWNER: 'Ce code de parrainage n’est pas le vôtre.',
+  FORBIDDEN_HISTORY: 'Vous n’avez pas accès à cet historique.',
+
+  // ---- discovery-service ---------------------------------------------
+  LOCATION_NOT_FOUND: 'Cette adresse est introuvable.',
+  INVALID_REQUEST: 'Cette recherche n’est pas valide.',
+  MAPS_PROVIDER_UNAVAILABLE: 'Le service de cartes est momentanément indisponible. Réessayez dans quelques instants.',
+  MAPS_PROVIDER_FORBIDDEN: 'Le service de cartes est momentanément indisponible. Réessayez dans quelques instants.',
+  MAPS_RATE_LIMITED: 'Trop de recherches d’adresse. Patientez un instant avant de réessayer.',
+  REINDEX_ALREADY_RUNNING: 'Cette action n\'est pas disponible.',
+
+  // ---- partner-service -----------------------------------------------
+  ARTISAN_PROFILE_NOT_FOUND: 'Ce profil d’artisan est introuvable.',
+  ARTISAN_PROFILE_EXISTS: 'Un profil d’artisan existe déjà pour ce compte.',
+  ARTISAN_KYC_INCOMPLETE: 'Votre dossier est incomplet. Ajoutez les pièces demandées.',
+  KYC_DOCUMENT_MISSING: 'Une pièce justificative est manquante.',
+  DOCUMENT_NOT_FOUND: 'Ce document est introuvable.',
+  DOCUMENT_CONTENT_INVALID: 'Ce document n’est pas lisible. Envoyez un PDF ou une photo nette.',
+  ARTISAN_SPECIALTY_INVALID: 'Cette spécialité n’est pas disponible.',
+  ARTISAN_TYPE_INVALID: 'Ce type d’artisan n’est pas disponible.',
+  INVALID_ARTISAN_STATUS: 'Cette action du compte professionnel n\'a pas abouti.',
+  PARTNER_TYPE_REQUIRED: 'Choisissez le type de votre activité.',
+  PARTNER_DOCUMENT_KIND_REQUIRED: 'Choisissez le type de pièce.',
+  PARTNER_DOCUMENT_SIDE_REQUIRED: 'Cette face ne correspond pas au type de pièce choisi.',
+  PARTNER_DOCUMENT_SIDE_INVALID: 'Cette face ne correspond pas au type de pièce choisi.',
+  PARTNER_DOCUMENT_TYPE_UNSUPPORTED: 'Format non pris en charge. Utilisez une photo JPEG ou PNG.',
+  PARTNER_DOCUMENT_TOO_LARGE: 'Photo trop lourde (8 Mo au maximum).',
+  PARTNER_DOSSIER_LOCKED: 'Votre dossier est en cours d’examen et ne peut plus être modifié.',
+  PARTNER_DOCUMENTS_MISSING: 'Il manque une photo de votre pièce d’identité.',
+  PARTNER_STATUS_TRANSITION_INVALID: 'Ce changement de statut n’est pas possible depuis l’état actuel du dossier.',
+  PARTNER_STATUS_REASON_REQUIRED: 'Un motif est obligatoire.',
+  EVENT_PUBLISH_REQUIREMENTS_MISSING: 'Ajoutez au moins un type de billet avant de publier votre événement.',
+  EVENT_LOCKED_AFTER_SALES: 'Ce champ ne peut plus être modifié après la première vente. Contactez le support.',
+  EVENT_CANCEL_ADMIN_ONLY: 'Seule l’équipe YeYamo peut annuler un événement déjà en vente. Contactez le support.',
+  TICKET_PRICE_TOO_LOW: 'Un billet payant coûte au moins 100 FCFA.',
+  TICKET_CAPACITY_EXCEEDED: 'Le total des billets dépasse la capacité de votre événement.',
+  FREE_TICKET_LIMIT_REACHED: 'Vous avez atteint le maximum de 10 billets gratuits pour cet événement.',
+  STAFF_ACCOUNT_NOT_FOUND: 'Aucun compte YeYamo n’utilise cette adresse.',
+  TICKET_SCAN_FORBIDDEN: 'Vous n’êtes pas autorisé à contrôler les billets de cet événement.',
+  PARTNER_NOT_ACTIVE: 'Ce compte professionnel n’est pas encore actif.',
+  PARTNER_ACCESS_DENIED: 'Vous n’avez pas accès à cet espace professionnel.',
+  PARTNER_USER_NOT_FOUND: 'Ce compte professionnel est introuvable.',
+
+  // ---- moderation-trust-service --------------------------------------
+  REPORT_ALREADY_OPEN: 'Votre signalement a déjà été transmis.',
+  REPORT_NOT_FOUND: 'Ce signalement est introuvable.',
+  REPORT_TARGET_NOT_FOUND: 'L’élément signalé est introuvable.',
+  CLAIM_ALREADY_EXISTS: 'Cette revendication a déjà été envoyée.',
+  CLAIM_NOT_FOUND: 'Cette revendication est introuvable.',
+  CLAIM_NOT_OPEN: 'Cette revendication n’est plus en cours.',
+  FLAG_NOT_FOUND: 'Cette action n\'est pas disponible.',
+  REVIEWER_INACTIVE: 'Cette action n\'est pas disponible.',
+  REVIEWER_NOT_FOUND: 'Cette action n\'est pas disponible.',
+  REVIEWER_OUT_OF_SCOPE: 'Cette action n\'est pas disponible.',
+  TRUST_FORBIDDEN: 'Cette action n\'est pas disponible.',
+
+  // ---- notification-service ------------------------------------------
+  POST_OWNER_UNAVAILABLE: 'L’auteur de cette publication n’est pas disponible.',
+  REENGAGEMENT_DIGEST_CREATE_FAILED: 'Ce résumé n’a pas pu être préparé. Réessayez plus tard.',
+  NEWSLETTER_DISPATCH_UNAVAILABLE: 'Cette action n\'est pas disponible.',
+  INTERNAL_SERVICE_TOKEN_REQUIRED: 'Cette action n\'est pas disponible.',
+
+  // ---- media-service -------------------------------------------------
+  INVALID_STORAGE_KEY: 'Ce média est introuvable.',
+  LEGACY_LOCAL_STORAGE_UNAVAILABLE: 'L’envoi de médias est momentanément indisponible. Réessayez dans quelques instants.',
+
+  // ---- messaging-service ---------------------------------------------
+  INVALID_PARTNER_ID: 'Ce partenaire n’est pas valide.',
+
+  // ---- recommendation-service ----------------------------------------
+  ADVENTURE_PLAN_NOT_FOUND: 'Ce programme est introuvable.',
+
+  // ---- auth-service --------------------------------------------------
+  DATA_CONFLICT: 'Ces informations sont déjà utilisées par un autre compte.',
+
+  // ---- analytics-service ---------------------------------------------
+  PARTNER_IDENTITY_UNAVAILABLE: 'Les statistiques sont momentanément indisponibles. Réessayez dans un instant.',
+
+  // ---- campaign-service ----------------------------------------------
+  CAMPAIGN_NOT_FOUND: 'Cette campagne est introuvable.',
+  INVALID_PARTNER: 'Cette action du compte professionnel n\'a pas abouti.',
+  ENTITY_NOT_FOUND: 'Cet élément est introuvable.',
+
+  // ---- ingestion-service ---------------------------------------------
+  IMPORT_NOT_FOUND: 'Cette action n\'est pas disponible.',
+
+  // ---- admin-service -------------------------------------------------
+  ADMIN_USER_NOT_FOUND: 'Cette action n\'est pas disponible.',
+  FEATURE_FLAG_EXISTS: 'Cette action n\'est pas disponible.',
+  FEATURE_FLAG_VERSION_CONFLICT: 'Cette action n\'est pas disponible.',
+  INVALID_ADMIN_PERMISSION: 'Cette action n\'est pas disponible.',
+  INVALID_ADMIN_SCOPE: 'Cette action n\'est pas disponible.',
+  PARTNER_VALIDATION_NOT_FOUND: 'Cette action n\'est pas disponible.',
+  PLACE_VALIDATION_NOT_FOUND: 'Cette action n\'est pas disponible.',
+  SECRET_VALUE_REJECTED: 'Cette action n\'est pas disponible.',
+  SETTING_NOT_ADMINISTRABLE: 'Cette action n\'est pas disponible.',
+  SETTING_VERSION_CONFLICT: 'Cette action n\'est pas disponible.',
+
+  // ---- security-hardening-starter ------------------------------------
+  INTERNAL_UNAUTHORIZED: 'Cette action n\'est pas disponible.',
 };
+
+/**
+ * Le `kind` que porte un code, quand il en impose un.
+ *
+ * <p>La classification par transport ({@link classify}) suffit presque
+ * toujours. Elle se trompe pourtant sur un cas courant : un service qui
+ * repond **200 ou 4xx** en annoncant qu'une dependance est tombee. Le
+ * transport dit alors `client`, alors que la bonne categorie est
+ * `service_unavailable` — c'est elle qui declenche l'invite « Reessayer »
+ * des ecrans plutot qu'un message definitif.</p>
+ *
+ * <p>Fonction totale : tout code recoit un `kind`. Les suffixes sont
+ * deliberement preferes a une table de 311 lignes, qui se desynchroniserait
+ * au premier code ajoute cote serveur.</p>
+ */
+function kindForCode(code: string | undefined, transport: ApiErrorKind): ApiErrorKind {
+  if (!code) return transport;
+  // Une dependance indisponible, quel que soit le statut annonce.
+  if (code.endsWith('_UNAVAILABLE') || code.endsWith('_NOT_CONFIGURED')) return 'service_unavailable';
+  // Un depassement de temps cote serveur.
+  if (code.endsWith('_TIMEOUT') || code === 'TIME_LIMITER_TIMEOUT') return 'timeout';
+  // Une panne interne annoncee avec un statut 4xx.
+  if (code === 'INTERNAL_ERROR' || code.endsWith('_FAILED')) return 'server';
+  return transport;
+}
 
 const object = (value: unknown): JsonObject | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as JsonObject : undefined;
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -318,7 +660,8 @@ export function normalizeApiError(error: unknown): AppApiError {
   const code = text(body?.code) ?? text(body?.errorCode) ?? text(body?.scanResult) ?? text(body?.title);
   const correlationId = text(body?.correlationId) ?? header(error.response?.headers, 'x-correlation-id');
   const fallbackReason = header(error.response?.headers, FALLBACK_REASON_HEADER) ?? text(body?.reason);
-  const kind = classify(status, error.code, error.message, fallbackReason);
+  const transportKind = classify(status, error.code, error.message, fallbackReason);
+  const kind = kindForCode(code, transportKind);
 
   const backendMessage = text(body?.message) ?? text(body?.detail);
   // Kept for development traces only. It is never shown: the backend speaks
@@ -327,8 +670,19 @@ export function normalizeApiError(error: unknown): AppApiError {
   const safeBackendMessage = backendMessage && !unsafe.test(backendMessage) ? backendMessage : undefined;
 
   const effectiveCode = code ?? (kind === 'service_unavailable' ? 'SERVICE_UNAVAILABLE' : undefined);
+  const translation = effectiveCode
+    ? (serverMessages as Record<string, string | undefined>)[effectiveCode]
+    : undefined;
+
+  // Un code que le mobile ne connait pas : phrase generique, et le code lui
+  // meme journalise en developpement seulement, pour qu'il soit traduit.
+  if (__DEV__ && effectiveCode && !translation) {
+    console.warn(`[YEYAMO_ERROR] Code serveur sans traduction : ${effectiveCode}`);
+  }
+
   const message =
-    (effectiveCode ? serverMessages[effectiveCode] : undefined)
+    translation
+    ?? (effectiveCode ? UNKNOWN_CODE_MESSAGE : undefined)
     ?? kindMessages[kind]
     ?? (status ? defaults[status] : undefined)
     ?? 'La demande a échoué.';
@@ -346,7 +700,40 @@ export function normalizeApiError(error: unknown): AppApiError {
     requestUrl: error.config?.url,
     method: error.config?.method?.toUpperCase(),
     isNetworkError: !error.response,
+    accountDeletion: pendingDeletion(effectiveCode, body),
+    deletionAttemptsLeft: effectiveCode === 'DELETION_CODE_INVALID' && typeof body?.attemptsLeft === 'number'
+      ? body.attemptsLeft
+      : undefined,
+    missingDocuments: missingDocuments(effectiveCode, body),
   };
+}
+
+/**
+ * Les pieces manquantes d'un 422 PARTNER_DOCUMENTS_MISSING, telles que le
+ * serveur les nomme : {@code OWNER_IDENTITY} ou
+ * {@code OWNER_IDENTITY:NATIONAL_ID_CARD:BACK}.
+ */
+function missingDocuments(code: string | undefined, body?: JsonObject): string[] | undefined {
+  if (code !== 'PARTNER_DOCUMENTS_MISSING') return undefined;
+  const details = object(body?.details);
+  const missing = details?.missing;
+  if (!Array.isArray(missing)) return undefined;
+  const values = missing.filter((item): item is string => typeof item === 'string');
+  return values.length ? values : undefined;
+}
+
+/**
+ * Les deux champs supplementaires d'un 403 ACCOUNT_PENDING_DELETION.
+ *
+ * <p>Rend {@code undefined} pour toute autre erreur, et aussi quand le jeton
+ * manque : un panneau de reactivation sans jeton serait un bouton qui echoue a
+ * coup sur.</p>
+ */
+function pendingDeletion(code: string | undefined, body?: JsonObject): AppApiError['accountDeletion'] {
+  if (code !== 'ACCOUNT_PENDING_DELETION') return undefined;
+  const token = text(body?.reactivationToken);
+  if (!token) return undefined;
+  return { scheduledDeletionAt: text(body?.scheduledDeletionAt) ?? null, reactivationToken: token };
 }
 
 /**

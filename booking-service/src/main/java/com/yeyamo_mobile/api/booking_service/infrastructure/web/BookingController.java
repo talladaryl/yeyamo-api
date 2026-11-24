@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.bind.annotation.*;
 import com.yeyamo_mobile.api.booking_service.application.*;
 import com.yeyamo_mobile.api.booking_service.application.BookingDtos.*;
+import com.yeyamo_mobile.api.booking_service.partner.PartnerStatusGuard;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 
@@ -18,8 +19,10 @@ import jakarta.validation.Valid;
 public class BookingController {
 
     private final BookingApplicationService service;
+    private final PartnerStatusGuard partnerStatus;
 
-    public BookingController(BookingApplicationService s) {
+    public BookingController(BookingApplicationService s, PartnerStatusGuard partnerStatus) {
+        this.partnerStatus = partnerStatus;
         service = s;
     }
 
@@ -95,6 +98,7 @@ public class BookingController {
             @Valid @RequestBody CreateSlot body,
             @RequestHeader(value = "X-Correlation-Id", required = false) String c
     ) {
+        partnerStatus.requireWritable(a.getName());
         return service.createSlot(body, a.getName(), c);
     }
 
@@ -105,6 +109,7 @@ public class BookingController {
             @Valid @RequestBody CreateExperienceSlot body,
             @RequestHeader(value = "X-Correlation-Id", required = false) String c
     ) {
+        partnerStatus.requireWritable(a.getName());
         return service.createExperienceSlot(body, a.getName(), c);
     }
 
@@ -115,6 +120,7 @@ public class BookingController {
             @PathVariable UUID id,
             @RequestHeader(value = "X-Correlation-Id", required = false) String c
     ) {
+        if (!admin(a)) partnerStatus.requireWritable(a.getName());
         service.closeSlot(id, a.getName(), c, admin(a));
     }
 

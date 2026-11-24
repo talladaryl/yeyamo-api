@@ -52,7 +52,16 @@ export default function VerifyCodeScreen() {
   const onSubmit = async (data: VerifyCodeForm) => {
     try {
       const authenticated = await verifyCode({ code: data.code, email });
-      router.replace(authenticated ? '/(tabs)' : '/(auth)/login');
+      if (!authenticated) {
+        router.replace('/(auth)/login');
+        return;
+      }
+      // Le dossier partenaire vient d'etre cree : on enchaine sur la piece d'identite,
+      // sans faire ressaisir les informations deja donnees a l'inscription.
+      const session = useAuthStore.getState().user;
+      router.replace(session?.user_type === 'partner'
+        ? { pathname: '/(partner-dashboard)/dossier', params: { step: '2' } }
+        : '/(tabs)');
     } catch {
       // error displayed via useAuth state
     }

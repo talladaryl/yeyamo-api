@@ -49,7 +49,7 @@ export interface ForgotPasswordCredentials {
 }
 
 export interface SocialLoginCredentials {
-  provider: 'google' | 'apple' | 'microsoft';
+  provider: 'google' | 'apple';
   token: string;
   accountType?: AccountType;
 }

@@ -28,7 +28,7 @@ export function PlaceActions({ onCall, onDirections, onWebsite, onShare }: Place
           activeOpacity={0.7}
         >
           <View className="mb-1 h-12 w-12 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
-            <Icon library="ionicons" name={action.icon} size={22} color="#EF4444" />
+            <Icon library="ionicons" name={action.icon} size={22} color={colors.primary} />
           </View>
           <Text className="text-xs" style={{ color: colors.text }}>{action.label}</Text>
         </TouchableOpacity>

@@ -41,6 +41,7 @@ public class SecurityConfig {
                 // Public endpoints
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                .requestMatchers("/internal/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/tickets/events/*/types").permitAll()
                 .requestMatchers("/api/v1/admin/events/**").hasAnyRole("ADMIN","SUPER_ADMIN")
                 
@@ -51,8 +52,12 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/tickets/*/qr").authenticated()
                 
                 // Scan operations (staff only)
-                .requestMatchers(HttpMethod.POST, "/api/v1/tickets/scan").hasAuthority("SCOPE_ticket:scan")
-                .requestMatchers(HttpMethod.GET, "/api/v1/tickets/scans/**").hasAuthority("SCOPE_ticket:scan")
+                // La decision d'autoriser un scan appartient a ScanService, qui verifie
+                // le partenaire proprietaire et les affectations actives. Le scope
+                // `ticket:scan` n'est accorde par aucun role (RoleAuthorities), donc
+                // l'exiger ici fermait la route a tout le monde.
+                .requestMatchers(HttpMethod.POST, "/api/v1/tickets/scan").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/tickets/scans/**").authenticated()
                 
                 // Partner operations
                 .requestMatchers("/api/v1/tickets/partner/**").hasAuthority("SCOPE_partner")

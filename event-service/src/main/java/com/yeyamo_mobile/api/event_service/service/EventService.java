@@ -15,12 +15,16 @@ import org.springframework.transaction.annotation.Transactional;
 import com.yeyamo_mobile.api.event_service.dto.EventRequest;
 import com.yeyamo_mobile.api.event_service.dto.EventParticipantResponse;
 import com.yeyamo_mobile.api.event_service.dto.EventResponse;
+import com.yeyamo_mobile.api.event_service.dto.PartnerEventSummaryResponse;
+import com.yeyamo_mobile.api.event_service.dto.ProposedPlaceRequest;
 import com.yeyamo_mobile.api.event_service.dto.EventStatusRequest;
 import com.yeyamo_mobile.api.event_service.dto.EventSummaryResponse;
 import com.yeyamo_mobile.api.event_service.dto.EventUpdateRequest;
 import com.yeyamo_mobile.api.event_service.dto.EventInvitationResponse;
 import com.yeyamo_mobile.api.event_service.dto.SocialDistributionRequest;
 import com.yeyamo_mobile.api.event_service.enums.EventStatus;
+import com.yeyamo_mobile.api.event_service.enums.OrganizerType;
+import com.yeyamo_mobile.api.event_service.enums.ProposedPlaceStatus;
 import com.yeyamo_mobile.api.event_service.enums.EventVisibility;
 import com.yeyamo_mobile.api.event_service.enums.RegistrationStatus;
 import com.yeyamo_mobile.api.event_service.enums.SocialDistributionStatus;
@@ -31,6 +35,7 @@ import com.yeyamo_mobile.api.event_service.models.EventRegistration;
 import com.yeyamo_mobile.api.event_service.models.EventInvitation;
 import com.yeyamo_mobile.api.event_service.models.EventCreateIdempotency;
 import com.yeyamo_mobile.api.event_service.repository.EventRegistrationRepository;
+import com.yeyamo_mobile.api.event_service.repository.EventMediaRepository;
 import com.yeyamo_mobile.api.event_service.repository.EventRepository;
 import com.yeyamo_mobile.api.event_service.repository.EventInvitationRepository;
 import com.yeyamo_mobile.api.event_service.repository.EventCreateIdempotencyRepository;
@@ -51,13 +56,18 @@ public class EventService {
     private final PlaceReadModelRepository places;
     private final EventInvitationRepository invitations;
     private final EventCreateIdempotencyRepository idempotencyRecords;
+    private final com.yeyamo_mobile.api.event_service.partner.PartnerStatusGuard partnerStatus;
+    private final com.yeyamo_mobile.api.event_service.partner.TicketSummaryClient ticketSummaries;
+    private final EventMediaRepository eventMedia;
+    private final com.yeyamo_mobile.api.event_service.partner.MediaOwnershipClient mediaOwnership;
+    private final com.yeyamo_mobile.api.event_service.partner.PlaceSummaryClient placeSummaries;
 
     public EventService(
             EventRepository eventRepository,
             EventRegistrationRepository registrationRepository,
             EventPublisher eventPublisher
     ) {
-        this(eventRepository, registrationRepository, eventPublisher, null, null, null, null);
+        this(eventRepository, registrationRepository, eventPublisher, null, null, null, null, null, null, null, null, null);
     }
 
     public EventService(
@@ -67,7 +77,20 @@ public class EventService {
             CountryConfigClient countries,
             PlaceReadModelRepository places
     ) {
-        this(eventRepository, registrationRepository, eventPublisher, countries, places, null, null);
+        this(eventRepository, registrationRepository, eventPublisher, countries, places, null, null, null, null, null, null, null);
+    }
+
+    public EventService(
+            EventRepository eventRepository,
+            EventRegistrationRepository registrationRepository,
+            EventPublisher eventPublisher,
+            CountryConfigClient countries,
+            PlaceReadModelRepository places,
+            EventInvitationRepository invitations,
+            EventCreateIdempotencyRepository idempotencyRecords
+    ) {
+        this(eventRepository, registrationRepository, eventPublisher, countries, places, invitations,
+                idempotencyRecords, null, null, null, null, null);
     }
 
     @Autowired
@@ -78,8 +101,18 @@ public class EventService {
             CountryConfigClient countries,
             PlaceReadModelRepository places,
             @Autowired(required = false) EventInvitationRepository invitations,
-            @Autowired(required = false) EventCreateIdempotencyRepository idempotencyRecords
+            @Autowired(required = false) EventCreateIdempotencyRepository idempotencyRecords,
+            @Autowired(required = false) com.yeyamo_mobile.api.event_service.partner.PartnerStatusGuard partnerStatus,
+            @Autowired(required = false) com.yeyamo_mobile.api.event_service.partner.TicketSummaryClient ticketSummaries,
+            @Autowired(required = false) EventMediaRepository eventMedia,
+            @Autowired(required = false) com.yeyamo_mobile.api.event_service.partner.MediaOwnershipClient mediaOwnership,
+            @Autowired(required = false) com.yeyamo_mobile.api.event_service.partner.PlaceSummaryClient placeSummaries
     ) {
+        this.placeSummaries = placeSummaries;
+        this.mediaOwnership = mediaOwnership;
+        this.partnerStatus = partnerStatus;
+        this.ticketSummaries = ticketSummaries;
+        this.eventMedia = eventMedia;
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
         this.eventPublisher = eventPublisher;
@@ -101,13 +134,30 @@ public class EventService {
         if (event.getVisibility() == EventVisibility.PRIVATE && !canAccess(event, actor, privileged)) {
             throw new ApiException("EVENT_PRIVATE", "Cet evenement est prive", HttpStatus.FORBIDDEN);
         }
+        // Le partenaire garde la lecture de ses propres sorties ; le public, non.
+        if (!privileged && !isOwner(event, actor) && eventRepository.isHiddenByPartnerStatus(id)) {
+            throw new ApiException("OFFER_UNAVAILABLE", "Cette offre n'est plus disponible", HttpStatus.NOT_FOUND);
+        }
         return EventResponse.from(event);
+    }
+
+    private boolean isOwner(Event event, String actor) {
+        return actor != null && actor.equals(event.getOwnerUserId());
+    }
+
+    /** Refuse une inscription a la sortie d'un partenaire qui n'accepte plus rien. */
+    private void requireSellablePartner(UUID eventId) {
+        if (eventRepository.isHiddenByPartnerStatus(eventId)) {
+            throw new ApiException("PARTNER_UNAVAILABLE",
+                    "Ce partenaire n'accepte plus de reservations pour le moment", HttpStatus.CONFLICT);
+        }
     }
 
     @Transactional(readOnly = true)
     public List<EventSummaryResponse> findByPlaceId(UUID placeId, boolean publishedOnly) {
+        // Les sorties d'un partenaire non approuve sont exclues dans la requete.
         List<Event> events = publishedOnly
-                ? eventRepository.findByPlaceIdAndStatusAndVisibilityOrderByStartAtAsc(placeId, EventStatus.PUBLISHED, EventVisibility.PUBLIC)
+                ? eventRepository.findVisibleByPlace(placeId, EventStatus.PUBLISHED, EventVisibility.PUBLIC)
                 : eventRepository.findByPlaceIdOrderByStartAtAsc(placeId);
         return events.stream().map(EventSummaryResponse::from).toList();
     }
@@ -115,7 +165,7 @@ public class EventService {
     @Transactional(readOnly = true)
     public List<EventSummaryResponse> findUpcoming() {
         return eventRepository
-                .findByStatusAndVisibilityAndStartAtAfterOrderByStartAtAsc(EventStatus.PUBLISHED, EventVisibility.PUBLIC, Instant.now())
+                .findVisibleUpcoming(EventStatus.PUBLISHED, EventVisibility.PUBLIC, Instant.now())
                 .stream()
                 .map(EventSummaryResponse::from)
                 .toList();
@@ -137,15 +187,35 @@ public class EventService {
                 return EventResponse.from(existing);
             }
         }
+        boolean partnerEvent = request.getOrganizerType() == OrganizerType.PARTNER;
+        UUID resolvedPartnerId = null;
+        if (partnerEvent) {
+            if (partnerStatus == null) {
+                throw new ApiException("DEPENDENCY_UNAVAILABLE",
+                        "Le statut partenaire ne peut pas etre verifie", HttpStatus.SERVICE_UNAVAILABLE);
+            }
+            // Le serveur decide du partenaire : un partnerId envoye par le client est ignore.
+            resolvedPartnerId = partnerStatus.approvedPartnerId(actorId);
+            validatePartnerEvent(request.getTitle(), request.getDescription(), request.getMediaIds());
+            requireOwnedImages(request.getMediaIds(), actorId);
+            requireExactlyOnePlace(request.getPlaceId(), request.getProposedPlace(),
+                    request.getLocationName(), request.getLocationAddress());
+        } else if (request.getCapacity() == null) {
+            throw new ApiException("CAPACITY_REQUIRED",
+                    "La capacite est obligatoire pour une sortie", HttpStatus.BAD_REQUEST);
+        }
         validateDates(request.getStartAt(), request.getEndAt());
-        validateCapacity(request.getCapacity(), 0);
+        if (request.getCapacity() != null) {
+            validateCapacity(request.getCapacity(), 0);
+        }
         GeographicFields geography = geography(request);
         validateCountryFeatures(request, geography);
-        if (!request.isVirtual() && request.getPlaceId() == null && request.getLocationName() == null) {
+        if (!request.isVirtual() && request.getPlaceId() == null && request.getLocationName() == null
+                && request.getProposedPlace() == null) {
             throw new ApiException("PLACE_REQUIRED", "Un événement physique doit être associé à un lieu", HttpStatus.BAD_REQUEST);
         }
-        validateLocation(request);
-        validatePlace(request);
+        validateLocation(request, partnerEvent);
+        validatePlace(request, partnerEvent);
 
         Event event = new Event();
         event.setPlaceId(request.getPlaceId());
@@ -156,6 +226,12 @@ public class EventService {
         event.setLocationAddress(blankToNull(request.getLocationAddress()));
         event.setLocationLatitude(request.getLocationLatitude());
         event.setLocationLongitude(request.getLocationLongitude());
+        // Un lieu publie fait foi : ses coordonnees remplacent celles du client.
+        if (request.getPlaceId() != null) {
+            copyFromPublishedPlace(event, request.getPlaceId());
+        } else if (request.getProposedPlace() != null) {
+            applyProposedPlace(event, request.getProposedPlace());
+        }
         event.setVisibility(request.getVisibility() == null ? EventVisibility.PUBLIC : request.getVisibility());
         event.setAllowUninvitedParticipants(request.isAllowUninvitedParticipants());
         event.setCommentsParticipantsOnly(request.isCommentsParticipantsOnly());
@@ -171,12 +247,18 @@ public class EventService {
         // moderation semantics. Public outings always enter the canonical
         // Feed/Story distribution pipeline rather than relying on a mobile
         // optimistic card.
-        boolean immediatePublicOuting = event.getVisibility() == EventVisibility.PUBLIC;
+        event.setOrganizerType(partnerEvent ? OrganizerType.PARTNER : OrganizerType.EXPLORER);
+        event.setPartnerId(resolvedPartnerId);
+        // Un evenement de partenaire nait en brouillon, meme public : il ne se publie
+        // que par sa propre route, qui verifie billetterie et images.
+        boolean immediatePublicOuting = !partnerEvent && event.getVisibility() == EventVisibility.PUBLIC;
         if (immediatePublicOuting) {
             applySocialDistributionIntent(event, new SocialDistributionRequest(true, true));
             markSocialDistributionProcessing(event);
         }
-        event.setStatus(immediatePublicOuting ? EventStatus.PUBLISHED : EventStatus.PENDING);
+        event.setStatus(partnerEvent ? EventStatus.DRAFT
+                : immediatePublicOuting ? EventStatus.PUBLISHED : EventStatus.PENDING);
+        ProposedPlaceRequest proposal = partnerEvent ? request.getProposedPlace() : null;
         event.setRegisteredCount(0);
         event.setVirtual(request.isVirtual());
         event.setAccessibleCountries(request.getAccessibleCountries() == null ? new java.util.HashSet<>() : new java.util.HashSet<>(request.getAccessibleCountries()));
@@ -187,6 +269,9 @@ public class EventService {
             idempotencyRecords.save(EventCreateIdempotency.create(actorId, normalizedKey, saved.getId()));
         }
         eventPublisher.publishCreated(saved, correlationId, actorId);
+        if (proposal != null) {
+            eventPublisher.publishPlaceProposed(saved, proposal, correlationId, actorId);
+        }
         if (immediatePublicOuting) {
             eventPublisher.publishPublished(saved, correlationId, actorId);
         }
@@ -201,8 +286,11 @@ public class EventService {
         requireOwner(event, actorId, false);
         ensureModifiable(event);
 
+        enforcePartnerLocks(event, request, false);
         validateDates(request.getStartAt(), request.getEndAt());
-        validateCapacity(request.getCapacity(), event.getRegisteredCount());
+        if (request.getCapacity() != null) {
+            validateCapacity(request.getCapacity(), event.getRegisteredCount());
+        }
 
         event.setTitle(request.getTitle());
         event.setDescription(request.getDescription());
@@ -214,7 +302,15 @@ public class EventService {
             updateSocialDistributionIntent(event, request.getSocialDistribution());
         }
 
+        if (event.getOrganizerType() == OrganizerType.PARTNER) {
+            requireOwnedImages(request.getMediaIds(), event.getOwnerUserId());
+            applyPlaceChange(event, request);
+        }
+        replaceGallery(event, request.getMediaIds());
         Event saved = eventRepository.save(event);
+        if (event.getOrganizerType() == OrganizerType.PARTNER && request.getProposedPlace() != null) {
+            eventPublisher.publishPlaceProposed(saved, request.getProposedPlace(), correlationId, actorId);
+        }
         eventPublisher.publishUpdated(saved, correlationId, actorId);
         return EventResponse.from(saved);
     }
@@ -229,6 +325,12 @@ public class EventService {
         EventStatus currentStatus = event.getStatus();
         EventStatus newStatus = request.getStatus();
 
+        if (!privileged && newStatus == EventStatus.CANCELLED
+                && event.getOrganizerType() == OrganizerType.PARTNER) {
+            throw new ApiException("EVENT_CANCEL_ADMIN_ONLY",
+                    "Seule l'equipe YeYamo peut annuler un evenement de partenaire",
+                    HttpStatus.FORBIDDEN);
+        }
         if (!privileged && newStatus == EventStatus.PUBLISHED) {
             throw new ApiException("EVENT_PUBLICATION_REVIEW_REQUIRED", "La publication d'une sortie requiert une moderation", HttpStatus.FORBIDDEN);
         }
@@ -263,6 +365,7 @@ public class EventService {
 
     public EventResponse register(UUID eventId, String userId) {
         Event event = findEventForUpdateOrThrow(eventId);
+        requireSellablePartner(eventId);
         ensureRegisterable(event);
         if (!event.isAllowUninvitedParticipants() && (invitations == null || !invitations.existsByEventIdAndUserId(eventId, userId))) {
             throw new ApiException("EVENT_INVITATION_REQUIRED", "Une invitation est requise pour cet evenement", HttpStatus.FORBIDDEN);
@@ -398,6 +501,345 @@ public class EventService {
         }
     }
 
+    /**
+     * « Mes evenements », par portee. {@code upcoming} = publies non termines,
+     * {@code draft} = brouillons, {@code past} = termines ou annules.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<PartnerEventSummaryResponse> organizedByPartner(String actorId, String scope) {
+        if (partnerStatus == null) {
+            throw new ApiException("DEPENDENCY_UNAVAILABLE",
+                    "Le statut partenaire ne peut pas etre verifie", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        UUID partnerId = partnerStatus.approvedPartnerId(actorId);
+        Instant now = Instant.now();
+        String wanted = scope == null ? "upcoming" : scope.toLowerCase(java.util.Locale.ROOT);
+        return eventRepository.findByPartnerIdOrderByStartAtDesc(partnerId).stream()
+                .filter(event -> matchesScope(event, wanted, now))
+                .map(event -> summarize(event, now))
+                .toList();
+    }
+
+    private boolean matchesScope(Event event, String scope, Instant now) {
+        boolean finished = event.getEndAt() != null && event.getEndAt().isBefore(now);
+        return switch (scope) {
+            case "draft" -> event.getStatus() == EventStatus.DRAFT;
+            case "past" -> event.getStatus() == EventStatus.CANCELLED
+                    || (event.getStatus() == EventStatus.PUBLISHED && finished);
+            default -> event.getStatus() == EventStatus.PUBLISHED && !finished;
+        };
+    }
+
+    private PartnerEventSummaryResponse summarize(Event event, Instant now) {
+        boolean finished = event.getEndAt() != null && event.getEndAt().isBefore(now);
+        EventStatus presented = event.getStatus() == EventStatus.PUBLISHED && finished
+                ? EventStatus.COMPLETED : event.getStatus();
+        // Une lecture ne doit pas echouer si la billetterie est muette.
+        Long sold = ticketSummaries == null ? null
+                : ticketSummaries.find(event.getId()).map(summary -> summary.issuedCount()).orElse(null);
+        return new PartnerEventSummaryResponse(event.getId(), event.getTitle(), event.getStatus(), presented,
+                event.getStartAt(), event.getEndAt(), event.getPlaceId(), event.getLocationName(),
+                event.getCoverMediaId(), event.getCapacity(), sold);
+    }
+
+    // ------------------------------------------------- evenement de partenaire
+
+    /** Titre, description et galerie d'un evenement de partenaire. */
+    private void validatePartnerEvent(String title, String description, java.util.List<UUID> mediaIds) {
+        String trimmed = title == null ? "" : title.trim();
+        if (trimmed.length() < 3 || trimmed.length() > 120) {
+            throw new ApiException("EVENT_TITLE_INVALID",
+                    "Le titre doit compter de 3 a 120 caracteres", HttpStatus.BAD_REQUEST);
+        }
+        if (description != null && description.length() > 5000) {
+            throw new ApiException("EVENT_DESCRIPTION_TOO_LONG",
+                    "La description ne peut pas depasser 5 000 caracteres", HttpStatus.BAD_REQUEST);
+        }
+        if (mediaIds != null && mediaIds.size() > com.yeyamo_mobile.api.event_service.models.EventMedia.MAXIMUM) {
+            throw new ApiException("EVENT_MEDIA_TOO_MANY",
+                    "Au maximum 5 images par evenement", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    // ------------------------------------------------------------------- lieu
+
+    /**
+     * Un evenement de partenaire a besoin d'un lieu, et d'un seul : soit un lieu de
+     * YeYamo, soit un lieu qu'il signale. Les deux ensemble n'ont pas de sens.
+     */
+    private void requireExactlyOnePlace(UUID placeId, ProposedPlaceRequest proposed, String locationName,
+            String locationAddress) {
+        if (placeId != null && proposed != null) {
+            throw new ApiException("EVENT_PLACE_CONFLICT",
+                    "Choisissez un lieu existant ou un nouveau lieu, pas les deux", HttpStatus.BAD_REQUEST);
+        }
+        boolean freeForm = locationName != null && !locationName.isBlank()
+                && locationAddress != null && !locationAddress.isBlank();
+        if (placeId == null && proposed == null && !freeForm) {
+            throw new ApiException("EVENT_PLACE_REQUIRED",
+                    "Choisissez un lieu pour votre evenement", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    /** Recopie le lieu publie sur l'evenement, pour qu'il s'affiche sans dependance. */
+    private void copyFromPublishedPlace(Event event, UUID placeId) {
+        if (placeSummaries == null) {
+            return;
+        }
+        var place = placeSummaries.requirePublished(placeId);
+        event.setPlaceId(place.id());
+        event.setLocationName(place.name());
+        event.setLocationAddress(place.address());
+        if (place.latitude() != null) event.setLocationLatitude(place.latitude());
+        if (place.longitude() != null) event.setLocationLongitude(place.longitude());
+        event.setProposedPlaceStatus(null);
+    }
+
+    /**
+     * Le lieu signale est recopie sur l'evenement, qui est donc affichable tout de
+     * suite ; le lieu lui-meme attend une validation.
+     */
+    private void applyProposedPlace(Event event, ProposedPlaceRequest proposed) {
+        event.setPlaceId(null);
+        event.setLocationName(proposed.name());
+        event.setLocationAddress(proposed.address());
+        event.setLocationLatitude(proposed.latitude());
+        event.setLocationLongitude(proposed.longitude());
+        event.setProposedPlaceStatus(ProposedPlaceStatus.PENDING);
+    }
+
+    /** Applique la decision prise sur un lieu propose. */
+    @Transactional
+    public void applyPlaceDecision(UUID eventId, UUID placeId, ProposedPlaceStatus status) {
+        Event event = eventRepository.findById(eventId).orElse(null);
+        if (event == null) {
+            return;
+        }
+        if (status == ProposedPlaceStatus.REJECTED) {
+            // L'evenement garde son adresse et reste visible : c'est le lieu qui
+            // n'entre pas au catalogue, pas l'evenement qui disparait.
+            event.setProposedPlaceStatus(ProposedPlaceStatus.REJECTED);
+            eventRepository.save(event);
+            return;
+        }
+        event.setProposedPlaceStatus(status);
+        if (placeId != null && placeSummaries != null) {
+            try {
+                var place = placeSummaries.requirePublished(placeId);
+                event.setPlaceId(place.id());
+                event.setLocationName(place.name());
+                event.setLocationAddress(place.address());
+                if (place.latitude() != null) event.setLocationLatitude(place.latitude());
+                if (place.longitude() != null) event.setLocationLongitude(place.longitude());
+            } catch (ApiException unavailable) {
+                // Le rattachement attendra : l'evenement garde son adresse.
+                org.slf4j.LoggerFactory.getLogger(EventService.class).warn(
+                        "event=EVENT_PLACE_ATTACH_POSTPONED eventId={} placeId={} code={}",
+                        eventId, placeId, unavailable.getCode());
+                eventRepository.save(event);
+                return;
+            }
+        } else if (placeId != null) {
+            event.setPlaceId(placeId);
+        }
+        eventRepository.save(event);
+    }
+
+    /**
+     * Chaque image doit exister, appartenir a l'appelant, etre une image et etre
+     * utilisable. Sans client configure, aucun controle n'est fait : c'est le cas des
+     * tests unitaires qui construisent le service a la main.
+     */
+    private void requireOwnedImages(java.util.List<UUID> mediaIds, String ownerUserId) {
+        if (mediaOwnership == null || mediaIds == null || mediaIds.isEmpty()) {
+            return;
+        }
+        mediaOwnership.requireOwnedImages(mediaIds, ownerUserId);
+    }
+
+    /**
+     * Remplace la galerie. La position 0 devient {@code coverMediaId}, pour que les
+     * lectures existantes continuent de trouver une couverture sans changement.
+     */
+    private void replaceGallery(Event event, java.util.List<UUID> mediaIds) {
+        if (eventMedia == null || mediaIds == null) {
+            return;
+        }
+        eventMedia.deleteByEventId(event.getId());
+        int position = 0;
+        for (UUID mediaId : mediaIds.stream().distinct().toList()) {
+            eventMedia.save(new com.yeyamo_mobile.api.event_service.models.EventMedia(event.getId(), mediaId, position));
+            if (position == 0) {
+                event.setCoverMediaId(mediaId);
+            }
+            position++;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<UUID> gallery(UUID eventId) {
+        if (eventMedia == null) {
+            return java.util.List.of();
+        }
+        return eventMedia.findByEventIdOrderByPositionAsc(eventId).stream()
+                .map(com.yeyamo_mobile.api.event_service.models.EventMedia::getMediaId).toList();
+    }
+
+    /**
+     * Publie un evenement de partenaire. Exige au moins un type de billet actif et
+     * au moins une image : sans l'un ou l'autre, la page publique serait vide ou
+     * invendable.
+     */
+    @Transactional
+    public EventResponse publish(UUID id, String actorId, String correlationId) {
+        Event event = findEventForUpdateOrThrow(id);
+        requirePartnerOwner(event, actorId);
+        if (event.getStatus() == EventStatus.PUBLISHED) {
+            return EventResponse.from(event);
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        var summary = ticketSummaries == null ? null : ticketSummaries.require(id);
+        if (summary == null || summary.activeTypeCount() == 0) {
+            missing.add("TICKET_TYPE");
+        }
+        if (eventMedia == null || eventMedia.countByEventId(id) == 0) {
+            missing.add("MEDIA");
+        }
+        if (!missing.isEmpty()) {
+            throw new ApiException("EVENT_PUBLISH_REQUIREMENTS_MISSING",
+                    "Il manque des elements pour publier cet evenement",
+                    HttpStatus.UNPROCESSABLE_ENTITY, java.util.Map.of("missing", missing));
+        }
+        // Une image retiree de media-service entre le brouillon et la publication ne
+        // doit pas se retrouver sur une page publique.
+        requireOwnedImages(gallery(id), event.getOwnerUserId());
+        if (!event.getStartAt().isAfter(Instant.now())) {
+            throw new ApiException("EVENT_START_IN_PAST",
+                    "La date de debut doit etre dans le futur", HttpStatus.BAD_REQUEST);
+        }
+        validateStatusTransition(event.getStatus(), EventStatus.PUBLISHED, true);
+        event.setStatus(EventStatus.PUBLISHED);
+        Event saved = eventRepository.save(event);
+        eventPublisher.publishPublished(saved, correlationId, actorId);
+        return EventResponse.from(saved);
+    }
+
+    /** Retour en brouillon, impossible des qu'un billet a ete emis. */
+    @Transactional
+    public EventResponse unpublish(UUID id, String actorId, String correlationId) {
+        Event event = findEventForUpdateOrThrow(id);
+        requirePartnerOwner(event, actorId);
+        var summary = ticketSummaries == null ? null : ticketSummaries.require(id);
+        if (summary != null && summary.hasSales()) {
+            throw lockedAfterSales(java.util.List.of("status"));
+        }
+        validateStatusTransition(event.getStatus(), EventStatus.DRAFT, true);
+        event.setStatus(EventStatus.DRAFT);
+        return EventResponse.from(eventRepository.save(event));
+    }
+
+    private void requirePartnerOwner(Event event, String actorId) {
+        if (event.getOrganizerType() != OrganizerType.PARTNER) {
+            throw new ApiException("EVENT_NOT_PARTNER_OWNED",
+                    "Cette route ne concerne que les evenements de partenaire", HttpStatus.CONFLICT);
+        }
+        if (partnerStatus == null) {
+            throw new ApiException("DEPENDENCY_UNAVAILABLE",
+                    "Le statut partenaire ne peut pas etre verifie", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        UUID partnerId = partnerStatus.approvedPartnerId(actorId);
+        if (!partnerId.equals(event.getPartnerId())) {
+            throw new ApiException("EVENT_NOT_FOUND", "Evenement introuvable", HttpStatus.NOT_FOUND);
+        }
+    }
+
+    private static boolean changed(String requested, String current) {
+        return requested != null && !requested.isBlank() && !requested.equals(current);
+    }
+
+    /** Applique un changement de lieu, une fois les verrous passes. */
+    private void applyPlaceChange(Event event, EventUpdateRequest request) {
+        if (request.getPlaceId() != null && request.getProposedPlace() != null) {
+            throw new ApiException("EVENT_PLACE_CONFLICT",
+                    "Choisissez un lieu existant ou un nouveau lieu, pas les deux", HttpStatus.BAD_REQUEST);
+        }
+        if (request.getPlaceId() != null) {
+            copyFromPublishedPlace(event, request.getPlaceId());
+            return;
+        }
+        if (request.getProposedPlace() != null) {
+            applyProposedPlace(event, request.getProposedPlace());
+            return;
+        }
+        if (request.getLocationName() != null && !request.getLocationName().isBlank()) {
+            event.setLocationName(request.getLocationName());
+        }
+        if (request.getLocationAddress() != null && !request.getLocationAddress().isBlank()) {
+            event.setLocationAddress(request.getLocationAddress());
+        }
+        if (request.getLocationLatitude() != null) event.setLocationLatitude(request.getLocationLatitude());
+        if (request.getLocationLongitude() != null) event.setLocationLongitude(request.getLocationLongitude());
+    }
+
+    private ApiException lockedAfterSales(java.util.List<String> fields) {
+        return new ApiException("EVENT_LOCKED_AFTER_SALES",
+                "Ce champ ne peut plus etre modifie apres la premiere vente",
+                HttpStatus.CONFLICT, java.util.Map.of("fields", fields));
+    }
+
+    /**
+     * Les champs qu'un partenaire ne peut plus toucher une fois la premiere vente
+     * faite, et la capacite qui ne peut jamais descendre sous les quantites deja
+     * mises en vente.
+     */
+    private void enforcePartnerLocks(Event event, EventUpdateRequest request, boolean privileged) {
+        if (privileged || event.getOrganizerType() != OrganizerType.PARTNER || ticketSummaries == null) {
+            return;
+        }
+        var summary = ticketSummaries.require(event.getId());
+        java.util.List<String> refused = new java.util.ArrayList<>();
+        if (summary.hasSales()) {
+            if (request.getStartAt() != null && !request.getStartAt().equals(event.getStartAt())) {
+                refused.add("startAt");
+            }
+            if (request.getEndAt() != null && !request.getEndAt().equals(event.getEndAt())) {
+                refused.add("endAt");
+            }
+            if (request.getCapacity() != null && request.getCapacity() < summary.issuedCount()) {
+                refused.add("capacity");
+            }
+            // Le lieu est aussi verrouille : un acheteur a paye pour une adresse.
+            if (request.getPlaceId() != null && !request.getPlaceId().equals(event.getPlaceId())) {
+                refused.add("placeId");
+            }
+            if (request.getProposedPlace() != null) {
+                refused.add("proposedPlace");
+            }
+            if (changed(request.getLocationName(), event.getLocationName())) {
+                refused.add("locationName");
+            }
+            if (changed(request.getLocationAddress(), event.getLocationAddress())) {
+                refused.add("locationAddress");
+            }
+            if (request.getLocationLatitude() != null
+                    && !request.getLocationLatitude().equals(event.getLocationLatitude())) {
+                refused.add("locationLatitude");
+            }
+            if (request.getLocationLongitude() != null
+                    && !request.getLocationLongitude().equals(event.getLocationLongitude())) {
+                refused.add("locationLongitude");
+            }
+        }
+        if (!refused.isEmpty()) {
+            throw lockedAfterSales(java.util.List.copyOf(refused));
+        }
+        if (request.getCapacity() != null && request.getCapacity() < summary.totalQuantity()) {
+            throw new ApiException("EVENT_CAPACITY_BELOW_TICKET_QUANTITIES",
+                    "La capacite ne peut pas etre inferieure au total des billets mis en vente",
+                    HttpStatus.CONFLICT, java.util.Map.of("totalQuantity", summary.totalQuantity()));
+        }
+    }
+
     private void validateCapacity(int capacity, int registeredCount) {
         if (capacity < registeredCount) {
             throw new ApiException(
@@ -494,6 +936,22 @@ public class EventService {
     }
 
     private void validateStatusTransition(EventStatus current, EventStatus next) {
+        validateStatusTransition(current, next, false);
+    }
+
+    /**
+     * {@code partnerEvent} ouvre la seule transition nouvelle : un evenement de
+     * partenaire va de {@code DRAFT} a {@code PUBLISHED} par sa route de publication,
+     * et revient en brouillon tant qu'il n'a rien vendu. Les transitions des sorties
+     * d'explorateurs ne changent pas.
+     */
+    private void validateStatusTransition(EventStatus current, EventStatus next, boolean partnerEvent) {
+        if (partnerEvent && current == EventStatus.DRAFT && next == EventStatus.PUBLISHED) {
+            return;
+        }
+        if (partnerEvent && current == EventStatus.PUBLISHED && next == EventStatus.DRAFT) {
+            return;
+        }
         boolean valid = switch (current) {
             case DRAFT -> next == EventStatus.PENDING_REVIEW || next == EventStatus.ARCHIVED;
             case PENDING, PENDING_REVIEW -> next == EventStatus.PUBLISHED || next == EventStatus.CANCELLED
@@ -537,8 +995,17 @@ public class EventService {
         }
     }
 
-    private void validatePlace(EventRequest request) {
-        if (request.isVirtual() || request.getPlaceId() == null || places == null) {
+    /**
+     * Le lieu canonique d'une sortie d'explorateur est verifie dans le modele de
+     * lecture local.
+     *
+     * <p>Un evenement de partenaire ne passe pas par la : son lieu est verifie chez
+     * place-service ({@link #copyFromPublishedPlace}), qui est la source de verite.
+     * Le modele de lecture local est alimente par projection, donc un lieu tout juste
+     * valide n'y est pas encore ; l'exiger refuserait un lieu pourtant publie.</p>
+     */
+    private void validatePlace(EventRequest request, boolean partnerEvent) {
+        if (partnerEvent || request.isVirtual() || request.getPlaceId() == null || places == null) {
             return;
         }
         PlaceReadModel place = places.findById(request.getPlaceId())
@@ -548,9 +1015,19 @@ public class EventService {
         }
     }
 
-    private void validateLocation(EventRequest request) {
+    private void validateLocation(EventRequest request, boolean partnerEvent) {
         if (request.isVirtual()) return;
+        if (request.getProposedPlace() != null) {
+            // Le lieu propose porte lui-meme nom, adresse et coordonnees, verifies par
+            // les annotations de ProposedPlaceRequest ; il est recopie sur l'evenement.
+            return;
+        }
         if (request.getPlaceId() != null) {
+            if (partnerEvent) {
+                // Pour un partenaire, le lieu publie fait foi : ce que le telephone a
+                // envoye comme adresse est remplace, pas refuse.
+                return;
+            }
             if (request.getLocationName() != null || request.getLocationAddress() != null
                     || request.getLocationLatitude() != null || request.getLocationLongitude() != null) {
                 throw new ApiException("EVENT_LOCATION_AMBIGUOUS", "Choisissez un lieu canonique ou une localisation libre", HttpStatus.BAD_REQUEST);

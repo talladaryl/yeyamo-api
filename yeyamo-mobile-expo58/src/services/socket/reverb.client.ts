@@ -46,7 +46,7 @@ class StompMessagingClient {
   }
 
   sendMessage(_channel: string, _event: string, _payload: unknown): void {
-    console.warn('[STOMP] Les messages applicatifs doivent être envoyés via l’API REST.');
+    if (__DEV__) console.warn('[STOMP] Les messages applicatifs doivent être envoyés via l’API REST.');
   }
 
   disconnect(): void {

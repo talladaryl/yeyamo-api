@@ -44,6 +44,11 @@ export const themeColors = {
     borderGlass: '#FFFFFFA8',
     overlay: 'rgba(15, 23, 42, 0.42)',
     tabBar: '#F8FBFCCC',
+    // Actions irreversibles : un rouge plus sombre que `primary`, qui est le
+    // rouge de la marque. Sans cette distinction, « Supprimer le compte »
+    // aurait le meme poids visuel que « Se connecter ».
+    danger: '#B91C1C',
+    dangerSoft: '#FEE2E2',
   },
   dark: {
     primary: '#EF4444',
@@ -65,6 +70,9 @@ export const themeColors = {
     borderGlass: '#6D819433',
     overlay: 'rgba(2, 8, 18, 0.62)',
     tabBar: '#142336CC',
+    // Eclairci pour le fond sombre : #B91C1C y manque de contraste.
+    danger: '#F87171',
+    dangerSoft: '#3F1E28',
   },
 } as const;
 

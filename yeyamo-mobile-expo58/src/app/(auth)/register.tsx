@@ -16,7 +16,6 @@ import { DISPLAY_NAME_MAX_LENGTH, registerSchema, type RegisterForm } from '@/ut
 import { TurnstileWidget } from '@/components/security/TurnstileWidget';
 import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
 import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
-import { useMicrosoftIdToken } from '@/features/auth/useMicrosoftIdToken';
 import ENV from '@/config/env';
 import { CountryStatusPill } from '@/features/country/components/CountryStatusPill';
 import { useCountries, useCountryCities, useCountryConfiguration } from '@/features/country/country.hooks';
@@ -40,7 +39,6 @@ export default function RegisterScreen() {
   const [turnstileMessage, setTurnstileMessage] = useState<string | null>(null);
   const { googleRequest, requestGoogleIdToken, googleError } = useGoogleIdToken();
   const { appleError, requestAppleIdToken } = useAppleIdToken();
-  const { microsoftError, requestMicrosoftIdToken } = useMicrosoftIdToken();
   const { control, handleSubmit, setValue, trigger, formState: { errors, isValid } } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema), mode: 'onChange', reValidateMode: 'onChange',
     defaultValues: { display_name: '', email: '', password: '', password_confirmation: '', city: '', phone: '', countryCode: '', cityId: undefined, preferredLanguageCode: undefined, timezone: undefined },
@@ -102,8 +100,8 @@ export default function RegisterScreen() {
     }
   };
 
-  const social = async (provider: 'google' | 'apple' | 'microsoft') => {
-    const token = provider === 'google' ? await requestGoogleIdToken() : provider === 'apple' ? await requestAppleIdToken() : await requestMicrosoftIdToken();
+  const social = async (provider: 'google' | 'apple') => {
+    const token = provider === 'google' ? await requestGoogleIdToken() : await requestAppleIdToken();
     if (!token) return;
     try { await socialLogin({ provider, token, accountType: 'EXPLORER' }); router.replace('/(tabs)'); } catch { /* exposed by useAuth */ }
   };
@@ -120,7 +118,6 @@ export default function RegisterScreen() {
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>ou continuer avec</Text>
           <SocialButton provider="google" onPress={() => void social('google')} disabled={isLoading || !googleRequest} />
           <SocialButton provider="apple" onPress={() => void social('apple')} disabled={isLoading} />
-          <SocialButton provider="microsoft" onPress={() => void social('microsoft')} disabled={isLoading} />
         </View> : null}
 
         {step === 2 ? <View className="gap-4">
@@ -156,7 +153,7 @@ export default function RegisterScreen() {
           {turnstileEnabled ? <><TurnstileWidget key={turnstileVersion} action="register" onVerify={(token) => { setTurnstileToken(token); setTurnstileMessage(null); }} onExpire={() => { setTurnstileToken(null); setTurnstileMessage('La vérification a expiré. Veuillez la recommencer.'); }} onError={(message) => { setTurnstileToken(null); setTurnstileMessage(message); }} />{turnstileMessage ? <Text className="text-center text-xs text-[#B45309]">{turnstileMessage}</Text> : null}</> : null}
         </View> : null}
 
-        {error || googleError || appleError || microsoftError ? <Text className="mt-4 text-center text-sm text-[#EF4444]">{error ?? googleError ?? appleError ?? microsoftError}</Text> : null}
+        {error || googleError || appleError ? <Text className="mt-4 text-center text-sm text-[#EF4444]">{error ?? googleError ?? appleError}</Text> : null}
         <View className="mt-7 flex-row gap-3">{step > 1 ? <View className="flex-1"><Button label="Précédent" variant="secondary" onPress={() => setStep((current) => current - 1)} disabled={isLoading} /></View> : null}<View className="flex-1"><Button label={step === TOTAL_STEPS ? 'Créer mon compte' : 'Continuer'} onPress={step === TOTAL_STEPS ? handleSubmit(onSubmit) : () => void goNext()} isLoading={step === TOTAL_STEPS && isLoading} disabled={step === TOTAL_STEPS && (!configuration.data || configuration.isLoading || !isValid || isLoading)} /></View></View>
         <View className="mb-6 mt-6 flex-row items-center justify-center gap-1"><Text className="text-sm" style={{ color: colors.textSecondary }}>Vous avez déjà un compte ?</Text><TouchableOpacity onPress={() => router.back()}><Text className="text-sm font-semibold text-[#EF4444]">Se connecter</Text></TouchableOpacity></View>
       </ScrollView>

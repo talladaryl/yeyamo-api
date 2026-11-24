@@ -1,6 +1,6 @@
 import { apiClient } from '@/services/api/client';
 import { fallbackUser, fromSpringPage, type SpringPage } from '@/services/api/contracts';
-import type { EntityId } from '@/types/api.types';
+import type { EntityId, AccountState } from '@/types/api.types';
 import type {
   ActivityItem,
   FollowUser,
@@ -27,6 +27,8 @@ export interface ContentAuthorIdentity {
   displayName: string;
   avatarUrl: string | null;
   isFollowing: boolean;
+  /** `FeedAuthorIdentityResponse.accountState` (X5). Absent vaut `ACTIVE`. */
+  accountState?: AccountState;
 }
 
 interface BackendActivity {

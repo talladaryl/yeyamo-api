@@ -58,7 +58,7 @@ function Timeline() {
   const { data } = usePassportHistory();
   const entries = data?.content ?? [];
   if (!entries.length) return <Empty title="Aucun gain XP enregistré." />;
-  return <View>{entries.map((entry, index) => <AnimatedCard key={entry.id} index={index} className="mb-3 p-4"><View className="flex-row items-center"><View className="h-10 w-10 items-center justify-center rounded-full bg-[#FEE2E2]"><Icon name="flash" size={19} color="#EF4444" /></View><View className="ml-3 flex-1"><Text className="font-bold" style={{ color: colors.text }}>{entry.reason}</Text><Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{new Date(entry.occurredAt).toLocaleString('fr-FR')}</Text></View><Text className="font-extrabold" style={{ color: entry.points >= 0 ? '#16A34A' : colors.primary }}>{entry.points >= 0 ? '+' : ''}{entry.points} XP</Text></View></AnimatedCard>)}</View>;
+  return <View>{entries.map((entry, index) => <AnimatedCard key={entry.id} index={index} className="mb-3 p-4"><View className="flex-row items-center"><View className="h-10 w-10 items-center justify-center rounded-full bg-[#FEE2E2]"><Icon name="flash" size={19} color={colors.primary} /></View><View className="ml-3 flex-1"><Text className="font-bold" style={{ color: colors.text }}>{entry.reason}</Text><Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{new Date(entry.occurredAt).toLocaleString('fr-FR')}</Text></View><Text className="font-extrabold" style={{ color: entry.points >= 0 ? '#16A34A' : colors.primary }}>{entry.points >= 0 ? '+' : ''}{entry.points} XP</Text></View></AnimatedCard>)}</View>;
 }
 
 function Missions() {

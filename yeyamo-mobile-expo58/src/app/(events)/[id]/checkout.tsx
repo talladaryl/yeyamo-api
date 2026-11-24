@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { MobileMoneyForm, type MobileMoneyPaymentValues } from '@/components/payment/MobileMoneyForm';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { useAvailableTicketTypes, useCreateTicketOrder, useTicketOrderStatus } from '@/features/ticketing/useTicketing';
+import { useAvailableTicketTypes, useCreateTicketOrder, useTicketOrderStatus, ticketingKeys } from '@/features/ticketing/useTicketing';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 import type { TicketOrderResponse } from '@/features/ticketing/types';
@@ -25,6 +27,14 @@ export default function EventTicketCheckoutScreen() {
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [shouldPoll, setShouldPoll] = useState(false);
   const [pollingTimedOut, setPollingTimedOut] = useState(false);
+  /**
+   * Secondes passees en attente, pour l'avertissement de 60 s.
+   *
+   * <p>Au-dela d'une minute, la personne commence a se demander si elle doit
+   * recommencer. Lui dire que l'operateur annulera de lui-meme au bout de dix
+   * minutes evite un second paiement — le plus couteux des malentendus.</p>
+   */
+  const [waitedSeconds, setWaitedSeconds] = useState(0);
   const orderQuery = useTicketOrderStatus(orderId, shouldPoll);
   const order = orderQuery.data ?? createdOrder;
   const ticket = available.data?.tickets.find((item) => item.id === ticketId);
@@ -37,14 +47,56 @@ export default function EventTicketCheckoutScreen() {
     return () => clearInterval(timer);
   }, [order?.expiresAt, order?.status]);
 
+  /**
+   * Relit le statut, sans relancer de paiement.
+   *
+   * <p>Le paiement initial peut encore aboutir chez l'operateur : en relancer
+   * un second ferait payer deux fois. Cette action ne fait qu'interroger, et
+   * rouvre la fenetre de sondage pour trois minutes de plus.</p>
+   */
+  const checkAgain = () => {
+    setPollingTimedOut(false);
+    setShouldPoll(true);
+    void orderQuery.refetch();
+  };
+
+  useEffect(() => {
+    if (!shouldPoll) {
+      setWaitedSeconds(0);
+      return undefined;
+    }
+    const timer = setInterval(() => setWaitedSeconds((value) => value + 1), 1_000);
+    return () => clearInterval(timer);
+  }, [shouldPoll]);
+
+  // Trois minutes d'attente active, comme le demande X7 : au-dela, on cesse
+  // d'interroger et on propose « Verifier a nouveau », plutot que de sonder
+  // indefiniment la batterie et le forfait de la personne.
   useEffect(() => {
     if (!shouldPoll) return undefined;
     const timer = setTimeout(() => {
       setShouldPoll(false);
       setPollingTimedOut(true);
-    }, 2 * 60 * 1000);
+    }, 3 * 60 * 1000);
     return () => clearTimeout(timer);
   }, [shouldPoll]);
+
+  // Le retour d'arriere-plan declenche une lecture immediate. C'est le moment
+  // qui compte : la personne vient de quitter l'application pour composer son
+  // code secret sur l'ecran de son operateur, et revient. Attendre le prochain
+  // tour de 3 s lui montrerait encore « en attente » alors que c'est fait.
+  const appIsActive = useAppIsActive();
+  const wasBackground = useRef(false);
+  useEffect(() => {
+    if (!appIsActive) {
+      wasBackground.current = true;
+      return;
+    }
+    if (!wasBackground.current) return;
+    wasBackground.current = false;
+    if (!orderId) return;
+    void orderQuery.refetch();
+  }, [appIsActive, orderId, orderQuery]);
 
   useEffect(() => {
     if (order && terminalOrderStatuses.includes(order.status)) {
@@ -52,11 +104,23 @@ export default function EventTicketCheckoutScreen() {
     }
   }, [order]);
 
+  /**
+   * A la confirmation : on invalide **la seule** requete des billets.
+   *
+   * <p>Pas `queryClient.clear()`, ni une invalidation large : la personne vient
+   * de payer et regarde son ecran. Vider le cache rechargerait le Feed, les
+   * sorties et la messagerie en meme temps, sur une connexion mobile, pour
+   * afficher un billet. Seule `ticketingKeys.mine` doit repartir.</p>
+   */
+  const queryClient = useQueryClient();
   useEffect(() => {
-    if (order?.status === 'PAID' || order?.status === 'ISSUED') {
-      Alert.alert('Paiement confirmé', 'Votre commande a été confirmée par le serveur.');
-    }
-  }, [order?.status]);
+    if (order?.status !== 'PAID' && order?.status !== 'ISSUED') return;
+    void queryClient.invalidateQueries({ queryKey: [...ticketingKeys.all, 'mine'] });
+    Alert.alert('Paiement confirmé', 'Votre billet est disponible dans « Mes billets ».', [
+      { text: 'Plus tard', style: 'cancel' },
+      { text: 'Voir mon billet', onPress: () => router.push('/(profile)/tickets') },
+    ]);
+  }, [order?.status, queryClient, router]);
 
   const submit = async (payment: MobileMoneyPaymentValues) => {
     if (!ticket) return;
@@ -89,8 +153,15 @@ export default function EventTicketCheckoutScreen() {
     setSecondsLeft(null);
   };
 
-  const pending = order?.status === 'AWAITING_PAYMENT' || order?.paymentStatus === 'PENDING';
-  const failed = order?.paymentStatus === 'FAILED' || order?.status === 'CANCELLED';
+  // Paiement encaisse mais place perdue : ticket-service pose cet etat quand
+  // un paiement reussit apres que le balayage a rendu les places. L'argent est
+  // pris, le billet ne sera pas emis, et le remboursement est manuel en V1 --
+  // d'ou l'orientation vers l'assistance plutot qu'un delai promis.
+  const refundRequired = order?.paymentStatus === 'REFUND_REQUIRED';
+  const pending = !refundRequired
+    && (order?.status === 'AWAITING_PAYMENT' || order?.paymentStatus === 'PENDING');
+  const failed = !refundRequired
+    && (order?.paymentStatus === 'FAILED' || order?.status === 'CANCELLED');
   const expired = order?.status === 'EXPIRED' || secondsLeft === 0;
 
   return (
@@ -105,12 +176,23 @@ export default function EventTicketCheckoutScreen() {
           {order ? <View className="mt-3 border-t pt-3" style={{ borderColor: colors.border }}><Text className="text-xs" style={{ color: colors.textMuted }}>Total confirmé par le backend</Text><Text className="mt-1 text-lg font-extrabold" style={{ color: colors.text }}>{order.totalAmount.toLocaleString('fr-FR')} {order.currency}</Text></View> : null}
         </View>
 
-        {!orderId ? <View className="mt-5"><MobileMoneyForm amount={(ticket?.price ?? 0) * quantity} currency={available.data?.currency ?? 'XAF'} submitLabel="Payer et créer la commande" isSubmitting={createOrder.isPending} disabled={!ticket?.available} onSubmit={submit} /></View> : null}
-        {pending && !expired && !pollingTimedOut ? <Status color="#F59E0B" title="Paiement en attente" detail={secondsLeft === null ? 'Confirmez le paiement sur votre téléphone. Nous vérifions son statut toutes les 5 secondes.' : `Réservation valable encore ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}.`} /> : null}
-        {orderQuery.isError && !pollingTimedOut ? <Status color="#EF4444" title="Vérification interrompue" detail="Le statut du paiement n’a pas pu être vérifié. Réessayez dans un instant." /> : null}
+        {!orderId ? <View className="mt-5"><MobileMoneyForm amount={(ticket?.price ?? 0) * quantity} currency={available.data?.currency ?? 'XAF'} itemLabel={ticket ? `${ticket.name} × ${quantity}` : null} submitLabel="Payer et créer la commande" isSubmitting={createOrder.isPending} disabled={!ticket?.available} onSubmit={submit} /></View> : null}
+        {pending && !expired && !pollingTimedOut ? <Status color="#F59E0B" title="Paiement en attente" detail={`Validez le paiement sur votre téléphone en composant votre code secret.${secondsLeft === null ? '' : ` Réservation valable encore ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}.`}${waitedSeconds >= 60 ? ' Sans validation, l’opération sera annulée automatiquement au bout de 10 minutes.' : ''}`} /> : null}
+        {refundRequired ? <View>
+          <Status color="#B45309" title="Paiement reçu, place indisponible" detail="Votre paiement a bien été reçu, mais la place n’était plus disponible au moment de la confirmation. Aucun billet n’a été émis. Contactez l’assistance pour le remboursement." />
+          <View className="mt-3"><Button label="Contacter l’assistance" onPress={() => router.push('/(profile)/support')} /></View>
+        </View> : null}
+        {orderQuery.isError && !pollingTimedOut && !refundRequired ? <Status color={colors.primary} title="Vérification interrompue" detail="Le statut du paiement n’a pas pu être vérifié. Réessayez dans un instant." /> : null}
         {(order?.status === 'PAID' || order?.status === 'ISSUED') ? <Status color="#22C55E" title="Commande confirmée" detail="La confirmation provient du backend." /> : null}
-        {failed ? <View><Status color="#EF4444" title="Paiement échoué" detail="Aucun billet valide ne sera émis." /><View className="mt-3"><Button label="Réessayer" onPress={resetOrder} /></View></View> : null}
-        {expired || pollingTimedOut ? <View><Status color="#EF4444" title={pollingTimedOut ? 'Confirmation trop longue' : 'Commande expirée'} detail={pollingTimedOut ? 'Le paiement n’est pas encore confirmé. Vérifiez votre opération puis réessayez.' : 'La réservation serveur a expiré. Rechargez les disponibilités.'} /><View className="mt-3"><Button label="Réessayer" onPress={resetOrder} /></View></View> : null}
+        {failed ? <View><Status color={colors.primary} title="Paiement échoué" detail="Aucun billet valide ne sera émis." /><View className="mt-3"><Button label="Réessayer" onPress={resetOrder} /></View></View> : null}
+        {pollingTimedOut && !expired ? <View>
+          <Status color="#F59E0B" title="Paiement en attente de confirmation" detail="Votre opérateur n’a pas encore confirmé. Si vous avez validé le paiement, votre billet apparaîtra dans « Mes billets » dès la confirmation." />
+          <View className="mt-3 flex-row gap-3">
+            <View className="flex-1"><Button label="Vérifier à nouveau" onPress={checkAgain} isLoading={orderQuery.isFetching} /></View>
+            <View className="flex-1"><Button label="Fermer" variant="outline" onPress={() => router.back()} /></View>
+          </View>
+        </View> : null}
+        {expired ? <View><Status color={colors.primary} title="Commande expirée" detail="La réservation serveur a expiré. Rechargez les disponibilités." /><View className="mt-3"><Button label="Réessayer" onPress={resetOrder} /></View></View> : null}
         <Text className="mt-3 text-center text-xs" style={{ color: colors.textMuted }}>Le montant final et le statut sont toujours déterminés par le serveur.</Text>
       </ScrollView>
     </SafeScreen>

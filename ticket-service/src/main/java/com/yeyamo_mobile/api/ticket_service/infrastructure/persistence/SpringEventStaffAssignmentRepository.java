@@ -13,6 +13,9 @@ import java.util.UUID;
 
 @Repository
 public interface SpringEventStaffAssignmentRepository extends JpaRepository<EventStaffAssignmentEntity, UUID> {
+
+    /** Les affectations d'un compte, pour la liste « Controle des billets ». */
+    List<EventStaffAssignmentEntity> findByUserIdOrderByCreatedAtDesc(String userId);
     
     List<EventStaffAssignmentEntity> findByEventIdOrderByCreatedAtDesc(String eventId);
     

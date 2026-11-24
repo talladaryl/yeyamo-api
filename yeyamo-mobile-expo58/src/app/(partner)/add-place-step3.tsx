@@ -60,7 +60,7 @@ export default function AddPlaceStep3Screen() {
           {/* Icon Illustration */}
           <View className="items-center mb-6 mt-4">
             <View className="w-24 h-24 bg-[#EF4444]/20 rounded-full items-center justify-center mb-4">
-              <Icon library="ionicons" name="call" size={48} color="#EF4444" />
+              <Icon library="ionicons" name="call" size={48} color={colors.primary} />
             </View>
           </View>
 

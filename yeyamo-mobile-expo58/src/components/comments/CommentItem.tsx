@@ -22,7 +22,14 @@ export function CommentItem({ comment, onReply, onLike, onShowReplies }: Comment
   const authorName = comment.user.display_name?.trim() || 'Utilisateur';
   return (
     <View className="flex-row gap-3 px-4 py-3">
-      <Avatar uri={comment.user.avatar_url} displayName={comment.user.display_name} size={36} />
+      <Avatar
+        uri={comment.user.avatar_url}
+        displayName={comment.user.display_name}
+        size={36}
+        // Le commentaire reste lisible -- il appartient a la conversation des
+        // autres -- mais plus rien n'y designe une personne joignable.
+        muted={(comment.user.account_state ?? 'ACTIVE') !== 'ACTIVE'}
+      />
       <View className="flex-1">
         <View className="mb-1 flex-row items-center gap-1">
           <Text className="text-sm font-semibold" style={{ color: colors.text }}>{authorName}</Text>

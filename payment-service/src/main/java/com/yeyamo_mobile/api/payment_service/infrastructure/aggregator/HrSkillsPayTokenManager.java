@@ -51,6 +51,25 @@ public class HrSkillsPayTokenManager {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Jette le jeton en cache, pour qu'un appel suivant en demande un neuf.
+     *
+     * <p>Appelee quand l'agregateur repond {@code 401 INVALID_TRANSACTION_TOKEN}
+     * ou {@code MISSING_TRANSACTION_TOKEN} : le jeton est peut-etre revoque
+     * avant son echeance annoncee, et la marge de securite ne suffit alors
+     * pas. Le jeton lui-meme n'est jamais journalise.</p>
+     */
+    public void invalidateToken() {
+        lock.lock();
+        try {
+            cachedToken = null;
+            tokenExpiresAt = Instant.EPOCH;
+        } finally {
+            lock.unlock();
+        }
+        log.info("event=HRSKILLS_TOKEN_INVALIDATED (refus de l'agregateur, un jeton neuf sera demande)");
+    }
+
     public String getTransactionToken() {
         Instant now = Instant.now();
         if (cachedToken != null && tokenExpiresAt.isAfter(now.plusSeconds(SAFETY_BUFFER_SECONDS))) {

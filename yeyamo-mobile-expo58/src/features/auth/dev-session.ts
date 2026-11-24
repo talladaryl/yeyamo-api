@@ -16,7 +16,7 @@ import { useAuthStore } from './auth.store';
 export async function clearLocalDevelopmentSession(queryClient: QueryClient): Promise<void> {
   if (typeof __DEV__ === 'undefined' || !__DEV__) return;
 
-  console.info('DEV_FORCE_CLEAN_SESSION_START');
+  if (__DEV__) console.info('DEV_FORCE_CLEAN_SESSION_START');
   reverbClient.disconnect();
   await Promise.all([
     secureStore.remove(secureStore.KEYS.AUTH_TOKEN),
@@ -33,5 +33,5 @@ export async function clearLocalDevelopmentSession(queryClient: QueryClient): Pr
   useInterestsStore.getState().reset();
   useChatStore.getState().reset();
   queryClient.clear();
-  console.info('DEV_FORCE_CLEAN_SESSION_DONE');
+  if (__DEV__) console.info('DEV_FORCE_CLEAN_SESSION_DONE');
 }

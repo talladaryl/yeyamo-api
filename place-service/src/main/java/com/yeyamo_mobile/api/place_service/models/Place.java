@@ -109,6 +109,24 @@ public class Place {
     @Column(nullable = false)
     private boolean verified;
 
+    /**
+     * Le partenaire qui a signale ce lieu depuis son evenement, s'il y en a un.
+     * Signaler n'est pas posseder : {@link #claimed} reste faux.
+     */
+    @Column(name = "proposed_by_partner_id")
+    private UUID proposedByPartnerId;
+
+    /**
+     * Faux pour un lieu propose et non encore revendique par son exploitant. Vrai
+     * par defaut, pour que les lieux existants gardent leur comportement.
+     */
+    @Column(nullable = false)
+    private boolean claimed = true;
+
+    /** D'ou vient ce lieu : {@code PARTNER_EVENT}, {@code ADMIN}, {@code SUGGESTION}, {@code IMPORT}. */
+    @Column(length = 40)
+    private String source;
+
     @OneToMany(mappedBy = "place", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PlaceMedia> media = new ArrayList<>();
 

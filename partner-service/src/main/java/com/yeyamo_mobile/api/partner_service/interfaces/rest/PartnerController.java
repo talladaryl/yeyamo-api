@@ -26,7 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.yeyamo_mobile.api.partner_service.application.PartnerService;
+import com.yeyamo_mobile.api.partner_service.domain.model.DocumentSide;
 import com.yeyamo_mobile.api.partner_service.domain.model.DocumentType;
+import com.yeyamo_mobile.api.partner_service.domain.model.IdentityDocumentKind;
 import com.yeyamo_mobile.api.partner_service.domain.model.Partner;
 
 import jakarta.validation.Valid;
@@ -72,13 +74,15 @@ public class PartnerController {
 
     @PostMapping(value = "/me/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentResponse> upload(@RequestParam DocumentType type,
+            @RequestParam(required = false) IdentityDocumentKind identityKind,
+            @RequestParam(required = false) DocumentSide side,
             @RequestPart("file") MultipartFile file, Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) throws IOException {
         byte[] content = file.getBytes();
-        uploadPolicy.validate(file.getContentType(), content);
-        String filename = uploadPolicy.safeFilename(file.getOriginalFilename());
+        String contentType = uploadPolicy.validate(file.getContentType(), content);
+        String filename = uploadPolicy.generatedFilename(contentType);
         return ResponseEntity.status(HttpStatus.CREATED).body(DocumentResponse.from(service.addDocument(
-                authentication.getName(), type, filename, file.getContentType(), content.length,
+                authentication.getName(), type, identityKind, side, filename, contentType, content.length,
                 new ByteArrayInputStream(content), correlationId)));
     }
 

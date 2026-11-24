@@ -102,6 +102,52 @@ public class EventPublisher {
         }
     }
 
+    /**
+     * Annonce a place-service qu'un partenaire signale un lieu qui n'existe pas encore.
+     *
+     * <p>Passe par l'outbox : ecrit dans la meme transaction que l'evenement, donc
+     * jamais publie pour un evenement qui n'a pas ete enregistre, et jamais perdu.</p>
+     */
+    public void publishPlaceProposed(Event event, com.yeyamo_mobile.api.event_service.dto.ProposedPlaceRequest proposal,
+            String correlationId, String actorId) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("eventId", event.getId().toString());
+        payload.put("partnerId", event.getPartnerId() == null ? null : event.getPartnerId().toString());
+        payload.put("ownerUserId", event.getOwnerUserId());
+        payload.put("name", proposal.name());
+        payload.put("address", proposal.address());
+        payload.put("city", proposal.city());
+        payload.put("countryCode", event.getGeography() == null ? null : event.getGeography().getCountryCode());
+        payload.put("latitude", proposal.latitude());
+        payload.put("longitude", proposal.longitude());
+        payload.put("categoryId", proposal.categoryId());
+        payload.put("occurredAt", java.time.Instant.now().toString());
+
+        java.util.Map<String, Object> envelope = new java.util.LinkedHashMap<>();
+        java.util.UUID eventId = java.util.UUID.randomUUID();
+        java.time.Instant now = java.time.Instant.now();
+        envelope.put("eventId", eventId.toString());
+        envelope.put("eventType", "event.place_proposed");
+        envelope.put("eventVersion", 1);
+        envelope.put("occurredAt", now.toString());
+        envelope.put("producer", "event-service");
+        envelope.put("correlationId", correlationId);
+        envelope.put("actorId", actorId);
+        envelope.put("payload", payload);
+        try {
+            EventOutboxMessage message = new EventOutboxMessage();
+            message.setId(eventId);
+            message.setAggregateId(event.getId().toString());
+            message.setEventType("event.place_proposed");
+            message.setPayload(objectMapper.writeValueAsString(envelope));
+            message.setOccurredAt(now);
+            repository.save(message);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Impossible de serialiser la proposition de lieu " + event.getId(),
+                    exception);
+        }
+    }
+
     private void publish(String eventType, Event event, String correlationId, String actorId) {
         DomainEvent domainEvent = DomainEvent.of(eventType, toPayload(event), correlationId, actorId);
         try {

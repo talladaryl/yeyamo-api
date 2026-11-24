@@ -2,6 +2,7 @@ package com.yeyamo_mobile.api.ticket_service.interfaces.rest;
 
 import com.yeyamo_mobile.api.ticket_service.application.*;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.*;
+import com.yeyamo_mobile.api.ticket_service.partner.PartnerStatusGuard;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,14 +28,20 @@ public class UserTicketController {
     private final InventoryService inventoryService;
     private final OrderService orderService;
     private final TicketIssuanceService ticketIssuanceService;
+    private final TicketManagementService ticketManagement;
+    private final PartnerStatusGuard partnerStatus;
     
     public UserTicketController(
             InventoryService inventoryService,
             OrderService orderService,
-            TicketIssuanceService ticketIssuanceService) {
+            TicketIssuanceService ticketIssuanceService,
+            TicketManagementService ticketManagement,
+            PartnerStatusGuard partnerStatus) {
         this.inventoryService = inventoryService;
         this.orderService = orderService;
         this.ticketIssuanceService = ticketIssuanceService;
+        this.ticketManagement = ticketManagement;
+        this.partnerStatus = partnerStatus;
     }
     
     @PostMapping("/hold")
@@ -46,6 +53,8 @@ public class UserTicketController {
         
         String userId = auth.getName();
         
+        // Aucune nouvelle vente pour un partenaire suspendu, meme depuis une page deja ouverte.
+        partnerStatus.requireSellable(ticketManagement.configurationForEvent(request.eventId()).getPartnerId());
         TicketHoldEntity hold = inventoryService.createHold(
             new InventoryService.CreateHoldRequest(
                 userId,

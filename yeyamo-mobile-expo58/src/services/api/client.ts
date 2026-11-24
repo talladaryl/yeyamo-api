@@ -129,8 +129,19 @@ function isPublicRequest(config: InternalAxiosRequestConfig): boolean {
       '/auth/password/reset',
       '/auth/oauth/google',
       '/auth/oauth/apple',
-      '/auth/oauth/microsoft',
     ]).has(url);
+}
+
+/**
+ * Le code metier d'un corps d'erreur, quand il y en a un.
+ *
+ * <p>Volontairement independant de `normalizeApiError` : l'intercepteur tourne
+ * **avant** la normalisation, sur le corps brut.</p>
+ */
+function readErrorCode(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
+  const code = (body as { code?: unknown }).code;
+  return typeof code === 'string' && code.trim() ? code.trim() : undefined;
 }
 
 function bearerFrom(config: InternalAxiosRequestConfig): string | null {
@@ -230,6 +241,14 @@ apiClient.interceptors.response.use(
     if (request) traceBusinessHttp(request, 'HTTP_BUSINESS_ERROR', error.response?.status, error.response?.data);
     const isAuthenticationRequest = request ? isPublicRequest(request) : false;
 
+    // `TOKEN_REFRESH_REQUIRED` arrive en 401 avec un jeton qui n'est pas
+    // expire : booking-service et ticket-service le renvoient quand le jeton
+    // est valide mais porte des revendications perimees -- en pratique, un
+    // `country` absent d'un jeton emis avant son introduction
+    // (BookingApplicationService.java:444, TicketApiExceptionHandler.java:16).
+    // Il faut donc un rafraichissement, pas une deconnexion.
+    const staleClaims = readErrorCode(error.response?.data) === 'TOKEN_REFRESH_REQUIRED';
+
     if (error.response?.status === 401 && request && !request._retry && !isAuthenticationRequest) {
       const [sessionMode, accessToken, refreshToken] = await Promise.all([
         secureStore.get(secureStore.KEYS.SESSION_MODE),
@@ -249,7 +268,10 @@ apiClient.interceptors.response.use(
         return apiClient.request(request);
       }
 
-      if (!isAccessTokenExpired(accessToken)) {
+      // Un 401 sur un jeton encore valide est terminal : le serveur a revoque
+      // la session. Sauf quand il dit explicitement que les revendications sont
+      // perimees -- la, un rafraichissement les renouvelle.
+      if (!isAccessTokenExpired(accessToken) && !staleClaims) {
         await handleTerminalAuthenticationFailure();
         return Promise.reject(error);
       }

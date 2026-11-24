@@ -36,7 +36,12 @@ export function MessageBubble({ message, isOwnMessage, showSender = false, onRep
   return (
     <View className={`mb-3 flex-row items-end gap-2 ${isOwnMessage ? 'self-end' : 'self-start'}`}>
       {!isOwnMessage && showSender ? (
-        <Avatar uri={message.sender.avatar_url} displayName={message.sender.display_name} size={28} />
+        <Avatar
+          uri={message.sender.avatar_url}
+          displayName={message.sender.display_name}
+          size={28}
+          muted={(message.sender.account_state ?? 'ACTIVE') !== 'ACTIVE'}
+        />
       ) : null}
       <View className="max-w-[78%]">
         {!isOwnMessage && showSender ? (

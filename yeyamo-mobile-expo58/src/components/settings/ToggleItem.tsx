@@ -27,7 +27,7 @@ export function ToggleItem({
         <View className="flex-row items-center flex-1">
           {icon && (
             <View className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
-              <Ionicons name={icon} size={20} color="#EF4444" />
+              <Ionicons name={icon} size={20} color={colors.primary} />
             </View>
           )}
           <View className="flex-1">

@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +32,17 @@ public class TicketInventoryService {
     private final RedissonClient redissonClient;
     
     private static final int LOCK_TIMEOUT_SECONDS = 5;
-    private static final int HOLD_TTL_MINUTES = 10;
+    /**
+     * 15 minutes, configurable (X7 §3.6).
+     *
+     * <p>Etait une constante a 10 minutes, soit exactement le delai au bout
+     * duquel l'operateur Mobile Money abandonne : la place etait rendue au
+     * moment meme ou le paiement echouait, sans marge de saisie. Meme valeur et
+     * meme propriete que {@code InventoryService}, pour que les deux chemins
+     * ne divergent pas.</p>
+     */
+    @Value("${yeyamo.tickets.hold-ttl-minutes:15}")
+    private int holdTtlMinutes;
     
     /**
      * Create a temporary hold on tickets with distributed lock
@@ -81,7 +92,7 @@ public class TicketInventoryService {
                 ticketTypeRepository.save(ticketType);
                 
                 // Create hold
-                Instant expiresAt = Instant.now().plus(HOLD_TTL_MINUTES, ChronoUnit.MINUTES);
+                Instant expiresAt = Instant.now().plus(holdTtlMinutes, ChronoUnit.MINUTES);
                 TicketHold hold = TicketHold.builder()
                         .userId(userId)
                         .eventId(eventId)

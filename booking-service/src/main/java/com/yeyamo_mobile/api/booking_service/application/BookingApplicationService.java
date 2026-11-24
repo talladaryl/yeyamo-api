@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.yeyamo_mobile.api.booking_service.partner.PartnerStatusGuard;
 import org.springframework.transaction.annotation.Transactional;
 import com.yeyamo_mobile.api.booking_service.application.BookingDtos.*;
 import com.yeyamo_mobile.api.booking_service.application.port.BookingOutboxPort;
@@ -18,10 +19,14 @@ import com.yeyamo_mobile.shared.country.CountryConfigClient.CountryFeature;
 @Service
 public class BookingApplicationService {
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(BookingApplicationService.class);
+
     public static final String BOOKING_EVENTS = "booking.events", PAYMENT_COMMANDS = "payment.commands";
     private static final Set<String> MOBILE_MONEY_OPERATORS = Set.of("mtn", "orange", "moov", "airtel", "mpesa", "wave", "free", "tmoney", "afrimoney");
 
     private final ActivitySlotRepository slots;
+    private final PartnerStatusGuard partnerStatus;
     private final BookingRepository bookings;
     private final PaymentSagaRepository sagas;
     private final CommandReceiptRepository receipts;
@@ -41,7 +46,7 @@ public class BookingApplicationService {
             BookingOutboxPort o,
             BookingReferenceGenerator ref
     ) {
-        this(s, b, g, r, h, o, ref, null, null, null);
+        this(s, b, g, r, h, o, ref, null, null, null, null);
     }
 
     public BookingApplicationService(
@@ -54,14 +59,14 @@ public class BookingApplicationService {
             BookingReferenceGenerator ref,
             PlaceReadModelRepository placeReadModelRepository
     ) {
-        this(s, b, g, r, h, o, ref, null, placeReadModelRepository, null);
+        this(s, b, g, r, h, o, ref, null, placeReadModelRepository, null, null);
     }
 
     public BookingApplicationService(
             ActivitySlotRepository s, BookingRepository b, PaymentSagaRepository g, CommandReceiptRepository r,
             BookingHistoryRepository h, BookingOutboxPort o, BookingReferenceGenerator ref,
             CountryConfigClient countries, PlaceReadModelRepository placeReadModelRepository) {
-        this(s, b, g, r, h, o, ref, countries, placeReadModelRepository, null);
+        this(s, b, g, r, h, o, ref, countries, placeReadModelRepository, null, null);
     }
 
     @Autowired
@@ -75,8 +80,10 @@ public class BookingApplicationService {
             BookingReferenceGenerator ref,
             @Autowired(required = false) CountryConfigClient countries,
             @Autowired(required = false) PlaceReadModelRepository placeReadModelRepository,
-            @Autowired(required = false) ExperienceCatalogClient experienceCatalog
+            @Autowired(required = false) ExperienceCatalogClient experienceCatalog,
+            @Autowired(required = false) PartnerStatusGuard partnerStatus
     ) {
+        this.partnerStatus = partnerStatus;
         this.slots = s;
         this.bookings = b;
         this.sagas = g;
@@ -169,15 +176,15 @@ public class BookingApplicationService {
 
     @Transactional(readOnly = true)
     public List<SlotView> availability(String activity) {
-        return slots.findBookableByActivityId(activity, Instant.now()).stream().map(this::slotView).toList();
+        return slots.findVisibleByActivityId(activity, Instant.now()).stream().map(this::slotView).toList();
     }
 
     @Transactional(readOnly = true)
     public Page<SlotView> listActivities(UUID placeId, Pageable pageable) {
         if (placeId != null) {
-            return slots.findBookableByPlaceIdAfter(placeId, Instant.now(), pageable).map(this::slotView);
+            return slots.findVisibleByPlaceIdAfter(placeId, Instant.now(), pageable).map(this::slotView);
         }
-        return slots.findBookableAfter(Instant.now(), pageable).map(this::slotView);
+        return slots.findVisibleAfter(Instant.now(), pageable).map(this::slotView);
     }
 
     @Transactional
@@ -191,6 +198,8 @@ public class BookingApplicationService {
         var replay = receipts.findByKeyAndUserIdAndOperation(key, user, operation);
         if (replay.isPresent()) return bookingView(replay.get().getBooking());
         var slot = slots.findLocked(c.slotId()).orElseThrow(() -> new NoSuchElementException("Slot not found"));
+        // Aucune nouvelle reservation chez un partenaire suspendu, meme depuis une page deja ouverte.
+        if (partnerStatus != null) partnerStatus.requireSellableOwner(slot.getOwnerUserId());
         validate(slot.getCountryCode(), CountryFeature.BOOKING);
         String operator = null;
         String phoneNumber = null;
@@ -281,6 +290,17 @@ public class BookingApplicationService {
             sagas.save(saga);
             bookings.save(booking);
             history.save(new BookingHistoryEntity(bookingId, "payment-service", "LATE_PAYMENT_AUTHORIZED_NO_AUTO_REFUND", "Cancelled bookings require manual refund review"));
+            // L'argent est pris, mais la capacite du creneau a ete rendue : la
+            // reservation n'est pas confirmee. Remboursement manuel en V1.
+            // Aucun numero de telephone dans cette trace.
+            log.error("event=BOOKING_PAYMENT_WITHOUT_SLOT bookingId={} paymentId={} quantity={} "
+                    + "amount={} {} correlationId={} action=MANUAL_REFUND_REQUIRED",
+                    bookingId, paymentId, booking.getQuantity(), booking.getTotalAmount(),
+                    booking.getCurrency(), correlation);
+            outbox.append(BOOKING_EVENTS, "booking.refund_required", bookingId.toString(), correlation,
+                    Map.of("sourceType", "BOOKING", "sourceId", bookingId, "paymentId", paymentId,
+                            "amount", booking.getTotalAmount(), "currency", booking.getCurrency(),
+                            "reason", "SLOT_CAPACITY_RELEASED"));
             return;
         }
         if (booking.getStatus() != BookingStatus.PENDING) return;

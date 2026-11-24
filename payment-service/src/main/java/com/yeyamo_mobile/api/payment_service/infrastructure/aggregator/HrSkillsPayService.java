@@ -24,6 +24,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.payment_service.application.port.PaymentOutboxPort;
 import com.yeyamo_mobile.api.payment_service.domain.PaymentAttemptStatus;
+import com.yeyamo_mobile.api.payment_service.domain.MobileMoneyPhoneNumber;
+import com.yeyamo_mobile.api.payment_service.application.AggregatorStatusApplier;
 import com.yeyamo_mobile.api.payment_service.domain.PaymentException;
 import com.yeyamo_mobile.api.payment_service.infrastructure.persistence.PaymentAttemptEntity;
 import com.yeyamo_mobile.api.payment_service.infrastructure.persistence.PaymentAttemptRepository;
@@ -38,6 +40,8 @@ public class HrSkillsPayService {
     private final HrSkillsPayProperties properties;
     private final ObjectMapper objectMapper;
     private final PaymentOutboxPort outbox;
+    /** Decide des changements d'etat, a partir d'un statut relu (X7 §3.3). */
+    private final AggregatorStatusApplier statusApplier;
     private final String selectedProvider;
 
     @Autowired
@@ -47,12 +51,14 @@ public class HrSkillsPayService {
             HrSkillsPayProperties properties,
             ObjectMapper objectMapper,
             PaymentOutboxPort outbox,
+            AggregatorStatusApplier statusApplier,
             @Value("${payment.provider.name:}") String selectedProvider) {
         this.client = client;
         this.attemptRepository = attemptRepository;
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.outbox = outbox;
+        this.statusApplier = statusApplier;
         this.selectedProvider = selectedProvider;
     }
 
@@ -83,8 +89,10 @@ public class HrSkillsPayService {
         // Si des champs requis sont absents du contrat producteur
         if (operator == null || country == null || phoneNumber == null) {
             String gapMessage = String.format(
-                    "CONTRACT_GAP_MISSING_PAYMENT_DETAILS: producer '%s' payload does not provide required cash-in fields (operator=%s, country=%s, phone_number=%s)",
-                    sourceService, operator, country, phoneNumber);
+                    "CONTRACT_GAP_MISSING_PAYMENT_DETAILS: producer '%s' payload does not provide required "
+                            + "cash-in fields (operator=%s, country=%s, phone_number=%s)",
+                    sourceService, operator, country,
+                    phoneNumber == null ? "[ABSENT]" : MobileMoneyPhoneNumber.mask(phoneNumber));
             log.warn(gapMessage);
 
             // Publication immédiate de l'échec vers le topic de retour
@@ -100,13 +108,28 @@ public class HrSkillsPayService {
             return null;
         }
 
+        // Normalisation du numero avant tout appel (X7). L'agregateur attend
+        // `2376XXXXXXXX` ; une saisie `691234567`, `0691234567` ou
+        // `+237 69 12 34 56 7` est la meme chose. Un numero mal forme echoue
+        // ici, avec son propre code, plutot que de partir chez l'agregateur
+        // pour en revenir avec un message qu'on ne peut pas traduire.
+        String normalizedPhone;
+        try {
+            normalizedPhone = MobileMoneyPhoneNumber.normalize(country, phoneNumber);
+        } catch (PaymentException invalidPhone) {
+            log.warn("event=PAYMENT_PHONE_INVALID sourceType={} sourceId={} phone={}",
+                    sourceType, sourceId, MobileMoneyPhoneNumber.mask(phoneNumber));
+            publishPaymentFailed(sourceType, sourceId, correlationId, invalidPhone.getCode());
+            return null;
+        }
+
         // Vérification de réutilisation de clé d'idempotence pour un même paiement logique
         Optional<PaymentAttemptEntity> existingOpt = attemptRepository.findByIdempotencyKey(idempotencyKey);
         String cashInKey = existingOpt.map(PaymentAttemptEntity::getIdempotencyKey).orElse(idempotencyKey);
 
         CashInResponse response;
         try {
-            CashInRequest request = new CashInRequest(operator, country, phoneNumber, amount, currency, cashInKey);
+            CashInRequest request = new CashInRequest(operator, country, normalizedPhone, amount, currency, cashInKey);
             response = client.initiateCashIn(request);
         } catch (Exception ex) {
             log.error("Immediate failure during HR-Skills Pay Cash-In initiation: {}", ex.getMessage());
@@ -121,55 +144,66 @@ public class HrSkillsPayService {
         return attemptRepository.save(attempt);
     }
 
+    /**
+     * Traite un webhook de l'agregateur.
+     *
+     * <p><strong>Le corps n'est pas la source de verite.</strong> Sa forme
+     * n'est pas decrite par la documentation, et il arrive par un canal
+     * public : seuls la <strong>reference</strong> et le type d'evenement en
+     * sont extraits. L'etat vient ensuite d'une relecture authentifiee
+     * ({@code readStatus}), appliquee par {@link AggregatorStatusApplier}.</p>
+     *
+     * <p>Auparavant, ce code lisait {@code status} et {@code event} du corps et
+     * en deduisait directement l'etat : un corps forge avec une signature
+     * valide — secret fuite, rejeu modifie — pouvait donc confirmer un paiement
+     * jamais encaisse. La signature protege l'integrite, pas la veracite.</p>
+     *
+     * <p>Les quatre evenements documentes sont {@code payment.succeeded},
+     * {@code payment.failed}, {@code payment.hold} et
+     * {@code payment.refunded}. Ils ne servent qu'a dire « regarde ce paiement
+     * maintenant » : la reconciliation fait la meme chose sans eux.</p>
+     */
     @Transactional
     public void processWebhook(byte[] rawBody, String signatureHeader) throws Exception {
         verifyHmacSignature(rawBody, signatureHeader);
 
         JsonNode root = objectMapper.readTree(rawBody);
-        String reference = text(root, "reference");
+        // `data.reference` d'abord, comme la reponse d'initiation documentee
+        // (§3), puis la racine.
+        JsonNode payload = root.has("data") && root.get("data").isObject() ? root.get("data") : root;
+        String reference = text(payload, "reference");
+        if (reference == null || reference.isBlank()) {
+            reference = text(root, "reference");
+        }
         if (reference == null || reference.isBlank()) {
             throw new PaymentException("INVALID_WEBHOOK_PAYLOAD", "Missing reference in webhook payload");
         }
 
-        PaymentAttemptEntity attempt = attemptRepository.findByReference(reference)
-                .orElseThrow(() -> new PaymentException("PAYMENT_NOT_FOUND", "No payment attempt found for reference " + reference));
+        String eventType = text(root, "event");
+        if (eventType == null) eventType = text(root, "type");
 
-        // Règle d'idempotence stricte : ne pas republier si déjà traité
-        if (attempt.getStatus() == PaymentAttemptStatus.SUCCESS || attempt.getStatus() == PaymentAttemptStatus.FAILED) {
-            log.info("Ignoring duplicate webhook for reference {} already in state {}", reference, attempt.getStatus());
+        // `reference` est reaffectee plus haut : une copie finale pour la lambda.
+        final String paymentReference = reference;
+        PaymentAttemptEntity attempt = attemptRepository.findByReference(paymentReference)
+                .orElseThrow(() -> new PaymentException("PAYMENT_NOT_FOUND",
+                        "No payment attempt found for reference " + paymentReference));
+
+        // Rejeu d'un etat terminal : rien a faire, et on repond 200 — un
+        // webhook rejoue ne doit pas faire reessayer l'agregateur. Le
+        // remboursement est la seule suite possible, et il passe par
+        // l'applicateur ci-dessous.
+        if (attempt.isTerminal() && !"payment.refunded".equalsIgnoreCase(String.valueOf(eventType))) {
+            log.info("event=WEBHOOK_IGNORED_TERMINAL reference={} state={} eventType={}",
+                    paymentReference, attempt.getStatus(), eventType == null ? "-" : eventType);
             return;
         }
 
-        String eventType = text(root, "event");
-        if (eventType == null) {
-            eventType = text(root, "type");
-        }
-        String status = text(root, "status");
-
-        if ("payment.succeeded".equalsIgnoreCase(eventType) || "SUCCESS".equalsIgnoreCase(status)) {
-            attempt.markSuccess();
-            attemptRepository.save(attempt);
-            publishPaymentAuthorized(attempt.getSourceService(), attempt.getSourceId(), reference, attempt.getAmount(), attempt.getCurrency());
-        } else if ("payment.failed".equalsIgnoreCase(eventType) || "FAILED".equalsIgnoreCase(status)) {
-            String failureReason = text(root, "message");
-            if (failureReason == null) {
-                failureReason = text(root, "reason");
-            }
-            if (failureReason == null) {
-                failureReason = "Payment rejected by aggregator";
-            }
-            attempt.markFailed(failureReason);
-            attemptRepository.save(attempt);
-            publishPaymentFailed(attempt.getSourceService(), attempt.getSourceId(), null, failureReason);
-        } else if ("payment.hold".equalsIgnoreCase(eventType) || "HOLD".equalsIgnoreCase(status)) {
-            // Traitement AML à part : log d'alerte sans validation/rejet automatique
-            String holdReason = text(root, "message");
-            if (holdReason == null) holdReason = "Transaction flagged by AML compliance";
-            attempt.markHold(holdReason);
-            attemptRepository.save(attempt);
-            log.error("AML ALERT - TRANSACTION HOLD: reference={}, sourceService={}, sourceId={}, amount={} {}, reason={}. Manual investigation required.",
-                    reference, attempt.getSourceService(), attempt.getSourceId(), attempt.getAmount(), attempt.getCurrency(), holdReason);
-        }
+        // La relecture decide. Le corps du webhook n'a servi qu'a nommer le
+        // paiement a regarder.
+        AggregatorStatusApplier.Outcome outcome =
+                statusApplier.apply(attempt, client.readStatus(paymentReference), null);
+        log.info("event=WEBHOOK_PROCESSED reference={} eventType={} outcome={}",
+                paymentReference, eventType == null ? "-" : eventType, outcome);
     }
 
     public void verifyHmacSignature(byte[] rawBody, String signatureHeader) {

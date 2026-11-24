@@ -272,7 +272,7 @@ export default function PostDetailScreen() {
             />
             {comment.length > 0 && (
               <TouchableOpacity onPress={handleComment}>
-                <Ionicons name="send" size={20} color="#EF4444" />
+                <Ionicons name="send" size={20} color={colors.primary} />
               </TouchableOpacity>
             )}
           </View>

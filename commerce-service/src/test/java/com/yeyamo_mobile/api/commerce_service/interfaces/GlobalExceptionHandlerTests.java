@@ -84,6 +84,19 @@ class GlobalExceptionHandlerTests {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
+    @Test
+    void staleTokenClaimsAnswer401WithTheRefreshCode() throws Exception {
+        // Le jeton est valide : il manque seulement la revendication `country`.
+        // Un 500 ne pouvait pas etre rattrape par le client HTTP du mobile, qui
+        // ne rafraichit que sur un 401 -- la personne restait bloquee sur
+        // l'achat d'une oeuvre. C'etait un `IllegalStateException` nu, donc le
+        // gestionnaire de dernier recours.
+        mockMvc.perform(get("/probe/stale-claims").header("X-Correlation-ID", "test-correlation"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("TOKEN_REFRESH_REQUIRED"))
+                .andExpect(jsonPath("$.correlationId").value("test-correlation"));
+    }
+
     @RestController
     static class ProbeController {
         record Payload(@NotBlank String name) { }
@@ -104,6 +117,17 @@ class GlobalExceptionHandlerTests {
         @GetMapping("/probe/denied")
         void denied() {
             throw new SecurityException("internal-secret");
+        }
+
+        /**
+         * Reproduit exactement ce que fait
+         * {@code ArtworkCommerceController.countryClaim} quand le jeton ne
+         * porte pas de revendication `country`.
+         */
+        @GetMapping("/probe/stale-claims")
+        void staleClaims() {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED, "TOKEN_REFRESH_REQUIRED");
         }
     }
 }

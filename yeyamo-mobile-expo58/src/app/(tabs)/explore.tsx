@@ -229,7 +229,7 @@ export default function ExploreHomeScreen() {
           {categoriesQuery.isLoading ? <View className="h-20 w-20 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : null}
           {categoriesQuery.isError ? (
             isServiceUnavailable(categoriesQuery.error)
-              ? <View className="mr-3 w-40 rounded-2xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}><Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>Cette section sera bientôt disponible.</Text></View>
+              ? <View className="mr-3 w-40 rounded-2xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}><Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>Cette section est momentanément indisponible.</Text></View>
               : <RetryRailItem label="Catégories indisponibles" onPress={() => void categoriesQuery.refetch()} />
           ) : null}
           {!categoriesQuery.isLoading && !categoriesQuery.isError && categories.length === 0 ? <EmptyRailItem label="Aucune catégorie disponible" /> : null}
@@ -473,7 +473,7 @@ function TrendRail({
       {isLoading && !showDiscovery && !showChildren ? <View className="h-24 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : null}
       {isError && !showDiscovery && !showChildren ? (
         unavailable
-          ? <RailFeedback label="Cette section sera bientôt disponible." />
+          ? <RailFeedback label="Cette section est momentanément indisponible." />
           : <RailFeedback label="Impossible de charger cette sélection" action="Réessayer" onPress={onRetry} />
       ) : null}
       {!isLoading && !isError && !showDiscovery && !showChildren ? <RailFeedback label="Aucun contenu disponible pour le moment" /> : null}

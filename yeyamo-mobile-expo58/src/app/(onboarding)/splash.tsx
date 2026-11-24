@@ -30,7 +30,7 @@ export default function SplashScreen() {
     };
 
     loadAnimation().catch((error) => {
-      console.error('Unable to load the Yeyamo logo animation.', error);
+      if (__DEV__) console.error('Unable to load the Yeyamo logo animation.', error);
     });
 
     const timer = setTimeout(continueToOnboarding, 30_000);

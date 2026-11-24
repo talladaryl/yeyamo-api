@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/Icon';
 import { TicketTypeCard } from '@/components/partner-dashboard/ticketing/TicketTypeCard';
 import { useEventTicketTypes, useTicketAnalytics } from '@/features/ticketing/useTicketing';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useV1Features } from '@/config/features';
 
 const money = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -13,6 +14,7 @@ export default function TicketsScreen() {
   const id = Array.isArray(params.id) ? params.id[0] ?? '' : params.id?.trim() ?? '';
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
+  const features = useV1Features();
   const typesQuery = useEventTicketTypes(id);
   const analyticsQuery = useTicketAnalytics(id);
   const analytics = analyticsQuery.data;
@@ -28,7 +30,7 @@ export default function TicketsScreen() {
   }
 
   if (typesQuery.isLoading && !typesQuery.data) {
-    return <SafeScreen><Header onBack={goBack} /><View className="flex-1 items-center justify-center"><ActivityIndicator color="#EF4444" /><Text className="mt-3" style={{ color: colors.textSecondary }}>Chargement de la billetterie…</Text></View></SafeScreen>;
+    return <SafeScreen><Header onBack={goBack} /><View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /><Text className="mt-3" style={{ color: colors.textSecondary }}>Chargement de la billetterie…</Text></View></SafeScreen>;
   }
 
   return (
@@ -53,10 +55,10 @@ export default function TicketsScreen() {
             <Text className="mb-3 mt-6 text-base font-extrabold" style={{ color: colors.text }}>Actions rapides</Text>
             <View className="mb-2 flex-row flex-wrap gap-3">
               <QuickAction icon="add-circle-outline" label="Créer un billet" onPress={() => route('ticket-create')} />
-              <QuickAction icon="receipt-outline" label="Commandes" onPress={() => route('ticket-orders')} />
+              {features.partnerTicketOrders ? <QuickAction icon="receipt-outline" label="Commandes" onPress={() => route('ticket-orders')} /> : null}
               <QuickAction icon="scan-outline" label="Scanner" onPress={() => route('ticket-scans')} />
               <QuickAction icon="people-outline" label="Équipe" onPress={() => route('staff')} />
-              <QuickAction icon="stats-chart-outline" label="Analytics" onPress={() => route('analytics')} />
+              {features.partnerEventAnalytics ? <QuickAction icon="stats-chart-outline" label="Analytics" onPress={() => route('analytics')} /> : null}
             </View>
             <Text className="mb-3 mt-4 text-base font-extrabold" style={{ color: colors.text }}>Types de billets</Text>
           </>
@@ -76,7 +78,7 @@ function Header({ onBack, eventId }: { onBack: () => void; eventId?: string }) {
 
 function State({ title, description, action, onPress }: { title: string; description: string; action?: string; onPress?: () => void }) {
   const colors = useThemeStore((state) => state.colors);
-  return <View className="items-center px-6 py-12"><Icon name="ticket-outline" size={36} color="#EF4444" /><Text className="mt-3 text-center font-bold" style={{ color: colors.text }}>{title}</Text><Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>{description}</Text>{action && onPress ? <TouchableOpacity onPress={onPress} className="mt-4 rounded-xl bg-[#EF4444] px-4 py-3"><Text className="font-bold text-white">{action}</Text></TouchableOpacity> : null}</View>;
+  return <View className="items-center px-6 py-12"><Icon name="ticket-outline" size={36} color={colors.primary} /><Text className="mt-3 text-center font-bold" style={{ color: colors.text }}>{title}</Text><Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>{description}</Text>{action && onPress ? <TouchableOpacity onPress={onPress} className="mt-4 rounded-xl bg-[#EF4444] px-4 py-3"><Text className="font-bold text-white">{action}</Text></TouchableOpacity> : null}</View>;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -85,5 +87,5 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function QuickAction({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
   const colors = useThemeStore((state) => state.colors);
-  return <TouchableOpacity onPress={onPress} className="w-[48%] flex-row items-center rounded-xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="h-9 w-9 items-center justify-center rounded-lg bg-[#FEE2E2]"><Icon name={icon} size={19} color="#EF4444" /></View><Text className="ml-2 flex-1 text-xs font-bold" style={{ color: colors.text }}>{label}</Text></TouchableOpacity>;
+  return <TouchableOpacity onPress={onPress} className="w-[48%] flex-row items-center rounded-xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="h-9 w-9 items-center justify-center rounded-lg bg-[#FEE2E2]"><Icon name={icon} size={19} color={colors.primary} /></View><Text className="ml-2 flex-1 text-xs font-bold" style={{ color: colors.text }}>{label}</Text></TouchableOpacity>;
 }

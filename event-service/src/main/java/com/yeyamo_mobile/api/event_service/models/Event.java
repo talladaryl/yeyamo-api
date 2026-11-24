@@ -8,6 +8,7 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import com.yeyamo_mobile.api.event_service.enums.EventStatus;
+import com.yeyamo_mobile.api.event_service.enums.OrganizerType;
 import com.yeyamo_mobile.api.event_service.enums.EventVisibility;
 import com.yeyamo_mobile.api.event_service.enums.SocialDistributionStatus;
 import com.yeyamo_mobile.shared.geography.GeographicFields;
@@ -113,8 +114,24 @@ public class Event {
     @Column(nullable = false, length = 50)
     private EventStatus status = EventStatus.PENDING;
 
-    @Column(nullable = false)
+    /**
+     * Facultative pour un evenement de partenaire : les quantites des types de
+     * billets suffisent. Obligatoire pour une sortie d'explorateur.
+     */
+    @Column
     private Integer capacity;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "organizer_type", nullable = false, length = 20)
+    private OrganizerType organizerType = OrganizerType.EXPLORER;
+
+    /**
+     * Renseigne seulement quand le partenaire a signale un lieu lui-meme. Nul pour un
+     * evenement dans un lieu deja connu de YeYamo.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "proposed_place_status", length = 20)
+    private com.yeyamo_mobile.api.event_service.enums.ProposedPlaceStatus proposedPlaceStatus;
 
     @Column(name = "registered_count", nullable = false)
     private Integer registeredCount = 0;
