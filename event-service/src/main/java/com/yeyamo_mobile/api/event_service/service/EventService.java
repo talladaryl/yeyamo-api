@@ -125,7 +125,7 @@ public class EventService {
     @Transactional(readOnly = true)
     public EventResponse getById(UUID id) {
         Event event = findEventOrThrow(id);
-        return EventResponse.from(event);
+        return respond(event);
     }
 
     @Transactional(readOnly = true)
@@ -138,7 +138,17 @@ public class EventService {
         if (!privileged && !isOwner(event, actor) && eventRepository.isHiddenByPartnerStatus(id)) {
             throw new ApiException("OFFER_UNAVAILABLE", "Cette offre n'est plus disponible", HttpStatus.NOT_FOUND);
         }
-        return EventResponse.from(event);
+        return respond(event);
+    }
+
+    /**
+     * La reponse d'un evenement, galerie comprise.
+     *
+     * <p>Une seule lecture de plus, et l'ecran du partenaire n'a plus besoin d'une
+     * seconde requete pour savoir quelles images il affiche ni dans quel ordre.</p>
+     */
+    private EventResponse respond(Event event) {
+        return EventResponse.from(event, gallery(event.getId()));
     }
 
     private boolean isOwner(Event event, String actor) {
@@ -184,7 +194,7 @@ public class EventService {
             if (existing != null) {
                 org.slf4j.LoggerFactory.getLogger(EventService.class).info(
                         "event=OUTING_CREATE_IDEMPOTENT_REPLAY outingId={} ownerId={} correlationId={}", existing.getId(), actorId, correlationId);
-                return EventResponse.from(existing);
+                return respond(existing);
             }
         }
         boolean partnerEvent = request.getOrganizerType() == OrganizerType.PARTNER;
@@ -278,7 +288,7 @@ public class EventService {
         org.slf4j.LoggerFactory.getLogger(EventService.class).info(
                 "event=OUTING_CREATED outingId={} ownerId={} status={} feedDistribution={} storyDistribution={} correlationId={}",
                 saved.getId(), actorId, saved.getStatus(), saved.getFeedDistributionStatus(), saved.getStoryDistributionStatus(), correlationId);
-        return EventResponse.from(saved);
+        return respond(saved);
     }
 
     public EventResponse update(UUID id, EventUpdateRequest request, String correlationId, String actorId) {
@@ -312,7 +322,7 @@ public class EventService {
             eventPublisher.publishPlaceProposed(saved, request.getProposedPlace(), correlationId, actorId);
         }
         eventPublisher.publishUpdated(saved, correlationId, actorId);
-        return EventResponse.from(saved);
+        return respond(saved);
     }
 
     public EventResponse updateStatus(UUID id, EventStatusRequest request, String correlationId, String actorId) {
@@ -336,7 +346,7 @@ public class EventService {
         }
 
         if (currentStatus == newStatus) {
-            return EventResponse.from(event);
+            return respond(event);
         }
 
         validateStatusTransition(currentStatus, newStatus);
@@ -360,7 +370,7 @@ public class EventService {
             default -> eventPublisher.publishUpdated(saved, correlationId, actorId);
         }
 
-        return EventResponse.from(saved);
+        return respond(saved);
     }
 
     public EventResponse register(UUID eventId, String userId) {
@@ -389,7 +399,7 @@ public class EventService {
         Event saved = eventRepository.save(event);
         eventPublisher.publishTargeted("event.registration.created", saved, recipients(saved.getOwnerUserId()), null,
                 userId, Map.of("registrationUserId", userId));
-        return EventResponse.from(saved);
+        return respond(saved);
     }
 
     public EventResponse unregister(UUID eventId, String userId) {
@@ -413,7 +423,7 @@ public class EventService {
         Event saved = eventRepository.save(event);
         eventPublisher.publishTargeted("event.registration.cancelled", saved, recipients(saved.getOwnerUserId()), null,
                 userId, Map.of("registrationUserId", userId));
-        return EventResponse.from(saved);
+        return respond(saved);
     }
 
     @Transactional(readOnly = true)
@@ -695,7 +705,7 @@ public class EventService {
         Event event = findEventForUpdateOrThrow(id);
         requirePartnerOwner(event, actorId);
         if (event.getStatus() == EventStatus.PUBLISHED) {
-            return EventResponse.from(event);
+            return respond(event);
         }
         java.util.List<String> missing = new java.util.ArrayList<>();
         var summary = ticketSummaries == null ? null : ticketSummaries.require(id);
@@ -721,7 +731,7 @@ public class EventService {
         event.setStatus(EventStatus.PUBLISHED);
         Event saved = eventRepository.save(event);
         eventPublisher.publishPublished(saved, correlationId, actorId);
-        return EventResponse.from(saved);
+        return respond(saved);
     }
 
     /** Retour en brouillon, impossible des qu'un billet a ete emis. */
@@ -735,7 +745,7 @@ public class EventService {
         }
         validateStatusTransition(event.getStatus(), EventStatus.DRAFT, true);
         event.setStatus(EventStatus.DRAFT);
-        return EventResponse.from(eventRepository.save(event));
+        return respond(eventRepository.save(event));
     }
 
     private void requirePartnerOwner(Event event, String actorId) {

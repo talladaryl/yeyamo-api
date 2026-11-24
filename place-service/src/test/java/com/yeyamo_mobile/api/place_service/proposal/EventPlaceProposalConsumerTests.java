@@ -20,7 +20,10 @@ import org.mockito.ArgumentCaptor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.place_service.enums.PlaceStatus;
+import com.yeyamo_mobile.api.place_service.models.City;
 import com.yeyamo_mobile.api.place_service.models.Place;
+import com.yeyamo_mobile.api.place_service.models.Region;
+import com.yeyamo_mobile.api.place_service.repository.PlaceCategoryRepository;
 import com.yeyamo_mobile.api.place_service.repository.PlaceRepository;
 
 /**
@@ -37,12 +40,19 @@ class EventPlaceProposalConsumerTests {
     private final PlaceRepository places = mock(PlaceRepository.class);
     private final PlaceEventProposalRepository proposals = mock(PlaceEventProposalRepository.class);
     private final PlaceProposalPublisher publisher = mock(PlaceProposalPublisher.class);
+    private final PlaceLocationResolver locations = mock(PlaceLocationResolver.class);
+    private final PlaceCategoryRepository categories = mock(PlaceCategoryRepository.class);
 
     private EventPlaceProposalConsumer consumer;
+    private City douala;
 
     @BeforeEach
     void setUp() {
-        consumer = new EventPlaceProposalConsumer(new ObjectMapper(), places, proposals, publisher);
+        consumer = new EventPlaceProposalConsumer(new ObjectMapper(), places, proposals, publisher,
+                locations, categories);
+        douala = city();
+        when(locations.resolve(any(), any(), any(), any())).thenReturn(java.util.Optional.of(douala));
+        when(categories.findById(any())).thenReturn(java.util.Optional.empty());
         when(places.save(any(Place.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(places.existsBySlug(anyString())).thenReturn(false);
         when(proposals.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -95,6 +105,10 @@ class EventPlaceProposalConsumerTests {
         assertThat(place.getProposedByPartnerId()).isEqualTo(PARTNER);
         assertThat(place.isVerified()).isFalse();
         assertThat(place.getSlug()).isEqualTo("bar-des-sports");
+        // region_id et city_id_uuid sont NOT NULL : sans ces deux lignes, l'insertion
+        // echouait et Kafka rejouait la proposition indefiniment.
+        assertThat(place.getCity()).isEqualTo(douala);
+        assertThat(place.getRegion()).isEqualTo(douala.getRegion());
         verify(publisher).validationRequested(eq(place), eq(List.of(EVENT)));
     }
 
@@ -146,6 +160,58 @@ class EventPlaceProposalConsumerTests {
         verify(proposals, never()).save(any());
     }
 
+    @Test
+    @DisplayName("Sans ville connue dans le pays, aucun lieu n'est cree et l'evenement est relache")
+    void withoutAnyCityTheProposalIsReleased() throws Exception {
+        when(locations.resolve(any(), any(), any(), any())).thenReturn(java.util.Optional.empty());
+
+        consumer.consume(proposal("Bar des Sports"));
+
+        verify(places, never()).save(any());
+        verify(proposals, never()).save(any());
+        verify(publisher, never()).validationRequested(any(), any());
+        // L'evenement cesse d'attendre : il garde son adresse et reste visible.
+        verify(publisher).unplaceable(EVENT);
+    }
+
+    @Test
+    @DisplayName("La categorie choisie par le partenaire est posee sur le lieu")
+    void chosenCategoryIsApplied() throws Exception {
+        com.yeyamo_mobile.api.place_service.models.PlaceCategory bar =
+                new com.yeyamo_mobile.api.place_service.models.PlaceCategory();
+        when(categories.findById(7L)).thenReturn(java.util.Optional.of(bar));
+
+        consumer.consume(proposalWithCategory("Bar des Sports", "7"));
+
+        ArgumentCaptor<Place> created = ArgumentCaptor.forClass(Place.class);
+        verify(places).save(created.capture());
+        assertThat(created.getValue().getCategory()).isEqualTo(bar);
+    }
+
+    @Test
+    @DisplayName("Une categorie illisible ne fait pas echouer la proposition")
+    void unreadableCategoryIsIgnored() throws Exception {
+        consumer.consume(proposalWithCategory("Bar des Sports", "pas-un-nombre"));
+
+        ArgumentCaptor<Place> created = ArgumentCaptor.forClass(Place.class);
+        verify(places).save(created.capture());
+        assertThat(created.getValue().getCategory()).isNull();
+    }
+
+    private static City city() {
+        Region region = new Region();
+        region.setId(1L);
+        region.setName("Littoral");
+        region.setCountryCode("CM");
+        City city = new City();
+        city.setId(UUID.fromString("99999999-9999-4999-8999-999999999999"));
+        city.setName("Douala");
+        city.setRegion(region);
+        city.setLatitude(LAT);
+        city.setLongitude(LNG);
+        return city;
+    }
+
     private static Place place(String name, PlaceStatus status, double latitude, double longitude) {
         Place place = new Place();
         place.setId(UUID.randomUUID());
@@ -154,6 +220,10 @@ class EventPlaceProposalConsumerTests {
         place.setLatitude(latitude);
         place.setLongitude(longitude);
         return place;
+    }
+
+    private static String proposalWithCategory(String name, String categoryId) {
+        return proposal(name).replace("\"name\":", "\"categoryId\":\"" + categoryId + "\",\"name\":");
     }
 
     private static String proposal(String name) {

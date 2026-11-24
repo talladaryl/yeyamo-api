@@ -30,6 +30,10 @@ interface BackendEvent {
     feedPostId?: string | null;
     storyId?: string | null;
   } | null;
+  organizerType?: 'EXPLORER' | 'PARTNER';
+  partnerId?: string | null;
+  proposedPlaceStatus?: 'PENDING' | 'MATCHED' | 'VALIDATED' | 'REJECTED' | null;
+  mediaIds?: string[];
 }
 
 export interface CreateEventInput {
@@ -81,6 +85,11 @@ function mapEvent(event: BackendEvent): Event {
     price: null,
     location: event.locationName ?? null,
     address: event.locationAddress ?? null,
+    latitude: event.locationLatitude ?? null,
+    longitude: event.locationLongitude ?? null,
+    organizer_type: event.organizerType,
+    partner_id: event.partnerId ?? null,
+    proposed_place_status: event.proposedPlaceStatus ?? null,
     created_at: event.createdAt ?? event.startAt,
     status: event.status,
     social_distribution: event.socialDistribution ? {

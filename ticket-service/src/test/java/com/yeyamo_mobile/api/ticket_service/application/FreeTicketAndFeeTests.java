@@ -157,6 +157,59 @@ class FreeTicketAndFeeTests {
         assertEquals(0, order.getServiceFee().signum());
     }
 
+    // ------------------------------------------------- moyen de paiement exige
+
+    @Test
+    @DisplayName("La requete accepte une commande sans operateur ni numero : c'est le billet gratuit")
+    void requestSchemaAllowsAnOrderWithoutPaymentDetails() {
+        try (jakarta.validation.ValidatorFactory factory =
+                jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var request = new com.yeyamo_mobile.api.ticket_service.interfaces.rest.UserTicketController
+                    .CreateOrderRequest(UUID.randomUUID(), null, null, null);
+            // Exiger ces deux champs dans le schema rendait le billet gratuit
+            // inatteignable : la requete etait refusee avant d'atteindre OrderService.
+            assertTrue(factory.getValidator().validate(request).isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("Un operateur mal ecrit reste refuse par le schema")
+    void requestSchemaStillRejectsAMalformedOperator() {
+        try (jakarta.validation.ValidatorFactory factory =
+                jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var request = new com.yeyamo_mobile.api.ticket_service.interfaces.rest.UserTicketController
+                    .CreateOrderRequest(UUID.randomUUID(), null, "western-union", "0690123456");
+            assertEquals(2, factory.getValidator().validate(request).size());
+        }
+    }
+
+    @Test
+    @DisplayName("Un billet payant sans operateur est refuse en 400, pas en erreur serveur")
+    void paidOrderWithoutOperatorIsRefusedByCode() {
+        type.setPrice(new BigDecimal("1000"));
+
+        OrderService.PaymentDetailsRequiredException refused = assertThrows(
+                OrderService.PaymentDetailsRequiredException.class,
+                () -> service.createOrder(new OrderService.CreateOrderRequest(
+                        hold.getId(), "user-1", null, null, null, "CM")));
+
+        assertEquals("PAYMENT_OPERATOR_REQUIRED", refused.getCode());
+        verify(issuance, never()).issueTickets(any());
+    }
+
+    @Test
+    @DisplayName("Un billet payant sans numero est refuse en 400")
+    void paidOrderWithoutPhoneIsRefusedByCode() {
+        type.setPrice(new BigDecimal("1000"));
+
+        OrderService.PaymentDetailsRequiredException refused = assertThrows(
+                OrderService.PaymentDetailsRequiredException.class,
+                () -> service.createOrder(new OrderService.CreateOrderRequest(
+                        hold.getId(), "user-1", null, "mtn", null, "CM")));
+
+        assertEquals("PAYMENT_PHONE_REQUIRED", refused.getCode());
+    }
+
     // --------------------------------------------------------------- barème
 
     @Test

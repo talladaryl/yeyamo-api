@@ -39,6 +39,15 @@ export default function EventTicketCheckoutScreen() {
   const order = orderQuery.data ?? createdOrder;
   const ticket = available.data?.tickets.find((item) => item.id === ticketId);
 
+  /**
+   * Un billet gratuit : aucun formulaire de paiement, aucun operateur, aucun numero.
+   *
+   * <p>Le prix affiche vient du serveur ; c'est lui qui decide du total. Quand ce
+   * total est nul, ticket-service emet les billets sur place et ne publie aucune
+   * demande de paiement — l'ecran n'a donc rien a demander.</p>
+   */
+  const free = (ticket?.price ?? 0) === 0;
+
   useEffect(() => {
     if (!order?.expiresAt || ['PAID', 'ISSUED'].includes(order.status)) return undefined;
     const update = () => setSecondsLeft(Math.max(0, Math.floor((new Date(order.expiresAt).getTime() - Date.now()) / 1000)));
@@ -116,19 +125,22 @@ export default function EventTicketCheckoutScreen() {
   useEffect(() => {
     if (order?.status !== 'PAID' && order?.status !== 'ISSUED') return;
     void queryClient.invalidateQueries({ queryKey: [...ticketingKeys.all, 'mine'] });
+    // Un billet gratuit est confirme sans attente : l'ecran l'affiche lui-meme,
+    // avec son lien vers « Mes billets ». Une alerte par-dessus serait de trop.
+    if (free) return;
     Alert.alert('Paiement confirmé', 'Votre billet est disponible dans « Mes billets ».', [
       { text: 'Plus tard', style: 'cancel' },
       { text: 'Voir mon billet', onPress: () => router.push('/(profile)/tickets') },
     ]);
-  }, [order?.status, queryClient, router]);
+  }, [order?.status, queryClient, router, free]);
 
-  const submit = async (payment: MobileMoneyPaymentValues) => {
+  const submit = async (payment?: MobileMoneyPaymentValues) => {
     if (!ticket) return;
     try {
       const created = await createOrder.mutateAsync({
         ticketTypeId: ticket.id,
         quantity,
-        ...payment,
+        ...(payment ?? {}),
       });
       setCreatedOrder(created);
       setOrderId(created.orderId);
@@ -172,18 +184,33 @@ export default function EventTicketCheckoutScreen() {
           <Text className="text-xs uppercase" style={{ color: colors.textMuted }}>Billet sélectionné</Text>
           <Text className="mt-2 text-lg font-extrabold" style={{ color: colors.text }}>{ticket?.name ?? 'Billet indisponible'}</Text>
           <View className="mt-4 flex-row items-center justify-between"><Text style={{ color: colors.textSecondary }}>Quantité</Text><View className="flex-row items-center gap-4"><TouchableOpacity disabled={quantity <= 1 || Boolean(orderId)} onPress={() => setQuantity((value) => Math.max(1, value - 1))}><Icon name="remove-circle-outline" size={26} color={colors.text} /></TouchableOpacity><Text className="font-bold" style={{ color: colors.text }}>{quantity}</Text><TouchableOpacity disabled={quantity >= (ticket?.remaining ?? 1) || Boolean(orderId)} onPress={() => setQuantity((value) => value + 1)}><Icon name="add-circle-outline" size={26} color={colors.text} /></TouchableOpacity></View></View>
-          <View className="mt-5 flex-row justify-between border-t pt-4" style={{ borderColor: colors.border }}><Text style={{ color: colors.textSecondary }}>Prix unitaire indicatif</Text><Text className="font-extrabold" style={{ color: colors.text }}>{ticket?.price.toLocaleString('fr-FR') ?? '—'} {available.data?.currency ?? 'XAF'}</Text></View>
+          <View className="mt-5 flex-row justify-between border-t pt-4" style={{ borderColor: colors.border }}><Text style={{ color: colors.textSecondary }}>Prix unitaire indicatif</Text><Text className="font-extrabold" style={{ color: colors.text }}>{ticket ? (ticket.price === 0 ? 'Gratuit' : `${ticket.price.toLocaleString('fr-FR')} ${available.data?.currency ?? 'XAF'}`) : '—'}</Text></View>
           {order ? <View className="mt-3 border-t pt-3" style={{ borderColor: colors.border }}><Text className="text-xs" style={{ color: colors.textMuted }}>Total confirmé par le backend</Text><Text className="mt-1 text-lg font-extrabold" style={{ color: colors.text }}>{order.totalAmount.toLocaleString('fr-FR')} {order.currency}</Text></View> : null}
         </View>
 
-        {!orderId ? <View className="mt-5"><MobileMoneyForm amount={(ticket?.price ?? 0) * quantity} currency={available.data?.currency ?? 'XAF'} itemLabel={ticket ? `${ticket.name} × ${quantity}` : null} submitLabel="Payer et créer la commande" isSubmitting={createOrder.isPending} disabled={!ticket?.available} onSubmit={submit} /></View> : null}
+        {!orderId && free ? <View className="mt-5">
+          <View className="rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+            <Text className="text-sm font-bold" style={{ color: colors.text }}>Billet gratuit</Text>
+            <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
+              Aucun paiement n’est demandé. Vos billets sont émis immédiatement.
+            </Text>
+          </View>
+          <View className="mt-3">
+            <Button label="Réserver" isLoading={createOrder.isPending} disabled={!ticket?.available || createOrder.isPending} onPress={() => void submit()} />
+          </View>
+        </View> : null}
+        {!orderId && !free ? <View className="mt-5"><MobileMoneyForm amount={(ticket?.price ?? 0) * quantity} currency={available.data?.currency ?? 'XAF'} itemLabel={ticket ? `${ticket.name} × ${quantity}` : null} submitLabel="Payer et créer la commande" isSubmitting={createOrder.isPending} disabled={!ticket?.available} onSubmit={submit} /></View> : null}
         {pending && !expired && !pollingTimedOut ? <Status color="#F59E0B" title="Paiement en attente" detail={`Validez le paiement sur votre téléphone en composant votre code secret.${secondsLeft === null ? '' : ` Réservation valable encore ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}.`}${waitedSeconds >= 60 ? ' Sans validation, l’opération sera annulée automatiquement au bout de 10 minutes.' : ''}`} /> : null}
         {refundRequired ? <View>
           <Status color="#B45309" title="Paiement reçu, place indisponible" detail="Votre paiement a bien été reçu, mais la place n’était plus disponible au moment de la confirmation. Aucun billet n’a été émis. Contactez l’assistance pour le remboursement." />
           <View className="mt-3"><Button label="Contacter l’assistance" onPress={() => router.push('/(profile)/support')} /></View>
         </View> : null}
         {orderQuery.isError && !pollingTimedOut && !refundRequired ? <Status color={colors.primary} title="Vérification interrompue" detail="Le statut du paiement n’a pas pu être vérifié. Réessayez dans un instant." /> : null}
-        {(order?.status === 'PAID' || order?.status === 'ISSUED') ? <Status color="#22C55E" title="Commande confirmée" detail="La confirmation provient du backend." /> : null}
+        {(order?.status === 'PAID' || order?.status === 'ISSUED') && free ? <View>
+          <Status color="#22C55E" title={quantity > 1 ? `${quantity} billets réservés` : 'Billet réservé'} detail="Vos billets sont émis et prêts à être scannés à l’entrée." />
+          <View className="mt-3"><Button label="Voir mes billets" onPress={() => router.push('/(profile)/tickets')} /></View>
+        </View> : null}
+        {(order?.status === 'PAID' || order?.status === 'ISSUED') && !free ? <Status color="#22C55E" title="Commande confirmée" detail="La confirmation provient du backend." /> : null}
         {failed ? <View><Status color={colors.primary} title="Paiement échoué" detail="Aucun billet valide ne sera émis." /><View className="mt-3"><Button label="Réessayer" onPress={resetOrder} /></View></View> : null}
         {pollingTimedOut && !expired ? <View>
           <Status color="#F59E0B" title="Paiement en attente de confirmation" detail="Votre opérateur n’a pas encore confirmé. Si vous avez validé le paiement, votre billet apparaîtra dans « Mes billets » dès la confirmation." />

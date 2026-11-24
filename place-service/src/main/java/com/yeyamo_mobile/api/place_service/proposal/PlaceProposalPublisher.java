@@ -66,6 +66,21 @@ public class PlaceProposalPublisher {
                 Map.of("placeId", placeId.toString(), "eventIds", eventIds));
     }
 
+    /**
+     * La proposition n'a pas pu etre rattachee a une ville : l'evenement est relache.
+     *
+     * <p>Il garde son adresse et reste visible, comme pour un refus : c'est le lieu
+     * qui n'entre pas au catalogue. Sans cet evenement, l'evenement du partenaire
+     * resterait indefiniment en &laquo; verification du lieu &raquo;.</p>
+     */
+    public void unplaceable(String eventId) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("placeId", null);
+        payload.put("eventId", eventId);
+        payload.put("reason", "NO_CITY_FOR_COUNTRY");
+        append("place.proposal_rejected", eventId, payload);
+    }
+
     private void append(String type, String aggregateId, Map<String, Object> payload) {
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", UUID.randomUUID().toString());

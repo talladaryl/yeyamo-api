@@ -218,11 +218,23 @@ public class UserTicketController {
         String status
     ) {}
     
+    /**
+     * Une commande de billets.
+     *
+     * <p>{@code operator} et {@code phoneNumber} sont <strong>facultatifs</strong> :
+     * un billet gratuit ne passe par aucun paiement, et l'application n'affiche alors
+     * ni operateur ni numero. Leur forme reste verifiee quand ils sont presents ;
+     * quand le total est payant et qu'ils manquent, {@code OrderService} refuse la
+     * commande ({@code PAYMENT_OPERATOR_REQUIRED}, {@code PAYMENT_PHONE_REQUIRED}).
+     * Les exiger ici rendait le billet gratuit <strong>inatteignable</strong> : la
+     * requete etait rejetee par la validation avant d'atteindre le service, qui sait
+     * pourtant traiter un total nul.</p>
+     */
     public record CreateOrderRequest(
         @NotNull UUID holdId,
         String promotionCode,
-        @NotBlank @Pattern(regexp = "mtn|orange|moov|airtel|mpesa|wave|free|tmoney|afrimoney") String operator,
-        @NotBlank @Pattern(regexp = "\\+[1-9]\\d{1,14}") String phoneNumber
+        @Pattern(regexp = "mtn|orange|moov|airtel|mpesa|wave|free|tmoney|afrimoney") String operator,
+        @Pattern(regexp = "\\+[1-9]\\d{1,14}") String phoneNumber
     ) {}
 
     private String countryClaim(Authentication authentication) {

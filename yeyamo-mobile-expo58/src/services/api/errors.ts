@@ -520,11 +520,28 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   EVENT_PUBLISH_REQUIREMENTS_MISSING: 'Ajoutez au moins un type de billet avant de publier votre événement.',
   EVENT_LOCKED_AFTER_SALES: 'Ce champ ne peut plus être modifié après la première vente. Contactez le support.',
   EVENT_CANCEL_ADMIN_ONLY: 'Seule l’équipe YeYamo peut annuler un événement déjà en vente. Contactez le support.',
+  EVENT_CAPACITY_BELOW_TICKET_QUANTITIES: 'La capacité ne peut pas être inférieure au total des billets mis en vente.',
+  CAPACITY_REQUIRED: 'Indiquez le nombre de places.',
+  EVENT_TITLE_INVALID: 'Le titre doit compter de 3 à 120 caractères.',
+  EVENT_DESCRIPTION_TOO_LONG: 'La description ne peut pas dépasser 5 000 caractères.',
+  EVENT_MEDIA_TOO_MANY: 'Cinq photos au maximum par événement.',
+  EVENT_MEDIA_INVALID: 'Une des images ne peut pas être utilisée. Réessayez de l’ajouter.',
+  EVENT_PLACE_INVALID: 'Ce lieu n’est pas disponible. Choisissez-en un autre.',
+  EVENT_PLACE_CONFLICT: 'Choisissez un lieu existant ou un nouveau lieu, pas les deux.',
+  EVENT_PLACE_REQUIRED: 'Choisissez un lieu pour votre événement.',
+  // Un appel interne entre services n'a pas abouti : l'ecriture a ete refusee,
+  // donc rien n'a ete enregistre a moitie. Reessayer est la bonne reponse.
+  DEPENDENCY_UNAVAILABLE: 'Service momentanément indisponible. Réessayez dans un instant.',
   TICKET_PRICE_TOO_LOW: 'Un billet payant coûte au moins 100 FCFA.',
   TICKET_CAPACITY_EXCEEDED: 'Le total des billets dépasse la capacité de votre événement.',
   FREE_TICKET_LIMIT_REACHED: 'Vous avez atteint le maximum de 10 billets gratuits pour cet événement.',
   STAFF_ACCOUNT_NOT_FOUND: 'Aucun compte YeYamo n’utilise cette adresse.',
   TICKET_SCAN_FORBIDDEN: 'Vous n’êtes pas autorisé à contrôler les billets de cet événement.',
+  TICKET_TYPE_HAS_SALES: 'Ce type a déjà été vendu : désactivez-le pour arrêter sa vente.',
+  TICKET_QUANTITY_BELOW_SOLD: 'La quantité ne peut pas descendre sous le nombre de billets déjà vendus.',
+  TICKET_SALES_PERIOD_INVALID: 'La période de vente doit se terminer après son début et avant le début de l’événement.',
+  STAFF_LOOKUP_RATE_LIMITED: 'Trop de recherches. Réessayez dans une heure.',
+  STAFF_ROLE_FORBIDDEN: 'Vous ne pouvez accorder que le contrôle des billets.',
   PARTNER_NOT_ACTIVE: 'Ce compte professionnel n’est pas encore actif.',
   PARTNER_ACCESS_DENIED: 'Vous n’avez pas accès à cet espace professionnel.',
   PARTNER_USER_NOT_FOUND: 'Ce compte professionnel est introuvable.',
@@ -705,7 +722,28 @@ export function normalizeApiError(error: unknown): AppApiError {
       ? body.attemptsLeft
       : undefined,
     missingDocuments: missingDocuments(effectiveCode, body),
+    lockedFields: detailList(body, 'fields', effectiveCode === 'EVENT_LOCKED_AFTER_SALES'),
+    invalidMediaIds: detailList(body, 'mediaIds', effectiveCode === 'EVENT_MEDIA_INVALID'),
+    missingRequirements: detailList(body, 'missing',
+      effectiveCode === 'EVENT_PUBLISH_REQUIREMENTS_MISSING'),
   };
+}
+
+/**
+ * Une liste de chaines portee par `details`, pour les erreurs qui en nomment une.
+ *
+ * <p>Les services renvoient `{code, message, details: {...}}` : `details.fields`
+ * pour un champ verrouille, `details.mediaIds` pour une image refusee,
+ * `details.missing` pour ce qui manque avant publication. Sans cette lecture,
+ * l'ecran saurait qu'il a echoue sans savoir ou pointer.</p>
+ */
+function detailList(body: JsonObject | undefined, key: string, wanted: boolean): string[] | undefined {
+  if (!wanted) return undefined;
+  const details = object(body?.details);
+  const values = details?.[key];
+  if (!Array.isArray(values)) return undefined;
+  const strings = values.filter((item): item is string => typeof item === 'string');
+  return strings.length ? strings : undefined;
 }
 
 /**

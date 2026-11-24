@@ -14,7 +14,7 @@ const QUICK_ACTIONS = [
   { label: 'Mes œuvres', subtitle: 'Gérez votre catalogue', icon: 'color-palette-outline', route: '/(partner-dashboard)/artworks' },
   { label: 'Commandes d’œuvres', subtitle: 'Suivez les commandes', icon: 'receipt-outline', route: '/(partner-dashboard)/artwork-orders' },
   { label: 'Établissements', subtitle: 'Gérez vos lieux', icon: 'business-outline', route: '/(partner-dashboard)/establishments' },
-  { label: 'Événements', subtitle: 'Créez et publiez', icon: 'calendar-outline', route: '/(partner-dashboard)/events' },
+  { label: 'Mes événements', subtitle: 'Créez, publiez, suivez les ventes', icon: 'calendar-outline', route: '/(partner-dashboard)/events' },
 ] as const;
 
 const BUSINESS_TOOLS = [
@@ -47,6 +47,11 @@ export function PartnerProfileDashboard() {
   const statistics = usePartnerStatistics();
   // Hors APPROVED, le partenaire ne peut rien creer ni modifier : les entrees sont inertes.
   const canPublish = profile.data?.status === 'APPROVED';
+  // Un dossier non valide ferme les entrees de creation. La suspension les ferme
+  // aussi, mais le bandeau en dit deja la raison : inutile de la repeter ici.
+  const lockedMessage = canPublish || profile.data?.status === 'SUSPENDED'
+    ? undefined
+    : 'Disponible après la validation de votre dossier.';
   const businessTools = BUSINESS_TOOLS.filter((item) =>
     (item.route !== '/(partner-dashboard)/campaigns' || FEATURE_FLAGS.campaigns_enabled)
     && (item.route !== '/(partner-dashboard)/promotions' || FEATURE_FLAGS.promotions_enabled)
@@ -102,8 +107,8 @@ export function PartnerProfileDashboard() {
           </View>
         </View>
 
-        <DashboardSection title="Accès rapides" items={QUICK_ACTIONS} locked={!canPublish} />
-        <DashboardSection title="Outils business" items={businessTools} locked={!canPublish} />
+        <DashboardSection title="Accès rapides" items={QUICK_ACTIONS} locked={!canPublish} lockedMessage={lockedMessage} />
+        <DashboardSection title="Outils business" items={businessTools} locked={!canPublish} lockedMessage={lockedMessage} />
         <DashboardSection title="Plus d’outils" items={SECONDARY_ACTIONS} />
 
         <SectionTitle title="Activité récente" />
@@ -130,7 +135,7 @@ export function PartnerProfileDashboard() {
  * `locked` rend les entrees inertes : hors APPROVED, le partenaire ne peut rien
  * creer ni modifier. Les ecrans de consultation restent accessibles.
  */
-function DashboardSection({ title, items, locked = false }: { title: string; items: readonly DashboardItem[]; locked?: boolean }) {
+function DashboardSection({ title, items, locked = false, lockedMessage }: { title: string; items: readonly DashboardItem[]; locked?: boolean; lockedMessage?: string }) {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
 
@@ -151,7 +156,9 @@ function DashboardSection({ title, items, locked = false }: { title: string; ite
               <Icon name={item.icon} size={21} color={colors.primary} />
             </View>
             <Text className="text-sm font-bold" style={{ color: colors.text }}>{item.label}</Text>
-            <Text className="mt-1 text-[11px]" style={{ color: colors.textSecondary }}>{item.subtitle}</Text>
+            <Text className="mt-1 text-[11px]" style={{ color: colors.textSecondary }}>
+              {locked && lockedMessage ? lockedMessage : item.subtitle}
+            </Text>
           </TouchableOpacity>
         ))}
       </View>

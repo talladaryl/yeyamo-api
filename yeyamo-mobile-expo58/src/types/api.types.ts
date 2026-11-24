@@ -47,6 +47,18 @@ export interface AppApiError {
    * `['OWNER_IDENTITY:NATIONAL_ID_CARD:BACK']`.
    */
   missingDocuments?: string[];
+  /**
+   * `details.fields` d'un 409 `EVENT_LOCKED_AFTER_SALES` : les champs que la
+   * premiere vente a verrouilles, par exemple `['startAt', 'placeId']`.
+   */
+  lockedFields?: string[];
+  /** `details.mediaIds` d'un 422 `EVENT_MEDIA_INVALID` : les images refusees. */
+  invalidMediaIds?: string[];
+  /**
+   * `details.missing` d'un 422 `EVENT_PUBLISH_REQUIREMENTS_MISSING` :
+   * `TICKET_TYPE`, `MEDIA`, ou les deux.
+   */
+  missingRequirements?: string[];
   /** Raw backend sentence, for development traces only — never displayed. */
   backendMessage?: string;
   /** Value of the Gateway's X-Gateway-Fallback-Reason header, when present. */

@@ -8,6 +8,7 @@ import { useUnreadCount } from '@/features/notifications/useNotifications';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { traceProfileRuntime } from '@/features/social/social.runtime-trace';
 import { useV1Features, type V1Features } from '@/config/features';
+import { useMyStaffEvents } from '@/features/partner-events/useEventStaff';
 
 const explorerSections = [
   ['Accès rapide', [['images-outline', 'Mes publications', '/(profile)/publications'], ['heart-outline', 'Mes favoris', '/(profile)/favorites'], ['calendar-outline', 'Mes sorties', '/(profile)/events'], ['star-outline', 'Mes avis', '/(profile)/reviews'], ['notifications-outline', 'Notifications', '/(profile)/notifications'], ['settings-outline', 'Paramètres', '/(profile)/settings']]],
@@ -39,7 +40,7 @@ function buildPartnerSections(features: V1Features): readonly MenuSection[] {
   }
   return [
     ['Gestion partenaire', management],
-    ['Créer et publier', [['add-circle-outline', 'Ajouter un établissement', '/(partner)/add-place-step1'], ['calendar-clear-outline', 'Créer un événement', '/(partner)/add-event-step1'], ['images-outline', 'Nouvelle publication', '/(partner)/publication'], ['book-outline', 'Partager une story', '/(partner)/story']]],
+    ['Créer et publier', [['add-circle-outline', 'Ajouter un établissement', '/(partner)/add-place-step1'], ['calendar-clear-outline', 'Créer un événement', '/(partner-dashboard)/events/create'], ['images-outline', 'Nouvelle publication', '/(partner)/publication'], ['book-outline', 'Partager une story', '/(partner)/story']]],
     ['Compte professionnel', [['stats-chart-outline', 'Statistiques', '/(partner-dashboard)/statistics'], ['settings-outline', 'Paramètres partenaire', '/(partner-dashboard)/settings'], ['help-circle-outline', 'Aide et assistance', '/(profile)/support']]],
   ];
 }
@@ -50,9 +51,19 @@ export default function ProfileMenuScreen() {
   const unread = useUnreadCount();
   const colors = useThemeStore((state) => state.colors);
   const features = useV1Features();
-  const sections = user?.user_type === 'partner'
+  /**
+   * « Controle des billets » n'apparait que pour qui en a vraiment : la liste des
+   * evenements affectes decide, pas le type de compte. Un membre d'equipe est un
+   * compte ordinaire, explorateur comme partenaire.
+   */
+  const staffEvents = useMyStaffEvents();
+  const staffSection: MenuSection | null = staffEvents.data?.length
+    ? ['Contrôle des billets', [['scan-outline', 'Contrôle des billets', '/(profile)/staff-events'] as MenuEntry]]
+    : null;
+  const baseSections = user?.user_type === 'partner'
     ? buildPartnerSections(features)
     : [explorerPlannerSection, ...explorerSections];
+  const sections: readonly MenuSection[] = staffSection ? [staffSection, ...baseSections] : baseSections;
 
   const navigate = (route: string) => {
     traceProfileRuntime('PROFILE_MENU_NAVIGATION', { flow: 'profile-menu', viewerAuthUserId: user?.id ?? null, destination: route });

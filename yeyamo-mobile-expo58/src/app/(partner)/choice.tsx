@@ -26,7 +26,7 @@ export default function PartnerChoiceScreen() {
       publication: '/(partner)/publication',
       story: '/(partner)/story',
       place: '/(partner)/add-place-step1',
-      event: '/(partner)/add-event-step1',
+      event: '/(partner-dashboard)/events/create',
       offer: '/(partner)/offer',
       artwork: '/(create)/artwork/basic-information',
     } as const;

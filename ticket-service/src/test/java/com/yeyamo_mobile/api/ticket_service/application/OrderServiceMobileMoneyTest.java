@@ -86,11 +86,15 @@ class OrderServiceMobileMoneyTest {
 
     @Test
     void ticketOrderWithoutMobileMoneyDetailsIsRejectedBeforeCreatingOrder() {
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        // Le refus porte desormais un code rendu en 400 au client. Il etait une
+        // IllegalArgumentException, qui devenait une erreur serveur depuis que le
+        // schema de la requete accepte l'absence d'operateur (billet gratuit).
+        OrderService.PaymentDetailsRequiredException error = assertThrows(
+                OrderService.PaymentDetailsRequiredException.class,
                 () -> service.createOrder(new OrderService.CreateOrderRequest(
                         hold.getId(), "user-1", null, null, null, "CI")));
 
-        assertEquals("A supported mobile money operator is required", error.getMessage());
+        assertEquals("PAYMENT_OPERATOR_REQUIRED", error.getCode());
         verify(orders, never()).save(any(TicketOrderEntity.class));
     }
 }

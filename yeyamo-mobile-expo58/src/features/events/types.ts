@@ -16,6 +16,18 @@ export interface Event {
   location?: string | null;
   address?: string | null;
   city?: string | null;
+  /**
+   * Les coordonnees recopiees sur l'evenement par event-service. Elles existent
+   * meme quand `place_id` est vide : un lieu propose par un partenaire attend sa
+   * verification, l'evenement reste affichable avec son point sur la carte.
+   */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** `OrganizerType` : un evenement de partenaire s'affiche avec son organisateur. */
+  organizer_type?: 'EXPLORER' | 'PARTNER';
+  partner_id?: string | null;
+  /** `ProposedPlaceStatus` : `PENDING` tant que le lieu signale attend. */
+  proposed_place_status?: 'PENDING' | 'MATCHED' | 'VALIDATED' | 'REJECTED' | null;
   organizer?: UserSummary | null;
   participants_count: number;
   max_participants?: number;

@@ -32,6 +32,12 @@ public class TicketBusinessExceptionHandler {
                 exception.getMessage(), Map.of("limit", exception.getLimit()), Instant.now()));
     }
 
+    @ExceptionHandler(OrderService.PaymentDetailsRequiredException.class)
+    ResponseEntity<Problem> paymentDetails(OrderService.PaymentDetailsRequiredException exception) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new Problem(exception.getCode(),
+                exception.getMessage(), Map.of(), Instant.now()));
+    }
+
     @ExceptionHandler(TicketManagementService.TicketCapacityExceededException.class)
     ResponseEntity<Problem> capacityExceeded(TicketManagementService.TicketCapacityExceededException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new Problem("TICKET_CAPACITY_EXCEEDED",

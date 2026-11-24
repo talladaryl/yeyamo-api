@@ -182,8 +182,10 @@ export const ticketingApi = {
         {
           holdId: hold.holdId,
           promotionCode: payload.promotionCode ?? null,
-          operator: payload.operator,
-          phoneNumber: payload.phoneNumber,
+          // Un billet gratuit part sans operateur ni numero : le serveur voit un
+          // total nul, emet les billets et ne publie aucune demande de paiement.
+          operator: payload.operator ?? null,
+          phoneNumber: payload.phoneNumber ?? null,
         } satisfies CreateOrderRequest,
       );
     } catch (error) {

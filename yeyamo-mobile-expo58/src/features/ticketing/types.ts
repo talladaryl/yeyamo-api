@@ -83,8 +83,13 @@ export interface TicketOrder {
 export interface CreateTicketOrderInput {
   ticketTypeId: string;
   quantity: number;
-  operator: CashInOperator;
-  phoneNumber: string;
+  /**
+   * Absents pour un billet gratuit : aucun paiement n'est demande, et
+   * `CreateOrderRequest` (ticket-service) les accepte vides. Un total payant sans
+   * eux est refuse par le serveur (`PAYMENT_OPERATOR_REQUIRED`).
+   */
+  operator?: CashInOperator | null;
+  phoneNumber?: string | null;
 }
 export interface TicketAnalytics { sold: number; revenue: number; checkedIn: number; entryRate: number }
 
@@ -93,8 +98,8 @@ export interface HoldResponse { holdId: string; quantity: number; expiresAt: str
 export interface CreateOrderRequest {
   holdId: string;
   promotionCode: string | null;
-  operator: CashInOperator;
-  phoneNumber: string;
+  operator: CashInOperator | null;
+  phoneNumber: string | null;
 }
 export interface TicketOrderResponse {
   orderId: string; reference: string; status: TicketOrderStatus; paymentStatus: string;

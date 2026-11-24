@@ -7,6 +7,9 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { useEventDetail, useEventRegistration, useUpcomingEvents } from '@/features/events/useEvents';
 import { useEventTickets } from '@/features/ticketing/useTicketing';
 import { usePlaceDetail } from '@/features/places/usePlaces';
+import { usePublicPartner } from '@/features/partner-events/public-partner';
+import { NativeMap, NativeMarker, PROVIDER_GOOGLE } from '@/components/maps/NativeMap';
+import { formatPrice } from '@/features/partner-events/douala-time';
 import { useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
 import { useOutingGroup, useResolveOutingGroup } from '@/features/chat/useChat';
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
@@ -22,6 +25,10 @@ export default function EventDetailScreen() {
   const eventQuery = useEventDetail(id);
   const event = eventQuery.data;
   const { data: eventPlace } = usePlaceDetail(event?.place_id ?? '');
+  // L'organisateur, quand l'evenement est celui d'un partenaire. Une page lisible
+  // sans ce nom vaut mieux qu'une page en erreur : la requete ne reessaie pas.
+  const organisingPartner = usePublicPartner(
+    event?.organizer_type === 'PARTNER' ? event?.partner_id : null);
   const isLoading = eventQuery.isLoading;
   const { data: upcomingEvents = [] } = useUpcomingEvents();
   const { data: ticketing } = useEventTickets(String(id));
@@ -160,6 +167,28 @@ export default function EventDetailScreen() {
           {eventPlace ? <TouchableOpacity onPress={() => event.place_id && router.push(`/(places)/${event.place_id}`)} className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color="#A1A1AA" /><Text style={{ color: colors.textSecondary }} className=" text-sm">{[eventPlace.name, eventPlace.address, eventPlace.city].filter(Boolean).join(' · ')}</Text></TouchableOpacity> : null}
           {!eventPlace && locationLabel ? <View className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color="#A1A1AA" /><Text style={{ color: colors.textSecondary }} className=" text-sm">{locationLabel}</Text></View> : null}
 
+          {/* Un evenement de partenaire : son organisateur, son adresse et son point
+              sur la carte, meme si le lieu signale attend encore sa verification. */}
+          {organisingPartner.data ? <View className="mb-3 flex-row items-center gap-2">
+            <Ionicons name="business-outline" size={18} color="#A1A1AA" />
+            <Text style={{ color: colors.textSecondary }} className="text-sm">
+              Organise par {organisingPartner.data.name}
+            </Text>
+          </View> : null}
+          {event.proposed_place_status === 'PENDING' ? <Text className="mb-3 text-xs" style={{ color: colors.textMuted }}>
+            Ce lieu est en cours de verification par YeYamo.
+          </Text> : null}
+          {!eventPlace && event.latitude != null && event.longitude != null ? <View className="mb-4 overflow-hidden" style={{ height: 160, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
+            <NativeMap
+              provider={PROVIDER_GOOGLE}
+              style={{ flex: 1 }}
+              pointerEvents="none"
+              initialRegion={{ latitude: event.latitude, longitude: event.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+            >
+              <NativeMarker coordinate={{ latitude: event.latitude, longitude: event.longitude }} />
+            </NativeMap>
+          </View> : null}
+
           {/* Date & Time */}
           <View className="flex-row items-center gap-2 mb-4">
             <Ionicons name="time-outline" size={18} color="#A1A1AA" />
@@ -198,7 +227,7 @@ export default function EventDetailScreen() {
                   <View className="flex-1">
                     <Text style={{ color: colors.text }} className=" font-semibold text-base mb-1">{ticket.label}</Text>
                     <Text style={{ color: colors.textSecondary }} className=" text-sm">
-                      {ticket.price.toLocaleString()} {event.currency}
+                      {ticket.price === 0 ? 'Gratuit' : `${ticket.price.toLocaleString('fr-FR')} ${event.currency ?? 'FCFA'}`}
                     </Text>
                   </View>
                   <TouchableOpacity
@@ -250,7 +279,7 @@ export default function EventDetailScreen() {
                 </View>
               </View>
               <View className="my-4 flex-row justify-between">
-                <TicketingMetric label="À partir de" value={`${Math.min(...ticketing.tickets.filter((ticket) => ticket.available).map((ticket) => ticket.price)).toLocaleString('fr-FR')} ${ticketing.currency}`} />
+                <TicketingMetric label="À partir de" value={formatPrice(Math.min(...ticketing.tickets.filter((ticket) => ticket.available).map((ticket) => ticket.price)))} />
                 <TicketingMetric label="Types" value={String(ticketing.tickets.filter((ticket) => ticket.available).length)} />
                 <TicketingMetric label="Places restantes" value={ticketing.tickets.reduce((total, ticket) => total + (ticket.available ? ticket.remaining : 0), 0).toLocaleString('fr-FR')} />
               </View>

@@ -12,7 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.place_service.enums.PlaceStatus;
+import com.yeyamo_mobile.api.place_service.models.City;
 import com.yeyamo_mobile.api.place_service.models.Place;
+import com.yeyamo_mobile.api.place_service.repository.PlaceCategoryRepository;
 import com.yeyamo_mobile.api.place_service.repository.PlaceRepository;
 
 /**
@@ -40,13 +42,18 @@ public class EventPlaceProposalConsumer {
     private final PlaceRepository places;
     private final PlaceEventProposalRepository proposals;
     private final PlaceProposalPublisher publisher;
+    private final PlaceLocationResolver locations;
+    private final PlaceCategoryRepository categories;
 
     public EventPlaceProposalConsumer(ObjectMapper mapper, PlaceRepository places,
-            PlaceEventProposalRepository proposals, PlaceProposalPublisher publisher) {
+            PlaceEventProposalRepository proposals, PlaceProposalPublisher publisher,
+            PlaceLocationResolver locations, PlaceCategoryRepository categories) {
         this.mapper = mapper;
         this.places = places;
         this.proposals = proposals;
         this.publisher = publisher;
+        this.locations = locations;
+        this.categories = categories;
     }
 
     @KafkaListener(topics = "${yeyamo.kafka.topics.event-events:event.events}",
@@ -85,9 +92,19 @@ public class EventPlaceProposalConsumer {
         }
 
         Place created = create(proposal);
+        if (created == null) {
+            // Aucune ville connue dans ce pays : plutot que d'ecrire un lieu incomplet
+            // (region et ville sont NOT NULL), la proposition est relachee. L'evenement
+            // garde son adresse et cesse d'attendre.
+            log.warn("event=PLACE_PROPOSAL_NO_CITY eventId={} countryCode={}",
+                    proposal.eventId(), proposal.countryCode());
+            publisher.unplaceable(proposal.eventId());
+            return;
+        }
         proposals.save(new PlaceEventProposal(proposal.eventId(), created.getId(), proposal.partnerId(), false));
         publisher.validationRequested(created, List.of(proposal.eventId()));
-        log.info("event=PLACE_PROPOSAL_CREATED eventId={} placeId={}", proposal.eventId(), created.getId());
+        log.info("event=PLACE_PROPOSAL_CREATED eventId={} placeId={} cityId={}",
+                proposal.eventId(), created.getId(), created.getCity().getId());
     }
 
     /**
@@ -108,9 +125,20 @@ public class EventPlaceProposalConsumer {
                 .orElse(null);
     }
 
+    /** Le lieu cree, ou {@code null} si aucune ville ne peut le porter. */
     private Place create(Proposal proposal) {
+        City city = locations.resolve(proposal.countryCode(), proposal.city(),
+                proposal.latitude(), proposal.longitude()).orElse(null);
+        if (city == null) {
+            return null;
+        }
         Place place = new Place();
         place.setId(UUID.randomUUID());
+        // Region et ville sont obligatoires en base : elles sont deduites du point et
+        // du nom de ville saisis, jamais demandees au client.
+        place.setCity(city);
+        place.setRegion(city.getRegion());
+        category(proposal.categoryId()).ifPresent(place::setCategory);
         place.setName(proposal.name());
         place.setSlug(uniqueSlug(proposal.name()));
         place.setAddress(proposal.address());
@@ -125,6 +153,23 @@ public class EventPlaceProposalConsumer {
         place.setSource("PARTNER_EVENT");
         place.setVerified(false);
         return places.save(place);
+    }
+
+    /**
+     * La categorie choisie par le partenaire, si elle existe encore. Les categories
+     * de lieu sont identifiees par un entier ({@code PlaceCategory#id}) ; la
+     * proposition la transporte en texte, parce que {@code ProposedPlaceRequest} la
+     * declare ainsi.
+     */
+    private java.util.Optional<com.yeyamo_mobile.api.place_service.models.PlaceCategory> category(String rawId) {
+        if (rawId == null || rawId.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return categories.findById(Long.valueOf(rawId.trim()));
+        } catch (NumberFormatException notANumber) {
+            return java.util.Optional.empty();
+        }
     }
 
     private String uniqueSlug(String name) {
@@ -156,7 +201,7 @@ public class EventPlaceProposalConsumer {
 
     /** Ce qu'un événement doit porter pour qu'une proposition soit exploitable. */
     record Proposal(String eventId, UUID partnerId, String name, String address, String city, String countryCode,
-            double latitude, double longitude) {
+            String categoryId, double latitude, double longitude) {
 
         static Proposal from(JsonNode payload) {
             String eventId = asText(payload, "eventId");
@@ -168,6 +213,7 @@ public class EventPlaceProposalConsumer {
             String partner = asText(payload, "partnerId");
             return new Proposal(eventId, partner == null ? null : UUID.fromString(partner), name,
                     asText(payload, "address"), asText(payload, "city"), asText(payload, "countryCode"),
+                    asText(payload, "categoryId"),
                     payload.get("latitude").asDouble(), payload.get("longitude").asDouble());
         }
 

@@ -257,16 +257,35 @@ public class OrderService {
 
     private String validatedOperator(String operator) {
         if (operator == null || !MOBILE_MONEY_OPERATORS.contains(operator.trim().toLowerCase(Locale.ROOT))) {
-            throw new IllegalArgumentException("A supported mobile money operator is required");
+            // Un refus nomme, pas une erreur serveur : depuis que le billet gratuit
+            // existe, ces deux champs sont facultatifs dans la requete, et c'est ici
+            // que le total payant les exige.
+            throw new PaymentDetailsRequiredException("PAYMENT_OPERATOR_REQUIRED",
+                    "Choisissez un operateur Mobile Money");
         }
         return operator.trim().toLowerCase(Locale.ROOT);
     }
 
     private String validatedPhoneNumber(String phoneNumber) {
         if (phoneNumber == null || !phoneNumber.matches("\\+[1-9]\\d{1,14}")) {
-            throw new IllegalArgumentException("A valid E.164 mobile money phone number is required");
+            throw new PaymentDetailsRequiredException("PAYMENT_PHONE_REQUIRED",
+                    "Indiquez le numero Mobile Money au format international");
         }
         return phoneNumber;
+    }
+
+    /** Levee quand un billet payant est commande sans moyen de paiement. */
+    public static class PaymentDetailsRequiredException extends RuntimeException {
+        private final String code;
+
+        PaymentDetailsRequiredException(String code, String message) {
+            super(message);
+            this.code = code;
+        }
+
+        public String getCode() {
+            return code;
+        }
     }
 
     private String validatedCountryCode(String countryCode) {
