@@ -18,4 +18,37 @@ public interface BookingRepository extends JpaRepository<BookingEntity,UUID>,Jpa
          + "and b.paymentStatus = com.yeyamo_mobile.api.booking_service.domain.PaymentStatus.AUTHORIZATION_PENDING "
          + "and b.createdAt <= :threshold order by b.createdAt asc")
  List<UUID> findStalePendingPaymentIds(@Param("threshold")Instant threshold,org.springframework.data.domain.Limit limit);
+
+ // ------------------------------------------------------------- P5 : les offres
+
+ /**
+  * Combien de reservations actives porte une offre.
+  *
+  * <p>Ce compte decide des verrous : des la premiere reservation confirmee, le type,
+  * le tarif, les regles et le lieu de l'offre ne changent plus. {@code PENDING} compte
+  * aussi, parce qu'une reservation en attente de paiement tient une place et a deja vu
+  * les conditions annoncees.</p>
+  */
+ @Query("select count(b) from BookingEntity b where b.slot.offerId = :offerId "
+         + "and b.status in (com.yeyamo_mobile.api.booking_service.domain.BookingStatus.PENDING, "
+         + "com.yeyamo_mobile.api.booking_service.domain.BookingStatus.CONFIRMED)")
+ long countActiveByOffer(@Param("offerId") UUID offerId);
+
+ /** Les reservations actives d'une offre sur ses creneaux a venir. */
+ @Query("select count(b) from BookingEntity b where b.slot.offerId = :offerId "
+         + "and b.slot.startsAt > :after "
+         + "and b.status in (com.yeyamo_mobile.api.booking_service.domain.BookingStatus.PENDING, "
+         + "com.yeyamo_mobile.api.booking_service.domain.BookingStatus.CONFIRMED)")
+ long countUpcomingByOffer(@Param("offerId") UUID offerId, @Param("after") Instant after);
+
+ /** Les reservations actives d'un creneau : un creneau qui en a ne se supprime pas. */
+ @Query("select count(b) from BookingEntity b where b.slot.id = :slotId "
+         + "and b.status in (com.yeyamo_mobile.api.booking_service.domain.BookingStatus.PENDING, "
+         + "com.yeyamo_mobile.api.booking_service.domain.BookingStatus.CONFIRMED)")
+ long countActiveBySlot(@Param("slotId") UUID slotId);
+
+ /** Les reservations d'un creneau, pour la liste des participants. */
+ @EntityGraph(attributePaths="slot")
+ @Query("select b from BookingEntity b where b.slot.id = :slotId order by b.createdAt asc")
+ List<BookingEntity> findBySlot(@Param("slotId") UUID slotId);
 }

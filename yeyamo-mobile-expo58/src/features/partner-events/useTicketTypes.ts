@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePartnerProfile } from '@/features/partner-dashboard/usePartnerDashboard';
-import { DEFAULT_FEE_SCHEDULE } from './fees';
+import { DEFAULT_FEE_SCHEDULE } from '@/features/partner-shared/fees';
 import { ticketTypesApi } from './ticket-types.api';
 import { partnerEventKeys } from './usePartnerEvents';
 import type { FeeSchedule, TicketTypeInput, TicketTypeView } from './partner-events.types';

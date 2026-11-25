@@ -23,6 +23,15 @@ public class ActivitySlotEntity {
     @Column(name = "place_id")
     private UUID placeId;
 
+    /**
+     * L'offre reservable a laquelle ce creneau appartient.
+     *
+     * <p>Nul pour les creneaux d'experience et pour les creneaux d'activite crees
+     * avant P5 : ceux-la gardent exactement leur comportement, prix compris.</p>
+     */
+    @Column(name = "offer_id")
+    private UUID offerId;
+
     @Column(name = "owner_user_id", nullable = false, length = 120)
     private String ownerUserId;
 
@@ -127,6 +136,45 @@ public class ActivitySlotEntity {
         updatedAt = Instant.now();
     }
 
+    /**
+     * Rouvre un creneau ferme, s'il est encore a venir.
+     *
+     * <p>Rouvrir un creneau passe n'aurait aucun effet utile : {@code reserve} le
+     * refuserait de toute facon, et l'afficher comme ouvert tromperait l'explorateur.</p>
+     */
+    public void reopen() {
+        if (!startsAt.isAfter(Instant.now())) {
+            throw new BookingException("SLOT_PAST", "Un creneau passe ne se rouvre pas");
+        }
+        status = SlotStatus.OPEN;
+        updatedAt = Instant.now();
+    }
+
+    /**
+     * Change la capacite, jamais sous ce qui est deja reserve.
+     *
+     * <p>La base porte deja {@code CHECK(reserved_count <= capacity)} : descendre sous
+     * les reservations echouerait a l'ecriture avec un message illisible. Le refus est
+     * donc nomme ici.</p>
+     */
+    public void changeCapacity(int newCapacity) {
+        if (newCapacity < 1) {
+            throw new BookingException("INVALID_SLOT", "La capacite vaut au moins 1");
+        }
+        if (newCapacity < reservedCount) {
+            throw new BookingException("SLOT_CAPACITY_BELOW_RESERVED",
+                    "La capacite ne peut pas descendre sous les " + reservedCount + " places deja reservees");
+        }
+        capacity = newCapacity;
+        updatedAt = Instant.now();
+    }
+
+    /** Rattache le creneau a son offre, a la creation. */
+    public void attachOffer(UUID offerId) {
+        this.offerId = offerId;
+        updatedAt = Instant.now();
+    }
+
     public int available() {
         return capacity - reservedCount;
     }
@@ -193,5 +241,9 @@ public class ActivitySlotEntity {
 
     public SlotStatus getStatus() {
         return status;
+    }
+
+    public UUID getOfferId() {
+        return offerId;
     }
 }

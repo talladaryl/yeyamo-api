@@ -15,6 +15,9 @@ const QUICK_ACTIONS = [
   { label: 'Commandes d’œuvres', subtitle: 'Suivez les commandes', icon: 'receipt-outline', route: '/(partner-dashboard)/artwork-orders' },
   { label: 'Établissements', subtitle: 'Gérez vos lieux', icon: 'business-outline', route: '/(partner-dashboard)/establishments' },
   { label: 'Mes événements', subtitle: 'Créez, publiez, suivez les ventes', icon: 'calendar-outline', route: '/(partner-dashboard)/events' },
+  // Memes regles d'activation que « Mes evenements » : l'entree vit dans
+  // QUICK_ACTIONS, que `locked={!canPublish}` ferme hors APPROVED.
+  { label: 'Mes activités et tables', subtitle: 'Offres réservables et créneaux', icon: 'calendar-number-outline', route: '/(partner-dashboard)/offers' },
 ] as const;
 
 const BUSINESS_TOOLS = [

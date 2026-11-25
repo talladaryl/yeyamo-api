@@ -563,6 +563,16 @@ function RootNavigator() {
         <Stack.Screen name="(partner-dashboard)/events/[id]/edit" />
         <Stack.Screen name="(partner-dashboard)/events/[id]/tickets" />
         <Stack.Screen name="(partner-dashboard)/events/[id]/staff" />
+        <Stack.Screen name="(offers)/index" />
+        <Stack.Screen name="(offers)/[id]" />
+        <Stack.Screen name="(offers)/[id]/book" />
+        <Stack.Screen name="(bookings)/reservation/[id]" />
+        <Stack.Screen name="(partner-dashboard)/offers/index" />
+        <Stack.Screen name="(partner-dashboard)/offers/create" />
+        <Stack.Screen name="(partner-dashboard)/offers/[id]/index" />
+        <Stack.Screen name="(partner-dashboard)/offers/[id]/edit" />
+        <Stack.Screen name="(partner-dashboard)/offers/[id]/slots" />
+        <Stack.Screen name="(partner-dashboard)/offers/[id]/slots/[slotId]" />
         <Stack.Screen name="(partner-dashboard)/reservations" />
         <Stack.Screen name="(partner-dashboard)/reviews" />
         <Stack.Screen name="(partner-dashboard)/statistics" />

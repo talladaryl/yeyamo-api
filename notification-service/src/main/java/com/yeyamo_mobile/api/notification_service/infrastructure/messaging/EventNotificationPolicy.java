@@ -118,6 +118,10 @@ public class EventNotificationPolicy {
             case "ArtworkAuthenticityVerified", "ArtisanVerified" -> "AUTHENTICITY_VERIFIED";
             case "booking.confirmed" -> "BOOKING_CONFIRMED";
             case "booking.cancelled" -> "BOOKING_CANCELLED";
+            // P5 : une annulation hors delai est une annulation pour la personne
+            // qui la recoit. La charge utile porte `amountRetained`, pour que le
+            // message puisse dire que l'acompte reste acquis.
+            case "booking.cancelled_late" -> "BOOKING_CANCELLED";
             case "booking.completed" -> "BOOKING_COMPLETED";
             case "event.registration.created" -> "EVENT_REGISTRATION_RECEIVED";
             case "event.registration.cancelled" -> "EVENT_REGISTRATION_CANCELLED";
@@ -144,7 +148,7 @@ public class EventNotificationPolicy {
             case "ArtworkSold", "ArtworkOrderCreated" -> requiredAny(payload, "artisanUserId", "artisanId", "artisanPartnerId", "ownerUserId");
             case "ArtworkAuthenticityVerified", "ArtisanVerified" -> requiredAny(payload, "artisanUserId", "artisanId", "artisanPartnerId", "partnerId", "claimantId");
             case "ArtisanFollowed" -> requiredAny(payload, "artisanUserId", "artisanId", "artisanPartnerId", "targetId");
-            case "booking.confirmed", "booking.cancelled", "booking.completed" -> required(payload, "userId");
+            case "booking.confirmed", "booking.cancelled", "booking.cancelled_late", "booking.completed" -> required(payload, "userId");
             case "event.registration.created", "event.registration.cancelled" -> required(payload, "organizerUserId");
             case "event.invitation.created" -> requiredAny(payload, "recipientId", "inviteeUserId", "recipientIds");
             default -> requiredAny(payload, "buyerUserId", "buyerId", "artisanUserId", "artisanId", "artisanPartnerId");

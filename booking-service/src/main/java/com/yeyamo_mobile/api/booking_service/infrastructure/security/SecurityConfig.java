@@ -28,6 +28,10 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/internal/**").permitAll()
                         .requestMatchers("/api/v1/activities/**", "/api/v1/activities").authenticated()
+                        // La lecture publique des offres : authentifiee comme celle des
+                        // creneaux. Les offres des partenaires non approuves sont exclues
+                        // dans la requete, pas par la securite.
+                        .requestMatchers("/api/v1/offers/**", "/api/v1/offers").authenticated()
                         .requestMatchers("/api/v1/booking-management/bookings/**", "/api/v1/booking-management/bookings").hasAnyRole("ADMIN", "SUPER_ADMIN", "SUPPORT")
                         .requestMatchers("/api/v1/booking-management/**").hasAnyRole("ADMIN", "PARTNER")
                         .requestMatchers("/api/v1/bookings/**").authenticated()

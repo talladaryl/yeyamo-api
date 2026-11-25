@@ -72,6 +72,9 @@ interface BackendBooking {
   cancelledAt: string | null;
   completedAt: string | null;
   automaticRefundAvailable: boolean;
+  /** Ajoutes par P5 sur `BookingDtos.BookingView` ; nuls avant. */
+  offerId: string | null;
+  slotStartsAt: string | null;
 }
 
 interface BackendReview {
@@ -126,6 +129,8 @@ function mapReservation(booking: BackendBooking): Reservation {
     cancelled_at: booking.cancelledAt,
     completed_at: booking.completedAt,
     automatic_refund_available: booking.automaticRefundAvailable,
+    offer_id: booking.offerId ?? null,
+    slot_starts_at: booking.slotStartsAt ?? null,
     // booking-service returns references and amounts, not an activity/place summary.
     place: emptyPlace(booking.activityId, 'Informations de réservation non fournies'),
     reservation_date: booking.createdAt,

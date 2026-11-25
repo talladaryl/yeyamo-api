@@ -131,9 +131,26 @@ export interface Reservation {
   cancelled_at?: string | null;
   completed_at?: string | null;
   automatic_refund_available?: boolean;
+  /**
+   * Present : la reservation suit les regles de P5.
+   *
+   * <p>La liste s'en sert pour ouvrir l'ecran de reservation d'offre, qui porte le QR,
+   * les conditions et l'annulation de P5 ; les autres gardent l'ancien formulaire
+   * d'annulation.</p>
+   */
+  offer_id?: string | null;
+  /** Le debut du creneau, quand la reservation en porte un. */
+  slot_starts_at?: string | null;
   reservation_date: string;
   guests_count: number;
-  status: 'confirmed' | 'pending' | 'cancelled' | 'completed';
+  /**
+   * L'etat, en minuscules.
+   *
+   * <p>Les trois dernieres valeurs viennent de P5 : sans elles, une reservation
+   * controlee a l'entree n'avait aucun libelle.</p>
+   */
+  status: 'confirmed' | 'pending' | 'cancelled' | 'completed'
+  | 'checked_in' | 'no_show' | 'cancelled_late';
   created_at: string;
 }
 

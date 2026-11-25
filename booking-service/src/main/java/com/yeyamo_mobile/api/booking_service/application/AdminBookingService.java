@@ -7,4 +7,22 @@ import static com.yeyamo_mobile.api.booking_service.application.AdminBookingDtos
  @Transactional public BookingView complete(String actor,UUID id,String key,String correlation){BookingView v=commands.complete(actor,id,key,correlation,true);outbox.append("booking.events","BOOKING_ADMIN_COMPLETED",id.toString(),correlation,Map.of("bookingId",id,"actorId",actor));return v;}
  @Transactional(readOnly=true)public AdminBookingStats stats(Instant from,Instant to){Object[]r=bookings.adminStats(from,to);if(r.length==1&&r[0]instanceof Object[]nested)r=nested;return new AdminBookingStats(n(r[0]),n(r[1]),n(r[2]),n(r[3]),n(r[4]),(BigDecimal)r[5]);}
  private Specification<BookingEntity>spec(String search,BookingStatus status,String userId,String partnerId,PaymentStatus paymentStatus,Instant createdFrom,Instant createdTo,Instant bookingFrom,Instant bookingTo){return(root,q,b)->{List<Predicate>p=new ArrayList<>();if(text(search)){String l="%"+search.trim().toLowerCase()+"%";p.add(b.or(b.like(b.lower(root.get("reference")),l),b.like(b.lower(root.get("userId")),l),b.like(b.lower(root.get("activityId")),l)));}if(status!=null)p.add(b.equal(root.get("status"),status));if(text(userId))p.add(b.equal(root.get("userId"),userId));if(text(partnerId))p.add(b.equal(root.get("slot").get("ownerUserId"),partnerId));if(paymentStatus!=null)p.add(b.equal(root.get("paymentStatus"),paymentStatus));if(createdFrom!=null)p.add(b.greaterThanOrEqualTo(root.get("createdAt"),createdFrom));if(createdTo!=null)p.add(b.lessThanOrEqualTo(root.get("createdAt"),createdTo));if(bookingFrom!=null)p.add(b.greaterThanOrEqualTo(root.get("slot").get("startsAt"),bookingFrom));if(bookingTo!=null)p.add(b.lessThanOrEqualTo(root.get("slot").get("startsAt"),bookingTo));return b.and(p.toArray(Predicate[]::new));};}
- private AdminBookingSummary summary(BookingEntity b){var s=b.getSlot();return new AdminBookingSummary(b.getId(),b.getReference(),b.getUserId(),null,s.getOwnerUserId(),null,"ACTIVITY",b.getActivityId(),null,b.getTotalAmount(),b.getCurrency(),b.getPaymentStatus(),b.getStatus(),s.getStartsAt(),b.getCreatedAt());}private boolean text(String v){return v!=null&&!v.isBlank();}private long n(Object v){return((Number)v).longValue();}}
+
+ /**
+  * Le resume d'une reservation pour la console.
+  *
+  * <p>Le montant a rembourser n'est renseigne que pour l'etat qui l'exige :
+  * {@code REFUND_REQUESTED}, pose par une annulation faite dans le delai. Le
+  * remboursement est manuel en V1 ; cette colonne est ce qui le rend actionnable, avec
+  * le filtre {@code paymentStatus=REFUND_REQUESTED}.</p>
+  */
+ private AdminBookingSummary summary(BookingEntity b){
+  var s=b.getSlot();
+  boolean refundDue=b.getPaymentStatus()==com.yeyamo_mobile.api.booking_service.domain.PaymentStatus.REFUND_REQUESTED;
+  String resourceType=b.getOfferId()!=null&&b.getOfferKind()!=null?b.getOfferKind().name():b.getActivityType().name();
+  return new AdminBookingSummary(b.getId(),b.getReference(),b.getUserId(),null,s.getOwnerUserId(),null,
+    resourceType,b.getOfferId()!=null?b.getOfferId().toString():b.getActivityId(),null,
+    b.getTotalAmount(),b.getCurrency(),b.getPaymentStatus(),b.getStatus(),s.getStartsAt(),b.getCreatedAt(),
+    refundDue?b.getTotalAmount():java.math.BigDecimal.ZERO,
+    refundDue?"CUSTOMER_CANCELLATION_IN_TIME":null,
+    b.getAmountRetained());}private boolean text(String v){return v!=null&&!v.isBlank();}private long n(Object v){return((Number)v).longValue();}}

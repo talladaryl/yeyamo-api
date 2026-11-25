@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.place_service.enums.PlaceStatus;
 import com.yeyamo_mobile.api.place_service.models.City;
 import com.yeyamo_mobile.api.place_service.models.Place;
+import com.yeyamo_mobile.api.place_service.models.PlaceCategory;
 import com.yeyamo_mobile.api.place_service.models.Region;
 import com.yeyamo_mobile.api.place_service.repository.PlaceCategoryRepository;
 import com.yeyamo_mobile.api.place_service.repository.PlaceRepository;
@@ -29,6 +31,11 @@ import com.yeyamo_mobile.api.place_service.repository.PlaceRepository;
 /**
  * Un lieu signalé par un partenaire depuis son événement : rattaché s'il existe déjà,
  * réutilisé s'il a déjà été proposé, créé invisible sinon.
+ *
+ * <p>Le consommateur ne fait plus que lire le message ; le travail est celui de
+ * {@link PlaceProposalIntake}, partagé avec les offres. Les tests passent donc par une
+ * admission <strong>réelle</strong> branchée sur des dépôts simulés : c'est le
+ * comportement complet qui est gardé, pas le découpage.</p>
  */
 class EventPlaceProposalConsumerTests {
 
@@ -48,11 +55,11 @@ class EventPlaceProposalConsumerTests {
 
     @BeforeEach
     void setUp() {
-        consumer = new EventPlaceProposalConsumer(new ObjectMapper(), places, proposals, publisher,
-                locations, categories);
+        PlaceProposalIntake intake = new PlaceProposalIntake(places, proposals, publisher, locations, categories);
+        consumer = new EventPlaceProposalConsumer(new ObjectMapper(), intake);
         douala = city();
-        when(locations.resolve(any(), any(), any(), any())).thenReturn(java.util.Optional.of(douala));
-        when(categories.findById(any())).thenReturn(java.util.Optional.empty());
+        when(locations.resolve(any(), any(), any(), any())).thenReturn(Optional.of(douala));
+        when(categories.findById(any())).thenReturn(Optional.empty());
         when(places.save(any(Place.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(places.existsBySlug(anyString())).thenReturn(false);
         when(proposals.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -69,7 +76,7 @@ class EventPlaceProposalConsumerTests {
 
         consumer.consume(proposal("hotel du centre"));
 
-        verify(publisher).matched(EVENT, existing.getId());
+        verify(publisher).matched(PlaceEventProposal.EVENT, EVENT, existing.getId());
         verify(places, never()).save(any());
         verify(publisher, never()).validationRequested(any(), any());
     }
@@ -86,7 +93,7 @@ class EventPlaceProposalConsumerTests {
         ArgumentCaptor<Place> created = ArgumentCaptor.forClass(Place.class);
         verify(places).save(created.capture());
         assertThat(created.getValue().getStatus()).isEqualTo(PlaceStatus.PENDING);
-        verify(publisher, never()).matched(anyString(), any());
+        verify(publisher, never()).matched(anyString(), anyString(), any());
     }
 
     @Test
@@ -109,7 +116,8 @@ class EventPlaceProposalConsumerTests {
         // echouait et Kafka rejouait la proposition indefiniment.
         assertThat(place.getCity()).isEqualTo(douala);
         assertThat(place.getRegion()).isEqualTo(douala.getRegion());
-        verify(publisher).validationRequested(eq(place), eq(List.of(EVENT)));
+        verify(publisher).validationRequested(eq(place),
+                eq(List.of(new PlaceProposalPublisher.Subject(PlaceEventProposal.EVENT, EVENT))));
     }
 
     @Test
@@ -129,7 +137,7 @@ class EventPlaceProposalConsumerTests {
     @Test
     @DisplayName("Un événement rejoué ne crée rien")
     void replayedEventIsIgnored() throws Exception {
-        when(proposals.existsById(EVENT)).thenReturn(true);
+        when(proposals.existsById(new PlaceEventProposal.Key(PlaceEventProposal.EVENT, EVENT))).thenReturn(true);
 
         consumer.consume(proposal("Bar des Sports"));
 
@@ -161,9 +169,9 @@ class EventPlaceProposalConsumerTests {
     }
 
     @Test
-    @DisplayName("Sans ville connue dans le pays, aucun lieu n'est cree et l'evenement est relache")
+    @DisplayName("Sans ville connue dans le pays, aucun lieu n'est créé et l'événement est relâché")
     void withoutAnyCityTheProposalIsReleased() throws Exception {
-        when(locations.resolve(any(), any(), any(), any())).thenReturn(java.util.Optional.empty());
+        when(locations.resolve(any(), any(), any(), any())).thenReturn(Optional.empty());
 
         consumer.consume(proposal("Bar des Sports"));
 
@@ -171,15 +179,14 @@ class EventPlaceProposalConsumerTests {
         verify(proposals, never()).save(any());
         verify(publisher, never()).validationRequested(any(), any());
         // L'evenement cesse d'attendre : il garde son adresse et reste visible.
-        verify(publisher).unplaceable(EVENT);
+        verify(publisher).unplaceable(PlaceEventProposal.EVENT, EVENT);
     }
 
     @Test
-    @DisplayName("La categorie choisie par le partenaire est posee sur le lieu")
+    @DisplayName("La catégorie choisie par le partenaire est posée sur le lieu")
     void chosenCategoryIsApplied() throws Exception {
-        com.yeyamo_mobile.api.place_service.models.PlaceCategory bar =
-                new com.yeyamo_mobile.api.place_service.models.PlaceCategory();
-        when(categories.findById(7L)).thenReturn(java.util.Optional.of(bar));
+        PlaceCategory bar = new PlaceCategory();
+        when(categories.findById(7L)).thenReturn(Optional.of(bar));
 
         consumer.consume(proposalWithCategory("Bar des Sports", "7"));
 
@@ -189,7 +196,7 @@ class EventPlaceProposalConsumerTests {
     }
 
     @Test
-    @DisplayName("Une categorie illisible ne fait pas echouer la proposition")
+    @DisplayName("Une catégorie illisible ne fait pas échouer la proposition")
     void unreadableCategoryIsIgnored() throws Exception {
         consumer.consume(proposalWithCategory("Bar des Sports", "pas-un-nombre"));
 

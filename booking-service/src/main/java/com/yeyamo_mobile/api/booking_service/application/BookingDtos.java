@@ -86,6 +86,18 @@ public final class BookingDtos {
         }
     }
 
+    /**
+     * La vue d'une reservation.
+     *
+     * <p>Les champs ajoutes en P5 sont la <strong>copie</strong> des conditions portee
+     * par la reservation : {@code offerId} dit au mobile quelle route d'annulation
+     * appeler ({@code /cancel-offer-booking} quand il est present, l'ancien
+     * {@code /cancel} sinon), et {@code cancellationDeadline} lui permet d'annoncer
+     * l'effet d'une annulation avant de la demander, sans recalculer un delai.</p>
+     *
+     * <p>Ils valent {@code null} ou zero pour les reservations d'avant P5 : le contrat
+     * des ecrans existants ne change pas.</p>
+     */
     public record BookingView(
             UUID id,
             String reference,
@@ -105,8 +117,29 @@ public final class BookingDtos {
             Instant cancelledAt,
             Instant completedAt,
             ActivityType activityType,
-            boolean automaticRefundAvailable
-    ) {}
+            boolean automaticRefundAvailable,
+            UUID offerId,
+            OfferKind offerKind,
+            Integer depositRate,
+            CancellationWindow cancellationWindow,
+            Integer lateToleranceMinutes,
+            Instant slotStartsAt,
+            Instant cancellationDeadline,
+            BigDecimal amountRetained,
+            Instant checkedInAt
+    ) {
+        /** La forme d'avant P5, pour les appelants qui ne portent pas d'offre. */
+        public BookingView(UUID id, String reference, String userId, String activityId, UUID slotId, int quantity,
+                BigDecimal unitPrice, BigDecimal totalAmount, String currency, String countryCode,
+                BookingStatus status, PaymentStatus paymentStatus, String cancellationReason, Instant createdAt,
+                Instant confirmedAt, Instant cancelledAt, Instant completedAt, ActivityType activityType,
+                boolean automaticRefundAvailable) {
+            this(id, reference, userId, activityId, slotId, quantity, unitPrice, totalAmount, currency, countryCode,
+                    status, paymentStatus, cancellationReason, createdAt, confirmedAt, cancelledAt, completedAt,
+                    activityType, automaticRefundAvailable, null, null, null, null, null, null, null,
+                    BigDecimal.ZERO, null);
+        }
+    }
 
     public record HistoryView(
             UUID id,

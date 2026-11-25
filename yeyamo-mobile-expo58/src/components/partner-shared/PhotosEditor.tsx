@@ -2,8 +2,8 @@ import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { movePhoto, type EventPhoto, type PhotoSource } from '@/features/partner-events/event-photos';
-import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.types';
+import { movePhoto, type EventPhoto, type PhotoSource } from '@/features/partner-shared/media-photos';
+import { MEDIA_MAXIMUM } from '@/features/partner-shared/media-photos';
 
 /**
  * La galerie d'un événement : de 1 à 5 photos, la première servant de couverture.
@@ -12,26 +12,29 @@ import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.t
  * côté serveur. Les flèches déplacent une photo d'un cran — c'est ainsi que le
  * partenaire choisit sa couverture.</p>
  */
-export function EventPhotosEditor({
+export function PhotosEditor({
   photos,
   invalidMediaIds,
   onChange,
   onPick,
   onRetry,
+  /** « Photos de l'événement » par défaut ; « Photos de l'offre » pour une offre. */
+  label = 'Photos de l’événement',
 }: {
   photos: EventPhoto[];
   invalidMediaIds?: string[];
   onChange: (photos: EventPhoto[]) => void;
   onPick: (source: PhotoSource) => void;
   onRetry: (index: number) => void;
+  label?: string;
 }) {
   const colors = useThemeStore((state) => state.colors);
-  const remaining = PARTNER_EVENT_LIMITS.mediaMax - photos.length;
+  const remaining = MEDIA_MAXIMUM - photos.length;
 
   return (
     <View>
       <Text className="text-sm font-semibold" style={{ color: colors.text }}>
-        Photos de l’événement ({photos.length} / {PARTNER_EVENT_LIMITS.mediaMax})
+        {label} ({photos.length} / {MEDIA_MAXIMUM})
       </Text>
       <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
         La première photo sert de couverture. Au moins une photo est nécessaire pour publier.

@@ -1,4 +1,4 @@
-import type { FeeSchedule } from './partner-events.types';
+import type { FeeSchedule } from '@/features/partner-events/partner-events.types';
 
 /**
  * Ce que le partenaire reçoit pour un billet.

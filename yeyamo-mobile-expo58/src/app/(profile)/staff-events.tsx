@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useMyStaffEvents } from '@/features/partner-events/useEventStaff';
-import { formatDoualaDateTime, formatDoualaTime } from '@/features/partner-events/douala-time';
+import { formatDoualaDateTime, formatDoualaTime } from '@/features/partner-shared/douala-time';
 import { getUserMessage } from '@/services/api/errors';
 import type { StaffEvent } from '@/features/partner-events/partner-events.types';
 

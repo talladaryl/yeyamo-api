@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { mediaContentUrl } from '@/services/api/contracts';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { formatDoualaDateTime, formatDoualaTime, formatPrice } from '@/features/partner-events/douala-time';
+import { formatDoualaDateTime, formatDoualaTime, formatPrice } from '@/features/partner-shared/douala-time';
 import type { TicketTypeView } from '@/features/partner-events/partner-events.types';
 
 /**

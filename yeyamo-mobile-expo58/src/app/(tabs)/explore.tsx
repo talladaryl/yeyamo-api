@@ -113,6 +113,7 @@ export default function ExploreHomeScreen() {
   const openCategory = (id: string) => {
     if (id === 'events') return router.push({ pathname: '/(explore)/events', params: { region: selectedRegion?.name, regionCode } });
     if (id === 'experiences') return router.push({ pathname: '/(explore)/experiences', params: { region: selectedRegion?.name, regionCode } });
+    if (id === 'offers') return router.push('/(offers)');
     if (id === 'culture') return router.push('/(explore)/culture');
     if (id === 'languages') return router.push('/(explore)/languages');
     if (id === 'artworks') return router.push('/(explore)/artworks');

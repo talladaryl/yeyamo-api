@@ -13,7 +13,7 @@ import {
   useUnpublishPartnerEvent,
 } from '@/features/partner-events/usePartnerEvents';
 import { useTicketTypes } from '@/features/partner-events/useTicketTypes';
-import { formatDoualaDateTime, formatDoualaTime, formatPrice } from '@/features/partner-events/douala-time';
+import { formatDoualaDateTime, formatDoualaTime, formatPrice } from '@/features/partner-shared/douala-time';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
 export default function PartnerEventDetailScreen() {

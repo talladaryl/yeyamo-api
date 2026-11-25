@@ -10,7 +10,7 @@ import {
   useNearbyPlaces,
   usePlaceSearch,
   type PlaceCandidate,
-} from '@/features/partner-events/places-lookup';
+} from '@/features/partner-shared/places-lookup';
 import { PROPOSED_PLACE_LIMITS } from '@/features/partner-events/partner-events.types';
 
 /** Ce que l'étape « Date et lieu » retient du choix du partenaire. */
@@ -38,19 +38,31 @@ const INITIAL_FRAMING: Record<string, { latitude: number; longitude: number }> =
 };
 const DEFAULT_FRAMING = INITIAL_FRAMING.CM;
 
-/** La mention que le partenaire doit lire avant de proposer un lieu. */
-export const PROPOSED_PLACE_NOTICE =
-  'Ce lieu sera vérifié par YeYamo avant d’apparaître sur la carte des lieux. '
-  + 'Votre événement est visible dès sa publication.';
+/**
+ * La mention que le partenaire doit lire avant de proposer un lieu.
+ *
+ * <p>Le sujet varie — un événement, une activité, une table — mais la promesse est la
+ * même : le lieu attend une vérification, le sujet non.</p>
+ */
+export function proposedPlaceNotice(subject = 'Votre événement'): string {
+  return 'Ce lieu sera vérifié par YeYamo avant d’apparaître sur la carte des lieux. '
+    + `${subject} est visible dès sa publication.`;
+}
 
-export function EventPlacePicker({
+export function PlacePicker({
   value,
   countryCode,
   onChange,
+  /** « Lieu de l'événement » par défaut ; « Lieu de l'offre » pour une offre. */
+  label = 'Lieu de l’événement',
+  /** Sujet de la mention fixe : « Votre événement », « Votre offre »… */
+  subject = 'Votre événement',
 }: {
   value: PlaceSelection | null;
   countryCode?: string | null;
   onChange: (value: PlaceSelection | null) => void;
+  label?: string;
+  subject?: string;
 }) {
   const colors = useThemeStore((state) => state.colors);
   const { location, requestLocation, isLoading: locating, error: locationError } = useLocation();
@@ -70,7 +82,7 @@ export function EventPlacePicker({
 
   return (
     <View>
-      <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Lieu de l’événement</Text>
+      <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{label}</Text>
       <View className="mb-4 flex-row gap-3">
         <Tile
           icon="map-pin"
@@ -154,6 +166,7 @@ export function EventPlacePicker({
           framing={location ?? INITIAL_FRAMING[(countryCode ?? 'CM').toUpperCase()] ?? DEFAULT_FRAMING}
           hasDeviceLocation={Boolean(location)}
           locationError={locationError}
+          subject={subject}
           onChange={onChange}
         />
       )}
@@ -166,12 +179,14 @@ function ProposedPlaceFields({
   framing,
   hasDeviceLocation,
   locationError,
+  subject,
   onChange,
 }: {
   value: Extract<PlaceSelection, { kind: 'proposed' }>;
   framing: { latitude: number; longitude: number };
   hasDeviceLocation: boolean;
   locationError: string | null;
+  subject: string;
   onChange: (value: PlaceSelection) => void;
 }) {
   const colors = useThemeStore((state) => state.colors);
@@ -281,7 +296,7 @@ function ProposedPlaceFields({
       ) : null}
 
       <View className="mt-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
-        <Text className="text-xs" style={{ color: colors.text }}>{PROPOSED_PLACE_NOTICE}</Text>
+        <Text className="text-xs" style={{ color: colors.text }}>{proposedPlaceNotice(subject)}</Text>
       </View>
     </View>
   );

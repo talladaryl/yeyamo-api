@@ -15,8 +15,8 @@ import {
   useTicketTypes,
   useUpdateTicketType,
 } from '@/features/partner-events/useTicketTypes';
-import { DEFAULT_FEE_SCHEDULE } from '@/features/partner-events/fees';
-import { formatDoualaDateTime, formatPrice } from '@/features/partner-events/douala-time';
+import { DEFAULT_FEE_SCHEDULE } from '@/features/partner-shared/fees';
+import { formatDoualaDateTime, formatPrice } from '@/features/partner-shared/douala-time';
 import { getUserMessage } from '@/services/api/errors';
 import type { TicketTypeInput, TicketTypeView } from '@/features/partner-events/partner-events.types';
 

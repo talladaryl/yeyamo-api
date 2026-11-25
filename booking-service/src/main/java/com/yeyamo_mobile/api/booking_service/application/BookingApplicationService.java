@@ -36,6 +36,13 @@ public class BookingApplicationService {
     private final CountryConfigClient countries;
     private final PlaceReadModelRepository placeReadModelRepository;
     private final ExperienceCatalogClient experienceCatalog;
+    /**
+     * Les offres reservables, quand le creneau en vient (P5).
+     *
+     * <p>Facultative : les creneaux libres et les creneaux d'experience n'ont pas
+     * d'offre, et gardent exactement leur comportement, prix compris.</p>
+     */
+    private final com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferRepository offers;
 
     public BookingApplicationService(
             ActivitySlotRepository s,
@@ -46,7 +53,7 @@ public class BookingApplicationService {
             BookingOutboxPort o,
             BookingReferenceGenerator ref
     ) {
-        this(s, b, g, r, h, o, ref, null, null, null, null);
+        this(s, b, g, r, h, o, ref, null, null, null, null, null);
     }
 
     public BookingApplicationService(
@@ -59,14 +66,14 @@ public class BookingApplicationService {
             BookingReferenceGenerator ref,
             PlaceReadModelRepository placeReadModelRepository
     ) {
-        this(s, b, g, r, h, o, ref, null, placeReadModelRepository, null, null);
+        this(s, b, g, r, h, o, ref, null, placeReadModelRepository, null, null, null);
     }
 
     public BookingApplicationService(
             ActivitySlotRepository s, BookingRepository b, PaymentSagaRepository g, CommandReceiptRepository r,
             BookingHistoryRepository h, BookingOutboxPort o, BookingReferenceGenerator ref,
             CountryConfigClient countries, PlaceReadModelRepository placeReadModelRepository) {
-        this(s, b, g, r, h, o, ref, countries, placeReadModelRepository, null, null);
+        this(s, b, g, r, h, o, ref, countries, placeReadModelRepository, null, null, null);
     }
 
     @Autowired
@@ -81,8 +88,11 @@ public class BookingApplicationService {
             @Autowired(required = false) CountryConfigClient countries,
             @Autowired(required = false) PlaceReadModelRepository placeReadModelRepository,
             @Autowired(required = false) ExperienceCatalogClient experienceCatalog,
-            @Autowired(required = false) PartnerStatusGuard partnerStatus
+            @Autowired(required = false) PartnerStatusGuard partnerStatus,
+            @Autowired(required = false)
+            com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferRepository offers
     ) {
+        this.offers = offers;
         this.partnerStatus = partnerStatus;
         this.slots = s;
         this.bookings = b;
@@ -204,14 +214,18 @@ public class BookingApplicationService {
         String operator = null;
         String phoneNumber = null;
         String paymentCountryCode = null;
-        if (slot.isPaid()) {
+        // Un creneau d'offre gratuite est marque `isPaid` par le prix de l'offre ; ce
+        // qui decide, c'est le montant reellement du — l'acompte d'une table gratuite
+        // vaut zero, et aucun moyen de paiement n'est alors demande.
+        boolean paymentExpected = slot.isPaid() && amountDueFor(slot, c.quantity()).signum() > 0;
+        if (paymentExpected) {
             operator = validatedOperator(c.operator());
             phoneNumber = validatedPhoneNumber(c.phoneNumber());
             paymentCountryCode = requiredPaymentCountryCode(accountCountryCode);
         }
         slot.reserve(c.quantity());
         slots.save(slot);
-        var booking = bookings.save(BookingEntity.pending(uniqueReference(), user, slot, c.quantity(), operator, phoneNumber, paymentCountryCode));
+        var booking = bookings.save(newBooking(slot, user, c, operator, phoneNumber, paymentCountryCode));
         if (booking.getPaymentStatus() != PaymentStatus.NOT_REQUIRED) validate(booking.getCountryCode(), CountryFeature.PAYMENTS);
         history.save(new BookingHistoryEntity(booking.getId(), user, "CREATED", "quantity=" + c.quantity()));
         outbox.append(BOOKING_EVENTS, "booking.created", booking.getId().toString(), correlation, payload(booking));
@@ -238,6 +252,33 @@ public class BookingApplicationService {
         }
         receipts.save(new CommandReceiptEntity(key, user, operation, booking));
         return bookingView(booking);
+    }
+
+    /**
+     * La reservation a enregistrer.
+     *
+     * <p>Pour un creneau d'offre reservable, le montant est <strong>calcule depuis
+     * l'offre</strong> — prix total d'une activite, acompte d'une table — et les
+     * conditions d'annulation et de retard y sont recopiees. Pour un creneau libre ou
+     * d'experience, rien ne change : le prix du creneau fait foi.</p>
+     */
+    private BookingEntity newBooking(ActivitySlotEntity slot, String user, CreateBooking c, String operator,
+            String phoneNumber, String paymentCountryCode) {
+        var offer = slot.getOfferId() == null || offers == null
+                ? null : offers.findById(slot.getOfferId()).orElse(null);
+        if (offer == null) {
+            return BookingEntity.pending(uniqueReference(), user, slot, c.quantity(), operator, phoneNumber,
+                    paymentCountryCode);
+        }
+        if (c.quantity() > offer.getMaxPartySize()) {
+            throw new BookingException("BOOKING_PARTY_TOO_LARGE",
+                    "Au maximum " + offer.getMaxPartySize() + " personnes par reservation", 409,
+                    Map.of("maxPartySize", offer.getMaxPartySize()));
+        }
+        return BookingEntity.pendingForOffer(uniqueReference(), user, slot, c.quantity(),
+                offer.amountFor(c.quantity()), offer.getId(), offer.getKind(), offer.getUnitPrice(),
+                offer.getDepositRate(), offer.getCancellationWindow(), offer.getLateToleranceMinutes(),
+                operator, phoneNumber, paymentCountryCode);
     }
 
     @Transactional
@@ -396,6 +437,17 @@ public class BookingApplicationService {
         outbox.append(PAYMENT_COMMANDS, "payment.refund.requested", booking.getId().toString(), correlation, Map.of("sagaId", saga.getId(), "sourceType", "BOOKING", "sourceId", booking.getId(), "paymentId", saga.getPaymentId(), "amount", booking.getTotalAmount(), "currency", booking.getCurrency(), "idempotencyKey", "booking:" + booking.getId() + ":refund"));
     }
 
+    /** Le montant du pour ce groupe : celui de l'offre, sinon celui du creneau. */
+    private java.math.BigDecimal amountDueFor(ActivitySlotEntity slot, int partySize) {
+        if (slot.getOfferId() != null && offers != null) {
+            var offer = offers.findById(slot.getOfferId()).orElse(null);
+            if (offer != null) {
+                return offer.amountFor(partySize);
+            }
+        }
+        return slot.getUnitPrice().multiply(java.math.BigDecimal.valueOf(partySize));
+    }
+
     private String uniqueReference() {
         for (int i = 0; i < 5; i++) {
             String ref = references.next();
@@ -486,7 +538,18 @@ public class BookingApplicationService {
         );
     }
 
+    /**
+     * La vue d'une reservation, conditions copiees comprises.
+     *
+     * <p>{@code cancellationDeadline} vient de la reservation elle-meme
+     * ({@link BookingEntity#cancellationDeadline()}) : l'ecran annonce l'effet d'une
+     * annulation sans redériver le delai, et une reservation d'avant P5 rend simplement
+     * {@code null}.</p>
+     */
     private BookingView bookingView(BookingEntity b) {
-        return new BookingView(b.getId(), b.getReference(), b.getUserId(), b.getActivityId(), b.getSlot().getId(), b.getQuantity(), b.getUnitPrice(), b.getTotalAmount(), b.getCurrency(), b.getCountryCode(), b.getStatus(), b.getPaymentStatus(), b.getCancellationReason(), b.getCreatedAt(), b.getConfirmedAt(), b.getCancelledAt(), b.getCompletedAt(), b.getActivityType(), false);
+        return new BookingView(b.getId(), b.getReference(), b.getUserId(), b.getActivityId(), b.getSlot().getId(), b.getQuantity(), b.getUnitPrice(), b.getTotalAmount(), b.getCurrency(), b.getCountryCode(), b.getStatus(), b.getPaymentStatus(), b.getCancellationReason(), b.getCreatedAt(), b.getConfirmedAt(), b.getCancelledAt(), b.getCompletedAt(), b.getActivityType(), false,
+                b.getOfferId(), b.getOfferKind(), b.getDepositRate(), b.getCancellationWindow(),
+                b.getLateToleranceMinutes(), b.getSlotStartsAt(), b.cancellationDeadline(),
+                b.getAmountRetained(), b.getCheckedInAt());
     }
 }

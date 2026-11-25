@@ -9,7 +9,7 @@ import { useEventTickets } from '@/features/ticketing/useTicketing';
 import { usePlaceDetail } from '@/features/places/usePlaces';
 import { usePublicPartner } from '@/features/partner-events/public-partner';
 import { NativeMap, NativeMarker, PROVIDER_GOOGLE } from '@/components/maps/NativeMap';
-import { formatPrice } from '@/features/partner-events/douala-time';
+import { formatPrice } from '@/features/partner-shared/douala-time';
 import { useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
 import { useOutingGroup, useResolveOutingGroup } from '@/features/chat/useChat';
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';

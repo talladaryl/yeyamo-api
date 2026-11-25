@@ -1,0 +1,396 @@
+package com.yeyamo_mobile.api.booking_service.application;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.yeyamo_mobile.api.booking_service.application.port.BookingOutboxPort;
+import com.yeyamo_mobile.api.booking_service.domain.BookingException;
+import com.yeyamo_mobile.api.booking_service.domain.BookingStatus;
+import com.yeyamo_mobile.api.booking_service.domain.OfferKind;
+import com.yeyamo_mobile.api.booking_service.domain.PaymentStatus;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.ActivitySlotEntity;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.ActivitySlotRepository;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferEntity;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferRepository;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingEntity;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingHistoryEntity;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingHistoryRepository;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingRepository;
+import com.yeyamo_mobile.api.booking_service.infrastructure.client.ParticipantIdentityResolver;
+import com.yeyamo_mobile.api.booking_service.infrastructure.security.BookingQrTokenService;
+
+/**
+ * Ce que P5 ajoute autour d'une réservation : l'annulation selon le délai, le contrôle
+ * à l'entrée, et la présence.
+ *
+ * <p>La création reste celle de {@link BookingApplicationService} — reçu d'idempotence,
+ * verrou du créneau, saga de paiement, grâce de 15 minutes — à une chose près : quand
+ * le créneau appartient à une offre réservable, le montant et les conditions viennent
+ * de l'offre. Ce service fournit ce calcul et les trois nouvelles décisions.</p>
+ */
+@Service
+public class OfferBookingService {
+
+    /** « Présent » devient possible deux heures avant le début. */
+    private static final long PRESENT_WINDOW_HOURS = 2;
+
+    private final BookingRepository bookings;
+    private final ActivitySlotRepository slots;
+    private final BookableOfferRepository offers;
+    private final BookingHistoryRepository history;
+    private final BookingOutboxPort outbox;
+    private final BookingQrTokenService tokens;
+    private final ParticipantIdentityResolver identities;
+
+    public OfferBookingService(BookingRepository bookings, ActivitySlotRepository slots,
+            BookableOfferRepository offers, BookingHistoryRepository history, BookingOutboxPort outbox,
+            BookingQrTokenService tokens,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            ParticipantIdentityResolver identities) {
+        this.identities = identities;
+        this.bookings = Objects.requireNonNull(bookings);
+        this.slots = Objects.requireNonNull(slots);
+        this.offers = Objects.requireNonNull(offers);
+        this.history = Objects.requireNonNull(history);
+        this.outbox = Objects.requireNonNull(outbox);
+        this.tokens = Objects.requireNonNull(tokens);
+    }
+
+    // ------------------------------------------------------------ montant dû
+
+    /**
+     * Le montant dû pour un groupe sur ce créneau.
+     *
+     * <p>Jamais lu dans la requête : prix total pour une activité, acompte pour une
+     * table, arrondi à l'entier supérieur et porté à 100 FCFA s'il est positif.</p>
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal amountDue(ActivitySlotEntity slot, int partySize) {
+        return offerOf(slot).map(offer -> offer.amountFor(partySize))
+                .orElseGet(() -> slot.getUnitPrice().multiply(BigDecimal.valueOf(partySize)));
+    }
+
+    /** L'offre d'un créneau, s'il en a une. Les créneaux d'avant P5 n'en ont pas. */
+    @Transactional(readOnly = true)
+    public Optional<BookableOfferEntity> offerOf(ActivitySlotEntity slot) {
+        return slot.getOfferId() == null ? Optional.empty() : offers.findById(slot.getOfferId());
+    }
+
+    // ---------------------------------------------------------------- QR
+
+    /** Le contenu à encoder dans le QR, pour le propriétaire de la réservation. */
+    @Transactional(readOnly = true)
+    public String qrToken(UUID bookingId, String actor) {
+        BookingEntity booking = bookings.findDetailedById(bookingId)
+                .orElseThrow(() -> new NoSuchElementException("Reservation introuvable"));
+        if (!booking.getUserId().equals(actor)) {
+            throw new BookingException("BOOKING_FORBIDDEN", "Cette reservation appartient a quelqu'un d'autre");
+        }
+        if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.CHECKED_IN) {
+            throw new BookingException("BOOKING_NOT_CONFIRMED",
+                    "Le QR n'existe que pour une reservation confirmee");
+        }
+        return tokens.issue(booking.getId(), booking.getSlot().getId());
+    }
+
+    /**
+     * Contrôle à l'entrée, par le partenaire propriétaire de l'offre.
+     *
+     * <p>Même forme de réponse que le scan des billets : un résultat nommé, jamais une
+     * exception, pour que le scanner affiche et continue. {@code complete} n'est pas
+     * touché : il sert la fin d'activité, et refuse avant la fin — l'inverse d'un
+     * contrôle à l'entrée.</p>
+     */
+    @Transactional
+    public CheckInResult checkIn(String token, UUID slotId, String actor, String correlation) {
+        Optional<BookingQrTokenService.Parsed> parsed = tokens.read(token);
+        if (parsed.isEmpty()) {
+            return CheckInResult.of("INVALID", null);
+        }
+        ActivitySlotEntity slot = slots.findById(parsed.get().slotId()).orElse(null);
+        if (slot == null) {
+            return CheckInResult.of("INVALID", null);
+        }
+        // Le partenaire proprietaire de l'offre, et lui seul. P5 ne couvre pas l'equipe.
+        if (!slot.getOwnerUserId().equals(actor)) {
+            return CheckInResult.of("ACCESS_DENIED", null);
+        }
+        if (slotId != null && !slotId.equals(slot.getId())) {
+            return CheckInResult.of("WRONG_SLOT", null);
+        }
+        BookingEntity booking = bookings.findLocked(parsed.get().bookingId()).orElse(null);
+        if (booking == null) {
+            return CheckInResult.of("INVALID", null);
+        }
+        if (booking.getStatus() == BookingStatus.CHECKED_IN) {
+            return CheckInResult.of("ALREADY_CHECKED_IN", booking);
+        }
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            return CheckInResult.of("NOT_CONFIRMED", booking);
+        }
+        booking.checkIn(actor);
+        bookings.save(booking);
+        history.save(new BookingHistoryEntity(booking.getId(), actor, "CHECKED_IN", "QR scanne"));
+        outbox.append(BookingApplicationService.BOOKING_EVENTS, "booking.checked_in",
+                booking.getId().toString(), correlation, attendancePayload(booking));
+        return CheckInResult.of("CHECKED_IN", booking);
+    }
+
+    // -------------------------------------------------------------- annulation
+
+    /**
+     * Annulation par l'explorateur, selon la copie des conditions.
+     *
+     * <table>
+     *   <tr><td>montant nul, avant le début</td><td>annulée, place rendue</td></tr>
+     *   <tr><td>payée, dans le délai</td><td>annulée, remboursement intégral dû</td></tr>
+     *   <tr><td>activité payée, hors délai</td><td>refus 409</td></tr>
+     *   <tr><td>table payée, hors délai, avant la fin de la tolérance</td>
+     *       <td>annulée tardivement, acompte gardé</td></tr>
+     *   <tr><td>après le début (activité) ou la tolérance (table)</td><td>refus 409</td></tr>
+     * </table>
+     */
+    @Transactional
+    public CancellationOutcome cancel(UUID bookingId, String actor, String reason, String correlation) {
+        BookingEntity booking = bookings.findLocked(bookingId)
+                .orElseThrow(() -> new NoSuchElementException("Reservation introuvable"));
+        if (!booking.getUserId().equals(actor)) {
+            throw new BookingException("BOOKING_FORBIDDEN", "Cette reservation appartient a quelqu'un d'autre");
+        }
+        if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new BookingException("BOOKING_CANCELLATION_CLOSED",
+                    "Cette reservation ne peut plus etre annulee", 409);
+        }
+        Instant now = Instant.now();
+        Instant start = booking.getSlotStartsAt() == null
+                ? booking.getSlot().getStartsAt() : booking.getSlotStartsAt();
+
+        boolean free = !booking.paid();
+        boolean inTime = booking.cancellationDeadline() == null || !now.isAfter(booking.cancellationDeadline());
+        boolean beforeStart = now.isBefore(start);
+        boolean table = booking.getOfferKind() == OfferKind.TABLE;
+        Instant tolerance = booking.noShowThreshold();
+
+        if (free) {
+            // Une reservation gratuite s'annule jusqu'au debut du creneau, quel que
+            // soit le delai choisi par le partenaire : rien n'a ete paye.
+            if (!beforeStart) {
+                throw closed();
+            }
+            return apply(booking, Decision.IN_TIME, reason, correlation, now, start);
+        }
+        if (inTime) {
+            return apply(booking, Decision.IN_TIME, reason, correlation, now, start);
+        }
+        if (!table) {
+            // Une activite payee hors delai ne s'annule pas.
+            throw closed();
+        }
+        if (tolerance != null && now.isAfter(tolerance)) {
+            throw closed();
+        }
+        return apply(booking, Decision.LATE, reason, correlation, now, start);
+    }
+
+    private CancellationOutcome apply(BookingEntity booking, Decision decision, String reason,
+            String correlation, Instant now, Instant start) {
+        boolean paid = booking.paid();
+        if (decision == Decision.IN_TIME) {
+            booking.cancelInTime(reason);
+        } else {
+            booking.cancelLate(reason);
+        }
+        bookings.save(booking);
+
+        // La place est rendue tant que le creneau n'a pas commence.
+        if (now.isBefore(start)) {
+            ActivitySlotEntity slot = slots.findLocked(booking.getSlot().getId()).orElseThrow();
+            slot.release(booking.getQuantity());
+            slots.save(slot);
+        }
+        String action = decision == Decision.IN_TIME ? "CANCELLED" : "CANCELLED_LATE";
+        history.save(new BookingHistoryEntity(booking.getId(), booking.getUserId(), action, reason));
+
+        boolean refundDue = decision == Decision.IN_TIME && paid;
+        if (refundDue) {
+            // Aucun appel au fournisseur de paiement : le remboursement est manuel en
+            // V1. L'etat REFUND_REQUESTED le dit et se filtre dans la console, et
+            // l'evenement alimentera la liste unique de P7.
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("sourceType", "BOOKING");
+            payload.put("sourceId", booking.getId().toString());
+            payload.put("amount", booking.getTotalAmount());
+            payload.put("currency", booking.getCurrency());
+            payload.put("reason", "CUSTOMER_CANCELLATION_IN_TIME");
+            outbox.append(BookingApplicationService.BOOKING_EVENTS, "booking.refund_required",
+                    booking.getId().toString(), correlation, payload);
+        }
+        outbox.append(BookingApplicationService.BOOKING_EVENTS,
+                decision == Decision.IN_TIME ? "booking.cancelled" : "booking.cancelled_late",
+                booking.getId().toString(), correlation, cancellationPayload(booking, refundDue));
+        return new CancellationOutcome(booking.getId(), booking.getStatus(), booking.getPaymentStatus(),
+                refundDue, booking.getAmountRetained(), refundDue ? booking.getTotalAmount() : BigDecimal.ZERO);
+    }
+
+    // ----------------------------------------------------- retard et présence
+
+    /**
+     * Les réservations d'un créneau, pour la liste des participants du partenaire.
+     *
+     * <p>{@code authorization} est l'en-tête de l'appelant, transmis à user-service pour
+     * résoudre les noms affichés. Sans lui — ou si user-service se tait — chaque ligne
+     * retombe sur « Client » et les quatre derniers caractères de sa référence, jamais
+     * sur l'identifiant du compte.</p>
+     */
+    @Transactional(readOnly = true)
+    public List<ParticipantView> participants(UUID slotId, String actor, String authorization) {
+        ActivitySlotEntity slot = slots.findById(slotId)
+                .orElseThrow(() -> new NoSuchElementException("Creneau introuvable"));
+        if (!slot.getOwnerUserId().equals(actor)) {
+            throw new BookingException("BOOKING_FORBIDDEN", "Ce creneau appartient a un autre partenaire");
+        }
+        Instant tolerance = null;
+        Optional<BookableOfferEntity> offer = offerOf(slot);
+        if (offer.isPresent() && offer.get().getLateToleranceMinutes() != null) {
+            tolerance = slot.getStartsAt().plusSeconds(offer.get().getLateToleranceMinutes() * 60L);
+        }
+        Instant noShowFrom = tolerance == null ? slot.getStartsAt() : tolerance;
+        boolean noShowAllowed = Instant.now().isAfter(noShowFrom);
+        List<BookingEntity> active = bookings.findBySlot(slotId).stream()
+                .filter(booking -> booking.getStatus() != BookingStatus.CANCELLED
+                        && booking.getStatus() != BookingStatus.CANCELLED_LATE)
+                .toList();
+        // Les noms sont resolus en un seul passage, identifiants dedupliques.
+        Map<String, String> names = identities == null ? Map.of()
+                : identities.displayNames(active.stream().map(BookingEntity::getUserId).toList(), authorization);
+        return active.stream()
+                .map(booking -> new ParticipantView(booking.getId(),
+                        names.getOrDefault(booking.getUserId(),
+                                ParticipantIdentityResolver.fallbackName(booking.getReference())),
+                        booking.getReference(), booking.getQuantity(), booking.getStatus(),
+                        booking.getCheckedInAt(),
+                        booking.paid() ? booking.getTotalAmount() : BigDecimal.ZERO,
+                        booking.getAmountRetained(), noShowAllowed))
+                .toList();
+    }
+
+    /**
+     * Marque une présence ou une absence.
+     *
+     * <p>« Présent » devient possible deux heures avant le début — assez tôt pour une
+     * arrivée anticipée, assez tard pour qu'un clic la veille ne compte pas.
+     * « Absent » n'est possible qu'<strong>après</strong> la tolérance de retard : avant,
+     * la personne n'est pas en retard, elle est attendue.</p>
+     */
+    @Transactional
+    public ParticipantView markAttendance(UUID bookingId, String status, String actor, String correlation) {
+        BookingEntity booking = bookings.findLocked(bookingId)
+                .orElseThrow(() -> new NoSuchElementException("Reservation introuvable"));
+        ActivitySlotEntity slot = booking.getSlot();
+        if (!slot.getOwnerUserId().equals(actor)) {
+            throw new BookingException("BOOKING_FORBIDDEN", "Cette reservation appartient a un autre partenaire");
+        }
+        Instant now = Instant.now();
+        Instant start = booking.getSlotStartsAt() == null ? slot.getStartsAt() : booking.getSlotStartsAt();
+        if ("PRESENT".equals(status)) {
+            if (now.isBefore(start.minusSeconds(PRESENT_WINDOW_HOURS * 3600))) {
+                throw new BookingException("BOOKING_ATTENDANCE_TOO_EARLY",
+                        "La presence se marque a partir de deux heures avant le debut", 409);
+            }
+            booking.checkIn(actor);
+        } else if ("NO_SHOW".equals(status)) {
+            Instant threshold = booking.noShowThreshold() == null ? start : booking.noShowThreshold();
+            if (!now.isAfter(threshold)) {
+                throw new BookingException("BOOKING_NO_SHOW_TOO_EARLY",
+                        "Le delai de retard n'est pas encore ecoule", 409,
+                        Map.of("allowedFrom", threshold.toString()));
+            }
+            booking.markNoShow(actor);
+        } else {
+            throw new BookingException("BOOKING_ATTENDANCE_INVALID", "Statut de presence inconnu", 400);
+        }
+        bookings.save(booking);
+        history.save(new BookingHistoryEntity(booking.getId(), actor, status, "Presence marquee a la main"));
+        outbox.append(BookingApplicationService.BOOKING_EVENTS,
+                "PRESENT".equals(status) ? "booking.checked_in" : "booking.no_show",
+                booking.getId().toString(), correlation, attendancePayload(booking));
+        return new ParticipantView(booking.getId(),
+                ParticipantIdentityResolver.fallbackName(booking.getReference()), booking.getReference(),
+                booking.getQuantity(), booking.getStatus(), booking.getCheckedInAt(),
+                booking.paid() ? booking.getTotalAmount() : BigDecimal.ZERO, booking.getAmountRetained(), true);
+    }
+
+    // --------------------------------------------------------------- outils
+
+    private BookingException closed() {
+        return new BookingException("BOOKING_CANCELLATION_CLOSED",
+                "Cette reservation ne peut plus etre annulee", 409);
+    }
+
+    private Map<String, Object> cancellationPayload(BookingEntity booking, boolean refundDue) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("bookingId", booking.getId().toString());
+        payload.put("userId", booking.getUserId());
+        payload.put("offerId", booking.getOfferId() == null ? null : booking.getOfferId().toString());
+        payload.put("slotId", booking.getSlot().getId().toString());
+        payload.put("ownerUserId", booking.getSlot().getOwnerUserId());
+        payload.put("status", booking.getStatus().name());
+        payload.put("paymentStatus", booking.getPaymentStatus().name());
+        payload.put("refundDue", refundDue);
+        payload.put("amountRetained", booking.getAmountRetained());
+        payload.put("currency", booking.getCurrency());
+        return payload;
+    }
+
+    private Map<String, Object> attendancePayload(BookingEntity booking) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("bookingId", booking.getId().toString());
+        payload.put("offerId", booking.getOfferId() == null ? null : booking.getOfferId().toString());
+        payload.put("slotId", booking.getSlot().getId().toString());
+        payload.put("status", booking.getStatus().name());
+        payload.put("checkedInAt", booking.getCheckedInAt() == null ? null : booking.getCheckedInAt().toString());
+        payload.put("amountRetained", booking.getAmountRetained());
+        return payload;
+    }
+
+    private enum Decision { IN_TIME, LATE }
+
+    /** Le résultat d'un contrôle, de la même forme que le scan d'un billet. */
+    public record CheckInResult(String result, UUID bookingId, String reference, Integer partySize,
+            BookingStatus status, Instant checkedInAt) {
+
+        static CheckInResult of(String result, BookingEntity booking) {
+            if (booking == null) {
+                return new CheckInResult(result, null, null, null, null, null);
+            }
+            return new CheckInResult(result, booking.getId(), booking.getReference(), booking.getQuantity(),
+                    booking.getStatus(), booking.getCheckedInAt());
+        }
+    }
+
+    /** Ce que l'explorateur apprend de son annulation. */
+    public record CancellationOutcome(UUID bookingId, BookingStatus status, PaymentStatus paymentStatus,
+            boolean refundDue, BigDecimal amountRetained, BigDecimal refundAmount) {}
+
+    /**
+     * Une ligne de la liste des participants d'un créneau.
+     *
+     * <p>{@code displayName} remplace l'identifiant de compte qui s'y trouvait : un
+     * partenaire n'a pas besoin de l'identifiant de ses clients, et le lui montrer
+     * serait une donnée personnelle de plus sans usage. {@code noShowAllowed} est
+     * calculé par le serveur : l'écran n'a pas à redériver la tolérance de retard.</p>
+     */
+    public record ParticipantView(UUID bookingId, String displayName, String reference, int partySize,
+            BookingStatus status, Instant checkedInAt, BigDecimal amountPaid, BigDecimal amountRetained,
+            boolean noShowAllowed) {}
+}

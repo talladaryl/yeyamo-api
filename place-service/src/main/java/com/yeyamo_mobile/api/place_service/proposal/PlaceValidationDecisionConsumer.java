@@ -70,14 +70,17 @@ public class PlaceValidationDecisionConsumer {
         place.setStatus(target);
         places.save(place);
 
-        List<String> eventIds = proposals.findByPlaceId(placeId).stream()
-                .map(PlaceEventProposal::getEventId).toList();
+        // Tous les sujets du lieu : evenements et offres. La charge utile porte les
+        // deux formes, pour qu'event-service lise `eventIds` comme avant et que
+        // booking-service lise `subjects`.
+        List<PlaceEventProposal> subjects = proposals.findByPlaceId(placeId);
         if (approved) {
-            publisher.validated(placeId, eventIds);
+            publisher.validated(placeId, PlaceProposalPublisher.Subject.of(subjects));
         } else {
-            publisher.rejected(placeId, eventIds);
+            publisher.rejected(placeId, PlaceProposalPublisher.Subject.of(subjects));
         }
-        log.info("event=PLACE_PROPOSAL_DECIDED placeId={} status={} events={}", placeId, target, eventIds.size());
+        log.info("event=PLACE_PROPOSAL_DECIDED placeId={} status={} subjects={}",
+                placeId, target, subjects.size());
     }
 
     private String text(JsonNode node, String field) {

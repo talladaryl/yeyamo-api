@@ -6,20 +6,20 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { DateTimeField } from '@/components/ui/DateTimeField';
-import { DuplicatePlacePanel, EventPlacePicker, type PlaceSelection } from '@/components/partner-events/EventPlacePicker';
-import { EventPhotosEditor } from '@/components/partner-events/EventPhotosEditor';
+import { DuplicatePlacePanel, PlacePicker, type PlaceSelection } from '@/components/partner-shared/PlacePicker';
+import { PhotosEditor } from '@/components/partner-shared/PhotosEditor';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePartnerProfile } from '@/features/partner-dashboard/usePartnerDashboard';
 import { usePartnerEvent, useUpdatePartnerEvent } from '@/features/partner-events/usePartnerEvents';
 import { useTicketTypes } from '@/features/partner-events/useTicketTypes';
-import { placeLookupApi, DUPLICATE_RADIUS_KM, type PlaceCandidate } from '@/features/partner-events/places-lookup';
+import { placeLookupApi, DUPLICATE_RADIUS_KM, type PlaceCandidate } from '@/features/partner-shared/places-lookup';
 import {
   doualaDatePart,
   doualaTimePart,
   doualaToIso,
   formatDoualaDateTime,
-} from '@/features/partner-events/douala-time';
-import { pickEventPhotos, readyMediaIds, uploadEventPhoto, type EventPhoto, type PhotoSource } from '@/features/partner-events/event-photos';
+} from '@/features/partner-shared/douala-time';
+import { pickEventPhotos, readyMediaIds, uploadEventPhoto, type EventPhoto, type PhotoSource } from '@/features/partner-shared/media-photos';
 import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.types';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
@@ -274,7 +274,7 @@ export default function EditPartnerEventScreen() {
             />
           ) : changingPlace ? (
             <>
-              <EventPlacePicker
+              <PlacePicker
                 value={place}
                 countryCode={profile.data?.primaryCountryCode}
                 onChange={(next) => {
@@ -322,7 +322,7 @@ export default function EditPartnerEventScreen() {
           )}
 
           <View className="h-6" />
-          <EventPhotosEditor
+          <PhotosEditor
             photos={photos}
             invalidMediaIds={invalidMediaIds}
             onChange={setPhotos}

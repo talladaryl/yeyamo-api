@@ -29,7 +29,12 @@ class PlaceValidationDecisionConsumerTests {
 
     private static final UUID PLACE = UUID.fromString("33333333-3333-4333-8333-333333333333");
     private static final String EVENT_ONE = "11111111-1111-4111-8111-111111111111";
-    private static final String EVENT_TWO = "22222222-2222-4222-8222-222222222222";
+    private static final String OFFER = "22222222-2222-4222-8222-222222222222";
+
+    /** Les deux sujets du lieu : l'evenement d'abord, l'offre ensuite. */
+    private static final List<PlaceProposalPublisher.Subject> SUBJECTS = List.of(
+            new PlaceProposalPublisher.Subject(PlaceEventProposal.EVENT, EVENT_ONE),
+            new PlaceProposalPublisher.Subject(PlaceEventProposal.OFFER, OFFER));
 
     private final PlaceRepository places = mock(PlaceRepository.class);
     private final PlaceEventProposalRepository proposals = mock(PlaceEventProposalRepository.class);
@@ -48,27 +53,27 @@ class PlaceValidationDecisionConsumerTests {
         when(places.findById(PLACE)).thenReturn(Optional.of(place));
         when(places.save(any(Place.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(proposals.findByPlaceId(PLACE)).thenReturn(List.of(
-                new PlaceEventProposal(EVENT_ONE, PLACE, null, false),
-                new PlaceEventProposal(EVENT_TWO, PLACE, null, false)));
+                PlaceEventProposal.forEvent(EVENT_ONE, PLACE, null, false),
+                PlaceEventProposal.forOffer(OFFER, PLACE, null, false)));
     }
 
     @Test
-    @DisplayName("Un lieu validé devient public, et tous ses événements sont prévenus")
+    @DisplayName("Un lieu validé devient public, et tous ses sujets sont prévenus")
     void approvalPublishesThePlaceAndNotifiesEveryEvent() throws Exception {
         consumer.consume(decision("place.validation_approved"));
 
         assertThat(place.getStatus()).isEqualTo(PlaceStatus.PUBLISHED);
-        verify(publisher).validated(eq(PLACE), eq(List.of(EVENT_ONE, EVENT_TWO)));
+        verify(publisher).validated(eq(PLACE), eq(SUBJECTS));
         verify(publisher, never()).rejected(any(), any());
     }
 
     @Test
-    @DisplayName("Un lieu refusé est archivé, et les événements gardent leur adresse")
+    @DisplayName("Un lieu refusé est archivé, et les sujets gardent leur adresse")
     void rejectionArchivesThePlace() throws Exception {
         consumer.consume(decision("place.validation_rejected"));
 
         assertThat(place.getStatus()).isEqualTo(PlaceStatus.ARCHIVED);
-        verify(publisher).rejected(eq(PLACE), eq(List.of(EVENT_ONE, EVENT_TWO)));
+        verify(publisher).rejected(eq(PLACE), eq(SUBJECTS));
         verify(publisher, never()).validated(any(), any());
     }
 

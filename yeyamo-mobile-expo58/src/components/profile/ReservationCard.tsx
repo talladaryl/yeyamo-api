@@ -9,17 +9,29 @@ interface ReservationCardProps {
   onRequestCancellation?: () => void;
 }
 
+/**
+ * Les sept etats possibles.
+ *
+ * <p>Les trois derniers viennent de P5. Sans eux, `statusConfig[status]` valait
+ * `undefined` des qu'une reservation etait controlee a l'entree, et la carte tombait
+ * en lisant `status.label` : l'etat existait deja cote serveur, il manquait ici.</p>
+ */
 const statusConfig: Record<Reservation['status'], { label: string; color: string }> = {
   confirmed: { label: 'Confirmee', color: '#10B981' },
   pending: { label: 'En attente', color: '#F59E0B' },
   cancelled: { label: 'Annulee', color: '#EF4444' },
   completed: { label: 'Terminee', color: '#A1A1AA' },
+  checked_in: { label: 'Arrive', color: '#10B981' },
+  no_show: { label: 'Absence constatee', color: '#EF4444' },
+  cancelled_late: { label: 'Annulee hors delai', color: '#EF4444' },
 };
 
 export function ReservationCard({ reservation, onPress, onRequestCancellation }: ReservationCardProps) {
   const colors = useThemeStore((state) => state.colors);
   const status = statusConfig[reservation.status];
-  const reservationDate = new Date(reservation.reservation_date);
+  // Le creneau quand la reservation en porte un : savoir quand on est attendu
+  // compte plus que savoir quand on a reserve.
+  const reservationDate = new Date(reservation.slot_starts_at ?? reservation.reservation_date);
   const formattedDate = reservationDate.toLocaleDateString('fr-FR', {
     day: 'numeric',
     month: 'short',

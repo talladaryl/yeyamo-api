@@ -428,6 +428,16 @@ services:
       # URL inter-services : defaut du code faux (ExperienceCatalogClient).
       # catalog-service:8091 (= interaction) -> 8088
       YEYAMO_SERVICES_CATALOG_URL: "http://catalog-service:8088"
+      # P5 : les routes internes des lieux et des medias, aux ports reels, et
+      # user-service pour les noms affiches des participants.
+      PLACE_SERVICE_URL: "http://place-service:8084"
+      MEDIA_SERVICE_URL: "http://media-service:8101"
+      USER_SERVICE_URL: "http://user-service:8086"
+      # P5 : secret de signature des QR de reservation (HMAC-SHA256).
+      # Seul le NOM figure ici ; la valeur vient du fichier .env local, que ce
+      # depot ne contient pas et ne lit pas. Sans ce secret, aucun QR n'est emis
+      # et le controle a l'entree repond 503 : un QR non verifiable ne vaut rien.
+      BOOKING_QR_SECRET: ${BOOKING_QR_SECRET}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8102/actuator/health/readiness"]
       <<: *local-healthcheck-timing

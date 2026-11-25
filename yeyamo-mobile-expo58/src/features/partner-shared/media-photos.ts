@@ -2,10 +2,17 @@ import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { apiGet } from '@/services/api/client';
 import { uploadMedia } from '@/features/media/media.api';
-import { PARTNER_EVENT_LIMITS } from './partner-events.types';
 
-/** Plus grand côté envoyé pour une photo d'événement. */
+
+/** Plus grand côté envoyé pour une photo de partenaire. */
 export const MAX_EDGE_PIXELS = 1600;
+/**
+ * Nombre maximal d'images d'une galerie de partenaire.
+ *
+ * <p>Même borne pour un événement et pour une offre, et les deux serveurs l'imposent :
+ * `EventRequest.mediaIds` et `bookable_offer_media.position` s'arrêtent à cinq.</p>
+ */
+export const MEDIA_MAXIMUM = 5;
 /** Qualité JPEG du réencodage. */
 export const JPEG_QUALITY = 0.85;
 
@@ -64,7 +71,7 @@ export async function pickEventPhotos(source: PhotoSource, remaining: number): P
     : await ImagePicker.launchImageLibraryAsync({
       ...options,
       allowsMultipleSelection: true,
-      selectionLimit: Math.min(remaining, PARTNER_EVENT_LIMITS.mediaMax),
+      selectionLimit: Math.min(remaining, MEDIA_MAXIMUM),
     });
   if (result.canceled) return [];
   return result.assets.slice(0, remaining).map((asset) => asset.uri);

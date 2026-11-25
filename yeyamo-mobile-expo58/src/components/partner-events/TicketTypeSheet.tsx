@@ -4,9 +4,9 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { partnerShare } from '@/features/partner-events/fees';
+import { partnerShare } from '@/features/partner-shared/fees';
 import { ticketTypeCode } from '@/features/partner-events/ticket-types.api';
-import { doualaDatePart, doualaTimePart, doualaToIso, formatDoualaDateTime } from '@/features/partner-events/douala-time';
+import { doualaDatePart, doualaTimePart, doualaToIso, formatDoualaDateTime } from '@/features/partner-shared/douala-time';
 import { DateTimeField } from '@/components/ui/DateTimeField';
 import type { FeeSchedule, TicketTypeInput, TicketTypeView } from '@/features/partner-events/partner-events.types';
 

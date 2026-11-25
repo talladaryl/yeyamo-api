@@ -37,6 +37,7 @@ export const EXPLORE_CATEGORY_DEFINITIONS: Category[] = [
   { id: 'attractions', label: 'Attractions', icon: 'location-outline', iconLibrary: 'ionicons' },
   { id: 'events', label: 'Événements', icon: 'calendar-outline', iconLibrary: 'ionicons' },
   { id: 'experiences', label: 'Expériences', icon: 'compass-outline', iconLibrary: 'ionicons' },
+  { id: 'offers', label: 'À réserver', icon: 'calendar-number-outline', iconLibrary: 'ionicons' },
   { id: 'restaurants', label: 'Restaurants', icon: 'restaurant-outline', iconLibrary: 'ionicons' },
   { id: 'hotels', label: 'Hôtels', icon: 'bed-outline', iconLibrary: 'ionicons' },
   { id: 'culture', label: 'Culture', icon: 'leaf-outline', iconLibrary: 'ionicons' },
