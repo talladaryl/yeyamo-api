@@ -117,6 +117,23 @@ export interface PublicationForm {
   media_assets?: PublicationMediaDraft[];
   location?: string;
   tags?: string[];
+  /**
+   * La clé d'idempotence de la tentative en cours (R1).
+   *
+   * <p>Une seule par appui sur « Publier », réutilisée par tous les nouveaux essais
+   * de la même publication. Elle est renouvelée quand la personne modifie son
+   * contenu : ce n'est alors plus la même publication.</p>
+   */
+  idempotency_key?: string;
+  /**
+   * Le brouillon déjà créé côté serveur, s'il existe (R1).
+   *
+   * <p>Conservé pour que « Réessayer » reprenne à l'étape qui a échoué. Sans lui, un
+   * échec à `/publish` faisait recréer un brouillon, donc deux publications.</p>
+   */
+  draft_post_id?: string;
+  /** Les médias déjà envoyés, par URI locale : un nouvel essai ne les renvoie pas. */
+  uploaded_media_ids?: Record<string, string>;
 }
 
 export interface SuggestionMediaDraft {

@@ -32,8 +32,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 
+/**
+ * La livraison depuis R2. {@code media.video.async-thumbnail=false} y est volontaire :
+ * la vignette differee d'une video part sur un fil virtuel apres la validation de la
+ * transaction, donc sa lecture de l'original peut arriver chez WireMock APRES le
+ * {@code resetAll()} du test suivant et faussait son comptage de requetes. Ce test
+ * porte sur la livraison, pas sur les vignettes ; le chemin differe a ses propres tests
+ * ({@code DeferredVideoThumbnailTest}), avec un repartiteur synchrone.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.test.context.TestPropertySource(properties="media.video.async-thumbnail=false")
 class R2StorageIntegrationTest {
  private static final WireMockServer r2=new WireMockServer(wireMockConfig().dynamicPort());
  static {r2.start();}
@@ -109,7 +118,8 @@ class R2StorageIntegrationTest {
  @org.junit.jupiter.api.Nested
  @SpringBootTest
  @AutoConfigureMockMvc
- @org.springframework.test.context.TestPropertySource(properties="media.delivery.redirect-enabled=false")
+ @org.springframework.test.context.TestPropertySource(properties={
+   "media.delivery.redirect-enabled=false","media.video.async-thumbnail=false"})
  class WhenRedirectsAreDisabled {
   @Autowired private MockMvc nestedMockMvc;
   @Autowired private ObjectMapper nestedObjectMapper;

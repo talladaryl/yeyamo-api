@@ -64,7 +64,15 @@ export const useCreateStore = create<CreateStore>((set) => ({
   // Publication
   publicationData: { media_urls: [], media_type: 'image', caption: '' },
   setPublicationData: (data) => set((state) => ({ publicationData: { ...state.publicationData, ...data } })),
-  resetPublicationData: () => set({ publicationData: { media_urls: [], media_type: 'image', caption: '' } }),
+  // Remet aussi a zero la cle d'idempotence, le brouillon et les medias deja
+  // envoyes : apres une publication reussie, les reutiliser rendrait la
+  // publication precedente au lieu d'en creer une nouvelle.
+  resetPublicationData: () => set({
+    publicationData: {
+      media_urls: [], media_type: 'image', caption: '',
+      idempotency_key: undefined, draft_post_id: undefined, uploaded_media_ids: {},
+    },
+  }),
 
   artworkDraft: { editionType: 'UNIQUE', availabilityStatus: 'DISPLAY_ONLY', mediaIds: [] },
   setArtworkDraft: (draft) => set((state) => ({ artworkDraft: { ...state.artworkDraft, ...draft } })),

@@ -159,27 +159,17 @@ services:
     environment:
       <<: *local-java-env
       # --- Delais du pool HttpClient5 (prefixe yeyamo.gateway.httpclient) ---
-      # Ces proprietes n'existent NULLE PART dans cloud-conf-yeyamo : seules les
-      # valeurs par defaut du code s'appliquaient (1s / 2s / 4,5s). Liaison
-      # relachee de Spring Boot : connection-request-timeout ->
+      # Liaison relachee de Spring Boot : connection-request-timeout ->
       # CONNECTION_REQUEST_TIMEOUT.
       YEYAMO_GATEWAY_HTTPCLIENT_CONNECTION_REQUEST_TIMEOUT: "500ms"
       YEYAMO_GATEWAY_HTTPCLIENT_CONNECT_TIMEOUT: "1500ms"
-      YEYAMO_GATEWAY_HTTPCLIENT_READ_TIMEOUT: "10s"
-      # --- TimeLimiter Resilience4j ---
-      # cloud-conf-yeyamo/api-gateway.properties:669 fixe
-      # resilience4j.timelimiter.configs.default.timeout-duration=5s EN DUR, sans
-      # placeholder d'environnement. Et la cle d'instance `authService` est en
-      # casse mixte : une variable d'environnement, toujours capitalisee, ne peut
-      # pas produire `authService` (elle donnerait `authservice`) et Resilience4j
-      # ne retrouverait pas l'instance du disjoncteur declare par
-      # `args.id=authService`. SPRING_APPLICATION_JSON est donc le seul moyen de
-      # poser ces deux cles exactement, et il est prioritaire sur les proprietes
-      # importees du Config Server (spring.config.import, pas de bootstrap legacy).
-      # readTimeout=10s reste strictement sous le TimeLimiter a 12s : c'est cet
-      # ordre qui evite la fuite de connexions decrite dans
-      # GatewayHttpClientProperties.
-      SPRING_APPLICATION_JSON: '{"resilience4j":{"timelimiter":{"configs":{"default":{"timeout-duration":"12s"}},"instances":{"authService":{"timeout-duration":"12s"}}}}}'
+      # R1 : read-timeout et TimeLimiter ne sont PLUS surcharges ici. Ils vivent
+      # dans cloud-conf-yeyamo/api-gateway.properties (18 s et 20 s), pour que
+      # le local et la production aient les memes valeurs -- une panne qui ne se
+      # reproduit pas en local parce que les plafonds y sont differents coute
+      # plus cher que le confort d'un local plus permissif.
+      # L'ancienne surcharge SPRING_APPLICATION_JSON (TimeLimiter a 12 s) est
+      # supprimee : elle masquait les 5 s de la production.
       # --- Limites de debit, DEUX filtres independants sur la Gateway ---
       # 1) RedisRateLimitFilter (security.rate-limit.*) : 20 req/min sur le seau
       #    `auth`, 120 sur le seau `api`.
@@ -392,9 +382,31 @@ services:
       <<: *local-healthcheck-timing
 
   media-service:
-    deploy: *java-limits-local-override
+    # R1 : limite propre, et non l'ancre a 512 Mio. Un tas de 384 Mio plus le
+    # hors-heap borne (metaspace 160 Mio, code cache 64 Mio, direct 64 Mio,
+    # piles) depasse 512 Mio au pire cas, et Docker tuerait alors le conteneur
+    # SANS trace JVM -- un diagnostic bien plus penible qu'un OutOfMemoryError.
+    # 768 Mio laissent la marge. LOCAL UNIQUEMENT : la production garde l'ancre
+    # *java-limits de docker-compose.production.yml (voir le rapport, §prod).
+    deploy:
+      resources:
+        limits:
+          cpus: "${JAVA_CPU_LIMIT:-1.0}"
+          memory: "${MEDIA_LOCAL_MEMORY_LIMIT:-768M}"
     environment:
       <<: *local-java-env
+      # R1 : -Xmx384m au lieu des 192 Mio de l'ancre locale.
+      # MediaController.upload charge le fichier INTEGRALEMENT en tas
+      # (file.getBytes()), et la borne est de 50 Mo depuis R1. Avec 192 Mio,
+      # un envoi lourd provoquait de longues pauses du GC serie -- d'ou des
+      # echecs intermittents sur un fichier identique -- voire un
+      # OutOfMemoryError, fatal a cause de -XX:+ExitOnOutOfMemoryError.
+      # Ce drapeau est CONSERVE : un service a court de memoire doit mourir et
+      # redemarrer, pas servir des reponses imprevisibles.
+      # La limite du conteneur reste celle de l'ancre (512 Mio) : 384 Mio de tas
+      # plus le hors-heap borne (metaspace 160 Mio, code cache 64 Mio) y tient,
+      # d'autant que TieredStopAtLevel=1 maintient le code cache bas.
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError"
       MEDIA_STORAGE_ROOT: /app/media
       # Repair pass for the videos uploaded while ffmpeg was absent from the
       # image: their thumbnailStatus is stuck at FAILED and they show as black

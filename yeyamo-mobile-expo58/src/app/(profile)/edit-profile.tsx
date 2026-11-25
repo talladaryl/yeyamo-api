@@ -68,7 +68,7 @@ export default function EditProfileScreen() {
         if (uploadedAvatar?.sourceUri === avatarAsset.uri) {
           avatarUrl = uploadedAvatar.url;
         } else {
-          const uploaded = await uploadMedia.mutateAsync(await toMediaFormData(avatarAsset, 'avatar'));
+          const uploaded = await uploadMedia.mutateAsync({ formData: await toMediaFormData(avatarAsset, 'avatar') });
           avatarUrl = uploaded.data.url;
           setUploadedAvatar({ sourceUri: avatarAsset.uri, url: avatarUrl });
         }

@@ -84,7 +84,14 @@ export async function uploadMedia(
  * carries its original flow context from `toMediaFormData`, so Story, Place
  * and Outing traces cannot be mislabeled as a post upload.
  */
-export async function uploadMediaFormData(form: FormData, endpoint = '/media'): Promise<MediaUploadResponse> {
+/** Ce que le client attend d'un envoi de media. */
+export const MEDIA_UPLOAD_TIMEOUT_MS = 90_000;
+
+export async function uploadMediaFormData(
+  form: FormData,
+  endpoint = '/media',
+  onProgress?: (ratio: number) => void,
+): Promise<MediaUploadResponse> {
   const context = mediaTraceForFormData(form);
   const flow = context?.flow ?? 'generic-media';
   traceMediaRuntime('MEDIA_UPLOAD_START', {
@@ -99,7 +106,17 @@ export async function uploadMediaFormData(form: FormData, endpoint = '/media'): 
   try {
     // Do not provide Content-Type: React Native assigns the multipart
     // boundary. The client transform preserves FormData before Axios defaults.
-    const { data } = await apiClient.post<MediaUploadResponse>(endpoint, form, { timeout: 120_000 });
+    const { data } = await apiClient.post<MediaUploadResponse>(endpoint, form, {
+      timeout: MEDIA_UPLOAD_TIMEOUT_MS,
+      // La progression du televersement. `total` est absent quand la taille du
+      // corps n'est pas connue : on n'invente alors aucun pourcentage.
+      onUploadProgress: onProgress
+        ? (event) => {
+          if (!event.total) return;
+          onProgress(Math.min(1, event.loaded / event.total));
+        }
+        : undefined,
+    });
     traceMediaRuntime('MEDIA_UPLOAD_HTTP_RESULT', { traceId: context?.id ?? null, flow, method: 'POST', url: endpoint, httpStatus: 201 });
     traceMediaRuntime('MEDIA_CREATED', { traceId: context?.id ?? null, flow, mediaId: String(data.id) });
     registerCreatedMedia(String(data.id), context);

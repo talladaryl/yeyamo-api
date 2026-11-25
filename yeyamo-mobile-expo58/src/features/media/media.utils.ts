@@ -15,7 +15,20 @@ export type PickedMediaAsset = {
 };
 
 export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
-export const MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024;
+/**
+ * 50 Mio, la borne du serveur depuis R1
+ * (`spring.servlet.multipart.max-file-size` et `media.upload.max-video-bytes`).
+ *
+ * <p>Refuser ici évite de téléverser 80 Mo sur un réseau mobile pour recevoir un 413
+ * à la fin : la personne attend longtemps, pour rien.</p>
+ */
+export const MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+/** Le plus grand côté d'une photo envoyée. Au-delà, elle est réduite. */
+export const MAX_IMAGE_EDGE_PIXELS = 2048;
+
+/** La qualité JPEG du réencodage. Même valeur que les photos de dossier partenaire. */
+export const UPLOAD_JPEG_QUALITY = 0.85;
 
 export type MediaFormDataFields = {
   usageType?: string;
@@ -140,6 +153,79 @@ export async function normalizeImageForUpload(
       errorType: error instanceof Error ? error.name : 'UnknownError',
     });
     throw new Error('Cette image HEIC ne peut pas être convertie en JPEG. Choisissez une autre image puis réessayez.');
+  }
+}
+
+/**
+ * Réduit une photo à {@link MAX_IMAGE_EDGE_PIXELS} sur son plus grand côté et la
+ * réencode en JPEG {@link UPLOAD_JPEG_QUALITY}.
+ *
+ * <p>Trois effets, tous voulus :</p>
+ * <ul>
+ *   <li>le transfert raccourcit — une photo d'iPhone de 12 Mpx fait 3 à 5 Mo, sa
+ *       version 2048 px en fait moins d'un ;</li>
+ *   <li>media-service charge le fichier <strong>intégralement en tas</strong>
+ *       (`MediaController.upload` → `file.getBytes()`), donc envoyer moins d'octets
+ *       réduit directement sa pression mémoire ;</li>
+ *   <li>le réencodage <strong>retire les métadonnées EXIF</strong>, position GPS
+ *       comprise : `expo-image-manipulator` réécrit l'image à partir de ses pixels et
+ *       ne recopie aucun en-tête. Une photo publiée ne doit pas dire où elle a été
+ *       prise.</li>
+ * </ul>
+ *
+ * <p>N'agit que sur les images. Une vidéo est rendue telle quelle : la réduire
+ * demanderait un transcodage, que ce dépôt ne peut pas faire sans dépendance
+ * nouvelle.</p>
+ *
+ * <p>En cas d'échec, l'asset d'origine est rendu : perdre la réduction est préférable
+ * à perdre la publication.</p>
+ */
+export async function shrinkImageForUpload(
+  asset: PickedMediaAsset,
+  flow = 'media',
+): Promise<PickedMediaAsset> {
+  if (asset.type === 'video' || resolveMediaMimeType(asset).startsWith('video/')) return asset;
+
+  const longestEdge = Math.max(asset.width ?? 0, asset.height ?? 0);
+  const portrait = (asset.height ?? 0) > (asset.width ?? 0);
+  // Les dimensions sont parfois absentes (0) : on réencode tout de même, pour
+  // l'EXIF et pour la qualité, mais sans redimensionner à l'aveugle.
+  const actions = longestEdge > MAX_IMAGE_EDGE_PIXELS
+    ? [portrait
+      ? { resize: { height: MAX_IMAGE_EDGE_PIXELS } }
+      : { resize: { width: MAX_IMAGE_EDGE_PIXELS } }]
+    : [];
+
+  try {
+    const shrunk = await manipulateAsync(asset.uri, actions, {
+      compress: UPLOAD_JPEG_QUALITY,
+      format: SaveFormat.JPEG,
+    });
+    traceMediaRuntime('MEDIA_SHRINK_OK', {
+      flow,
+      sourceWidth: asset.width ?? null,
+      sourceHeight: asset.height ?? null,
+      width: shrunk.width,
+      height: shrunk.height,
+      resized: actions.length > 0,
+    });
+    return {
+      ...asset,
+      uri: shrunk.uri,
+      type: 'image',
+      mimeType: 'image/jpeg',
+      width: shrunk.width,
+      height: shrunk.height,
+      // La taille d'origine ne décrit plus ce fichier : la laisser ferait
+      // échouer `validateMediaAsset` sur une image désormais bien plus légère.
+      fileSize: undefined,
+    };
+  } catch (error) {
+    traceMediaRuntime('MEDIA_SHRINK_ERROR', {
+      flow,
+      errorType: error instanceof Error ? error.name : 'UnknownError',
+    });
+    return asset;
   }
 }
 

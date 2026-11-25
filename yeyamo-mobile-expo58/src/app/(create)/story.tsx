@@ -103,7 +103,7 @@ export default function CreateStoryScreen() {
     let mediaId = uploadedMediaId;
     if (!mediaId) {
       try {
-        const uploaded = await uploadMedia.mutateAsync(await toMediaFormData(asset, 'story', 0));
+        const uploaded = await uploadMedia.mutateAsync({ formData: await toMediaFormData(asset, 'story', 0) });
         mediaId = String(uploaded.data.id);
         setUploadedMediaId(mediaId);
         traceStoryRuntime('STORY_MEDIA_READY', { flow: 'story', mediaId });

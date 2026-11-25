@@ -12,11 +12,59 @@ public class MediaApplicationService{
  private final MediaContentPolicy policy;private final List<ThumbnailStrategy> thumbnails;
  private final MediaQuotaService quota;private final AudioTranscodingService transcoding;
 
+ /**
+  * Si la vignette d'une <strong>video</strong> est fabriquee hors de la requete d'envoi.
+  *
+  * <p>Vrai par defaut, et c'est le correctif de R1 : ffmpeg dispose de
+  * {@code media.video.ffmpeg-timeout-seconds} par tentative et de deux tentatives, soit
+  * jusqu'a 40 s, alors que la Gateway coupe bien avant. L'envoi rend donc
+  * {@code PROCESSING} tout de suite et la vignette suit.</p>
+  *
+  * <p>Les <strong>images</strong> ne sont jamais concernees : leur vignette reste
+  * synchrone et elles sont {@code READY} au retour, parce que event-service et
+  * booking-service refusent une image qui ne l'est pas (P4cd, P5).</p>
+  */
+ private final boolean asyncVideoThumbnail;
+
+ /**
+  * Qui execute la fabrication differee. Remplacable par un test, qui l'execute alors
+  * sur le fil courant au lieu d'attendre un fil virtuel.
+  */
+ private final ThumbnailDispatcher dispatcher;
+
  @org.springframework.beans.factory.annotation.Autowired
  public MediaApplicationService(
    MediaRepository r,ObjectStoragePort s,MediaOutboxPort o,MediaContentPolicy p,List<ThumbnailStrategy> t,
+   MediaQuotaService q,AudioTranscodingService a,
+   @org.springframework.beans.factory.annotation.Value("${media.video.async-thumbnail:true}")
+   boolean asyncVideoThumbnail){
+  this(r,s,o,p,t,q,a,asyncVideoThumbnail,ThumbnailDispatcher.VIRTUAL_THREAD);}
+
+ /** Forme complete, pour les tests qui veulent une fabrication synchrone et observable. */
+ public MediaApplicationService(
+   MediaRepository r,ObjectStoragePort s,MediaOutboxPort o,MediaContentPolicy p,List<ThumbnailStrategy> t,
+   MediaQuotaService q,AudioTranscodingService a,boolean asyncVideoThumbnail,ThumbnailDispatcher d){
+  repository=r;storage=s;outbox=o;policy=p;thumbnails=t;quota=q;transcoding=a;
+  this.asyncVideoThumbnail=asyncVideoThumbnail;dispatcher=d;}
+
+ /** Ancienne forme a 7 arguments : la vignette video restait synchrone. */
+ public MediaApplicationService(
+   MediaRepository r,ObjectStoragePort s,MediaOutboxPort o,MediaContentPolicy p,List<ThumbnailStrategy> t,
    MediaQuotaService q,AudioTranscodingService a){
-  repository=r;storage=s;outbox=o;policy=p;thumbnails=t;quota=q;transcoding=a;}
+  this(r,s,o,p,t,q,a,false,ThumbnailDispatcher.VIRTUAL_THREAD);}
+
+ /**
+  * Ou s'execute la fabrication differee d'une vignette.
+  *
+  * <p>Une interface, et non un {@code ExecutorService} : un test a besoin de la forme
+  * synchrone, et un fil virtuel suffit en production — la tache est bornee par le
+  * delai d'ffmpeg et ne retient aucun fil de la reserve Tomcat.</p>
+  */
+ public interface ThumbnailDispatcher{
+  void dispatch(Runnable task);
+  ThumbnailDispatcher VIRTUAL_THREAD=task->Thread.ofVirtual().name("media-thumbnail").start(task);
+  ThumbnailDispatcher INLINE=Runnable::run;
+ }
 
  /** Backwards-compatible constructor used by existing tests (5-arg form). */
  public MediaApplicationService(
@@ -24,7 +72,7 @@ public class MediaApplicationService{
   this(r,s,o,p,t,
    new MediaQuotaService(new com.yeyamo_mobile.api.media_service.infrastructure.persistence.InMemoryMediaQuotaRepository(),
     52428800L,524288000L,26214400L,26214400L,104857600L,52428800L,262144000L,1073741824L),
-   new AudioTranscodingService(false,"ffmpeg",60L));}
+   new AudioTranscodingService(false,"ffmpeg",60L),false,ThumbnailDispatcher.VIRTUAL_THREAD);}
 
  /**
   * What an upload call did, so the REST layer can answer {@code 201} for a
@@ -129,24 +177,49 @@ public class MediaApplicationService{
    outbox.append("media.uploaded",media,correlationId,ownerId);
 
    // 10. Thumbnail
-   try{
-    ThumbnailStrategy strategy = thumbnails.stream().filter(t->t.supports(effectiveType)).findFirst().orElseThrow();
-    ThumbnailStrategy.Thumbnail thumb = strategy.generate(finalBytes,finalContentType);
-    thumbKey = key(storageVisibility,"thumbnails",media.getId()+".jpg");
-    storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
-    media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
-   }catch(Exception thumbnailFailure){
-    safeDelete(thumbKey); thumbKey=null;
-    media.readyWithoutThumbnail(thumbnailFailure.getMessage(),null);
-    log.warn("Thumbnail generation failed for media {}: {}",media.getId(),thumbnailFailure.getMessage());
+   //
+   // Une VIDEO sort d'ici en READY / PENDING : ffmpeg tourne apres la reponse.
+   // La requete d'envoi ne porte donc plus un budget qui peut atteindre 40 s
+   // (deux tentatives de media.video.ffmpeg-timeout-seconds), alors que la
+   // Gateway coupe bien avant.
+   //
+   // READY, et non PROCESSING : metadata() refuse un media non READY, donc une
+   // video laissee en PROCESSING serait INDISPONIBLE -- pas seulement privee de
+   // vignette -- pendant toute la duree d'ffmpeg, et le Feed afficherait
+   // « Video indisponible ». thumbnailStatus=PENDING porte l'information « en
+   // traitement », et c'est elle que le client lit sur GET /api/v1/media/{id}.
+   //
+   // Une IMAGE garde sa vignette synchrone et reste READY au retour, vignette
+   // comprise : c'est le contrat dont dependent les images d'evenement (P4cd)
+   // et d'offre (P5).
+   boolean deferThumbnail = asyncVideoThumbnail && effectiveType==MediaType.VIDEO;
+   if(deferThumbnail){
+    media.readyWithPendingThumbnail();
+   } else {
+    try{
+     ThumbnailStrategy strategy = thumbnails.stream().filter(t->t.supports(effectiveType)).findFirst().orElseThrow();
+     ThumbnailStrategy.Thumbnail thumb = strategy.generate(finalBytes,finalContentType);
+     thumbKey = key(storageVisibility,"thumbnails",media.getId()+".jpg");
+     storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+     media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
+    }catch(Exception thumbnailFailure){
+     safeDelete(thumbKey); thumbKey=null;
+     media.readyWithoutThumbnail(thumbnailFailure.getMessage(),null);
+     log.warn("Thumbnail generation failed for media {}: {}",media.getId(),thumbnailFailure.getMessage());
+    }
    }
 
    media = repository.save(media);
-   String eventType = media.getThumbnailStatus()==ThumbnailStatus.READY?"media.ready":"media.thumbnail_failed";
+   String eventType = deferThumbnail?"media.processing"
+     :media.getThumbnailStatus()==ThumbnailStatus.READY?"media.ready":"media.thumbnail_failed";
    outbox.append(eventType,media,correlationId,ownerId);
 
    // 11. Record quota after successful upload
    quota.recordUpload(ownerId,effectiveType,finalBytes.length);
+
+   // 12. La vignette differee, APRES la validation de la transaction : un fil
+   //     lance avant verrait une ligne qui n'existe pas encore pour lui.
+   if(deferThumbnail) afterCommit(media.getId(),correlationId,ownerId);
 
    return new UploadOutcome(media,true);
 
@@ -268,6 +341,56 @@ public class MediaApplicationService{
  public ObjectStoragePort.StoredObject openForDelivery(String storageKey,String contentType){
   ObjectStoragePort.StoredObject stored=storage.open(storageKey);
   return new ObjectStoragePort.StoredObject(stored.content(),stored.length(),contentType);}
+
+ /**
+  * Programme la fabrication de la vignette pour apres la validation de la transaction.
+  *
+  * <p>Sans transaction active — un appel direct depuis un test — la tache part tout de
+  * suite : le media est alors deja visible.</p>
+  */
+ private void afterCommit(UUID mediaId,String correlationId,String ownerId){
+  Runnable task=()->completeDeferredThumbnail(mediaId,correlationId,ownerId);
+  if(!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()){
+   dispatcher.dispatch(task);return;}
+  org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+   new org.springframework.transaction.support.TransactionSynchronization(){
+    @Override public void afterCommit(){dispatcher.dispatch(task);}});
+ }
+
+ /**
+  * Termine un media laisse en {@code PROCESSING} par un envoi de video.
+  *
+  * <p>Quelle que soit l'issue, le media <strong>finit READY</strong> : une vignette
+  * irrecuperable ne doit pas laisser une video inlisable pour toujours, et
+  * {@code readable()} ne regarde que {@code status}. L'echec se lit alors sur
+  * {@code thumbnailStatus=FAILED}, exactement comme avant R1 lorsque la fabrication
+  * synchrone echouait.</p>
+  */
+ public void completeDeferredThumbnail(UUID mediaId,String correlationId,String ownerId){
+  ThumbnailRetryOutcome outcome;
+  try{
+   outcome=retryThumbnail(mediaId);
+  }catch(RuntimeException isolated){
+   log.warn("event=MEDIA_THUMBNAIL_DEFERRED_ERROR mediaId={} message={}",mediaId,isolated.getMessage());
+   outcome=ThumbnailRetryOutcome.FAILED;
+  }
+  if(outcome==ThumbnailRetryOutcome.REGENERATED){
+   repository.findById(mediaId).ifPresent(m->outbox.append("media.ready",m,correlationId,ownerId));
+   return;}
+  releaseWithoutThumbnail(mediaId,outcome,correlationId,ownerId);
+ }
+
+ /** Fait passer en READY un media dont la vignette differee n'a pas abouti. */
+ @Transactional
+ void releaseWithoutThumbnail(UUID mediaId,ThumbnailRetryOutcome outcome,String correlationId,String ownerId){
+  repository.findById(mediaId).ifPresent(media->{
+   if(media.getStatus()==MediaStatus.READY&&media.getThumbnailStatus()!=ThumbnailStatus.PENDING)return;
+   media.readyWithoutThumbnail("deferred thumbnail "+outcome,null);
+   repository.save(media);
+   outbox.append("media.thumbnail_failed",media,correlationId,ownerId);
+   log.warn("event=MEDIA_THUMBNAIL_DEFERRED_FAILED mediaId={} outcome={}",mediaId,outcome);
+  });
+ }
 
  /** Result of one catch-up attempt, so the caller can count each case apart. */
  public enum ThumbnailRetryOutcome{REGENERATED,CONTENT_MISSING,FAILED}

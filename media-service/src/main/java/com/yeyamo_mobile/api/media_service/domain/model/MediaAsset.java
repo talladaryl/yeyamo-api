@@ -46,6 +46,18 @@ public class MediaAsset{
   m.consentRecordId=trim(consentRecordId);return m;}
 
  public void ready(String thumb,Integer width,Integer height,Long duration){thumbnailKey=thumb;thumbnailStatus=ThumbnailStatus.READY;this.width=width;this.height=height;durationMs=duration;status=MediaStatus.READY;updatedAt=Instant.now();}
+ /**
+  * Rend le media utilisable alors que sa vignette n'existe pas encore (R1).
+  *
+  * <p>{@code status=READY} et {@code thumbnailStatus=PENDING}. Ces deux etats disent
+  * deux choses differentes, et il faut les deux : {@code readable()} -- donc la
+  * lecture du contenu -- ne regarde que {@code status}, et laisser une video en
+  * {@code PROCESSING} le temps d'ffmpeg la rendrait <strong>illisible</strong> dans le
+  * Feed pendant ces secondes-la, pas seulement privee de vignette.</p>
+  */
+ public void readyWithPendingThumbnail(){
+  thumbnailStatus=ThumbnailStatus.PENDING;status=MediaStatus.READY;updatedAt=Instant.now();}
+
  public void readyWithoutThumbnail(String reason,Long duration){thumbnailStatus=ThumbnailStatus.FAILED;failureReason=abbreviate(reason);durationMs=duration;status=MediaStatus.READY;updatedAt=Instant.now();}
  public void fail(String reason){status=MediaStatus.FAILED;thumbnailStatus=ThumbnailStatus.FAILED;failureReason=abbreviate(reason);updatedAt=Instant.now();}
  public void delete(){if(status==MediaStatus.DELETED)return;status=MediaStatus.DELETED;deletedAt=Instant.now();updatedAt=deletedAt;}

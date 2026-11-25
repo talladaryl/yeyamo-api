@@ -7,6 +7,7 @@ import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media
 import { isVideoAsset, toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useCreatePost, useUploadMedia } from '@/features/post/usePost';
+import { createIdempotencyKey } from '@/services/api/contracts';
 
 const MAX_MEDIA = 10;
 
@@ -16,6 +17,8 @@ export default function PartnerPublicationScreen() {
   const { pickFromLibrary, takePhoto } = useYeyamoMediaPicker();
   const [selectedMedia, setSelectedMedia] = useState<PickedMediaAsset[]>([]);
   const uploadedMediaIds = useRef<Record<string, string | number>>({});
+  /** La cle d'idempotence de l'appui en cours (R1), reutilisee par ses reprises. */
+  const attemptKey = useRef<string | null>(null);
   const [caption, setCaption] = useState('');
   const [pickerError, setPickerError] = useState<string | null>(null);
   const uploadMedia = useUploadMedia();
@@ -49,12 +52,21 @@ export default function PartnerPublicationScreen() {
       const mediaIds: (string | number)[] = [];
       for (const [index, media] of selectedMedia.entries()) {
         const existingId = uploadedMediaIds.current[media.uri];
-        const mediaId = existingId ?? (await uploadMedia.mutateAsync(await toMediaFormData(media, 'partner-publication', index))).data.id;
+        const mediaId = existingId ?? (await uploadMedia.mutateAsync({
+          formData: await toMediaFormData(media, 'partner-publication', index),
+        })).data.id;
         uploadedMediaIds.current[media.uri] = mediaId;
         mediaIds.push(mediaId);
       }
       const type = selectedMedia.length > 1 ? 'carousel' : selectedMedia[0] && isVideoAsset(selectedMedia[0]) ? 'video' : 'image';
-      await createPost.mutateAsync({ type, caption: caption.trim() || undefined, media_ids: mediaIds });
+      // Une cle par appui, conservee par la reference : « Reessayer sans changer
+      // votre selection » ne doit pas creer une seconde publication (R1).
+      if (!attemptKey.current) attemptKey.current = createIdempotencyKey();
+      await createPost.mutateAsync({
+        payload: { type, caption: caption.trim() || undefined, media_ids: mediaIds },
+        idempotencyKey: attemptKey.current,
+      });
+      attemptKey.current = null;
       Alert.alert('Publication envoyée', 'Votre publication est maintenant visible dans le Feed.', [{ text: 'OK', onPress: () => router.back() }]);
     } catch {
       Alert.alert('Publication impossible', 'Le média ou la publication n’a pas pu être envoyé. Réessayez sans changer votre sélection.');

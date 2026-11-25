@@ -30,10 +30,41 @@ export function useCreatePost() {
   const queryClient = useQueryClient();
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   return useMutation({
-    mutationFn: (payload: CreatePostPayload) =>
+    mutationFn: ({ payload, idempotencyKey }: { payload: CreatePostPayload; idempotencyKey: string }) =>
       isDemo
         ? Promise.resolve({ data: { id: Date.now() } })
-        : postApi.createPost(payload),
+        : postApi.createPost(payload, idempotencyKey),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ['profile', 'backend'] });
+      traceProfileRuntime('PROFILE_CACHE_INVALIDATED', { flow: 'post', postId: String(result.data.id), resource: 'posts-and-stats' });
+    },
+  });
+}
+
+/**
+ * Cree le brouillon seul (R1).
+ *
+ * <p>Separee de la publication pour que « Reessayer » reprenne a l'etape qui a
+ * echoue. Rejouer la meme cle rend le brouillon deja cree, cote serveur.</p>
+ */
+export function useCreateDraft() {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  return useMutation({
+    mutationFn: ({ payload, idempotencyKey }: { payload: CreatePostPayload; idempotencyKey: string }) =>
+      isDemo
+        ? Promise.resolve(`demo-draft-${Date.now()}`)
+        : postApi.createDraft(payload, idempotencyKey),
+  });
+}
+
+/** Publie un brouillon deja cree (R1). Idempotent cote serveur. */
+export function usePublishDraft() {
+  const queryClient = useQueryClient();
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  return useMutation({
+    mutationFn: (draftId: string) =>
+      isDemo ? Promise.resolve({ data: { id: draftId } }) : postApi.publishDraft(draftId),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['profile', 'backend'] });
@@ -45,7 +76,7 @@ export function useCreatePost() {
 export function useUploadMedia() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   return useMutation({
-    mutationFn: (formData: FormData) =>
+    mutationFn: ({ formData, onProgress }: { formData: FormData; onProgress?: (ratio: number) => void }) =>
       isDemo
         ? Promise.resolve({
             data: {
@@ -54,7 +85,7 @@ export function useUploadMedia() {
               type: 'image' as const,
             },
           })
-        : postApi.uploadMedia(formData),
+        : postApi.uploadMedia(formData, onProgress),
   });
 }
 

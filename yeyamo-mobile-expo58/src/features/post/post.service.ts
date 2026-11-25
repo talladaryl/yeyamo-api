@@ -32,8 +32,15 @@ export const postService = {
     return data;
   },
 
-  async createPost(payload: CreatePostPayload) {
-    const { data } = await postApi.createPost(payload);
+  /**
+   * Cree puis publie.
+   *
+   * <p>La cle d'idempotence est obligatoire depuis R1. L'appelant doit la generer
+   * UNE fois par appui sur « Publier » et la reutiliser pour ses nouveaux essais :
+   * une cle fabriquee ici serait neuve a chaque appel, donc inutile.</p>
+   */
+  async createPost(payload: CreatePostPayload, idempotencyKey: string) {
+    const { data } = await postApi.createPost(payload, idempotencyKey);
     return data;
   },
 };

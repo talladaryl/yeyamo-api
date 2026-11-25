@@ -5,13 +5,34 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;import io.swag
 @RestController @RequestMapping("/api/v1/posts") @Tag(name="Posts",description="Drafts and social publications")
 public class PostController{
  private final PostApplicationService service;public PostController(PostApplicationService s){service=s;}
- @Operation(summary="Create a draft",security=@SecurityRequirement(name="bearerAuth"))@PostMapping @ResponseStatus(HttpStatus.CREATED)
- public PostResponse create(@Valid @RequestBody PostRequest r,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){
-  return PostResponse.from(service.createDraft(auth.getName(),command(r),correlation));}
+ /**
+  * Cree un brouillon.
+  *
+  * <p>{@code Idempotency-Key} est facultative mais recommandee : rejouer la meme cle
+  * rend le brouillon deja cree, au lieu d'en creer un second. Meme contrat que
+  * {@code POST /api/v1/stories}. Sans cle, le comportement d'avant R1 est conserve.</p>
+  */
+ @Operation(summary="Create a draft",security=@SecurityRequirement(name="bearerAuth"))
+ @ApiResponse(responseCode="201",description="Draft created, or the draft already created with this Idempotency-Key")
+ @PostMapping @ResponseStatus(HttpStatus.CREATED)
+ public PostResponse create(@Valid @RequestBody PostRequest r,
+   @RequestHeader(value="X-Correlation-Id",required=false)String correlation,
+   @RequestHeader(value="Idempotency-Key",required=false)String idempotencyKey,
+   Authentication auth){
+  return PostResponse.from(service.createDraft(auth.getName(),command(r),correlation,idempotencyKey));}
  @Operation(summary="Update a draft",security=@SecurityRequirement(name="bearerAuth"))@PutMapping("/{id}")
  public PostResponse update(@PathVariable UUID id,@Valid @RequestBody PostRequest r,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){
   return PostResponse.from(service.updateDraft(id,auth.getName(),admin(auth),command(r),correlation));}
- @Operation(summary="Publish a draft",security=@SecurityRequirement(name="bearerAuth"))@PostMapping("/{id}/publish")
+ /**
+  * Publie un brouillon, de facon idempotente (R1).
+  *
+  * <p>Republier une publication deja publiee rend 200 avec la publication telle
+  * quelle, sans reemettre d'evenement. Un nouvel essai apres une reponse perdue n'a
+  * donc pas a distinguer les deux cas.</p>
+  */
+ @Operation(summary="Publish a draft",security=@SecurityRequirement(name="bearerAuth"))
+ @ApiResponse(responseCode="200",description="Published, or already published and returned unchanged")
+ @PostMapping("/{id}/publish")
  public PostResponse publish(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return PostResponse.from(service.publish(id,auth.getName(),admin(auth),correlation));}
  @Operation(summary="Change visibility",security=@SecurityRequirement(name="bearerAuth"))@PatchMapping("/{id}/visibility")
  public PostResponse visibility(@PathVariable UUID id,@Valid @RequestBody VisibilityRequest r,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){

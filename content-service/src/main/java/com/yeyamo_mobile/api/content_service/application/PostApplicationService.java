@@ -8,8 +8,11 @@ import com.yeyamo_mobile.api.content_service.domain.port.PostRepository;
 import com.yeyamo_mobile.shared.country.CountryConfigClient;
 import com.yeyamo_mobile.shared.country.CountryConfigClient.CountryFeature;
 import com.yeyamo_mobile.shared.geography.GeographicFields;
+import com.yeyamo_mobile.api.content_service.infrastructure.persistence.PostCreateIdempotencyEntity;
+import com.yeyamo_mobile.api.content_service.infrastructure.persistence.PostCreateIdempotencyRepository;
 @Service
 public class PostApplicationService{
+ private static final org.slf4j.Logger log=org.slf4j.LoggerFactory.getLogger(PostApplicationService.class);
  private final PostRepository repository;private final ContentOutboxPort outbox;private final ReferenceVisibilityPort references;private final CountryConfigClient countries;
  /**
   * Les auteurs desactives.
@@ -23,6 +26,19 @@ public class PostApplicationService{
  public PostApplicationService(PostRepository r,ContentOutboxPort o,ReferenceVisibilityPort references){this(r,o,references,null);}
  @Autowired public PostApplicationService(PostRepository r,ContentOutboxPort o,ReferenceVisibilityPort references,CountryConfigClient countries){repository=r;outbox=o;this.references=references;this.countries=countries;}
  @Autowired(required=true) public void setDeactivatedAuthors(DeactivatedAuthorRepository value){deactivatedAuthors=value;}
+
+ /**
+  * Les cles d'idempotence des creations de publication (R1).
+  *
+  * <p>Injecte par mutateur et {@code required = false}, pour la meme raison que
+  * {@code deactivatedAuthors} : plusieurs tests construisent ce service
+  * positionnellement. Absent, l'idempotence est simplement inactive -- et c'est
+  * acceptable ici, contrairement au filtrage par auteur : au pire une publication
+  * est creee deux fois, ce qui etait le comportement d'avant R1, alors qu'un
+  * filtrage absent exposerait du contenu qui doit rester cache.</p>
+  */
+ private PostCreateIdempotencyRepository idempotencyRecords;
+ @Autowired(required=false) public void setIdempotencyRecords(PostCreateIdempotencyRepository value){idempotencyRecords=value;}
  /**
   * Le depot des auteurs desactives, ou un echec bruyant.
   *
@@ -34,11 +50,59 @@ public class PostApplicationService{
   return Objects.requireNonNull(deactivatedAuthors,
     "DeactivatedAuthorRepository est absent : le contenu d'un compte en attente de suppression "
     +"resterait visible. Verifiez l'injection de PostApplicationService.");}
- @Transactional public Post createDraft(String authorId,PostCommand c,String correlationId){validateTarget(c);validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setGeography(geography(c));
-  p=repository.save(p);outbox.append("content.post.created",p,correlationId,authorId);return p;}
+ /** Conserve pour les appelants qui n'ont pas de cle. */
+ @Transactional public Post createDraft(String authorId,PostCommand c,String correlationId){
+  return createDraft(authorId,c,correlationId,null);}
+
+ /**
+  * Cree un brouillon, une seule fois par cle.
+  *
+  * <p>Meme contrat que {@code StoryService.create} : la cle est portee par
+  * {@code (author_id, idempotency_key)}, et rejouer la meme cle rend le brouillon
+  * existant <strong>sans rien ecrire</strong> -- ni ligne, ni evenement. C'est ce qui
+  * permet au mobile de reessayer apres une reponse perdue sans publier deux fois.</p>
+  *
+  * <p>La cle est ignoree si elle est vide : une chaine blanche n'est pas une cle, et
+  * la traiter comme telle ferait de toutes les publications sans cle des doublons
+  * les unes des autres.</p>
+  */
+ @Transactional public Post createDraft(String authorId,PostCommand c,String correlationId,String idempotencyKey){
+  String normalizedKey=idempotencyKey==null?null:idempotencyKey.trim();
+  boolean keyed=idempotencyRecords!=null&&normalizedKey!=null&&!normalizedKey.isEmpty();
+  if(keyed){
+   Post existing=idempotencyRecords.findByAuthorIdAndIdempotencyKey(authorId,normalizedKey)
+     .flatMap(record->repository.findById(record.getPostId()))
+     .orElse(null);
+   if(existing!=null){
+    log.info("event=POST_CREATE_IDEMPOTENT_REPLAY postId={} authorId={} correlationId={}",
+      existing.getId(),authorId,correlationId);
+    return existing;}}
+  validateTarget(c);validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setGeography(geography(c));
+  p=repository.save(p);outbox.append("content.post.created",p,correlationId,authorId);
+  if(keyed)idempotencyRecords.save(PostCreateIdempotencyEntity.of(authorId,normalizedKey,p.getId()));
+  return p;}
  @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.updated",p,correlationId,actorId);return p;}
- @Transactional public Post publish(UUID id,String actorId,boolean admin,String correlationId){Post p=owned(id,actorId,admin);p.publish();p=repository.save(p);outbox.append("content.post.published",p,correlationId,actorId);return p;}
+ /**
+  * Publie un brouillon, de facon idempotente (R1).
+  *
+  * <p>Republier une publication deja publiee la rend telle quelle, sans toucher a
+  * {@code publishedAt} et <strong>sans reemettre</strong>
+  * {@code content.post.published} : la projection du Feed consomme cet evenement, et
+  * un second passage recreerait la carte. Avant R1, {@code Post.publish()} levait
+  * {@code IllegalStateException} -- traduit en erreur pour une personne qui avait
+  * simplement reessaye apres une reponse perdue, alors que le resultat voulu etait
+  * deja atteint.</p>
+  *
+  * <p>Un autre etat -- archivee, supprimee -- reste un refus : ce ne sont pas des
+  * nouveaux essais d'une publication, ce sont des operations impossibles.</p>
+  */
+ @Transactional public Post publish(UUID id,String actorId,boolean admin,String correlationId){
+  Post p=owned(id,actorId,admin);
+  if(p.getStatus()==PostStatus.PUBLISHED){
+   log.info("event=POST_PUBLISH_IDEMPOTENT_REPLAY postId={} actorId={} correlationId={}",id,actorId,correlationId);
+   return p;}
+  p.publish();p=repository.save(p);outbox.append("content.post.published",p,correlationId,actorId);return p;}
  @Transactional public Post changeVisibility(UUID id,String actorId,boolean admin,PostVisibility visibility,String correlationId){Post p=owned(id,actorId,admin);p.changeVisibility(visibility);p=repository.save(p);
   outbox.append("content.post.visibility_changed",p,correlationId,actorId);return p;}
  @Transactional public Post archive(UUID id,String actorId,boolean admin,String correlationId){Post p=owned(id,actorId,admin);p.archive();p=repository.save(p);outbox.append("content.post.archived",p,correlationId,actorId);return p;}
