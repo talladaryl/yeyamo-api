@@ -42,3 +42,5 @@ docs/aggregator/hrskills-pay/*.pdf
 # le gitlink doit sortir de l'index, par `git rm --cached yeyamo-admin`
 # (commande donnee dans le rapport, non executee ici).
 yeyamo-admin/
+hs_err_pid*.log
+replay_pid*.log
