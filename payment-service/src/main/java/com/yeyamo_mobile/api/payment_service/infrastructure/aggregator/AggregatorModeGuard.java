@@ -42,12 +42,46 @@ public class AggregatorModeGuard implements SmartInitializingSingleton {
 
     private final HrSkillsPayProperties properties;
 
+    /**
+     * R2 lot B : les paiements sont-ils ouverts ? Faux en V1.
+     *
+     * <p>Quand ils sont fermes, exiger les cles de l'agregateur n'a aucun sens : rien ne
+     * sera encaisse. Or {@code PAYMENT_AGGREGATOR_MODE=live} peut tres bien rester pose
+     * dans l'environnement de production -- c'est une variable qu'on oublie, pas qu'on
+     * retire. Sans ce controle, payment-service refuserait de demarrer pour reclamer des
+     * cles dont il n'a pas l'usage, et la pile entiere resterait rouge.</p>
+     */
+    private final boolean paymentsEnabled;
+
+    /**
+      * Forme a un argument, conservee pour les tests existants.
+      *
+      * <p>Elle choisit <strong>explicitement</strong> {@code paymentsEnabled = true}, pour
+      * leur garder le sens qu'ils avaient avant R2 : ils decrivent le controle du mode
+      * {@code live}, et c'est bien ce controle qu'ils doivent continuer a verifier. Spring
+      * n'appelle que le constructeur annote, qui recoit le drapeau reel.</p>
+      */
     public AggregatorModeGuard(HrSkillsPayProperties properties) {
+        this(properties, true);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AggregatorModeGuard(HrSkillsPayProperties properties,
+            @org.springframework.beans.factory.annotation.Value("${yeyamo.payments.enabled:false}")
+            boolean paymentsEnabled) {
         this.properties = Objects.requireNonNull(properties, "HrSkillsPayProperties est requis");
+        this.paymentsEnabled = paymentsEnabled;
     }
 
     @Override
     public void afterSingletonsInstantiated() {
+        if (!paymentsEnabled) {
+            // Ni exigence de cles, ni avertissement sur des cles `live` en bac a sable :
+            // aucun appel ne partira vers l'agregateur.
+            log.info("event=PAYMENT_AGGREGATOR_MODE mode={} payments=disabled "
+                    + "(aucune cle exigee, aucun appel ne partira)", properties.getMode());
+            return;
+        }
         if (!properties.isLive()) {
             log.info("event=PAYMENT_AGGREGATOR_MODE mode={} (les cles ne sont pas exigees)",
                     properties.getMode());

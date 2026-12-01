@@ -1,0 +1,123 @@
+# ==============================================================================
+# Variables OBLIGATOIRES en production — YeYamo backend (Dokploy)
+#
+# Ce fichier ne porte que des NOMS. Aucune valeur n'y figure, jamais.
+# Verification : scripts/check-production-env.sh (sort en 1 si une manque).
+#
+# Format : un nom par ligne. Un nom suivi de `| <raison>` documente pourquoi il
+# est obligatoire. Les lignes vides et celles commencant par `#` sont ignorees.
+#
+# Fait verifie, et contre-intuitif : les 23 premieres variables sont exigees par
+# `${VAR:?}` dans les composes, et l'interpolation de Compose a lieu AVANT la
+# selection des profils. Donc NEO4J_PASSWORD doit etre renseignee meme si neo4j
+# (profil `advanced`) n'est pas demarre :
+#   $ COMPOSE_PROFILES=core NEO4J_PASSWORD= docker compose … config
+#   error while interpolating services.neo4j.environment.NEO4J_AUTH:
+#   required variable NEO4J_PASSWORD is missing a value
+# ==============================================================================
+
+# --- Config Server ------------------------------------------------------------
+CONFIG_SERVER_USERNAME | authentification HTTP du Config Server ; les 25 services la presentent
+CONFIG_SERVER_PASSWORD | idem ; sans elle aucun service n'obtient sa configuration
+CONFIG_GIT_URI | depot servi par le Config Server en profil `prod`
+
+# --- Registre Eureka ----------------------------------------------------------
+EUREKA_USERNAME | authentification du registre ; sans elle aucun service ne s'enregistre
+EUREKA_PASSWORD | idem
+
+# --- Base de donnees ----------------------------------------------------------
+POSTGRES_USER | role proprietaire des 25 bases
+POSTGRES_PASSWORD | idem
+
+# --- Securite applicative -----------------------------------------------------
+JWT_SECRET | signature des jetons ; une valeur differente entre services casse toute authentification
+INTERNAL_SERVICE_TOKEN | sans elle, tous les endpoints /internal/** repondent 401
+CORS_ALLOWED_ORIGINS | sans elle, les appels navigateur sont rejetes en 403 ORIGIN_NOT_ALLOWED
+ADS_TOKEN_SECRET | signature des jetons publicitaires, 32 octets minimum
+
+# --- Stockage des medias (Cloudflare R2) --------------------------------------
+R2_ACCOUNT_ID | sans R2, aucune photo ni video ne peut etre publiee
+R2_ACCESS_KEY_ID
+R2_SECRET_ACCESS_KEY
+R2_PUBLIC_BUCKET_NAME
+R2_PRIVATE_BUCKET_NAME | pieces d'identite des partenaires ; ne doit jamais etre le seau public
+
+# --- Neo4j --------------------------------------------------------------------
+NEO4J_PASSWORD | exigee par l'interpolation meme si le profil `advanced` n'est pas demarre
+
+# --- Paiement -----------------------------------------------------------------
+# V1 ne prend AUCUN paiement (PAYMENTS_ENABLED=false), mais ces six variables
+# sont exigees par `${VAR:?}` dans les composes : le conteneur ne demarre pas
+# sans elles. Une valeur de remplissage suffit tant que PAYMENTS_ENABLED=false.
+# Le lot B rend payment-service capable de demarrer sans les vraies valeurs.
+PAYMENT_PROVIDER_NAME
+PAYMENT_AGGREGATOR_BASE_URL
+PAYMENT_AGGREGATOR_KEY_A
+PAYMENT_AGGREGATOR_KEY_B
+PAYMENT_AGGREGATOR_WEBHOOK_SECRET
+PAYMENT_CASH_IN_CAPABILITIES
+
+# ==============================================================================
+# Obligatoires par le PRODUIT, pas par l'interpolation. Compose demarre sans
+# elles ; le produit, lui, ne fonctionne pas.
+# ==============================================================================
+
+# --- Drapeau V1 ---------------------------------------------------------------
+PAYMENTS_ENABLED | doit valoir `false` en V1 ; absente, le defaut est deja `false`
+
+# --- Reservations -------------------------------------------------------------
+BOOKING_QR_SECRET | sans elle aucun QR n'est emis et le controle a l'entree repond 503 ; NE JAMAIS LA CHANGER APRES LE LANCEMENT
+
+# --- Billetterie --------------------------------------------------------------
+TICKET_QR_KEY_ID | les trois variables TICKET_QR_* vont ensemble
+TICKET_QR_PRIVATE_KEY_BASE64
+TICKET_QR_PUBLIC_KEY_BASE64
+
+# --- Courrier electronique ----------------------------------------------------
+# MAIL_DELIVERY_ENABLED=true rend les trois suivantes obligatoires :
+# SmtpConfigurationValidator fait ECHOUER le demarrage si l'une manque.
+# A `false`, les courriels sont seulement journalises -- donc la verification
+# d'adresse et la reinitialisation de mot de passe ne fonctionnent pas.
+MAIL_DELIVERY_ENABLED | doit valoir `true` en production
+MAIL_HOST | obligatoire si MAIL_DELIVERY_ENABLED=true
+MAIL_USERNAME | obligatoire si MAIL_DELIVERY_ENABLED=true
+MAIL_PASSWORD | obligatoire si MAIL_DELIVERY_ENABLED=true
+EMAIL_FROM_ADDRESS | obligatoire si MAIL_DELIVERY_ENABLED=true (EmailSenderProperties)
+
+# --- Notifications poussees ---------------------------------------------------
+PUSH_PROVIDER_ACCESS_TOKEN | sans elle, aucune notification n'arrive sur le mobile
+
+# --- Cartographie serveur -----------------------------------------------------
+# OBLIGATOIRE, et pas seulement par le produit : GoogleMapsProperties est un `record`
+# dont le constructeur JETTE si la cle est vide
+# (discovery-service/.../infrastructure/maps/GoogleMapsProperties.java), et
+# discovery-service.properties:52 l'ecrit SANS valeur par defaut. Sans elle,
+# discovery-service -- profil `discovery`, donc dans le jeu V1 -- ne demarre pas.
+GOOGLE_MAPS_SERVER_API_KEY | sans elle, discovery-service refuse de demarrer
+
+# ==============================================================================
+# FACULTATIVES. Nommees ici pour qu'on sache qu'elles existent et pourquoi elles
+# ne sont pas exigees. `check-production-env.sh` ne les reclame pas.
+# ==============================================================================
+#
+# ORS_API_KEY -- OpenRouteService, calcul d'itineraire cote serveur.
+#   `place-service.properties:47` lui donne un defaut VIDE, et place-service demarre
+#   sans elle : seul `GET /api/v1/places/directions` repond alors indisponible.
+#   Or AUCUN client ne l'appelle en V1 : le mobile delegue a l'application de cartes du
+#   telephone (`src/features/maps/directions.ts`) et le site construit un lien
+#   google.com/maps (`detail-pages.tsx:10`). Reglages existants : delai 10 s
+#   (ORS_TIMEOUT), cache memoire de 5 min (ORS_CACHE_TTL).
+#
+# MAIL_HEALTH_ENABLED -- sonde SMTP d'Actuator. A `false`, un relais lent ne fait pas
+#   declarer le service malade et redemarrer en boucle.
+#
+# CONFIG_GIT_USERNAME / CONFIG_GIT_PASSWORD -- seulement si cloud-conf-yeyamo est prive.
+#
+# TURNSTILE_ENABLED / TURNSTILE_SECRET_KEY -- la verification anti-robot. Eteinte, la
+#   connexion fonctionne sans defi.
+
+# --- Profils compose ----------------------------------------------------------
+# Sans elle, `docker compose up -d` ne demarre AUCUN service en production :
+# docker-compose.production.yml donne un profil a chacun des 41 services.
+# Jeu recommande pour la V1 : core,discovery,social,experience
+COMPOSE_PROFILES | sans elle, zero conteneur demarre en production

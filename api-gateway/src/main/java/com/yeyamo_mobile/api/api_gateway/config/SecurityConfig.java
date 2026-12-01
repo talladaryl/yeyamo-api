@@ -54,6 +54,16 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/fallback/**").permitAll()
+                        // R2 lot A : tout le reste d'Actuator est reserve a l'administration.
+                        //
+                        // Sans cette ligne, ces chemins tombaient dans le
+                        // `anyRequest().authenticated()` ci-dessous : n'importe quel compte
+                        // connecte -- un explorateur ordinaire -- pouvait lire
+                        // /actuator/metrics et /actuator/prometheus de la Gateway, donc le
+                        // nom de chaque service en aval, le detail de chaque route, et
+                        // l'etat de la JVM. `health` et `info` restent ouverts parce que le
+                        // proxy de Dokploy s'en sert pour la sonde de vivacite.
+                        .requestMatchers("/actuator/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/openapi/**", "/mobile-api/**", "/docs/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html")
                         .hasAnyRole("ADMIN", "SUPER_ADMIN", "SUPPORT")

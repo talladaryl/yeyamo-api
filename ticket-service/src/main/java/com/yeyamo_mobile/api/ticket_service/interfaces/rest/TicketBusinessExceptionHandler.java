@@ -26,6 +26,15 @@ public class TicketBusinessExceptionHandler {
                 exception.getMessage(), Map.of("minimum", exception.getMinimum()), Instant.now()));
     }
 
+    // R2 lot B : un billet payant commande alors que la V1 n'en vend aucun.
+    // UNPROCESSABLE_CONTENT, et non UNPROCESSABLE_ENTITY qui est depreciee depuis
+    // Spring 7 -- meme code 422.
+    @ExceptionHandler(OrderService.PaidTicketsDisabledException.class)
+    ResponseEntity<Problem> paidTicketsDisabled(OrderService.PaidTicketsDisabledException exception) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new Problem("PAID_TICKETS_DISABLED",
+                exception.getMessage(), Map.of(), Instant.now()));
+    }
+
     @ExceptionHandler(OrderService.FreeTicketLimitReachedException.class)
     ResponseEntity<Problem> freeLimit(OrderService.FreeTicketLimitReachedException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new Problem("FREE_TICKET_LIMIT_REACHED",

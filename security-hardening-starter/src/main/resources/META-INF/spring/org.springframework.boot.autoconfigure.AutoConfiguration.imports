@@ -1,2 +1,3 @@
 com.yeyamo.security.hardening.HardeningAutoConfiguration
 com.yeyamo.security.hardening.OpenApiDocumentationConfiguration
+com.yeyamo.security.hardening.payments.PaymentsGuardAutoConfiguration

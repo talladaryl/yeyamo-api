@@ -25,6 +25,8 @@ public class OrderService {
     private final SpringTicketSaleConfigurationRepository configRepository;
     private final OutboxService outboxService;
     private final BigDecimal serviceFeePercent;
+    /** R2 lot B : faux en V1. Voir `yeyamo.payments.enabled` dans cloud-conf-yeyamo. */
+    private final boolean paymentsEnabled;
     private final SpringTicketRepository ticketRepository;
     private final InventoryService inventoryService;
     private final TicketIssuanceService issuanceService;
@@ -32,6 +34,19 @@ public class OrderService {
     /** Plafond de billets gratuits qu'un compte peut detenir pour un meme evenement. */
     static final int FREE_TICKETS_PER_EVENT = 10;
     
+    /**
+     * Forme a neuf arguments, sans le drapeau des paiements.
+     *
+     * <p>R2 lot B : conservee pour que les tests existants compilent sans modification --
+     * deux classes construisent ce service a la main. Elle choisit
+     * <strong>explicitement</strong> {@code paymentsEnabled = true}, pour leur garder le
+     * sens qu'ils avaient avant R2 : ils decrivent la commande d'un billet payant, et
+     * c'est bien cela qu'ils doivent continuer a verifier.</p>
+     *
+     * <p>Sans effet sur la production : Spring n'appelle que le constructeur suivant, qui
+     * recoit la valeur reelle de {@code yeyamo.payments.enabled} -- {@code false} par
+     * defaut.</p>
+     */
     public OrderService(
             SpringTicketOrderRepository orderRepository,
             SpringTicketHoldRepository holdRepository,
@@ -41,7 +56,24 @@ public class OrderService {
             SpringTicketRepository ticketRepository,
             InventoryService inventoryService,
             TicketIssuanceService issuanceService,
-            @Value("${yeyamo.tickets.service-fee-percent:0}") BigDecimal serviceFeePercent) {
+            BigDecimal serviceFeePercent) {
+        this(orderRepository, holdRepository, ticketTypeRepository, configRepository, outboxService,
+                ticketRepository, inventoryService, issuanceService, serviceFeePercent, true);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OrderService(
+            SpringTicketOrderRepository orderRepository,
+            SpringTicketHoldRepository holdRepository,
+            SpringTicketTypeRepository ticketTypeRepository,
+            SpringTicketSaleConfigurationRepository configRepository,
+            OutboxService outboxService,
+            SpringTicketRepository ticketRepository,
+            InventoryService inventoryService,
+            TicketIssuanceService issuanceService,
+            @Value("${yeyamo.tickets.service-fee-percent:0}") BigDecimal serviceFeePercent,
+            @Value("${yeyamo.payments.enabled:false}") boolean paymentsEnabled) {
+        this.paymentsEnabled = paymentsEnabled;
         this.ticketRepository = ticketRepository;
         this.inventoryService = inventoryService;
         this.issuanceService = issuanceService;
@@ -116,6 +148,21 @@ public class OrderService {
         // Un billet gratuit ne passe par aucun paiement : ni operateur, ni numero,
         // ni pays, et aucune commande de paiement publiee.
         boolean free = total.signum() == 0;
+
+        // R2 lot B : la V1 ne vend AUCUN billet payant, mais elle continue de delivrer
+        // les billets gratuits -- plafond de 10 par compte et par evenement, inchange.
+        //
+        // Le refus est ici, et non sur la route : `POST /api/v1/tickets/orders` sert les
+        // deux cas, et c'est seulement a cette ligne que le total est connu. Poser
+        // @RequiresPayments sur le controleur aurait ferme la billetterie gratuite avec
+        // la payante, ce qui est exactement le contraire de la decision produit.
+        //
+        // Refuse avant toute ecriture : aucune commande creee, aucun stock consomme,
+        // aucun evenement emis.
+        if (!free && !paymentsEnabled) {
+            throw new PaidTicketsDisabledException();
+        }
+
         String operator = free ? null : validatedOperator(request.operator());
         String phoneNumber = free ? null : validatedPhoneNumber(request.phoneNumber());
         String paymentCountryCode = free ? null : validatedCountryCode(request.countryCode());
@@ -304,6 +351,23 @@ public class OrderService {
         String phoneNumber,
         String countryCode
     ) {}
+
+    /**
+     * Levee quand un billet PAYANT est commande alors que la V1 n'en vend aucun
+     * (R2 lot B, `yeyamo.payments.enabled=false`).
+     *
+     * <p>Rendue en {@code 422 PAID_TICKETS_DISABLED}, le meme code que
+     * {@code PaymentFeature.PAID_TICKET} du starter : le mobile n'a qu'une phrase a
+     * connaitre, qu'il s'agisse d'une route refusee en amont ou d'un total refuse ici.</p>
+     *
+     * <p>422 et non 409 : la demande elle-meme est irrecevable. Un 409 suggererait qu'un
+     * autre essai pourrait aboutir.</p>
+     */
+    public static class PaidTicketsDisabledException extends RuntimeException {
+        PaidTicketsDisabledException() {
+            super("Les billets payants ne sont pas en vente. Les billets gratuits restent disponibles.");
+        }
+    }
 
     /** Levee quand un compte depasse le plafond de billets gratuits pour un evenement. */
     public static class FreeTicketLimitReachedException extends RuntimeException {

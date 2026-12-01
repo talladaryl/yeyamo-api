@@ -16,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import com.yeyamo.security.hardening.payments.PaymentFeature;
+import com.yeyamo.security.hardening.payments.RequiresPayments;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -41,6 +43,11 @@ public class UserTicketController {
      */
     @PostMapping("/orders")
     @Operation(summary = "Create ticket order")
+    // R2 lot B : second controleur de commande, derriere @Profile("legacy-ticket-api"),
+    // donc inactif en production. L'annotation suffit ici : contrairement a OrderService,
+    // cette API ancienne n'a pas de parcours gratuit distinct a preserver, et la fermer
+    // entierement quand les paiements sont fermes est le comportement sur.
+    @RequiresPayments(PaymentFeature.PAID_TICKET)
     public ResponseEntity<TicketOrderResponse> createOrder(
             Authentication authentication,
             @Valid @RequestBody CreateTicketOrderRequest request) {

@@ -51,13 +51,37 @@ public class OfferBookingService {
     private final BookingOutboxPort outbox;
     private final BookingQrTokenService tokens;
     private final ParticipantIdentityResolver identities;
+    /** R2 lot B : ce que l'acheteur doit vraiment avancer. */
+    private final PaymentsPolicy payments;
 
+    /**
+     * Forme a sept arguments, sans {@link PaymentsPolicy}.
+     *
+     * <p>R2 lot B : conservee pour que les tests existants compilent sans modification.
+     * Choisit <strong>explicitement</strong> {@code new PaymentsPolicy(true)}, pour leur
+     * conserver le sens qu'ils avaient avant R2 — ils decrivent le parcours payant.</p>
+     *
+     * <p>Sans effet sur la production : Spring n'appelle que le constructeur annote, ou un
+     * {@code null} vaut « paiements fermes ».</p>
+     */
+    public OfferBookingService(BookingRepository bookings, ActivitySlotRepository slots,
+            BookableOfferRepository offers, BookingHistoryRepository history, BookingOutboxPort outbox,
+            BookingQrTokenService tokens, ParticipantIdentityResolver identities) {
+        this(bookings, slots, offers, history, outbox, tokens, identities, new PaymentsPolicy(true));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public OfferBookingService(BookingRepository bookings, ActivitySlotRepository slots,
             BookableOfferRepository offers, BookingHistoryRepository history, BookingOutboxPort outbox,
             BookingQrTokenService tokens,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
-            ParticipantIdentityResolver identities) {
+            ParticipantIdentityResolver identities,
+            // R2 lot B. Optionnel comme `identities` : les tests existants construisent ce
+            // service a la main. Un null vaut « paiements fermes », le sens sur de l'erreur.
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            PaymentsPolicy payments) {
         this.identities = identities;
+        this.payments = payments != null ? payments : new PaymentsPolicy(false);
         this.bookings = Objects.requireNonNull(bookings);
         this.slots = Objects.requireNonNull(slots);
         this.offers = Objects.requireNonNull(offers);
@@ -76,8 +100,10 @@ public class OfferBookingService {
      */
     @Transactional(readOnly = true)
     public BigDecimal amountDue(ActivitySlotEntity slot, int partySize) {
-        return offerOf(slot).map(offer -> offer.amountFor(partySize))
-                .orElseGet(() -> slot.getUnitPrice().multiply(BigDecimal.valueOf(partySize)));
+        // R2 lot B : zero tant que les paiements sont fermes, pour les deux sources --
+        // l'offre, et le prix unitaire du creneau quand il n'a pas d'offre.
+        return payments.amountDue(offerOf(slot).map(offer -> offer.amountFor(partySize))
+                .orElseGet(() -> slot.getUnitPrice().multiply(BigDecimal.valueOf(partySize))));
     }
 
     /** L'offre d'un créneau, s'il en a une. Les créneaux d'avant P5 n'en ont pas. */

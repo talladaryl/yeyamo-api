@@ -33,6 +33,8 @@ public class BookingApplicationService {
     private final BookingHistoryRepository history;
     private final BookingOutboxPort outbox;
     private final BookingReferenceGenerator references;
+    /** R2 lot B : ce que l'acheteur doit vraiment avancer. Jamais null. */
+    private final PaymentsPolicy payments;
     private final CountryConfigClient countries;
     private final PlaceReadModelRepository placeReadModelRepository;
     private final ExperienceCatalogClient experienceCatalog;
@@ -76,6 +78,37 @@ public class BookingApplicationService {
         this(s, b, g, r, h, o, ref, countries, placeReadModelRepository, null, null, null);
     }
 
+    /**
+     * Forme a douze arguments, sans {@link PaymentsPolicy}.
+     *
+     * <p>R2 lot B : conservee pour que les tests existants compilent sans modification --
+     * plusieurs d'entre eux construisent ce service a la main. Elle choisit
+     * <strong>explicitement</strong> {@code new PaymentsPolicy(true)}, pour conserver a ces
+     * tests le sens qu'ils avaient avant R2 : ils decrivent le parcours payant, et c'est
+     * bien ce parcours qu'ils doivent continuer a verifier.</p>
+     *
+     * <p>Ce choix ne touche pas la production : Spring n'appelle que le constructeur annote
+     * {@code @Autowired}, qui recoit le drapeau reel. Et dans ce constructeur-la, un
+     * {@code null} vaut « paiements fermes » — le sens sur de l'erreur.</p>
+     */
+    public BookingApplicationService(
+            ActivitySlotRepository s,
+            BookingRepository b,
+            PaymentSagaRepository g,
+            CommandReceiptRepository r,
+            BookingHistoryRepository h,
+            BookingOutboxPort o,
+            BookingReferenceGenerator ref,
+            CountryConfigClient countries,
+            PlaceReadModelRepository placeReadModelRepository,
+            ExperienceCatalogClient experienceCatalog,
+            PartnerStatusGuard partnerStatus,
+            com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferRepository offers
+    ) {
+        this(s, b, g, r, h, o, ref, countries, placeReadModelRepository, experienceCatalog,
+                partnerStatus, offers, new PaymentsPolicy(true));
+    }
+
     @Autowired
     public BookingApplicationService(
             ActivitySlotRepository s,
@@ -90,8 +123,13 @@ public class BookingApplicationService {
             @Autowired(required = false) ExperienceCatalogClient experienceCatalog,
             @Autowired(required = false) PartnerStatusGuard partnerStatus,
             @Autowired(required = false)
-            com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferRepository offers
+            com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferRepository offers,
+            // R2 lot B. Optionnel comme les cinq collaborateurs qui precedent : les
+            // constructeurs courts de ce fichier, qui servent aux tests, passent null.
+            // Un null vaut alors « paiements fermes » -- le sens sur de l'erreur.
+            @Autowired(required = false) PaymentsPolicy payments
     ) {
+        this.payments = payments != null ? payments : new PaymentsPolicy(false);
         this.offers = offers;
         this.partnerStatus = partnerStatus;
         this.slots = s;
@@ -275,8 +313,13 @@ public class BookingApplicationService {
                     "Au maximum " + offer.getMaxPartySize() + " personnes par reservation", 409,
                     Map.of("maxPartySize", offer.getMaxPartySize()));
         }
+        // R2 lot B : `amountFor` reste le montant BRUT de l'offre -- le partenaire doit
+        // continuer a le voir. `payments.amountDue` est ce que l'acheteur avance vraiment,
+        // donc zero tant que les paiements sont fermes. Le QR, le delai d'annulation et la
+        // tolerance de retard sont inchanges : ce n'est pas le paiement qui les portait.
         return BookingEntity.pendingForOffer(uniqueReference(), user, slot, c.quantity(),
-                offer.amountFor(c.quantity()), offer.getId(), offer.getKind(), offer.getUnitPrice(),
+                payments.amountDue(offer.amountFor(c.quantity())),
+                offer.getId(), offer.getKind(), offer.getUnitPrice(),
                 offer.getDepositRate(), offer.getCancellationWindow(), offer.getLateToleranceMinutes(),
                 operator, phoneNumber, paymentCountryCode);
     }
@@ -437,15 +480,22 @@ public class BookingApplicationService {
         outbox.append(PAYMENT_COMMANDS, "payment.refund.requested", booking.getId().toString(), correlation, Map.of("sagaId", saga.getId(), "sourceType", "BOOKING", "sourceId", booking.getId(), "paymentId", saga.getPaymentId(), "amount", booking.getTotalAmount(), "currency", booking.getCurrency(), "idempotencyKey", "booking:" + booking.getId() + ":refund"));
     }
 
-    /** Le montant du pour ce groupe : celui de l'offre, sinon celui du creneau. */
+    /**
+     * Le montant du pour ce groupe : celui de l'offre, sinon celui du creneau.
+     *
+     * <p>R2 lot B : les DEUX sources passent par {@code payments.amountDue}. Les creneaux
+     * d'avant P5 n'ont pas d'offre et tombent sur le second chemin ; poser la decision
+     * dans l'entite n'aurait couvert que le premier.</p>
+     */
     private java.math.BigDecimal amountDueFor(ActivitySlotEntity slot, int partySize) {
         if (slot.getOfferId() != null && offers != null) {
             var offer = offers.findById(slot.getOfferId()).orElse(null);
             if (offer != null) {
-                return offer.amountFor(partySize);
+                return payments.amountDue(offer.amountFor(partySize));
             }
         }
-        return slot.getUnitPrice().multiply(java.math.BigDecimal.valueOf(partySize));
+        return payments.amountDue(
+                slot.getUnitPrice().multiply(java.math.BigDecimal.valueOf(partySize)));
     }
 
     private String uniqueReference() {

@@ -28,3 +28,17 @@ hs_err_pid*.log
 # doit jamais etre commite. La collection Postman ne porte que des cles
 # d'exemple et reste suivie.
 docs/aggregator/hrskills-pay/*.pdf
+
+# yeyamo-admin est un DEPOT GIT SEPARE, deploye sur Dokploy comme application
+# independante : il sert yeyamo.com (accueil), /admin (console
+# d'administration) et plus tard /partenaire. Le backend ne depend pas de lui
+# pour se deployer.
+#
+# Il etait enregistre dans l'index du depot principal comme gitlink
+# (mode 160000) SANS entree dans .gitmodules. `git submodule status` echouait
+# donc, et un clone ne pouvait ni le recuperer ni l'ignorer proprement.
+#
+# Le dossier reste en place sur le disque et garde son propre historique ; seul
+# le gitlink doit sortir de l'index, par `git rm --cached yeyamo-admin`
+# (commande donnee dans le rapport, non executee ici).
+yeyamo-admin/

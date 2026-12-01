@@ -30,6 +30,29 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("VALIDATION_ERROR", "Donnees invalides", details, correlationId(request)));
     }
 
+    /**
+     * Un refus d'autorisation est un <strong>403</strong>, jamais un 500.
+     *
+     * <p>Sans ce gestionnaire, {@code AccessDeniedException} tombait dans le
+     * {@code @ExceptionHandler(Exception.class)} ci-dessous et sortait en
+     * {@code 500 INTERNAL_ERROR}. Le cas se produisait reellement : la chaine de
+     * filtres autorise {@code ADMIN}, {@code MODERATOR} et {@code SUPER_ADMIN}
+     * ({@code SecurityConfig:39}), puis {@code @PreAuthorize} refuse le moderateur sur
+     * la decision d'un dossier partenaire. Un compte legitime de la console recevait
+     * donc une erreur serveur.</p>
+     *
+     * <p>Deux consequences, et les deux comptent : la console affichait « erreur
+     * interne » au lieu de « acces refuse », et chaque tentative d'acces etait
+     * journalisee comme une panne du service.</p>
+     */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(
+            org.springframework.security.access.AccessDeniedException exception, WebRequest request) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of("ADMIN_ACCESS_DENIED",
+                        "Votre role ne permet pas cette operation", List.of(), correlationId(request)));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception exception, WebRequest request) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

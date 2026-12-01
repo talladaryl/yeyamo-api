@@ -59,7 +59,17 @@ x-spring-infra-limits: &spring-infra-limits
       memory: "${SPRING_INFRA_MEMORY_LIMIT:-512M}"
 
 x-production-java-env: &production-java-env
-  JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -XX:+UseSerialGC -XX:ActiveProcessorCount=1}"
+  # R2 lot A. Deux drapeaux ajoutes, le tas inchange a -Xmx256m :
+  #
+  #   -XX:+ExitOnOutOfMemoryError : sans lui, un OutOfMemoryError laisse la JVM
+  #     dans un etat degrade -- le service repond encore, mal, et le
+  #     redemarrage de Dokploy ne se declenche jamais. Mourir et redemarrer est
+  #     preferable a servir des reponses imprevisibles.
+  #   -XX:MaxMetaspaceSize=160m : le metaspace n'etait pas borne. Rien
+  #     n'empechait le hors-heap de pousser le conteneur contre sa limite de
+  #     512 Mio, et c'est alors Docker qui tue -- sans aucune trace JVM, ce qui
+  #     est bien plus penible a diagnostiquer.
+  JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError}"
   CONFIG_SERVER_URL: "${CONFIG_SERVER_URL:-http://config-server:8080}"
   CONFIG_SERVER_USERNAME: "${CONFIG_SERVER_USERNAME:?CONFIG_SERVER_USERNAME is required}"
   CONFIG_SERVER_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD is required}"
@@ -280,9 +290,21 @@ services:
     extends: { file: docker-compose.yml, service: commerce-service }
     profiles: ["experience"]
     <<: *private-service
+  # R2 lot A -- BLOQUANT corrige. admin-service n'etait que dans `advanced`.
+  #
+  # La validation d'un partenaire passe par la seule route
+  # PATCH /api/v1/admin/validations/partners/{id}/review, servie par
+  # admin-service. Sans lui, la console d'administration n'a aucun moyen
+  # d'approuver un partenaire : la journee d'ouverture serait bloquee.
+  #
+  # Or `advanced` traine 12 services facultatifs et neo4j, soit +6400 Mio,
+  # ce qui porte le total a 21,1 Gio sur un VPS de 24 Go. Ajouter
+  # `experience` -- le profil ou vivent deja partner-service, event-service,
+  # ticket-service et booking-service -- rend la validation possible pour
+  # 512 Mio. `advanced` est conserve : rien n'est retire.
   admin-service:
     extends: { file: docker-compose.yml, service: admin-service }
-    profiles: ["advanced"]
+    profiles: ["experience", "advanced"]
     <<: *private-service
   catalog-service:
     extends: { file: docker-compose.yml, service: catalog-service }
@@ -346,6 +368,25 @@ services:
       R2_PUBLIC_BASE_URL: "${R2_PUBLIC_BASE_URL:-}"
       R2_ENABLED: "true"
       MEDIA_STORAGE_LOCAL_ENABLED: "false"
+      # R2-012 : media-service est le SEUL service traite a part, et pour une
+      # raison precise -- il charge chaque fichier INTEGRALEMENT en memoire
+      # (`MediaController.upload` -> `file.getBytes()`), jusqu'a 50 Mo depuis R1.
+      # Les 33 autres services ne manipulent que des lignes de base.
+      #
+      # Avec -Xmx256m et 0,5 CPU, un envoi de 50 Mo devait tenir aux cotes de son
+      # empreinte SHA-256 et, pour une image, d'un BufferedImage de ~48 Mio --
+      # plus serre qu'en local apres correction de R1.
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError"
+    # 768 Mio et 1 CPU : 384 Mio de tas plus le hors-heap borne (metaspace
+    # 160 Mio, code cache 64 Mio, direct 64 Mio, piles) ne tient pas dans les
+    # 512 Mio de l'ancre commune, et Docker tuerait le conteneur sans trace.
+    # 1 CPU entier : ffmpeg et la mise a l'echelle d'image sont du calcul, pas
+    # de l'attente.
+    deploy:
+      resources:
+        limits:
+          cpus: "${MEDIA_CPU_LIMIT:-1.0}"
+          memory: "${MEDIA_MEMORY_LIMIT:-768M}"
   notification-service:
     extends: { file: docker-compose.yml, service: notification-service }
     profiles: ["social"]

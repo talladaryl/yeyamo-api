@@ -8,6 +8,7 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import com.yeyamo_mobile.api.payment_service.infrastructure.aggregator.HrSkillsPayClient;
@@ -33,6 +34,14 @@ import com.yeyamo_mobile.api.payment_service.infrastructure.persistence.PaymentA
  * relecture, le paiement resterait {@code INITIATED} pour toujours et la place
  * ne reviendrait jamais au stock.</p>
  */
+// R2 lot B : les paiements sont fermes en V1, donc ce balayage n'a rien a reconcilier.
+// Le bean n'est pas cree du tout -- la tache planifiee ne se declenche jamais, plutot que
+// de tourner chaque minute pour lire une table vide. Sur un VPS qui porte 29 conteneurs,
+// une tache inutile de moins compte.
+//
+// Pas de `matchIfMissing` : une propriete absente laisse donc le balayage ETEINT, ce qui
+// est coherent avec le defaut `false` de `yeyamo.payments.enabled`.
+@ConditionalOnProperty(name = "yeyamo.payments.enabled", havingValue = "true")
 @Service
 public class PaymentStatusReconciliation {
 

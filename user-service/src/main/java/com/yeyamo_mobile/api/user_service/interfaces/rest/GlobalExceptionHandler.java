@@ -34,6 +34,27 @@ public class GlobalExceptionHandler {
                 request.getHeader("X-Correlation-ID")));
     }
 
+    /**
+     * Un refus d'autorisation est un <strong>403</strong>, jamais un 500 (R2-024).
+     *
+     * <p>Sans ce gestionnaire, {@code AccessDeniedException} tombe dans le
+     * {@code @ExceptionHandler(Exception.class)} ci-dessous. Deux consequences, et les
+     * deux comptent : le client lit « erreur interne » la ou il devrait lire « acces
+     * refuse », et chaque tentative d'acces non autorise est journalisee comme une
+     * panne du service -- ce qui noie les vraies pannes.</p>
+     *
+     * <p>{@code AuthorizationDeniedException} de Spring Security 6.3+ etend
+     * {@code AccessDeniedException} : ce seul gestionnaire couvre les deux.</p>
+     */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    ResponseEntity<ErrorResponse> accessDenied(
+            org.springframework.security.access.AccessDeniedException exception,
+            HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ErrorResponse.of("ACCESS_DENIED",
+                "Vous n'avez pas les droits requis pour cette operation", List.of(),
+                request.getHeader("X-Correlation-ID")));
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> unexpected(Exception exception, HttpServletRequest request) {
         log.error("Unexpected user-service error", exception);

@@ -134,6 +134,16 @@
 			<artifactId>security-hardening-starter</artifactId>
 			<version>1.0.0-SNAPSHOT</version>
 		</dependency>
+		<!-- R2 : base en memoire pour les tests de contexte Spring.
+		     admin-service etait l'un des rares modules sans h2 en scope test :
+		     tout @SpringBootTest y echouait faute de DataSource. 28 des 40
+		     modules la declarent deja sous cette forme exacte. Scope test :
+		     rien n'atteint la production. -->
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 	<dependencyManagement>
 		<dependencies>

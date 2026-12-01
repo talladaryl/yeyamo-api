@@ -120,6 +120,14 @@
 			<artifactId>security-hardening-starter</artifactId>
 			<version>1.0.0-SNAPSHOT</version>
 		</dependency>
+		<!-- R2-024 : `jwt()` de SecurityMockMvcRequestPostProcessors, pour tester
+		     qu'un refus d'autorisation sort en 403 et non en 500. Scope test, et
+		     meme forme exacte que dans 12 des 40 modules. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server-test</artifactId>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 	<dependencyManagement>
 		<dependencies>

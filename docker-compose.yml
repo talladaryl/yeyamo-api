@@ -622,8 +622,11 @@ services:
       kafka: {condition: service_healthy}
     networks: [yeyamo-network]
 
+  # R2 lot A : la porte `advanced` est retiree ICI aussi. admin-service sert la
+  # seule route de validation des partenaires ; derriere un profil, il ne
+  # demarrait ni en local ni pendant la repetition generale, donc le parcours
+  # d'approbation n'etait tout simplement pas testable.
   admin-service:
-    profiles: ["advanced"]
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
@@ -640,6 +643,12 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_admin
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
+      # R2-010 : sans cette ligne, admin-service retombait sur le defaut de
+      # cloud-conf-yeyamo/admin-service.properties:49 -- `http://localhost:8097`.
+      # Dans un conteneur, `localhost` est le conteneur lui-meme : l'appel vers
+      # analytics-service echouait en local comme en production, sans message
+      # clair. L'adresse interne du reseau Docker est la seule qui fonctionne.
+      ANALYTICS_SERVICE_URL: http://analytics-service:8097
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 5
       SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: 0
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -718,6 +727,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yeyamo_place
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
+      # R2-010 : meme defaut dangereux que pour admin-service. Sans cette ligne,
+      # place-service retombait sur `http://localhost:8088/api/v1/catalog/assets`
+      # (cloud-conf-yeyamo/place-service.properties:46), qui ne designe jamais
+      # catalog-service depuis un conteneur.
+      CATALOG_SERVICE_URL: http://catalog-service:8088/api/v1/catalog/assets
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 5
       SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: 0
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -1180,14 +1194,41 @@ services:
       - /bin/sh
       - -ec
       - |
+        # R2-005 : TOUS les sujets d'outbox sont crees explicitement.
+        #
+        # Redpanda les cree a la demande par defaut, donc la pile fonctionnait --
+        # mais par accident, avec les reglages par defaut. Surtout : si
+        # `auto_create_topics_enabled` passait un jour a false, chaque outbox
+        # non listee ici tomberait en silence.
+        #
+        # Ni `-p` ni `-r` ni retention : les sujets qui existaient deja n'en
+        # precisaient aucun, et melanger deux conventions serait pire que d'en
+        # suivre une seule.
+        #
+        # Noms releves un par un, pas supposes : 30 dans les
+        # `yeyamo.kafka.topics.*` de cloud-conf-yeyamo, et 5 ecrits en dur dans
+        # le code des producteurs, donc invisibles pour la configuration --
+        # ad-events, country-events, graph.commands, post-events,
+        # ticket.scan.events. Chercher uniquement dans cloud-conf en aurait
+        # oublie cinq.
+        rpk topic create \
+          ad-events admin.audit.events admin.events artisan.events audit-events \
+          auth.events booking.events campaign-events catalog.events \
+          catalog.ingestion.events commerce.events content.events country-events \
+          culture.events event.events feed.events gamification.events \
+          graph.commands interaction.events media.events messaging.events \
+          mission.events moderation.events newsletter.dispatch partner-events \
+          payment.commands payment.events place.events post-events \
+          recommendation.events referral.events ticket.events ticket.scan.events \
+          user-events user.events \
+          --brokers kafka:9092 || true
+        # Les files de rebut, inchangees.
         rpk topic create \
           payment.commands.DLT payment.events.DLT \
           booking.events.DLT partner-events.DLT \
           ticket.events.DLT admin.audit.events.DLT \
           content.events.DLT culture.events.DLT interaction.events.DLT \
           user.events.DLT user-events.DLT \
-          culture.events artisan.events catalog.events commerce.events interaction.events \
-          partner-events moderation.events \
           --brokers kafka:9092 || true
     depends_on:
       kafka:

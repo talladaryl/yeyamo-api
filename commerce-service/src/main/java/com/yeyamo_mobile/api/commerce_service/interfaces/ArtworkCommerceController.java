@@ -18,6 +18,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import com.yeyamo.security.hardening.payments.PaymentFeature;
+import com.yeyamo.security.hardening.payments.RequiresPayments;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +34,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1")
 public class ArtworkCommerceController {
+
+    /** R2 lot B : faux en V1. Voir `yeyamo.payments.enabled`. */
+    @org.springframework.beans.factory.annotation.Value("${yeyamo.payments.enabled:false}")
+    private boolean paymentsEnabled;
     private final ArtworkCommerceService service;
 
     public ArtworkCommerceController(ArtworkCommerceService service) {
@@ -58,7 +64,46 @@ public class ArtworkCommerceController {
     @PostMapping("/artwork-offers")
     @ResponseStatus(HttpStatus.CREATED)
     public ArtworkOffer createOffer(@Valid @RequestBody OfferRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return service.createOffer(command(request), partner(jwt), admin(jwt));
+        // R2 lot B. Une offre d'oeuvre n'existe que pour etre commandee, et la commande
+        // est fermee : publier une offre que personne ne peut acheter n'a pas de sens.
+        //
+        // Le refus est ICI et non porte par @RequiresPayments : `partner(jwt)` leve une
+        // SecurityException pour qui n'est ni partenaire ni administrateur, et
+        // l'intercepteur du starter s'execute AVANT. Un compte sans identite de
+        // partenaire aurait donc recu 409 au lieu de 403. Un drapeau metier ne doit
+        // jamais masquer un refus d'autorisation.
+        //
+        // CONSEQUENCE A CONNAITRE : un artisan ne peut pas constituer son catalogue a
+        // l'avance tant que les paiements sont fermes. Si vous preferez le lui laisser
+        // preparer, retirez ces trois lignes -- la commande reste refusee de toute facon
+        // par l'annotation de /artwork-orders.
+        String partnerId = partner(jwt);
+        if (!paymentsEnabled) {
+            throw new PaymentsClosedException();
+        }
+        return service.createOffer(command(request), partnerId, admin(jwt));
+    }
+
+    /**
+     * Rendue en 409 {@code PAYMENTS_DISABLED}, le meme code que le garde du starter.
+     *
+     * <p>Elle etend {@link ResponseStatusException} et <strong>non</strong>
+     * {@code RuntimeException} avec un {@code @ResponseStatus}. La raison est le
+     * {@code @ExceptionHandler(Exception.class)} de {@code GlobalExceptionHandler} : il
+     * attrape tout ce qui n'a pas de gestionnaire plus precis et rend
+     * {@code 500 INTERNAL_ERROR}, en <strong>avalant</strong> l'annotation. C'est
+     * exactement le defaut R2-024, corrige dans cinq services au palier 1.A ; il n'y a
+     * aucune raison d'en introduire une sixieme occurrence ici.</p>
+     *
+     * <p>{@code ResponseStatusException} a, lui, son gestionnaire
+     * ({@code GlobalExceptionHandler:105}), qui prend la raison comme code quand elle en a
+     * la forme. D'ou la raison {@code PAYMENTS_DISABLED} : le mobile porte deja sa propre
+     * phrase francaise pour ce code.</p>
+     */
+    static class PaymentsClosedException extends ResponseStatusException {
+        PaymentsClosedException() {
+            super(HttpStatus.CONFLICT, "PAYMENTS_DISABLED");
+        }
     }
 
     @PutMapping("/artwork-offers/{id}")
@@ -73,6 +118,12 @@ public class ArtworkCommerceController {
         return service.status(id, request.status(), partner(jwt), admin(jwt));
     }
 
+    // R2 lot B : encaissement pur. Une commande d'oeuvre n'a aucune variante gratuite,
+    // d'ou le refus de la route entiere. 409 PAYMENTS_DISABLED.
+    //
+    // Les LECTURES restent ouvertes -- /artwork-orders/me, /artwork-orders/{id} et
+    // l'annulation : fermer le paiement ne doit pas effacer le passe.
+    @RequiresPayments(PaymentFeature.CASH_IN)
     @PostMapping("/artwork-orders")
     @ResponseStatus(HttpStatus.CREATED)
     public ArtworkOrder order(@Valid @RequestBody OrderRequest request, @RequestHeader("Idempotency-Key") String idempotencyKey,
