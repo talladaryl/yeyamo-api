@@ -9,7 +9,10 @@ import java.util.UUID;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
+import org.springframework.data.elasticsearch.annotations.DateFormat;
 import org.springframework.data.elasticsearch.annotations.Document;
+import org.springframework.data.elasticsearch.annotations.Field;
+import org.springframework.data.elasticsearch.annotations.FieldType;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -22,7 +25,12 @@ public class PlacePopularity {
     @Id
     private UUID id = UUID.randomUUID();
 
+    /** Filtre d'egalite : findByPlaceIdAndStatDateBetweenOrderByStatDateDesc. */
+    @Field(type = FieldType.Keyword)
     private UUID placeId;
+
+    /** Filtre en plage par findByStatDateBetween, et trie par l'appel ci-dessus. */
+    @Field(type = FieldType.Date, format = DateFormat.date)
     private LocalDate statDate;
     private BigDecimal popularityScore = BigDecimal.ZERO;
     private Integer views = 0;

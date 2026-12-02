@@ -1,0 +1,10 @@
+
+E:\Daryl\yeyamo-mobile-expo58\src\features\feed\useFeed.ts
+  1:41  warning  'useQuery' is defined but never used  @typescript-eslint/no-unused-vars
+
+E:\Daryl\yeyamo-mobile-expo58\src\features\partner-dashboard\partner.api.ts
+  38:14  warning  Array type using 'Array<T>' is forbidden. Use 'T[]' instead  @typescript-eslint/array-type
+
+✖ 2 problems (0 errors, 2 warnings)
+  0 errors and 1 warning potentially fixable with the `--fix` option.
+

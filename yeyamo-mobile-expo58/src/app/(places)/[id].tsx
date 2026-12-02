@@ -1,0 +1,313 @@
+import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpacity, Dimensions, Share } from 'react-native';
+import { useState } from 'react';
+import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
+import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
+import { useThemeStore } from '@/features/theme/theme.store';
+import { usePlaceDetail } from '@/features/places/usePlaces';
+import { usePlaceActivities } from '@/features/places/usePlaceActivities';
+import { useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
+import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
+import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
+import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
+import { openDirections } from '@/features/maps/directions';
+
+const { width } = Dimensions.get('window');
+
+export default function PlaceDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const { data: place, isLoading, refetch: refetchPlace } = usePlaceDetail(id);
+  const activities = usePlaceActivities(id);
+  const favorite = useInteractionStatus('PLACE', id);
+  const toggleFavorite = useToggleInteraction('PLACE', id);
+  const [activityPickerOpen, setActivityPickerOpen] = useState(false);
+  const [reviewComposerOpen, setReviewComposerOpen] = useState(false);
+  const verifiedReviews = usePublicReviews('PLACE', id);
+
+  if (isLoading) {
+    return (
+      <View className="flex-1 items-center justify-center" style={{ backgroundColor: colors.background }}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <LoadingState label="Chargement du lieu…" />
+      </View>
+    );
+  }
+
+  if (!place) {
+    return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Lieu' }} /><ErrorState title="Lieu indisponible" message="Les informations de ce lieu n’ont pas pu être récupérées." retry={() => void refetchPlace()} /></View>;
+  }
+
+  // L'itineraire part dans l'application de cartes du telephone : Apple Maps
+  // sur iOS, Google Maps sur Android. L'ecran interne qui tracait la
+  // polyligne reposait sur une API d'itineraire payante.
+  const openPlaceDirections = () => void openDirections({
+    latitude: Number(place.lat),
+    longitude: Number(place.lng),
+    label: place.name,
+  });
+  const availableActivities = activities.data?.content ?? [];
+  const openBooking = (activityId: string) => {
+    setActivityPickerOpen(false);
+    router.push(`/(bookings)/activity/${activityId}`);
+  };
+  const reserve = () => {
+    if (availableActivities.length === 1) return openBooking(availableActivities[0].activityId);
+    if (availableActivities.length > 1) setActivityPickerOpen(true);
+  };
+  const sharePlace = async () => {
+    await Share.share({
+      message: `${place.name} - ${place.address || place.city}`,
+    });
+  };
+
+  return (
+    <View className="flex-1" style={{ backgroundColor: colors.background }}>
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerStyle: { backgroundColor: 'transparent' },
+          headerTransparent: true,
+          headerTintColor: '#FFFFFF',
+          headerTitle: '',
+          headerLeft: () => (
+            <TouchableOpacity 
+              onPress={() => router.back()} 
+              className="ml-4 bg-black/50 w-10 h-10 rounded-full items-center justify-center"
+            >
+              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+          ),
+          headerRight: () => (
+            <View className="flex-row gap-2 mr-4">
+              <TouchableOpacity 
+                onPress={() => toggleFavorite.mutate(Boolean(favorite.data))}
+                disabled={toggleFavorite.isPending}
+                className="bg-black/50 w-10 h-10 rounded-full items-center justify-center"
+              >
+                <Ionicons name={favorite.data ? 'heart' : 'heart-outline'} size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={sharePlace}
+                className="bg-black/50 w-10 h-10 rounded-full items-center justify-center"
+              >
+                <Ionicons name="share-outline" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          ),
+        }}
+      />
+
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Hero Image with Gallery Counter */}
+        <View className="relative">
+          <Image
+            source={{ uri: place.cover_image_url || '' }}
+            style={{ width, height: 300 }}
+            contentFit="cover"
+          />
+          <View className="absolute bottom-3 right-3 bg-black/70 px-3 py-1.5 rounded-full">
+            <Text className="text-xs font-medium text-white">1/{place.photos?.length || 1}</Text>
+          </View>
+        </View>
+
+        <View className="px-4">
+          {/* Title & Location */}
+          <View className="flex-row items-start justify-between mt-4 mb-3">
+            <View className="flex-1">
+              <Text style={{ color: colors.text }} className=" text-2xl font-bold mb-1">{place.name}</Text>
+              <Text style={{ color: colors.textSecondary }} className=" text-sm">{place.category} • {place.city}</Text>
+            </View>
+          </View>
+
+          {/* Rating */}
+          <View className="flex-row items-center gap-1 mb-4">
+            <Ionicons name="star" size={18} color="#F59E0B" />
+            <Text style={{ color: colors.text }} className=" text-base font-semibold">{verifiedReviews.aggregate.data?.averageRating?.toFixed(1) ?? place.rating?.toFixed(1) ?? '—'}</Text>
+            <Text style={{ color: colors.textSecondary }} className=" text-sm">({verifiedReviews.aggregate.data?.count ?? place.reviews_count ?? 0} avis)</Text>
+          </View>
+
+          {/* Address */}
+          <View className="flex-row items-start gap-2 mb-4">
+            <Ionicons name="location-outline" size={20} color="#A1A1AA" />
+            <Text style={{ color: colors.text }} className=" text-sm flex-1">{place.address}</Text>
+          </View>
+
+          {/* Opening Hours */}
+          <View className="flex-row items-center gap-2 mb-5">
+            <Ionicons name="time-outline" size={20} color="#A1A1AA" />
+            <Text style={{ color: colors.text }} className=" text-sm">Ouvert • {place.opening_hours}</Text>
+          </View>
+
+          {/* The place contract does not promise a nightly rate. Show pricing only
+              when all three fields are actually supplied by the backend. */}
+          {place.price_from !== undefined && place.price_to !== undefined && place.currency ? <View className="rounded-2xl border p-4 mb-5" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+            <Text style={{ color: colors.textSecondary }} className=" text-xs mb-1">Fourchette de prix</Text>
+            <Text style={{ color: colors.text }} className=" text-xl font-bold">{place.price_from.toLocaleString()} - {place.price_to.toLocaleString()} {place.currency}</Text>
+          </View> : null}
+
+          {/* Action Buttons */}
+          <View className="flex-row gap-3 mb-6">
+            {activities.isLoading ? <View className="flex-1 bg-[#EF4444] py-3.5 rounded-xl items-center"><ActivityIndicator color="#FFFFFF" /></View> : null}
+            {!activities.isLoading && availableActivities.length === 0 ? <View className="flex-1 justify-center"><Text className="text-sm" style={{ color: colors.textSecondary }}>Aucune activité réservable pour ce lieu actuellement.</Text></View> : null}
+            <TouchableOpacity onPress={reserve} disabled={activities.isLoading || availableActivities.length === 0} className="flex-1 bg-[#EF4444] py-3.5 rounded-xl items-center" style={{ display: activities.isLoading || availableActivities.length === 0 ? 'none' : 'flex' }}>
+              <Text className="text-base font-semibold text-white">Réserver</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={openPlaceDirections}
+              className="border px-5 py-3.5 rounded-xl items-center justify-center"
+              style={{ backgroundColor: colors.card, borderColor: colors.border }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="navigate-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={sharePlace}
+              className="border px-5 py-3.5 rounded-xl items-center justify-center"
+              style={{ backgroundColor: colors.card, borderColor: colors.border }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="share-social-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Avis récents Section */}
+          <View className="mb-5">
+            <View className="flex-row items-center justify-between mb-3">
+              <Text style={{ color: colors.text }} className=" text-lg font-bold">Avis récents</Text>
+              <TouchableOpacity onPress={() => router.push('/(profile)/reviews')}>
+                <Text className="text-[#EF4444] text-sm font-semibold">Voir tout</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity onPress={() => setReviewComposerOpen(true)} className="mb-4 self-start rounded-xl border px-3 py-2" style={{ borderColor: colors.primary }}><Text className="text-sm font-semibold" style={{ color: colors.primary }}>Laisser un avis vérifié</Text></TouchableOpacity>
+
+            {(verifiedReviews.reviews.data?.content ?? place.recent_reviews ?? []).map((review: any) => (
+              <View key={review.id} className="mb-4">
+                <View className="flex-row items-start gap-3">
+                  <Image
+                    source={{ uri: review.user_avatar || '' }}
+                    style={{ width: 40, height: 40 }}
+                    className="rounded-full"
+                  />
+                  <View className="flex-1">
+                    <View className="flex-row items-center justify-between mb-1">
+                      <Text style={{ color: colors.text }} className=" font-semibold">{review.user_name || 'Utilisateur vérifié'}</Text>
+                      <Text style={{ color: colors.textSecondary }} className=" text-xs">{review.date || new Date(review.createdAt).toLocaleDateString('fr-FR')}</Text>
+                    </View>
+                    <View className="flex-row items-center gap-1 mb-2">
+                      {[...Array(5)].map((_, i) => (
+                        <Ionicons
+                          key={i}
+                          name={i < review.rating ? 'star' : 'star-outline'}
+                          size={12}
+                          color={i < review.rating ? '#F59E0B' : '#52525B'}
+                        />
+                      ))}
+                    </View>
+                    {review.comment ? <Text style={{ color: colors.textSecondary }} className=" text-sm leading-5">{review.comment}</Text> : null}
+                    {review.userId ? <TouchableOpacity onPress={() => void reviewsApi.report(String(review.id)).then(() => Alert.alert('Signalement envoyé', 'Cet avis a été transmis à la modération.')).catch((error) => Alert.alert('Signalement impossible', error instanceof Error ? error.message : 'Réessayez plus tard.'))} className="mt-2 self-start"><Text className="text-xs font-semibold text-[#EF4444]">Signaler</Text></TouchableOpacity> : null}
+                    {review.photos && review.photos.length > 0 && (
+                      <View className="flex-row gap-2 mt-2">
+                        {review.photos.map((photo: string, idx: number) => (
+                          <Image
+                            key={idx}
+                            source={{ uri: photo }}
+                            style={{ width: 80, height: 80 }}
+                            className="rounded-lg"
+                          />
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {/* Événements liés Section */}
+          <View className="mb-5">
+            <View className="flex-row items-center justify-between mb-3">
+              <Text style={{ color: colors.text }} className=" text-lg font-bold">Événements liés</Text>
+              <TouchableOpacity onPress={() => router.push('/(explore)/events')}>
+                <Text className="text-[#EF4444] text-sm font-semibold">Voir tout</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4 px-4">
+              {place.related_events?.map((event) => (
+                <TouchableOpacity
+                  key={event.id}
+                  onPress={() => router.push(`/(events)/${event.id}`)}
+                  className="mr-3"
+                >
+                  <Image
+                    source={{ uri: event.image_url }}
+                    style={{ width: 160, height: 120 }}
+                    className="rounded-xl mb-2"
+                  />
+                  <Text style={{ color: colors.text }} className=" font-semibold text-sm" numberOfLines={1}>
+                    {event.title}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary }} className=" text-xs mt-0.5">{event.date} • {event.time}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          {/* Événements similaires Section */}
+          <View className="mb-5">
+            <View className="flex-row items-center justify-between mb-3">
+              <Text style={{ color: colors.text }} className=" text-lg font-bold">Événements similaires</Text>
+              <TouchableOpacity onPress={() => router.push('/(explore)/events')}>
+                <Text className="text-[#EF4444] text-sm font-semibold">Voir tout</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4 px-4">
+              {place.similar_events?.map((event) => (
+                <TouchableOpacity
+                  key={event.id}
+                  onPress={() => router.push(`/(events)/${event.id}`)}
+                  className="mr-3"
+                >
+                  <Image
+                    source={{ uri: event.image_url }}
+                    style={{ width: 160, height: 120 }}
+                    className="rounded-xl mb-2"
+                  />
+                  <Text style={{ color: colors.text }} className=" font-semibold text-sm" numberOfLines={1}>
+                    {event.title}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary }} className=" text-xs mt-0.5">{event.date}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+
+        <View className="h-20" />
+      </ScrollView>
+
+      <Modal visible={activityPickerOpen} transparent animationType="slide" onRequestClose={() => setActivityPickerOpen(false)}>
+        <View className="flex-1 justify-end bg-black/50">
+          <View className="rounded-t-3xl p-5" style={{ backgroundColor: colors.card }}>
+            <View className="mb-4 flex-row items-center justify-between">
+              <Text className="text-lg font-bold" style={{ color: colors.text }}>Choisir une activité</Text>
+              <TouchableOpacity onPress={() => setActivityPickerOpen(false)} accessibilityLabel="Fermer"><Ionicons name="close" size={24} color={colors.text} /></TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {availableActivities.map((activity) => (
+                <TouchableOpacity key={activity.id} onPress={() => openBooking(activity.activityId)} className="mb-3 rounded-xl border p-4" style={{ borderColor: colors.border }}>
+                  <Text className="font-semibold" style={{ color: colors.text }}>{new Date(activity.startsAt).toLocaleString()}</Text>
+                  <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>{activity.available} place(s) disponible(s) · {activity.unitPrice.toLocaleString()} {activity.currency ?? ''}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      <CreateVerifiedReviewSheet visible={reviewComposerOpen} targetType="PLACE" targetId={String(place.id)} onClose={() => setReviewComposerOpen(false)} />
+    </View>
+  );
+}

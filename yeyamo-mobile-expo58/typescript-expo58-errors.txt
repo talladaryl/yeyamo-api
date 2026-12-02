@@ -1,0 +1,44 @@
+src/app/(chat)/[id].tsx(227,13): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/app/(partner-dashboard)/campaigns.tsx(68,75): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: RefreshControlProps): RefreshControl', gave the following error.
+    Type '(options?: RefetchOptions | undefined) => Promise<QueryObserverResult<CampaignListResult, AppApiError>>' is not assignable to type '() => void | Promise<void>'.
+      Type 'Promise<QueryObserverResult<CampaignListResult, AppApiError>>' is not assignable to type 'void | Promise<void>'.
+        Type 'Promise<QueryObserverResult<CampaignListResult, AppApiError>>' is not assignable to type 'Promise<void>'.
+          Type 'QueryObserverResult<CampaignListResult, AppApiError>' is not assignable to type 'void'.
+            Type 'QueryObserverRefetchErrorResult<CampaignListResult, AppApiError>' is not assignable to type 'void'.
+  Overload 2 of 2, '(props: RefreshControlProps, context: any): RefreshControl', gave the following error.
+    Type '(options?: RefetchOptions | undefined) => Promise<QueryObserverResult<CampaignListResult, AppApiError>>' is not assignable to type '() => void | Promise<void>'.
+      Type 'Promise<QueryObserverResult<CampaignListResult, AppApiError>>' is not assignable to type 'void | Promise<void>'.
+        Type 'Promise<QueryObserverResult<CampaignListResult, AppApiError>>' is not assignable to type 'Promise<void>'.
+          Type 'QueryObserverResult<CampaignListResult, AppApiError>' is not assignable to type 'void'.
+            Type 'QueryObserverRefetchErrorResult<CampaignListResult, AppApiError>' is not assignable to type 'void'.
+src/app/(partner-dashboard)/campaigns.tsx(80,11): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/app/(profile)/favorites.tsx(26,1135): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/app/(profile)/place-suggestions.tsx(22,508): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/app/(profile)/reservations.tsx(19,975): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/app/(profile)/search.tsx(31,271): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/app/(tabs)/chats.tsx(100,17): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/app/_layout.tsx(1,8): error TS2882: Cannot find module or type declarations for side-effect import of '../../global.css'.
+src/app/_layout.tsx(405,14): error TS2322: Type '{ children: Element[]; initialRouteName: string; screenOptions: { headerShown: false; animation: "fade"; contentStyle: { backgroundColor: "#F1F5F9" | "#0B1420"; }; }; }' is not assignable to type 'IntrinsicAttributes & Omit<Omit<StandardUseNavigationBuilderOptions<StackNavigationState<ParamListBase>, NativeStackNavigationOptions, StandardNativeStackEventMap>, "initialRouteName"> & Omit<...> & Omit<...> & { ...; }, "children"> & Partial<...> & RefAttributes<...>'.
+  Property 'initialRouteName' does not exist on type 'IntrinsicAttributes & Omit<Omit<StandardUseNavigationBuilderOptions<StackNavigationState<ParamListBase>, NativeStackNavigationOptions, StandardNativeStackEventMap>, "initialRouteName"> & Omit<...> & Omit<...> & { ...; }, "children"> & Partial<...> & RefAttributes<...>'.
+src/components/auth/CodeInput.tsx(36,39): error TS2339: Property 'focus' does not exist on type 'TextInputType'.
+src/components/auth/CodeInput.tsx(43,37): error TS2339: Property 'focus' does not exist on type 'TextInputType'.
+src/components/auth/CodeInput.tsx(54,15): error TS2322: Type '_TextInputInstance | null' is not assignable to type 'TextInputType | null'.
+  Type '_TextInputInstance' is not assignable to type 'TextInputType'.
+    Type '_TextInputInstance' is not assignable to type 'InternalTextInput'.
+      Type '_TextInputInstance' provides no match for the signature '(props: Omit<TextInputProps, "ref"> & { ref?: Ref<_TextInputInstance> | undefined; }): ReactNode'.
+src/components/feed/FeedList.tsx(4,8): error TS2305: Module '"react-native"' has no exported member 'ViewToken'.
+src/components/feed/FeedList.tsx(61,7): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/components/feed/VerticalFeedList.tsx(5,35): error TS2305: Module '"react-native"' has no exported member 'ViewToken'.
+src/components/feed/VerticalFeedList.tsx(248,11): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+src/features/culture/components/CatalogListScreen.tsx(19,1119): error TS2322: Type 'Element | null' is not assignable to type 'Element | ComponentType<any> | undefined'.
+  Type 'null' is not assignable to type 'Element | ComponentType<any> | undefined'.

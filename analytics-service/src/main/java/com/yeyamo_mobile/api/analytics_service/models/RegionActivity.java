@@ -7,7 +7,10 @@ import java.util.UUID;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
+import org.springframework.data.elasticsearch.annotations.DateFormat;
 import org.springframework.data.elasticsearch.annotations.Document;
+import org.springframework.data.elasticsearch.annotations.Field;
+import org.springframework.data.elasticsearch.annotations.FieldType;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -20,7 +23,12 @@ public class RegionActivity {
     @Id
     private UUID id = UUID.randomUUID();
 
+    /** Filtre d'egalite : findByRegionIdAndActivityDateBetweenOrderByActivityDateDesc. */
+    @Field(type = FieldType.Keyword)
     private String regionId;
+
+    /** Trie et filtre en plage par le meme appel. `date` = `uuuu-MM-dd`, sans heure. */
+    @Field(type = FieldType.Date, format = DateFormat.date)
     private LocalDate activityDate;
     private Integer totalUsers = 0;
     private Integer activeUsers = 0;

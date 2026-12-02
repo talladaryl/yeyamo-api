@@ -8,7 +8,10 @@ import java.util.UUID;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
+import org.springframework.data.elasticsearch.annotations.DateFormat;
 import org.springframework.data.elasticsearch.annotations.Document;
+import org.springframework.data.elasticsearch.annotations.Field;
+import org.springframework.data.elasticsearch.annotations.FieldType;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -21,7 +24,12 @@ public class PartnerAnalytics {
     @Id
     private UUID id = UUID.randomUUID();
 
+    /** Filtre d'egalite : findByPartnerIdAndStatDateBetweenOrderByStatDateDesc. */
+    @Field(type = FieldType.Keyword)
     private UUID partnerId;
+
+    /** Trie et filtre en plage par le meme appel. `date` = `uuuu-MM-dd`, sans heure. */
+    @Field(type = FieldType.Date, format = DateFormat.date)
     private LocalDate statDate;
     private Long totalViews = 0L;
     private Long totalBookings = 0L;

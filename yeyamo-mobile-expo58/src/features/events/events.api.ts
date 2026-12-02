@@ -1,0 +1,158 @@
+import { apiDelete, apiGet, apiPost } from '@/services/api/client';
+import { createIdempotencyKey, mediaContentUrl, type SpringPage } from '@/services/api/contracts';
+import type { EntityId } from '@/types/api.types';
+import type { Event } from './types';
+import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
+
+interface BackendEvent {
+  id: string;
+  placeId: string | null;
+  ownerUserId?: string;
+  title: string;
+  description?: string | null;
+  startAt: string;
+  endAt: string;
+  capacity: number | null;
+  registeredCount: number;
+  coverMediaId?: string | null;
+  createdAt?: string;
+  locationName?: string | null;
+  locationAddress?: string | null;
+  locationLatitude?: number | null;
+  locationLongitude?: number | null;
+  visibility?: 'PUBLIC' | 'PRIVATE';
+  status?: 'DRAFT' | 'PENDING' | 'PENDING_REVIEW' | 'PUBLISHED' | 'SUSPENDED' | 'REJECTED' | 'ARCHIVED' | 'CANCELLED' | 'COMPLETED';
+  socialDistribution?: {
+    publishToFeed: boolean;
+    publishToStory: boolean;
+    feedStatus?: string;
+    storyStatus?: string;
+    feedPostId?: string | null;
+    storyId?: string | null;
+  } | null;
+  organizerType?: 'EXPLORER' | 'PARTNER';
+  partnerId?: string | null;
+  proposedPlaceStatus?: 'PENDING' | 'MATCHED' | 'VALIDATED' | 'REJECTED' | null;
+  mediaIds?: string[];
+}
+
+export interface CreateEventInput {
+  placeId?: string;
+  locationName?: string;
+  locationAddress?: string;
+  locationLatitude?: number;
+  locationLongitude?: number;
+  title: string;
+  description?: string;
+  coverMediaId?: string;
+  startAt: string;
+  endAt: string;
+  capacity: number;
+  visibility?: 'PUBLIC' | 'PRIVATE';
+  allowUninvitedParticipants?: boolean;
+  commentsParticipantsOnly?: boolean;
+  showParticipants?: boolean;
+  sharingEnabled?: boolean;
+  countryCode?: string;
+  socialDistribution?: {
+    publishToFeed: boolean;
+    publishToStory: boolean;
+  };
+  /** Retained for existing partner creation screens; public API ignores client publishing status. */
+  status?: string;
+  idempotencyKey?: string;
+}
+
+/** Maps only fields returned by EventResponse/EventSummaryResponse. */
+function mapEvent(event: BackendEvent): Event {
+  return {
+    id: event.id,
+    // A custom location is not a canonical place. Keeping this undefined avoids
+    // querying place-service with a display label or an event id.
+    place_id: event.placeId ?? undefined,
+    title: event.title,
+    description: event.description ?? null,
+    cover_image_url: event.coverMediaId ? mediaContentUrl(event.coverMediaId) : null,
+    cover_media_id: event.coverMediaId ?? null,
+    start_date: event.startAt,
+    end_date: event.endAt,
+    start_time: new Date(event.startAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+    end_time: new Date(event.endAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+    participants_count: event.registeredCount,
+    max_participants: event.capacity ?? undefined,
+    remaining_capacity: event.capacity == null ? undefined : Math.max(0, event.capacity - event.registeredCount),
+    is_participating: false,
+    price: null,
+    location: event.locationName ?? null,
+    address: event.locationAddress ?? null,
+    latitude: event.locationLatitude ?? null,
+    longitude: event.locationLongitude ?? null,
+    organizer_type: event.organizerType,
+    partner_id: event.partnerId ?? null,
+    proposed_place_status: event.proposedPlaceStatus ?? null,
+    created_at: event.createdAt ?? event.startAt,
+    status: event.status,
+    social_distribution: event.socialDistribution ? {
+      publishToFeed: event.socialDistribution.publishToFeed,
+      publishToStory: event.socialDistribution.publishToStory,
+      feedStatus: event.socialDistribution.feedStatus ?? 'NOT_REQUESTED',
+      storyStatus: event.socialDistribution.storyStatus ?? 'NOT_REQUESTED',
+      feedPostId: event.socialDistribution.feedPostId,
+      storyId: event.socialDistribution.storyId,
+    } : undefined,
+  };
+}
+
+export const eventsApi = {
+  createEvent: async (input: CreateEventInput) => {
+    try {
+      traceCreateRuntime('OUTING_CREATE_REQUEST', { flow: 'outing', hasCoverMedia: Boolean(input.coverMediaId) });
+      const { idempotencyKey = createIdempotencyKey(), ...body } = input;
+      const created = await apiPost<BackendEvent>('/events', {
+        visibility: 'PUBLIC',
+        allowUninvitedParticipants: true,
+        commentsParticipantsOnly: false,
+        showParticipants: true,
+        sharingEnabled: true,
+        ...body,
+      }, { headers: { 'Idempotency-Key': idempotencyKey }, yeyamoTrace: { flow: 'outing', stage: 'OUTING_CREATE' } });
+      const mapped = mapEvent(created);
+      traceCreateRuntime('OUTING_CREATE_RESPONSE', { flow: 'outing', outingId: mapped.id, status: mapped.status ?? 'UNKNOWN' });
+      return mapped;
+    } catch (error) {
+      traceCreateRuntime('OUTING_CREATE_ERROR', { flow: 'outing', errorType: error instanceof Error ? error.name : 'UnknownError' });
+      throw error;
+    }
+  },
+  upcoming: async (): Promise<Event[]> =>
+    (await apiGet<BackendEvent[]>('/events/upcoming')).map(mapEvent),
+
+  organizedByMe: async (page = 0, size = 20): Promise<SpringPage<Event>> => {
+    const response = await apiGet<SpringPage<BackendEvent>>('/events/organized/me', { params: { page, size } });
+    return { ...response, content: response.content.map(mapEvent) };
+  },
+
+  detail: async (eventId: EntityId): Promise<Event> => {
+    const [detail, mine] = await Promise.all([
+      apiGet<BackendEvent>(`/events/${eventId}`),
+      apiGet<BackendEvent[]>('/events/me?limit=100').catch(() => []),
+    ]);
+    const event = mapEvent(detail);
+    event.is_participating = mine.some((item) => item.id === detail.id);
+    return event;
+  },
+
+  register: async (eventId: EntityId): Promise<Event> => {
+    const event = mapEvent(await apiPost<BackendEvent>(`/events/${eventId}/register`));
+    event.is_participating = true;
+    return event;
+  },
+
+  unregister: async (eventId: EntityId): Promise<Event> => {
+    const event = mapEvent(await apiDelete<BackendEvent>(`/events/${eventId}/unregister`));
+    event.is_participating = false;
+    return event;
+  },
+
+  invite: (eventId: string, userId: string) => apiPost(`/events/${eventId}/invitations`, { userId }),
+};

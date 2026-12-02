@@ -1,0 +1,223 @@
+import { useEffect, useRef } from 'react';
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { SafeScreen } from '@/components/ui/SafeScreen';
+import { Icon } from '@/components/ui/Icon';
+import { Button } from '@/components/ui/Button';
+import { mediaContentUrl } from '@/services/api/contracts';
+import { useThemeStore } from '@/features/theme/theme.store';
+import {
+  usePartnerEvent,
+  usePublishPartnerEvent,
+  useUnpublishPartnerEvent,
+} from '@/features/partner-events/usePartnerEvents';
+import { useTicketTypes } from '@/features/partner-events/useTicketTypes';
+import { formatDoualaDateTime, formatDoualaTime, formatPrice } from '@/features/partner-shared/douala-time';
+import { getUserMessage, normalizeApiError } from '@/services/api/errors';
+
+export default function PartnerEventDetailScreen() {
+  const params = useLocalSearchParams<{ id?: string; published?: string }>();
+  const eventId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
+  const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const event = usePartnerEvent(eventId);
+  const types = useTicketTypes(eventId);
+  const publish = usePublishPartnerEvent(eventId);
+  const unpublish = useUnpublishPartnerEvent(eventId);
+
+  // La confirmation de publication n'est montree qu'une fois, au retour de
+  // l'ecran de creation.
+  const confirmed = useRef(false);
+  useEffect(() => {
+    if (params.published !== '1' || confirmed.current) return;
+    confirmed.current = true;
+    Alert.alert('Événement publié', 'Votre événement est maintenant visible et ses billets sont en vente.');
+  }, [params.published]);
+
+  if (event.isPending) {
+    return (
+      <SafeScreen>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View>
+      </SafeScreen>
+    );
+  }
+
+  if (!event.data) {
+    return (
+      <SafeScreen>
+        <Header onBack={() => router.back()} title="Événement" />
+        <View className="flex-1 items-center justify-center px-8">
+          <Text className="text-center text-sm" style={{ color: colors.textSecondary }}>
+            {getUserMessage(event.error)}
+          </Text>
+          <View className="mt-5 w-48"><Button label="Réessayer" variant="outline" onPress={() => void event.refetch()} /></View>
+        </View>
+      </SafeScreen>
+    );
+  }
+
+  const detail = event.data;
+  const sold = (types.data ?? []).reduce((total, type) => total + type.quantitySold, 0);
+  const draft = detail.status === 'DRAFT' || detail.status === 'PENDING' || detail.status === 'PENDING_REVIEW';
+  const published = detail.status === 'PUBLISHED';
+  const finished = new Date(detail.endAt).getTime() < Date.now();
+
+  const act = async (action: 'publish' | 'unpublish') => {
+    try {
+      if (action === 'publish') await publish.mutateAsync();
+      else await unpublish.mutateAsync();
+    } catch (error) {
+      const normalized = normalizeApiError(error);
+      if (normalized.code === 'EVENT_PUBLISH_REQUIREMENTS_MISSING') {
+        const missing = normalized.missingRequirements ?? [];
+        Alert.alert('Publication impossible', missing.includes('MEDIA') && missing.includes('TICKET_TYPE')
+          ? 'Ajoutez au moins un type de billet et une photo.'
+          : missing.includes('MEDIA') ? 'Ajoutez au moins une photo.' : 'Ajoutez au moins un type de billet.');
+        return;
+      }
+      Alert.alert('Action impossible', getUserMessage(normalized));
+    }
+  };
+
+  return (
+    <SafeScreen>
+      <Header onBack={() => router.back()} title={detail.title} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        <View style={{ aspectRatio: 16 / 9, backgroundColor: colors.elevated }}>
+          {detail.coverMediaId ? (
+            <Image source={{ uri: mediaContentUrl(detail.coverMediaId) }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+          ) : (
+            <View className="flex-1 items-center justify-center">
+              <Icon library="feather" name="image" size={28} color={colors.textMuted} />
+            </View>
+          )}
+        </View>
+
+        <View className="px-4 pt-4">
+          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{detail.title}</Text>
+          <View className="mt-2 flex-row items-center">
+            <Icon library="feather" name="calendar" size={14} color={colors.textSecondary} />
+            <Text className="ml-2 text-xs" style={{ color: colors.textSecondary }}>
+              {formatDoualaDateTime(detail.startAt)} → {formatDoualaTime(detail.endAt)}
+            </Text>
+          </View>
+          <View className="mt-1 flex-row items-center">
+            <Icon library="feather" name="map-pin" size={14} color={colors.textSecondary} />
+            <Text className="ml-2 flex-1 text-xs" style={{ color: colors.textSecondary }}>
+              {detail.locationName ?? 'Lieu à confirmer'}
+              {detail.locationAddress ? ` · ${detail.locationAddress}` : ''}
+            </Text>
+          </View>
+          <Text className="mt-2 text-xs font-bold" style={{ color: published ? '#15803D' : colors.textMuted }}>
+            {draft ? 'Brouillon' : finished && published ? 'Terminé' : published ? 'Publié'
+              : detail.status === 'CANCELLED' ? 'Annulé' : detail.status}
+          </Text>
+
+          {/* Le lieu signale attend une verification : l'evenement, lui, est visible. */}
+          {detail.proposedPlaceStatus === 'PENDING' ? (
+            <View className="mt-3 flex-row items-center p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
+              <Icon library="feather" name="clock" size={16} color={colors.textSecondary} />
+              <Text className="ml-2 flex-1 text-xs" style={{ color: colors.text }}>
+                Lieu en cours de vérification par YeYamo. Votre événement reste visible avec son adresse.
+              </Text>
+            </View>
+          ) : null}
+          {detail.proposedPlaceStatus === 'REJECTED' ? (
+            <View className="mt-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
+              <Text className="text-xs" style={{ color: colors.text }}>
+                Le lieu proposé n’a pas été retenu au catalogue des lieux. Votre événement garde son adresse et
+                reste visible.
+              </Text>
+            </View>
+          ) : null}
+
+          <View className="mt-5 p-4" style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+            <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>Ventes</Text>
+            <Text className="mt-1 text-lg font-extrabold" style={{ color: colors.text }}>
+              {detail.capacity ? `${sold} / ${detail.capacity} vendus` : `${sold} vendus`}
+            </Text>
+            {types.isPending ? <ActivityIndicator className="mt-2" color={colors.primary} /> : null}
+            {(types.data ?? []).map((type) => (
+              <View key={type.id} className="mt-3 flex-row items-center">
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>{type.name}</Text>
+                  <Text className="text-xs" style={{ color: colors.textSecondary }}>
+                    {formatPrice(type.price)}{type.active ? '' : ' · hors vente'}
+                  </Text>
+                </View>
+                <Text className="text-sm font-bold" style={{ color: colors.text }}>
+                  {type.quantitySold} / {type.quantityTotal}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <View className="mt-5">
+            {draft ? (
+              <Action icon="edit-3" label="Reprendre la création" onPress={() => router.push(`/(partner-dashboard)/events/create?eventId=${eventId}`)} />
+            ) : null}
+            <Action icon="edit-2" label="Modifier" onPress={() => router.push(`/(partner-dashboard)/events/${eventId}/edit`)} />
+            <Action icon="tag" label="Billets" onPress={() => router.push(`/(partner-dashboard)/events/${eventId}/tickets`)} />
+            <Action icon="users" label="Équipe" onPress={() => router.push(`/(partner-dashboard)/events/${eventId}/staff`)} />
+            {/* Le partenaire proprietaire peut scanner sans etre affecte a son
+                propre evenement : ScanService l'autorise depuis le palier 0. */}
+            <Action icon="maximize" label="Scanner les billets" onPress={() => router.push(`/(partner-dashboard)/event/${eventId}/ticket-scans?title=${encodeURIComponent(detail.title)}`)} />
+            <Action icon="external-link" label="Voir la page publique" onPress={() => router.push(`/(events)/${eventId}`)} />
+            {draft ? (
+              <View className="mt-3">
+                <Button label="Publier" isLoading={publish.isPending} onPress={() => void act('publish')} />
+              </View>
+            ) : null}
+            {published && sold === 0 ? (
+              <View className="mt-3">
+                <Button label="Repasser en brouillon" variant="outline" isLoading={unpublish.isPending} onPress={() => void act('unpublish')} />
+              </View>
+            ) : null}
+            {published && sold > 0 ? (
+              <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>
+                Des billets ont été vendus : l’événement ne peut plus repasser en brouillon. Pour une annulation,
+                contactez l’assistance.
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      </ScrollView>
+    </SafeScreen>
+  );
+}
+
+function Header({ onBack, title }: { onBack: () => void; title: string }) {
+  const colors = useThemeStore((state) => state.colors);
+  return (
+    <View className="flex-row items-center px-4 pb-3 pt-2">
+      <TouchableOpacity
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel="Retour"
+        className="mr-3 h-11 w-11 items-center justify-center rounded-full"
+        style={{ backgroundColor: colors.elevated }}
+      >
+        <Icon name="arrow-back" size={22} color={colors.text} />
+      </TouchableOpacity>
+      <Text className="flex-1 text-base font-extrabold" numberOfLines={1} style={{ color: colors.text }}>{title}</Text>
+    </View>
+  );
+}
+
+/** Chaque action fait au moins 44 px de haut : c'est une cible tactile. */
+function Action({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
+  const colors = useThemeStore((state) => state.colors);
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="button"
+      className="mb-2 flex-row items-center px-4"
+      style={{ minHeight: 48, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
+    >
+      <Icon library="feather" name={icon} size={17} color={colors.primary} />
+      <Text className="ml-3 flex-1 text-sm font-semibold" style={{ color: colors.text }}>{label}</Text>
+      <Icon name="chevron-forward" size={18} color={colors.textMuted} />
+    </TouchableOpacity>
+  );
+}

@@ -1,0 +1,107 @@
+{
+  "expo": {
+    "name": "YeYamo",
+    "slug": "yeyamo-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "yeyamo",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.yeyamo.mobile",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "fr",
+        "NSLocationWhenInUseUsageDescription": "YeYamo utilise votre position pour vous montrer les lieux et les sorties à proximité.",
+        "NSCameraUsageDescription": "YeYamo utilise la caméra pour prendre des photos et des vidéos à publier.",
+        "NSMicrophoneUsageDescription": "YeYamo utilise le micro pour enregistrer le son de vos vidéos.",
+        "NSPhotoLibraryUsageDescription": "YeYamo accède à vos photos pour que vous puissiez en publier.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.yeyamo.mobile",
+      "softwareKeyboardLayoutMode": "resize",
+      "googleServicesFile": "./google-services.json",
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-apple-authentication",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "YeYamo accède à vos photos pour que vous puissiez en publier.",
+          "cameraPermission": "YeYamo utilise la caméra pour prendre des photos et des vidéos à publier."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "YeYamo utilise votre position pour vous montrer les lieux et les sorties à proximité.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "YeYamo utilise la caméra pour prendre des photos et des vidéos à publier.",
+          "microphonePermission": "YeYamo utilise le micro pour enregistrer le son de vos vidéos."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#EF4444"
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#FFFFFF",
+          "imageWidth": 200
+        }
+      ],
+      "expo-video",
+      "expo-asset",
+      [
+        "expo-navigation-bar",
+        {
+          "hidden": true,
+          "style": "dark"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "2f6d01b6-cd01-4abb-bd82-c261fc7fb151"
+      }
+    }
+  }
+}

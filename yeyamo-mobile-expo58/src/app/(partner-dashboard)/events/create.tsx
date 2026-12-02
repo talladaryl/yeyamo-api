@@ -1,0 +1,591 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { SafeScreen } from '@/components/ui/SafeScreen';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { DateTimeField } from '@/components/ui/DateTimeField';
+import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
+import { DuplicatePlacePanel, PlacePicker, type PlaceSelection } from '@/components/partner-shared/PlacePicker';
+import { TicketTypeSheet } from '@/components/partner-events/TicketTypeSheet';
+import { PhotosEditor } from '@/components/partner-shared/PhotosEditor';
+import { EventPreview } from '@/components/partner-events/EventPreview';
+import { useThemeStore } from '@/features/theme/theme.store';
+import { usePartnerProfile } from '@/features/partner-dashboard/usePartnerDashboard';
+import {
+  usePartnerEvent,
+  useCreatePartnerEvent,
+  usePublishPartnerEvent,
+  useUpdatePartnerEvent,
+} from '@/features/partner-events/usePartnerEvents';
+import { useCreateTicketType, useTicketFees, useTicketTypes } from '@/features/partner-events/useTicketTypes';
+import { DEFAULT_FEE_SCHEDULE } from '@/features/partner-shared/fees';
+import { placeLookupApi, DUPLICATE_RADIUS_KM, type PlaceCandidate } from '@/features/partner-shared/places-lookup';
+import {
+  defaultEndFrom,
+  doualaDatePart,
+  doualaTimePart,
+  doualaToIso,
+  formatPrice,
+} from '@/features/partner-shared/douala-time';
+import { pickEventPhotos, readyMediaIds, uploadEventPhoto, type EventPhoto, type PhotoSource } from '@/features/partner-shared/media-photos';
+import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.types';
+import { getUserMessage, normalizeApiError } from '@/services/api/errors';
+import type { PartnerEventInput, PartnerEventUpdateInput, TicketTypeInput } from '@/features/partner-events/partner-events.types';
+
+const TOTAL_STEPS = 5;
+const STEP_TITLES = ['Informations', 'Date et lieu', 'Billets', 'Photos', 'Aperçu et publication'];
+
+export default function CreatePartnerEventScreen() {
+  const router = useRouter();
+  const colors = useThemeStore((state) => state.colors);
+  const profile = usePartnerProfile();
+  const fees = useTicketFees();
+  const resumed = useLocalSearchParams<{ eventId?: string }>().eventId ?? '';
+
+  const [step, setStep] = useState(1);
+  const [eventId, setEventId] = useState(resumed);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [retryable, setRetryable] = useState(false);
+
+  // Étape 1
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+
+  // Étape 2
+  const [startDate, setStartDate] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [limited, setLimited] = useState(false);
+  const [capacity, setCapacity] = useState('');
+  const [place, setPlace] = useState<PlaceSelection | null>(null);
+  const [savedPlace, setSavedPlace] = useState<string | null>(null);
+  const [duplicates, setDuplicates] = useState<PlaceCandidate[] | null>(null);
+
+  // Étape 4
+  const [photos, setPhotos] = useState<EventPhoto[]>([]);
+  const [invalidMediaIds, setInvalidMediaIds] = useState<string[]>([]);
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  const draft = usePartnerEvent(eventId);
+  const create = useCreatePartnerEvent();
+  const update = useUpdatePartnerEvent(eventId);
+  const publish = usePublishPartnerEvent(eventId);
+  const ticketTypes = useTicketTypes(eventId);
+  const addTicketType = useCreateTicketType(eventId);
+
+  /** Un brouillon repris remplit le formulaire une seule fois. */
+  const [loadedDraft, setLoadedDraft] = useState(false);
+  useEffect(() => {
+    const event = draft.data;
+    if (!event || loadedDraft || !resumed) return;
+    setTitle(event.title);
+    setDescription(event.description ?? '');
+    setStartDate(doualaDatePart(event.startAt));
+    setStartTime(doualaTimePart(event.startAt));
+    setEndDate(doualaDatePart(event.endAt));
+    setEndTime(doualaTimePart(event.endAt));
+    setLimited(event.capacity != null);
+    setCapacity(event.capacity == null ? '' : String(event.capacity));
+    setPhotos(event.mediaIds.map((mediaId) => ({ mediaId, uri: '', state: 'ready' as const })));
+    setSavedPlace(event.placeId ?? event.locationName ?? null);
+    if (event.placeId) {
+      setPlace({
+        kind: 'existing',
+        place: {
+          id: event.placeId,
+          name: event.locationName ?? 'Lieu sélectionné',
+          address: event.locationAddress,
+          latitude: event.locationLatitude,
+          longitude: event.locationLongitude,
+        },
+      });
+    } else if (event.locationName) {
+      setPlace({
+        kind: 'proposed',
+        name: event.locationName,
+        address: event.locationAddress ?? '',
+        city: '',
+        point: event.locationLatitude != null && event.locationLongitude != null
+          ? { latitude: event.locationLatitude, longitude: event.locationLongitude }
+          : null,
+      });
+    }
+    setLoadedDraft(true);
+    // Un brouillon repris s'ouvre a l'etape des billets : les deux premieres sont
+    // deja remplies, et c'est la que la creation s'arrete le plus souvent.
+    setStep(3);
+  }, [draft.data, loadedDraft, resumed]);
+
+  const startAt = doualaToIso(startDate, startTime);
+  const endAt = doualaToIso(endDate, endTime);
+
+  // La fin est proposee trois heures apres le debut, une seule fois.
+  useEffect(() => {
+    if (!startAt || endDate || endTime) return;
+    const proposed = defaultEndFrom(startAt);
+    setEndDate(doualaDatePart(proposed));
+    setEndTime(doualaTimePart(proposed));
+  }, [startAt, endDate, endTime]);
+
+  const titleValid = title.trim().length >= PARTNER_EVENT_LIMITS.titleMin
+    && title.trim().length <= PARTNER_EVENT_LIMITS.titleMax;
+  const descriptionValid = description.length <= PARTNER_EVENT_LIMITS.descriptionMax;
+  const datesValid = Boolean(startAt && endAt
+    && new Date(startAt).getTime() > Date.now()
+    && new Date(startAt).getTime() < new Date(endAt).getTime());
+  const capacityValid = !limited || Number(capacity) >= 1;
+  const placeValid = place?.kind === 'existing'
+    || (place?.kind === 'proposed' && place.name.trim().length > 0 && place.address.trim().length > 0 && place.point !== null);
+  const readyIds = useMemo(() => readyMediaIds(photos), [photos]);
+  const stepValid = step === 1 ? titleValid && descriptionValid
+    : step === 2 ? datesValid && capacityValid && placeValid
+      : step === 3 ? (ticketTypes.data?.length ?? 0) > 0
+        : step === 4 ? readyIds.length > 0
+          : true;
+
+  const schedule = fees.data ?? DEFAULT_FEE_SCHEDULE;
+  const saving = create.isPending || update.isPending;
+
+  /** Ce qui part au serveur pour la création, et pour chaque enregistrement. */
+  const basePayload = (): PartnerEventUpdateInput => ({
+    title: title.trim(),
+    description: description.trim() || undefined,
+    startAt: startAt!,
+    endAt: endAt!,
+    capacity: limited ? Number(capacity) : null,
+  });
+
+  const placePayload = () => {
+    if (!place) return {};
+    if (place.kind === 'existing') return { placeId: place.place.id };
+    return {
+      proposedPlace: {
+        name: place.name.trim(),
+        address: place.address.trim(),
+        city: place.city.trim() || undefined,
+        latitude: place.point!.latitude,
+        longitude: place.point!.longitude,
+        categoryId: place.categoryId,
+      },
+    };
+  };
+
+  /** La signature du lieu enregistré : inutile de reproposer le même. */
+  const placeSignature = () => place?.kind === 'existing'
+    ? place.place.id
+    : place?.kind === 'proposed'
+      ? `${place.name.trim()}|${place.point?.latitude}|${place.point?.longitude}`
+      : null;
+
+  const report = (error: unknown) => {
+    const normalized = normalizeApiError(error);
+    setFailure(getUserMessage(normalized));
+    // Un appel interne muet : rien n'a ete enregistre, et reessayer est la reponse.
+    setRetryable(normalized.code === 'DEPENDENCY_UNAVAILABLE' || normalized.isNetworkError === true);
+    if (normalized.code === 'EVENT_MEDIA_INVALID' && normalized.invalidMediaIds) {
+      setInvalidMediaIds(normalized.invalidMediaIds);
+      setStep(4);
+    }
+    if (normalized.code === 'EVENT_PLACE_INVALID' || normalized.code === 'EVENT_PLACE_REQUIRED'
+      || normalized.code === 'EVENT_PLACE_CONFLICT') {
+      setStep(2);
+    }
+  };
+
+  /** Enregistre le brouillon : création au premier passage, mise à jour ensuite. */
+  const saveDraft = async (withPlace: boolean): Promise<string | null> => {
+    setFailure(null);
+    setRetryable(false);
+    try {
+      if (!eventId) {
+        const payload: PartnerEventInput = {
+          organizerType: 'PARTNER',
+          ...basePayload(),
+          countryCode: profile.data?.primaryCountryCode ?? undefined,
+          mediaIds: [],
+          ...placePayload(),
+        };
+        const created = await create.mutateAsync(payload);
+        setEventId(created.id);
+        setSavedPlace(placeSignature());
+        return created.id;
+      }
+      const changedPlace = withPlace && placeSignature() !== savedPlace;
+      await update.mutateAsync({
+        ...basePayload(),
+        ...(changedPlace ? placePayload() : {}),
+        ...(step === 4 ? { mediaIds: readyIds } : {}),
+      });
+      if (changedPlace) setSavedPlace(placeSignature());
+      return eventId;
+    } catch (error) {
+      report(error);
+      return null;
+    }
+  };
+
+  const leaveStepTwo = async () => {
+    // Avant de quitter l'etape, un lieu propose est compare aux lieux publies
+    // existants : rattacher vaut mieux que creer un doublon.
+    if (place?.kind === 'proposed' && duplicates === null) {
+      try {
+        const nearby = await placeLookupApi.nearby(
+          place.point!.latitude,
+          place.point!.longitude,
+          DUPLICATE_RADIUS_KM,
+          5,
+        );
+        if (nearby.length > 0) {
+          setDuplicates(nearby);
+          return;
+        }
+        setDuplicates([]);
+      } catch {
+        // La verification des doublons est une aide, pas une barriere : si
+        // place-service ne repond pas, le serveur fera lui-meme le rapprochement.
+        setDuplicates([]);
+      }
+    }
+    if (await saveDraft(true)) setStep(3);
+  };
+
+  const continueFrom = async () => {
+    if (step === 1) {
+      setStep(2);
+      return;
+    }
+    if (step === 2) {
+      await leaveStepTwo();
+      return;
+    }
+    if (step === 4) {
+      if (await saveDraft(false)) {
+        setInvalidMediaIds([]);
+        setStep(5);
+      }
+      return;
+    }
+    setStep(step + 1);
+  };
+
+  const addType = async (input: TicketTypeInput) => {
+    setFailure(null);
+    try {
+      await addTicketType.mutateAsync(input);
+      setSheetOpen(false);
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  const attachPhotos = async (source: PhotoSource) => {
+    const uris = await pickEventPhotos(source, PARTNER_EVENT_LIMITS.mediaMax - photos.length);
+    if (!uris.length) return;
+    const added: EventPhoto[] = uris.map((uri) => ({ mediaId: null, uri, state: 'uploading' }));
+    setPhotos((current) => [...current, ...added]);
+    for (const photo of added) {
+      try {
+        const mediaId = await uploadEventPhoto(photo.uri);
+        setPhotos((current) => current.map((item) =>
+          item.uri === photo.uri ? { ...item, mediaId, state: 'ready' } : item));
+      } catch {
+        setPhotos((current) => current.map((item) =>
+          item.uri === photo.uri ? { ...item, state: 'failed' } : item));
+      }
+    }
+  };
+
+  const retryPhoto = async (index: number) => {
+    const photo = photos[index];
+    if (!photo?.uri) return;
+    setInvalidMediaIds((ids) => ids.filter((id) => id !== photo.mediaId));
+    setPhotos((current) => current.map((item, position) =>
+      position === index ? { ...item, state: 'uploading', mediaId: null } : item));
+    try {
+      const mediaId = await uploadEventPhoto(photo.uri);
+      setPhotos((current) => current.map((item, position) =>
+        position === index ? { ...item, mediaId, state: 'ready' } : item));
+    } catch {
+      setPhotos((current) => current.map((item, position) =>
+        position === index ? { ...item, state: 'failed' } : item));
+    }
+  };
+
+  const publishEvent = async () => {
+    setFailure(null);
+    try {
+      await publish.mutateAsync();
+      router.replace(`/(partner-dashboard)/events/${eventId}?published=1`);
+    } catch (error) {
+      const normalized = normalizeApiError(error);
+      if (normalized.code === 'EVENT_PUBLISH_REQUIREMENTS_MISSING') {
+        const missing = normalized.missingRequirements ?? [];
+        setFailure(missing.includes('TICKET_TYPE') && missing.includes('MEDIA')
+          ? 'Ajoutez au moins un type de billet et une photo avant de publier.'
+          : missing.includes('MEDIA')
+            ? 'Ajoutez au moins une photo avant de publier.'
+            : 'Ajoutez au moins un type de billet avant de publier.');
+        setStep(missing.includes('TICKET_TYPE') ? 3 : 4);
+        return;
+      }
+      report(error);
+    }
+  };
+
+  const quit = () => {
+    if (!eventId) {
+      router.back();
+      return;
+    }
+    Alert.alert(
+      'Quitter la création ?',
+      'Votre brouillon est enregistré. Vous pourrez le reprendre depuis Mes événements.',
+      [
+        { text: 'Continuer la création', style: 'cancel' },
+        { text: 'Quitter', onPress: () => router.replace('/(partner-dashboard)/events') },
+      ],
+    );
+  };
+
+  const saveAndLeave = async () => {
+    if (await saveDraft(false)) {
+      router.replace('/(partner-dashboard)/events');
+    }
+  };
+
+  return (
+    <SafeScreen>
+      <View className="flex-row items-center px-4 pb-2 pt-2">
+        <TouchableOpacity
+          onPress={() => (step > 1 ? setStep(step - 1) : quit())}
+          accessibilityRole="button"
+          accessibilityLabel={step > 1 ? 'Étape précédente' : 'Quitter'}
+          className="mr-3 h-11 w-11 items-center justify-center rounded-full"
+          style={{ backgroundColor: colors.elevated }}
+        >
+          <Icon name="arrow-back" size={22} color={colors.text} />
+        </TouchableOpacity>
+        <View className="flex-1">
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Créer un événement</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{STEP_TITLES[step - 1]}</Text>
+        </View>
+        <TouchableOpacity onPress={quit} accessibilityRole="button" accessibilityLabel="Fermer" className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
+          <Icon name="close" size={21} color={colors.text} />
+        </TouchableOpacity>
+      </View>
+
+      <View className="px-4">
+        <YeyamoFormProgress
+          currentStep={step}
+          totalSteps={TOTAL_STEPS}
+          label={`Étape ${step} sur ${TOTAL_STEPS}`}
+          description={STEP_TITLES[step - 1]}
+        />
+      </View>
+
+      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+          {step === 1 ? (
+            <View>
+              <Input
+                label="Titre de l’événement"
+                value={title}
+                onChangeText={(value) => setTitle(value.slice(0, PARTNER_EVENT_LIMITS.titleMax))}
+                placeholder="Ex. Concert au bord du fleuve"
+                autoCapitalize="sentences"
+                helperText={`${title.trim().length} / ${PARTNER_EVENT_LIMITS.titleMax} — au moins ${PARTNER_EVENT_LIMITS.titleMin} caractères`}
+              />
+              <View className="h-4" />
+              <Input
+                label="Description"
+                value={description}
+                onChangeText={(value) => setDescription(value.slice(0, PARTNER_EVENT_LIMITS.descriptionMax))}
+                placeholder="Programme, artistes, ambiance…"
+                multiline
+                autoCapitalize="sentences"
+                helperText={`${description.length} / ${PARTNER_EVENT_LIMITS.descriptionMax}`}
+              />
+            </View>
+          ) : null}
+
+          {step === 2 ? (
+            <View>
+              <DateTimeField label="Date de début" value={startDate} onChange={setStartDate} mode="date" required minimumDate={new Date()} />
+              <DateTimeField label="Heure de début" value={startTime} onChange={setStartTime} mode="time" required />
+              <DateTimeField label="Date de fin" value={endDate} onChange={setEndDate} mode="date" required />
+              <DateTimeField label="Heure de fin" value={endTime} onChange={setEndTime} mode="time" required />
+              {startAt && !datesValid ? (
+                <Text className="mb-3 text-xs" style={{ color: colors.danger }}>
+                  L’événement doit commencer dans le futur et se terminer après son début.
+                </Text>
+              ) : null}
+
+              <View
+                className="mb-4 flex-row items-center justify-between p-3.5"
+                style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
+              >
+                <View className="flex-1 pr-3">
+                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>Limiter le nombre de places</Text>
+                  <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
+                    Sans limite, seules les quantités de billets comptent.
+                  </Text>
+                </View>
+                <Switch
+                  value={limited}
+                  onValueChange={setLimited}
+                  trackColor={{ false: colors.border, true: '#FCA5A5' }}
+                  thumbColor={limited ? colors.primary : '#FFFFFF'}
+                />
+              </View>
+              {limited ? (
+                <Input
+                  label="Nombre total de places"
+                  value={capacity}
+                  onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                  placeholder="100"
+                />
+              ) : null}
+
+              <View className="h-2" />
+              <PlacePicker
+                value={place}
+                countryCode={profile.data?.primaryCountryCode}
+                onChange={(next) => {
+                  setPlace(next);
+                  setDuplicates(null);
+                }}
+              />
+              {duplicates && duplicates.length > 0 ? (
+                <DuplicatePlacePanel
+                  candidates={duplicates}
+                  onPick={(candidate) => {
+                    setPlace({ kind: 'existing', place: candidate });
+                    setDuplicates([]);
+                  }}
+                  onReject={() => setDuplicates([])}
+                />
+              ) : null}
+            </View>
+          ) : null}
+
+          {step === 3 ? (
+            <View>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Types de billets</Text>
+              <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
+                Au moins un type est nécessaire. Un billet à 0 FCFA est gratuit.
+              </Text>
+              {ticketTypes.isPending ? <ActivityIndicator className="mt-5" color={colors.primary} /> : null}
+              {(ticketTypes.data ?? []).map((type) => (
+                <View
+                  key={type.id}
+                  className="mt-3 flex-row items-center p-3.5"
+                  style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
+                >
+                  <View className="flex-1">
+                    <Text className="text-sm font-bold" style={{ color: colors.text }}>{type.name}</Text>
+                    <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
+                      {formatPrice(type.price)} · {type.quantityTotal} billets
+                    </Text>
+                  </View>
+                  {!type.active ? (
+                    <Text className="text-[11px] font-bold" style={{ color: colors.textMuted }}>Hors vente</Text>
+                  ) : null}
+                </View>
+              ))}
+              <TouchableOpacity
+                onPress={() => setSheetOpen(true)}
+                accessibilityRole="button"
+                className="mt-4 flex-row items-center justify-center gap-2"
+                style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.primary }}
+              >
+                <Icon library="feather" name="plus" size={17} color={colors.primary} />
+                <Text className="text-sm font-bold" style={{ color: colors.primary }}>Ajouter un type de billet</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {step === 4 ? (
+            <PhotosEditor
+              photos={photos}
+              invalidMediaIds={invalidMediaIds}
+              onChange={setPhotos}
+              onPick={(source) => void attachPhotos(source)}
+              onRetry={(index) => void retryPhoto(index)}
+            />
+          ) : null}
+
+          {step === 5 ? (
+            <EventPreview
+              title={title.trim()}
+              description={description.trim()}
+              startAt={startAt}
+              endAt={endAt}
+              placeName={place?.kind === 'existing' ? place.place.name : place?.kind === 'proposed' ? place.name : null}
+              placeAddress={place?.kind === 'existing' ? place.place.address : place?.kind === 'proposed' ? place.address : null}
+              pendingPlace={place?.kind === 'proposed'}
+              coverMediaId={readyIds[0] ?? null}
+              ticketTypes={ticketTypes.data ?? []}
+            />
+          ) : null}
+
+          {failure ? (
+            <View className="mt-5 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.dangerSoft }}>
+              <Text className="text-sm" style={{ color: colors.danger }}>{failure}</Text>
+              {retryable ? (
+                <TouchableOpacity
+                  onPress={() => void continueFrom()}
+                  accessibilityRole="button"
+                  className="mt-2 items-center justify-center"
+                  style={{ minHeight: 44 }}
+                >
+                  {/* La saisie est conservee : rien n'a ete efface par l'echec. */}
+                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>Réessayer</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
+        </ScrollView>
+
+        <View className="border-t px-4 pb-4 pt-3" style={{ borderColor: colors.border }}>
+          {step === TOTAL_STEPS ? (
+            <Button label="Publier" isLoading={publish.isPending} disabled={publish.isPending} onPress={() => void publishEvent()} />
+          ) : (
+            <Button
+              label="Continuer"
+              disabled={!stepValid || saving}
+              isLoading={saving}
+              onPress={() => void continueFrom()}
+            />
+          )}
+          {step >= 3 ? (
+            <TouchableOpacity
+              onPress={() => void saveAndLeave()}
+              accessibilityRole="button"
+              className="mt-2 items-center justify-center"
+              style={{ minHeight: 44 }}
+            >
+              <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
+                Enregistrer en brouillon
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </KeyboardAvoidingView>
+
+      <TicketTypeSheet
+        visible={sheetOpen}
+        takenCodes={(ticketTypes.data ?? []).map((type) => type.code)}
+        fees={schedule}
+        isSubmitting={addTicketType.isPending}
+        errorMessage={addTicketType.isError ? getUserMessage(addTicketType.error) : null}
+        onSubmit={(input) => void addType(input)}
+        onClose={() => setSheetOpen(false)}
+      />
+    </SafeScreen>
+  );
+}
