@@ -1,0 +1,8 @@
+# Point d'entrée Dokploy : Dokploy réécrit le fichier compose à chaque déploiement
+# et sa version développée de docker-compose.production.yml (209 Ko) dépasse la
+# limite Linux d'un argument (128 Ko, erreur spawn E2BIG). Ce fichier reste petit ;
+# c'est Docker Compose qui charge le vrai fichier, avec ses ancres et !reset intacts.
+include:
+  - path: docker-compose.production.yml
+
+services: {}
