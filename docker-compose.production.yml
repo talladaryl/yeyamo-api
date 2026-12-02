@@ -234,22 +234,22 @@ services:
       OPENSEARCH_JAVA_OPTS: "${OPENSEARCH_JAVA_OPTS:--Xms384m -Xmx384m}"
     ports: !reset []
 
-    neo4j:
-      extends: { file: docker-compose.yml, service: neo4j }
-      profiles: ["advanced"]
-      logging: *default-logging
-      restart: unless-stopped
-      deploy: *neo4j-limits
-      ports: !reset []
-      environment:
-        NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}"
-        # Le conteneur est limité à 768 Mio (NEO4J_MEMORY_LIMIT). Neo4j refuse de
-        # démarrer si tas + page cache dépassent cette limite (« exceeds physical
-        # memory »). 256 Mio de tas + 128 Mio de page cache laissent environ
-        # 380 Mio au hors-tas de la JVM. Suffisant pour le graphe social de la V1.
-        NEO4J_server_memory_heap_initial__size: "256m"
-        NEO4J_server_memory_heap_max__size: "256m"
-        NEO4J_server_memory_pagecache_size: "128m"
+  neo4j:
+    extends: { file: docker-compose.yml, service: neo4j }
+    profiles: ["advanced"]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy: *neo4j-limits
+    ports: !reset []
+    environment:
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}"
+      # Le conteneur est limité à 768 Mio (NEO4J_MEMORY_LIMIT). Neo4j refuse de
+      # démarrer si tas + page cache dépassent cette limite (« exceeds physical
+      # memory »). 256 Mio de tas + 128 Mio de page cache laissent environ
+      # 380 Mio au hors-tas de la JVM. Suffisant pour le graphe social de la V1.
+      NEO4J_server_memory_heap_initial__size: "256m"
+      NEO4J_server_memory_heap_max__size: "256m"
+      NEO4J_server_memory_pagecache_size: "128m"
 
   kafka:
     extends: { file: docker-compose.yml, service: kafka }
