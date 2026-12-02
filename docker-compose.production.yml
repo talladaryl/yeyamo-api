@@ -192,6 +192,7 @@ services:
     build: { context: ., dockerfile: deploy/postgres-init.Dockerfile }
     restart: unless-stopped
     deploy: *postgres-limits
+    image: yeyamo/postgres-init:production
     ports: !reset []
     volumes: !override
       - postgres-data:/var/lib/postgresql/data
@@ -204,6 +205,8 @@ services:
     profiles: ["core", "discovery", "social", "experience", "advanced"]
     logging: *default-logging
     build: { context: ., dockerfile: deploy/postgres-init.Dockerfile }
+    image: yeyamo/postgres-init:production
+    entrypoint: ["bash", "/usr/local/bin/init-multiple-databases.sh"]
     restart: "no"
     deploy: *postgres-init-limits
     volumes: !reset []

@@ -21,3 +21,17 @@
 !.env.*.example
 cloud-conf-yeyamo/
 yeyamo-mobile/
+
+# Fichiers sans rôle dans la compilation : les exclure évite qu'une simple
+# modification du compose ou de la doc invalide le cache du COPY . . et
+# relance la compilation Maven des ~35 services.
+docker-compose*.yml
+**/*.md
+docs/
+.github/
+.kiro/
+deploy/*.md
+deploy/required-env.txt
+*.bat
+build-all.sh
+$null
