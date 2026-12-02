@@ -187,6 +187,9 @@ check_length() {
 }
 check_length JWT_SECRET 32 "signature des jetons"
 check_length BOOKING_QR_SECRET 32 "HMAC-SHA256 des QR de reservation"
+# R3 : culture-service et media-service refusent tous deux de demarrer en dessous
+# de 32 octets. Mieux vaut le dire ici que de le decouvrir au demarrage.
+check_length CULTURE_MEDIA_SERVICE_JWT_SECRET 32 "jeton de service culture <-> media"
 check_length ADS_TOKEN_SECRET 32 "signature des jetons publicitaires"
 check_length INTERNAL_SERVICE_TOKEN 24 "appels entre services"
 check_length POSTGRES_PASSWORD 16 "acces aux 25 bases"

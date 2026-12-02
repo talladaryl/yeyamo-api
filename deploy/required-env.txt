@@ -73,6 +73,20 @@ TICKET_QR_KEY_ID | les trois variables TICKET_QR_* vont ensemble
 TICKET_QR_PRIVATE_KEY_BASE64
 TICKET_QR_PUBLIC_KEY_BASE64
 
+# --- Jeton de service culture <-> media (R3 point 3) --------------------------
+# Lue par DEUX services, avec un defaut VIDE des deux cotes :
+#   culture-service/src/main/resources/application.properties:8
+#   media-service/src/main/resources/application.properties:12
+#
+# Un secret vide ne degrade pas, il casse : `MediaAssociationClient` laisse son
+# encodeur a null et `validate()` jette, donc toute contribution culturelle portant
+# un media echoue ; et `CultureServiceTokenFilter` n'enregistre aucun decodeur, donc
+# media-service refuserait le jeton de toute facon.
+#
+# 32 octets au MINIMUM : les deux services le verifient et refusent de demarrer en
+# dessous. La MEME valeur doit etre posee sur culture-service et sur media-service.
+CULTURE_MEDIA_SERVICE_JWT_SECRET | sans elle, aucune contribution culturelle avec media ne passe ; 32 octets minimum, meme valeur des deux cotes
+
 # --- Courrier electronique ----------------------------------------------------
 # MAIL_DELIVERY_ENABLED=true rend les trois suivantes obligatoires :
 # SmtpConfigurationValidator fait ECHOUER le demarrage si l'une manque.

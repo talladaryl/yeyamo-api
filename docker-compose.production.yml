@@ -138,6 +138,52 @@ x-private-service: &private-service
   environment:
     <<: *production-java-env
 
+# R3 point 2. La tolerance de demarrage, portee a 300 s pour tous les services Java.
+#
+# Ce qu'elle etait avant, et pourquoi ce n'etait pas assez :
+#   - 60 s pour 31 services, via le HEALTHCHECK de l'image
+#     (`deploy/service.Dockerfile:89`, `--start-period=60s`) ;
+#   - 90 s pour config-server et country-config-service ;
+#   - 120 s pour registry-service.
+#
+# Sur le VPS, le premier demarrage lance plus de vingt JVM qui attendent toutes le
+# Config Server pendant que le processeur est sature. Une JVM Spring Boot qui met
+# plus de 60 s a repondre `readiness` n'est pas en panne -- elle attend son tour.
+# Dokploy, lui, voit un conteneur `unhealthy`, le redemarre, et le pic de charge
+# recommence : la cascade de `Exited (255)` deja observee au premier demarrage local.
+#
+# Deux ancres, et non une, parce que les services ne tirent pas leur commande de
+# test du meme endroit.
+#
+# 31 services la tirent du HEALTHCHECK de leur IMAGE. Or je ne peux pas verifier,
+# sans construire ni demarrer, si Docker conserve la commande de l'image quand
+# Compose fournit un bloc `healthcheck` sans `test`. Si elle ne l'etait pas, le
+# resultat serait une sonde VIDE sur 31 services -- bien pire que 60 s de tolerance.
+# Elle est donc redeclaree a l'identique : meme endpoint, meme forme.
+#
+# `$${SERVER_PORT}` est echappe pour que Compose laisse passer la variable au shell
+# du conteneur au lieu de l'interpoler ici. Elle existe dans chaque image :
+# `deploy/service.Dockerfile:87`, `ENV SERVER_PORT=${SERVICE_PORT}`. Un seul texte
+# couvre donc les 31 ports differents.
+x-java-healthcheck: &java-healthcheck
+  test:
+    - CMD-SHELL
+    - curl --fail --silent "http://127.0.0.1:$${SERVER_PORT}/actuator/health/readiness" || exit 1
+  interval: 15s
+  timeout: 5s
+  retries: 20
+  start_period: 300s
+
+# config-server, registry-service et country-config-service declarent DEJA leur
+# commande dans docker-compose.yml -- celle de config-server exige en plus
+# `grep -q 'UP'`. Ils ne recoivent donc que les delais : leur commande est conservee
+# telle quelle, ce que la configuration resolue confirme.
+x-java-healthcheck-timings: &java-healthcheck-timings
+  interval: 15s
+  timeout: 5s
+  retries: 20
+  start_period: 300s
+
 services:
   postgres:
     extends: { file: docker-compose.yml, service: postgres }
@@ -213,6 +259,7 @@ services:
   config-server:
     extends: { file: docker-compose.yml, service: config-server }
     profiles: ["core", "discovery", "social", "experience", "advanced"]
+    healthcheck: *java-healthcheck-timings
     logging: *default-logging
     restart: unless-stopped
     deploy: *spring-infra-limits
@@ -235,12 +282,14 @@ services:
   registry-service:
     extends: { file: docker-compose.yml, service: registry-service }
     profiles: ["core", "discovery", "social", "experience", "advanced"]
+    healthcheck: *java-healthcheck-timings
     <<: *private-service
     deploy: *spring-infra-limits
 
   api-gateway:
     extends: { file: docker-compose.yml, service: api-gateway }
     profiles: ["core"]
+    healthcheck: *java-healthcheck
     <<: *private-service
     expose: ["8083"]
     networks:
@@ -250,6 +299,7 @@ services:
   auth-service:
     extends: { file: docker-compose.yml, service: auth-service }
     profiles: ["core"]
+    healthcheck: *java-healthcheck
     <<: *private-service
     environment:
       <<: *production-java-env
@@ -264,32 +314,64 @@ services:
   user-service:
     extends: { file: docker-compose.yml, service: user-service }
     profiles: ["core"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Defaut du code : `http://place-service:8080`
+      # (`${yeyamo.services.place.url:...}`). place-service ecoute sur 8084 :
+      # l'appel partait donc vers un port ou rien ne repond. Pose par
+      # docker-compose.override.yml en local, donc invisible jusqu'ici.
+      YEYAMO_SERVICES_PLACE_URL: http://place-service:8084
   partner-service:
     extends: { file: docker-compose.yml, service: partner-service }
     profiles: ["experience"]
+    healthcheck: *java-healthcheck
     <<: *private-service
     environment:
       <<: *production-java-env
       PARTNER_DOCUMENT_ROOT: /app/data/partner-documents
+      # R3 point 1. Trois defauts du code faux, tous sur le port 8080 ou sur le
+      # port d'un AUTRE service :
+      #   place-service    : defaut 8080, reel 8084
+      #   commerce-service : defaut 8087, qui est celui de partner-service
+      #   campaign-service : defaut 8080, reel 8110
+      YEYAMO_SERVICES_PLACE_SERVICE_URL: http://place-service:8084
+      YEYAMO_SERVICES_COMMERCE_URL: http://commerce-service:8113
+      YEYAMO_SERVICES_CAMPAIGN_URL: http://campaign-service:8110
     volumes:
       - partner-documents:/app/data
   campaign-service:
     extends: { file: docker-compose.yml, service: campaign-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   ads-delivery-service:
     extends: { file: docker-compose.yml, service: ads-delivery-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   ticket-service:
     extends: { file: docker-compose.yml, service: ticket-service }
     profiles: ["experience"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Les deux defauts du code valent 8080. partner-service ecoute
+      # sur 8087 et user-service sur 8086. Sans ces deux lignes, ticket-service ne
+      # peut verifier ni le statut d'un partenaire ni l'identite d'un porteur.
+      YEYAMO_SERVICES_PARTNER_URL: http://partner-service:8087
+      YEYAMO_SERVICES_USER_URL: http://user-service:8086
   commerce-service:
     extends: { file: docker-compose.yml, service: commerce-service }
     profiles: ["experience"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Defaut du code : 8080 ; partner-service ecoute sur 8087.
+      YEYAMO_SERVICES_PARTNER_URL: http://partner-service:8087
   # R2 lot A -- BLOQUANT corrige. admin-service n'etait que dans `advanced`.
   #
   # La validation d'un partenaire passe par la seule route
@@ -305,58 +387,99 @@ services:
   admin-service:
     extends: { file: docker-compose.yml, service: admin-service }
     profiles: ["experience", "advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   catalog-service:
     extends: { file: docker-compose.yml, service: catalog-service }
     profiles: ["discovery"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   place-service:
     extends: { file: docker-compose.yml, service: place-service }
     profiles: ["discovery"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   event-service:
     extends: { file: docker-compose.yml, service: event-service }
     profiles: ["experience"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   content-service:
     extends: { file: docker-compose.yml, service: content-service }
     profiles: ["social"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   interaction-service:
     extends: { file: docker-compose.yml, service: interaction-service }
     profiles: ["social"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Les trois defauts du code pointent vers le port d'un AUTRE
+      # service, ce qui est pire qu'un port mort : l'appel aboutit, et sur le
+      # mauvais service.
+      #   place.url   : defaut 8093 = discovery-service ; place-service est 8084
+      #   booking.url : defaut 8086 = user-service ; booking-service est 8102
+      #   event.url   : defaut 8090 = content-service ; event-service est 8085
+      YEYAMO_SERVICES_PLACE_URL: http://place-service:8084
+      YEYAMO_SERVICES_BOOKING_URL: http://booking-service:8102
+      YEYAMO_SERVICES_EVENT_URL: http://event-service:8085
   feed-service:
     extends: { file: docker-compose.yml, service: feed-service }
     profiles: ["social"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. `feed-service.properties:48` ecrit
+      # `${ADS_DELIVERY_SERVICE_URL:http://ads-delivery-service:8080}` ; le service
+      # ecoute sur 8111. Le nom lu est bien ADS_DELIVERY_SERVICE_URL, et non le
+      # YEYAMO_ADS_DELIVERY_SERVICE_URL que pose l'override local.
+      #
+      # INERTE en V1 : `yeyamo.ads.enabled` vaut false, donc c'est
+      # `NoOpAdsDeliveryClient` qui est cable et aucun appel ne part. Corrige quand
+      # meme, pour que le jour ou le drapeau passe a true l'adresse soit juste.
+      ADS_DELIVERY_SERVICE_URL: http://ads-delivery-service:8111
   discovery-service:
     extends: { file: docker-compose.yml, service: discovery-service }
     profiles: ["discovery"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Meme defaut faux, meme raison, meme inertie en V1 :
+      # `discovery-service.properties:36`.
+      ADS_DELIVERY_SERVICE_URL: http://ads-delivery-service:8111
   recommendation-service:
     extends: { file: docker-compose.yml, service: recommendation-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   gamification-service:
     extends: { file: docker-compose.yml, service: gamification-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   mission-reward-service:
     extends: { file: docker-compose.yml, service: mission-reward-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   referral-service:
     extends: { file: docker-compose.yml, service: referral-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   moderation-trust-service:
     extends: { file: docker-compose.yml, service: moderation-trust-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   media-service:
     extends: { file: docker-compose.yml, service: media-service }
     profiles: ["discovery"]
+    healthcheck: *java-healthcheck
     <<: *private-service
     environment:
       <<: *production-java-env
@@ -368,6 +491,16 @@ services:
       R2_PUBLIC_BASE_URL: "${R2_PUBLIC_BASE_URL:-}"
       R2_ENABLED: "true"
       MEDIA_STORAGE_LOCAL_ENABLED: "false"
+      # R3 point 3. L'autre moitie du jeton de service culture <-> media.
+      # `CultureServiceTokenFilter` n'enregistre aucun decodeur si le secret est
+      # vide, donc il refuserait le jeton que culture-service signe. La MEME valeur
+      # doit etre posee ici et sur culture-service.
+      CULTURE_MEDIA_SERVICE_JWT_SECRET: "${CULTURE_MEDIA_SERVICE_JWT_SECRET:?CULTURE_MEDIA_SERVICE_JWT_SECRET is required}"
+      # R3 point 1. MEDIA_STORAGE_ROOT n'est PAS reprise : l'override local la pose
+      # (`/app/media`) parce que le stockage local y est actif. En production
+      # MEDIA_STORAGE_LOCAL_ENABLED vaut false et R2_ENABLED vaut true, donc
+      # `media.storage.local.root` n'est jamais lu. L'ajouter laisserait croire a un
+      # stockage sur disque qui n'existe pas.
       # R2-012 : media-service est le SEUL service traite a part, et pour une
       # raison precise -- il charge chaque fichier INTEGRALEMENT en memoire
       # (`MediaController.upload` -> `file.getBytes()`), jusqu'a 50 Mo depuis R1.
@@ -390,14 +523,41 @@ services:
   notification-service:
     extends: { file: docker-compose.yml, service: notification-service }
     profiles: ["social"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Les deux defauts sont dans cloud-conf-yeyamo, et tous deux
+      # valent 8080 : `notification-service.properties:50` et `:51`. content-service
+      # ecoute sur 8090 et user-service sur 8086. Sans ces deux lignes, aucune
+      # notification ne peut etre enrichie du contenu ni du destinataire.
+      CONTENT_SERVICE_URL: http://content-service:8090
+      USER_SERVICE_URL: http://user-service:8086
   booking-service:
     extends: { file: docker-compose.yml, service: booking-service }
     profiles: ["experience"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. La signature HMAC-SHA256 des QR de reservation. Elle n'est posee
+      # NI par docker-compose.yml, NI par cloud-conf-yeyamo : seul
+      # docker-compose.override.yml la passait, donc la production ne la recevait
+      # pas du tout. Sans elle, aucun QR n'est emis et le controle a l'entree
+      # repond 503 -- un parcours client entier muet.
+      #
+      # `:?` et non `:-` : mieux vaut un `docker compose config` qui refuse que des
+      # reservations sans QR. Meme traitement que JWT_SECRET.
+      #
+      # NE JAMAIS LA CHANGER APRES LE LANCEMENT : la signature est recalculee, pas
+      # stockee, donc la changer invalide d'un coup tous les QR en circulation.
+      BOOKING_QR_SECRET: "${BOOKING_QR_SECRET:?BOOKING_QR_SECRET is required}"
+      # Defaut du code : `http://catalog-service:8091` ; catalog-service est 8088.
+      YEYAMO_SERVICES_CATALOG_URL: http://catalog-service:8088
   payment-service:
     extends: { file: docker-compose.yml, service: payment-service }
     profiles: ["experience"]
+    healthcheck: *java-healthcheck
     <<: *private-service
     environment:
       <<: *production-java-env
@@ -405,30 +565,54 @@ services:
   messaging-service:
     extends: { file: docker-compose.yml, service: messaging-service }
     profiles: ["social"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   support-service:
     extends: { file: docker-compose.yml, service: support-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   culture-service:
     extends: { file: docker-compose.yml, service: culture-service }
     profiles: ["experience"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Defaut du code : `http://media-service:8080` ; media-service
+      # ecoute sur 8101.
+      YEYAMO_MEDIA_SERVICE_URL: http://media-service:8101
+      # R3 point 3. Le jeton de service que culture-service signe et que
+      # media-service verifie. Defaut vide des deux cotes, et un secret vide ne
+      # degrade pas : `MediaAssociationClient` laisse `encoder` a null et
+      # `validate()` jette -- donc toute contribution culturelle portant un media
+      # echoue. 32 octets au minimum, verifies par les deux services.
+      CULTURE_MEDIA_SERVICE_JWT_SECRET: "${CULTURE_MEDIA_SERVICE_JWT_SECRET:?CULTURE_MEDIA_SERVICE_JWT_SECRET is required}"
   graph-service:
     extends: { file: docker-compose.yml, service: graph-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
   country-config-service:
     extends: { file: docker-compose.yml, service: country-config-service }
     profiles: ["discovery"]
+    healthcheck: *java-healthcheck-timings
     <<: *private-service
   analytics-service:
     extends: { file: docker-compose.yml, service: analytics-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    environment:
+      <<: *production-java-env
+      # R3 point 1. Defaut du code : 8080 ; partner-service ecoute sur 8087.
+      # Profil `advanced`, donc hors du deploiement V1 -- corrige pour que le
+      # fichier soit juste le jour ou ce profil sera demarre.
+      YEYAMO_SERVICES_PARTNER_URL: http://partner-service:8087
   ingestion-service:
     extends: { file: docker-compose.yml, service: ingestion-service }
     profiles: ["advanced"]
+    healthcheck: *java-healthcheck
     <<: *private-service
 
 volumes:
