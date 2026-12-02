@@ -289,12 +289,22 @@ services:
   api-gateway:
     extends: { file: docker-compose.yml, service: api-gateway }
     profiles: ["core"]
-    healthcheck: *java-healthcheck
     <<: *private-service
     expose: ["8083"]
     networks:
       yeyamo-network: {}
       dokploy-network: {}
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.yeyamo-api.rule=Host(`api.yeyamo.com`)
+      - traefik.http.routers.yeyamo-api.entrypoints=websecure
+      - traefik.http.routers.yeyamo-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.yeyamo-api.service=yeyamo-api
+      - traefik.http.services.yeyamo-api.loadbalancer.server.port=8083
+      - traefik.http.routers.yeyamo-api-http.rule=Host(`api.yeyamo.com`)
+      - traefik.http.routers.yeyamo-api-http.entrypoints=web
+      - traefik.http.routers.yeyamo-api-http.middlewares=redirect-to-https@file
 
   auth-service:
     extends: { file: docker-compose.yml, service: auth-service }
@@ -533,6 +543,8 @@ services:
       # notification ne peut etre enrichie du contenu ni du destinataire.
       CONTENT_SERVICE_URL: http://content-service:8090
       USER_SERVICE_URL: http://user-service:8086
+      YEYAMO_SERVICES_CONTENT_URL: http://content-service:8090
+      YEYAMO_SERVICES_USER_URL: http://user-service:8086
   booking-service:
     extends: { file: docker-compose.yml, service: booking-service }
     profiles: ["experience"]
@@ -554,6 +566,9 @@ services:
       BOOKING_QR_SECRET: "${BOOKING_QR_SECRET:?BOOKING_QR_SECRET is required}"
       # Defaut du code : `http://catalog-service:8091` ; catalog-service est 8088.
       YEYAMO_SERVICES_CATALOG_URL: http://catalog-service:8088
+      PLACE_SERVICE_URL: http://place-service:8084
+      MEDIA_SERVICE_URL: http://media-service:8101
+      USER_SERVICE_URL: http://user-service:8086
   payment-service:
     extends: { file: docker-compose.yml, service: payment-service }
     profiles: ["experience"]
