@@ -12,7 +12,7 @@ CREATE TABLE post_create_idempotency (
     id UUID PRIMARY KEY,
     author_id VARCHAR(100) NOT NULL,
     idempotency_key VARCHAR(160) NOT NULL,
-    post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    post_id UUID NOT NULL REFERENCES content_posts(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT uk_post_create_idempotency_author_key UNIQUE (author_id, idempotency_key)
 );
