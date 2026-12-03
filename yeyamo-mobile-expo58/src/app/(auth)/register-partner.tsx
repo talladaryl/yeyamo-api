@@ -18,6 +18,12 @@ import { BUSINESS_TYPES } from '@/features/partner-dashboard/business-types';
 import { DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MESSAGE, isValidDisplayName } from '@/utils/validation';
 
 const TOTAL_STEPS = 4;
+/**
+ * Le parcours complet compte cinq etapes (C2 F1) : les quatre de ce formulaire,
+ * puis la piece d'identite sur `partner-identity`. L'indicateur annonce les cinq
+ * des le depart, pour que « Creer le dossier » ne passe pas pour la fin.
+ */
+const PARCOURS_STEPS = 5;
 
 export default function RegisterPartnerScreen() {
   const router = useRouter();
@@ -72,7 +78,11 @@ export default function RegisterPartnerScreen() {
       };
       if (socialAuthenticated) await partnerApi.create(partnerInput);
       else await savePartnerRegistrationDraft(partnerInput);
-      if (socialAuthenticated) router.replace({ pathname: '/(partner-dashboard)/dossier', params: { step: '2' } });
+      // C2 F1. Les deux chemins mènent à l'étape 5, la pièce d'identité. Le dossier
+      // doit exister avant : `POST /partners/me/documents` rend 404
+      // PARTNER_NOT_FOUND sans profil. Avec un compte social, il vient d'être créé ;
+      // par e-mail, il l'est après l'OTP, et `verify-code.tsx` enchaîne alors.
+      if (socialAuthenticated) router.replace('/partner-identity');
       else router.replace({ pathname: '/(auth)/verify-code', params: { email: email.trim() } });
     } catch (requestError) {
       const code = typeof requestError === 'object' && requestError !== null && 'code' in requestError
@@ -104,7 +114,7 @@ export default function RegisterPartnerScreen() {
       </TouchableOpacity>
       <Text className="ml-3 flex-1 text-xl font-extrabold" style={{ color: colors.text }}>Créer un compte partenaire</Text>
     </View>
-    <View className="px-5 pt-2"><YeyamoFormProgress currentStep={step} totalSteps={TOTAL_STEPS} label="Inscription partenaire" description={`${TOTAL_STEPS - step} étape${TOTAL_STEPS - step > 1 ? 's' : ''} restante${TOTAL_STEPS - step > 1 ? 's' : ''}`} /></View>
+    <View className="px-5 pt-2"><YeyamoFormProgress currentStep={step} totalSteps={PARCOURS_STEPS} label="Inscription partenaire" description={`${PARCOURS_STEPS - step} étape${PARCOURS_STEPS - step > 1 ? 's' : ''} restante${PARCOURS_STEPS - step > 1 ? 's' : ''}`} /></View>
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         {step === 1 ? <View className="gap-4">
@@ -152,7 +162,7 @@ export default function RegisterPartnerScreen() {
         {error || googleError || appleError ? <Text className="mt-4 text-sm" style={{ color: colors.primary }}>{error ?? googleError ?? appleError}</Text> : null}
         <View className="mt-7 flex-row gap-3">
           {step > (socialAuthenticated ? 2 : 1) ? <View className="flex-1"><Button label="Précédent" variant="secondary" onPress={() => setStep(step - 1)} disabled={isLoading || submitting} /></View> : null}
-          <View className="flex-1"><Button label={step === TOTAL_STEPS ? 'Créer le dossier' : 'Continuer'} onPress={() => step === TOTAL_STEPS ? void submit() : setStep(step + 1)} disabled={(step === TOTAL_STEPS ? !canSubmit : !stepValid) || isLoading || submitting} isLoading={step === TOTAL_STEPS && (isLoading || submitting)} /></View>
+          <View className="flex-1"><Button label={step === TOTAL_STEPS ? 'Créer le dossier et continuer' : 'Continuer'} onPress={() => step === TOTAL_STEPS ? void submit() : setStep(step + 1)} disabled={(step === TOTAL_STEPS ? !canSubmit : !stepValid) || isLoading || submitting} isLoading={step === TOTAL_STEPS && (isLoading || submitting)} /></View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

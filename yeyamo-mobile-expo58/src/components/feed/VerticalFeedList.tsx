@@ -44,9 +44,15 @@ type VerticalFeedListProps = {
   isFetchingNextPage?: boolean;
   nextPageError?: string | null;
   onRetryNextPage?: () => void;
+  /**
+   * Refs vers les boutons J'aime et commentaire de la PREMIERE carte, pour le
+   * guide de premiere utilisation (C2 G1). La premiere carte est celle que le
+   * guide montre, puisqu'il ne s'affiche qu'a l'arrivee sur le fil.
+   */
+  firstItemActionRefs?: { like?: React.RefObject<View | null>; comment?: React.RefObject<View | null> };
 };
 
-export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = false, isFetchingNextPage = false, nextPageError, onRetryNextPage }: VerticalFeedListProps) {
+export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = false, isFetchingNextPage = false, nextPageError, onRetryNextPage, firstItemActionRefs }: VerticalFeedListProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const colors = useThemeStore((state) => state.colors);
@@ -504,6 +510,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     });
     return <VerticalFeedItem
       post={item}
+      actionRefs={index === 0 ? firstItemActionRefs : undefined}
       itemHeight={itemHeight}
       bottomOverlayInset={bottomOverlayInset}
       progressBarBottom={tabBar.top}
@@ -525,7 +532,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       onDoubleTapLike={handleDoubleTapLike}
       onLongPress={handleLongPress}
     />;
-  }, [activeIndex, bottomOverlayInset, feedActive, followedAuthorIds, handleAuthorPress, handleComment, handleDoubleTapLike, handleFollow, handleLike, handleLongPress, handleOpenOutingGroup, handleSave, handleShare, handleTogglePause, itemHeight, manuallyPausedPostId, playbackRates, savedPostIds, tabBar.left, tabBar.top, viewer]);
+  }, [activeIndex, bottomOverlayInset, feedActive, firstItemActionRefs, followedAuthorIds, handleAuthorPress, handleComment, handleDoubleTapLike, handleFollow, handleLike, handleLongPress, handleOpenOutingGroup, handleSave, handleShare, handleTogglePause, itemHeight, manuallyPausedPostId, playbackRates, savedPostIds, tabBar.left, tabBar.top, viewer]);
 
   const keyExtractor = useCallback((item: FeedItem) => String(item.id), []);
 

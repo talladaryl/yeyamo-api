@@ -87,6 +87,23 @@ export function IdentityDocumentStep({
     <View className="gap-5">
       <Text className="text-lg font-bold" style={{ color: colors.text }}>Votre pièce d’identité</Text>
 
+      {/*
+        C1 S4. Demander une pièce d'identité sans dire pourquoi est le moment où un
+        partenaire abandonne son dossier. Le texte dit l'usage et la limite de
+        l'usage, avant les boutons d'appareil photo, et n'avance rien que le
+        serveur ne garantisse : la pièce n'est servie qu'à la vérification.
+      */}
+      <View
+        className="flex-row items-start p-4"
+        style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
+      >
+        <Icon library="feather" name="lock" size={18} color={colors.textSecondary} />
+        <Text className="ml-3 flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
+          Votre pièce sert uniquement à vérifier votre identité. Elle n’est jamais publiée, reste
+          invisible pour les autres utilisateurs, et seule l’équipe de vérification YeYamo y accède.
+        </Text>
+      </View>
+
       <View className="flex-row gap-3">
         {KIND_CHOICES.map((item) => {
           const selected = selectedKind === item.value;

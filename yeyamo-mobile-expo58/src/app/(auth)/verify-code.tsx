@@ -58,10 +58,14 @@ export default function VerifyCodeScreen() {
       }
       // Le dossier partenaire vient d'etre cree : on enchaine sur la piece d'identite,
       // sans faire ressaisir les informations deja donnees a l'inscription.
+      //
+      // C2 F1. La destination etait `(partner-dashboard)/dossier?step=2`, que le garde
+      // de navigation de `_layout.tsx` ecrasait aussitot : un dossier dont les centres
+      // d'interet ne sont pas choisis partait sur `/interests`, puis sur le fil. La
+      // piece n'etait donc jamais demandee. `partner-identity` est une route racine
+      // que le garde laisse passer (`_layout.tsx:455`).
       const session = useAuthStore.getState().user;
-      router.replace(session?.user_type === 'partner'
-        ? { pathname: '/(partner-dashboard)/dossier', params: { step: '2' } }
-        : '/(tabs)');
+      router.replace(session?.user_type === 'partner' ? '/partner-identity' : '/(tabs)');
     } catch {
       // error displayed via useAuth state
     }

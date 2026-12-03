@@ -82,6 +82,7 @@
   },
   "scripts": {
     "lint": "expo lint",
+    "test:harness": "node scripts/tests/_test_runner.js",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

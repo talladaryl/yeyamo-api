@@ -28,6 +28,11 @@ export const SERVER_ERROR_CODES = [
   'SETTING_NOT_ADMINISTRABLE',
   'SETTING_VERSION_CONFLICT',
   'VALIDATION_ERROR',
+  // C1 S3. Codes de liaison de requete, emis par plusieurs services
+  // (ads-delivery, commerce, content) : un parametre au mauvais format ou un
+  // en-tete requis absent. Sans eux, le mobile affichait la phrase passe-partout.
+  'INVALID_PARAMETER',
+  'MISSING_HEADER',
   // ---- analytics-service
   'PARTNER_IDENTITY_UNAVAILABLE',
   'PARTNER_NOT_FOUND',

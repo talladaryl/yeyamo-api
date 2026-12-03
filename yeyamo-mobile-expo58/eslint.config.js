@@ -2,7 +2,12 @@ const { defineConfig, globalIgnores } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
 module.exports = defineConfig([
-  globalIgnores(['.expo/*', 'dist/*', 'node_modules/*', '_test*']),
+  // `scripts/tests/*` : les harnais de verification, deplaces la en C2 F5. Le
+  // motif `_test*` ne couvrait que la racine -- en configuration a plat, un motif
+  // sans barre oblique ne s'applique qu'au premier niveau. Ce sont des scripts
+  // Node (`__dirname`, `Buffer`, `require`), jamais embarques par Metro :
+  // l'application ne les importe pas.
+  globalIgnores(['.expo/*', 'dist/*', 'node_modules/*', '_test*', 'scripts/tests/*']),
   expoConfig,
   {
     rules: {

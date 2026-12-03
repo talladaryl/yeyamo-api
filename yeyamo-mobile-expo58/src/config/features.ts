@@ -20,6 +20,16 @@
 /** Faux sauf si la variable vaut explicitement `true`. */
 const enabled = (value: string | undefined): boolean => value?.toLowerCase() === 'true';
 
+/**
+ * Le guide de premiere utilisation du fil (C2 G1).
+ *
+ * <p>Une constante, et non une variable d'environnement comme les indicateurs
+ * `V1_FEATURES` ci-dessous : le guide est raccorde et doit s'afficher au test
+ * ferme. A `false`, il ne s'affiche jamais et rien d'autre ne change -- ni
+ * mesure, ni ecriture de cle, ni trace.</p>
+ */
+export const COACHMARKS_ENABLED = true;
+
 export interface V1Features {
   /** `(partner-dashboard)/reservations` : `mockData.reservations`, liste vide hors demonstration. */
   partnerReservations: boolean;

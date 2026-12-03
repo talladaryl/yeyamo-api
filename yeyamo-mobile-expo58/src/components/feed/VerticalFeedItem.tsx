@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
@@ -50,6 +50,12 @@ export interface VerticalFeedItemProps {
   onTogglePause: (postId: string) => void;
   onDoubleTapLike: (postId: string) => void;
   onLongPress: (postId: string) => void;
+  /**
+   * Refs vers les boutons J'aime et commentaire, pour le guide de premiere
+   * utilisation (C2 G1). Facultatives : la liste ne les passe qu'a la premiere
+   * carte, et le rendu est identique sans elles.
+   */
+  actionRefs?: { like?: React.RefObject<View | null>; comment?: React.RefObject<View | null> };
 }
 
 /** A single full-height Feed card with information overlaid on the media. */
@@ -75,6 +81,7 @@ function VerticalFeedItemComponent({
   onTogglePause,
   onDoubleTapLike,
   onLongPress,
+  actionRefs,
 }: VerticalFeedItemProps) {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -194,8 +201,8 @@ function VerticalFeedItemComponent({
             : <Avatar displayName={post.author.display_name} size={44} muted />}
           {canFollow ? <TouchableOpacity onPress={() => onFollow(postId)} activeOpacity={0.8} className="-mt-2 h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#EF4444]" accessibilityRole="button" accessibilityLabel={isFollowing ? `Ne plus suivre ${post.author.display_name}` : `Suivre ${post.author.display_name}`}><Icon library="ionicons" name={isFollowing ? 'checkmark' : 'add'} size={16} color="#FFFFFF" /></TouchableOpacity> : null}
         </View>
-        <FeedAction icon={post.is_liked ? 'heart' : 'heart-outline'} active={post.is_liked} label={formatCount(post.likes_count)} accessibilityLabel="Aimer la publication" onPress={() => onLike(postId)} />
-        <FeedAction icon="chatbubble-outline" label={formatCount(post.comments_count)} accessibilityLabel="Ouvrir les commentaires" onPress={() => onComment(postId)} />
+        <FeedAction ref={actionRefs?.like} icon={post.is_liked ? 'heart' : 'heart-outline'} active={post.is_liked} label={formatCount(post.likes_count)} accessibilityLabel="Aimer la publication" onPress={() => onLike(postId)} />
+        <FeedAction ref={actionRefs?.comment} icon="chatbubble-outline" label={formatCount(post.comments_count)} accessibilityLabel="Ouvrir les commentaires" onPress={() => onComment(postId)} />
         <FeedAction icon="arrow-redo-outline" label={formatCount(post.shares_count)} accessibilityLabel="Partager la publication" onPress={() => onShare(postId)} />
         <TouchableOpacity onPress={() => onSave(postId)} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Enregistrer la publication'}><Icon library="ionicons" name={isSaved ? 'bookmark' : 'bookmark-outline'} size={29} color="#FFFFFF" /></TouchableOpacity>
       </View>
@@ -231,6 +238,16 @@ function VerticalFeedItemComponent({
 export const VerticalFeedItem = memo(VerticalFeedItemComponent);
 VerticalFeedItem.displayName = 'VerticalFeedItem';
 
-function FeedAction({ icon, active = false, label, accessibilityLabel, onPress }: { icon: 'heart' | 'heart-outline' | 'chatbubble-outline' | 'arrow-redo-outline'; active?: boolean; label: string; accessibilityLabel: string; onPress: () => void }) {
-  return <TouchableOpacity onPress={onPress} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><Icon library="ionicons" name={icon} size={30} color={active ? '#EF4444' : '#FFFFFF'} />{label ? <Text className="mt-1 text-xs font-semibold text-white">{label}</Text> : null}</TouchableOpacity>;
-}
+/**
+ * Une action du fil. `forwardRef` sert uniquement au guide de premiere
+ * utilisation (C2 G1), qui mesure le bouton avec `measureInWindow` : ni le rendu
+ * ni le comportement ne changent, et sans `ref` le composant est exactement
+ * celui d'avant.
+ */
+const FeedAction = forwardRef<View, { icon: 'heart' | 'heart-outline' | 'chatbubble-outline' | 'arrow-redo-outline'; active?: boolean; label: string; accessibilityLabel: string; onPress: () => void }>(
+  function FeedAction({ icon, active = false, label, accessibilityLabel, onPress }, ref) {
+  // `forwardRef<View>` expose le type demande par `CoachMarkStep.targetRef` ;
+  // `TouchableOpacity` attend le type de son element natif. La valeur transmise
+  // est la meme, seule la declaration differe.
+  return <TouchableOpacity ref={ref as never} onPress={onPress} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><Icon library="ionicons" name={icon} size={30} color={active ? '#EF4444' : '#FFFFFF'} />{label ? <Text className="mt-1 text-xs font-semibold text-white">{label}</Text> : null}</TouchableOpacity>;
+});

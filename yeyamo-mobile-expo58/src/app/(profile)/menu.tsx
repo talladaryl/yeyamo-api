@@ -8,6 +8,7 @@ import { useUnreadCount } from '@/features/notifications/useNotifications';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { traceProfileRuntime } from '@/features/social/social.runtime-trace';
 import { useV1Features, type V1Features } from '@/config/features';
+import { usePartnerIdentityGate } from '@/features/partner-dashboard/usePartnerIdentityGate';
 import { useMyStaffEvents } from '@/features/partner-events/useEventStaff';
 
 const explorerSections = [
@@ -51,6 +52,13 @@ export default function ProfileMenuScreen() {
   const unread = useUnreadCount();
   const colors = useThemeStore((state) => state.colors);
   const features = useV1Features();
+  // C2 F1. Tant que la piece d'identite manque, l'espace partenaire ramene a
+  // l'etape 5 : toute entree « Gestion partenaire » y conduit, et une carte le dit
+  // avant qu'on la touche. Le verrou ne se declenche que sur une reponse serveur
+  // complete (voir `usePartnerIdentityGate`), donc jamais sur une coupure reseau.
+  const isPartner = user?.user_type === 'partner';
+  const identityGate = usePartnerIdentityGate(isPartner);
+  const partnerIdentityRequired = isPartner && identityGate.required;
   /**
    * « Controle des billets » n'apparait que pour qui en a vraiment : la liste des
    * evenements affectes decide, pas le type de compte. Un membre d'equipe est un
@@ -66,8 +74,11 @@ export default function ProfileMenuScreen() {
   const sections: readonly MenuSection[] = staffSection ? [staffSection, ...baseSections] : baseSections;
 
   const navigate = (route: string) => {
-    traceProfileRuntime('PROFILE_MENU_NAVIGATION', { flow: 'profile-menu', viewerAuthUserId: user?.id ?? null, destination: route });
-    router.push(route as never);
+    const destination = partnerIdentityRequired && route.startsWith('/(partner')
+      ? '/partner-identity'
+      : route;
+    traceProfileRuntime('PROFILE_MENU_NAVIGATION', { flow: 'profile-menu', viewerAuthUserId: user?.id ?? null, destination });
+    router.push(destination as never);
   };
   const confirmLogout = () => Alert.alert('Déconnexion', 'Voulez-vous vraiment vous déconnecter ?', [
     { text: 'Annuler', style: 'cancel' },
@@ -82,6 +93,27 @@ export default function ProfileMenuScreen() {
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <View className="flex-row items-center px-5 pb-2 pt-5"><Avatar uri={user?.avatar_url ?? null} displayName={user?.display_name ?? 'Yeyamo'} size={48} /><View className="ml-3"><Text className="font-extrabold" style={{ color: colors.text }}>{user?.display_name}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>@{user?.username}</Text></View></View>
+        {partnerIdentityRequired ? (
+          <View className="px-4 pt-5">
+            <TouchableOpacity
+              onPress={() => navigate('/partner-identity')}
+              className="flex-row items-start p-4"
+              style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.primary }}
+              accessibilityRole="button"
+              accessibilityLabel="Terminer l'envoi de votre pièce d'identité"
+            >
+              <Icon library="feather" name="alert-circle" size={20} color={colors.primary} />
+              <View className="ml-3 flex-1">
+                <Text className="text-sm font-bold" style={{ color: colors.text }}>Dossier incomplet</Text>
+                <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
+                  Votre pièce d’identité n’a pas encore été envoyée. Votre espace partenaire
+                  s’ouvrira une fois votre dossier examiné.
+                </Text>
+              </View>
+              <Icon name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
         {sections.map(([title, items]) => <View key={title} className="px-4 pt-6"><Text className="mb-2 px-1 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>{title}</Text><View className="overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>{items.map(([icon, label, route], index) => <MenuRow key={route} icon={icon} label={label} badge={route.includes('notifications') ? unread.data : undefined} isLast={index === items.length - 1} onPress={() => navigate(route)} />)}</View></View>)}
         <View className="px-4 pt-6"><TouchableOpacity onPress={confirmLogout} className="flex-row items-center rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Se déconnecter"><Icon name="log-out-outline" size={21} color={colors.primary} /><Text className="ml-3 font-bold text-[#EF4444]">Se déconnecter</Text></TouchableOpacity></View>
       </ScrollView>

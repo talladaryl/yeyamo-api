@@ -149,19 +149,48 @@ function bearerFrom(config: InternalAxiosRequestConfig): string | null {
   return authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
 }
 
-function isAccessTokenExpired(token: string): boolean {
-  const payload = token.split('.')[1];
-  if (!payload) return true;
-  try {
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '=');
-    const claims = JSON.parse(globalThis.atob(normalized)) as { exp?: unknown };
-    return typeof claims.exp !== 'number' || claims.exp <= Math.floor(Date.now() / 1000) + 30;
-  } catch {
-    return true;
-  }
+// C1 S1. `isAccessTokenExpired()` a ete retire avec le chemin qui s'en servait :
+// il decidait d'une deconnexion a partir de la date d'expiration lue dans le jeton,
+// sans jamais tenter de rafraichissement. L'expiration locale n'est plus consultee
+// nulle part -- seule la reponse du serveur au rafraichissement conclut.
+
+/** Les seules raisons pour lesquelles une session est detruite. */
+export type SessionLogoutReason =
+  | 'REFRESH_REJECTED'
+  | 'NO_REFRESH_TOKEN'
+  | 'USER_ACTION'
+  /**
+   * Demontage de l'interface apres qu'un refus de rafraichissement a deja conclu.
+   *
+   * <p>Ne peut survenir qu'apres `REFRESH_REJECTED` ou `NO_REFRESH_TOKEN` :
+   * `_onUnauthenticated` n'est appele que depuis
+   * `handleTerminalAuthenticationFailure`, et nulle part ailleurs.</p>
+   */
+  | 'TERMINAL_401';
+// C2 F2. `SESSION_INELIGIBLE` a ete retire : c'etait une deconnexion forcee sans
+// rafraichissement, decidee sur le seul champ `email_verified`. Voir `_layout.tsx`.
+
+/**
+ * Le chemin d'une requete, sans parametres.
+ *
+ * <p>Une trace ne doit porter ni jeton, ni adresse e-mail, ni identifiant : la chaine
+ * de requete en contient parfois. Seul le chemin est conserve.</p>
+ */
+function tracePath(config: InternalAxiosRequestConfig | undefined): string {
+  const url = config?.url ?? '';
+  return url.split('?')[0];
 }
 
-async function handleTerminalAuthenticationFailure(): Promise<void> {
+/**
+ * Detruit la session, et dit pourquoi.
+ *
+ * <p>C1 S1. Trois raisons, pas une de plus. Avant cette correction, un 401 isole sur
+ * un jeton encore valide suffisait a deconnecter -- sans meme tenter un
+ * rafraichissement. C'est la cause des « session expiree » survenues 3 s puis 25 s
+ * apres la connexion.</p>
+ */
+async function handleTerminalAuthenticationFailure(reason: SessionLogoutReason): Promise<void> {
+  if (__DEV__) console.info('SESSION_LOGOUT', JSON.stringify({ reason }));
   invalidatePendingRefresh();
   await secureStore.clearAuthSession();
   if (!unauthenticatedSessionHandled) {
@@ -249,6 +278,17 @@ apiClient.interceptors.response.use(
     // Il faut donc un rafraichissement, pas une deconnexion.
     const staleClaims = readErrorCode(error.response?.data) === 'TOKEN_REFRESH_REQUIRED';
 
+    // C1 S1. Une requete DEJA rejouee qui recoit encore 401 ou 403 ne relance aucun
+    // rafraichissement et ne deconnecte pas : elle echoue, et l'ecran affiche son
+    // etat d'erreur. Seul le refresh lui-meme peut conclure que la session est morte.
+    if (request?._retry && [401, 403].includes(error.response?.status ?? 0)) {
+      if (__DEV__) {
+        console.info('AUTH_REQUEST_REJECTED_AFTER_REFRESH',
+          JSON.stringify({ url: tracePath(request), status: error.response?.status ?? 0 }));
+      }
+      return Promise.reject(error);
+    }
+
     if (error.response?.status === 401 && request && !request._retry && !isAuthenticationRequest) {
       const [sessionMode, accessToken, refreshToken] = await Promise.all([
         secureStore.get(secureStore.KEYS.SESSION_MODE),
@@ -257,10 +297,18 @@ apiClient.interceptors.response.use(
       ]);
 
       // A guest request must never be interpreted as an expired session.
-      if (sessionMode !== 'backend' || !accessToken || !refreshToken) {
+      if (sessionMode !== 'backend' || !accessToken) {
         return Promise.reject(error);
       }
 
+      // Session serveur sans jeton de rafraichissement : il n'y a rien a tenter.
+      if (!refreshToken) {
+        await handleTerminalAuthenticationFailure('NO_REFRESH_TOKEN');
+        return Promise.reject(error);
+      }
+
+      // Le jeton a change entre l'envoi et la reponse : un autre appel l'a deja
+      // rafraichi. On rejoue avec le jeton courant, sans en demander un nouveau.
       const requestAccessToken = bearerFrom(request);
       if (requestAccessToken && requestAccessToken !== accessToken) {
         request._retry = true;
@@ -268,23 +316,35 @@ apiClient.interceptors.response.use(
         return apiClient.request(request);
       }
 
-      // Un 401 sur un jeton encore valide est terminal : le serveur a revoque
-      // la session. Sauf quand il dit explicitement que les revendications sont
-      // perimees -- la, un rafraichissement les renouvelle.
-      if (!isAccessTokenExpired(accessToken) && !staleClaims) {
-        await handleTerminalAuthenticationFailure();
-        return Promise.reject(error);
+      // C1 S1, le changement principal. Un 401 est desormais traite de la meme
+      // facon, que le jeton soit expire ou non : un rafraichissement, en vol unique,
+      // puis UNE seule nouvelle tentative.
+      //
+      // Avant, un 401 sur un jeton non expire detruisait la session sans rien tenter.
+      // L'hypothese -- « le serveur a revoque la session » -- n'est vraie que
+      // parfois : un service en demarrage, une revendication perimee, un refus
+      // ponctuel d'un service en aval produisent le meme 401 sur un jeton valide.
+      // `staleClaims` (TOKEN_REFRESH_REQUIRED) devient un cas parmi d'autres, et
+      // n'a plus besoin d'etre distingue ici -- il reste dans la trace, parce qu'il
+      // distingue un jeton perime d'un refus franc du service en aval.
+      if (__DEV__) {
+        console.info('AUTH_REFRESH_TRIGGERED',
+          JSON.stringify({ url: tracePath(request), staleClaims }));
       }
-
       request._retry = true;
       try {
-        const accessToken = await getRefreshPromise();
-        request.headers.Authorization = `Bearer ${accessToken}`;
+        const refreshed = await getRefreshPromise();
+        request.headers.Authorization = `Bearer ${refreshed}`;
         return apiClient.request(request);
       } catch (refreshError: unknown) {
+        // Seul un refus explicite du rafraichissement est terminal. Une erreur
+        // reseau, un 5xx ou un delai depasse pendant le refresh laissent la session
+        // en place : la requete echoue, l'ecran propose « Reessayer ».
         if (isAxiosError(refreshError)
             && [401, 403].includes(refreshError.response?.status ?? 0)) {
-          await handleTerminalAuthenticationFailure();
+          await handleTerminalAuthenticationFailure('REFRESH_REJECTED');
+        } else if (refreshError instanceof Error && refreshError.message === 'Refresh token absent') {
+          await handleTerminalAuthenticationFailure('NO_REFRESH_TOKEN');
         }
       }
     }

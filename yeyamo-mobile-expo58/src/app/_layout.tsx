@@ -1,5 +1,5 @@
 import '../../global.css';
-import '@/i18n'; // Initialiser i18n
+import { i18n } from '@/i18n'; // Initialiser i18n, et traduire l'ecran d'erreur d'amorcage
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Appearance, Platform, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
@@ -37,6 +37,8 @@ import { useNetworkStore } from '@/features/network/network.store';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { OfflineBanner } from '@/components/network/OfflineBanner';
 import { StartupSplash } from '@/components/onboarding/StartupSplash';
+import { SafeScreen } from '@/components/ui/SafeScreen';
+import { ErrorState } from '@/components/ui/ViewStates';
 import { interestsApi } from '@/features/interests/interests.api';
 import type { AppApiError } from '@/types/api.types';
 import ENV from '@/config/env';
@@ -91,9 +93,10 @@ function RootNavigator() {
     hasCompletedInterestSelection,
     isHydrated: areInterestsHydrated,
     isServerResolved: areInterestsServerResolved,
+    resolutionFailed: interestsResolutionFailed,
     hydrate: hydrateInterests,
-    syncFromServer: syncInterestsFromServer,
-    markResolutionUnavailable,
+    resolveFromServer: resolveInterestsFromServer,
+    markLocalSessionResolved,
   } = useInterestsStore();
   const {
     hasCompletedLaunchFlow,
@@ -124,10 +127,30 @@ function RootNavigator() {
   const backendSessionEligible = sessionMode !== 'backend'
     || Boolean(user && (!user.email || user.email_verified));
 
+  /**
+   * Une adresse e-mail non verifiee ne detruit plus la session (C2 F2).
+   *
+   * <p>Avant : `clearLocalSession('SESSION_INELIGIBLE')`, c'est-a-dire une
+   * deconnexion forcee, sans aucun rafraichissement tente, decidee par le mobile
+   * a partir d'un seul champ -- `email_verified`. Or `toAuthUser` le derive de
+   * `emailVerifiedAt` : une reponse de profil qui omet ce champ le rend faux, et
+   * la session de quelqu'un de parfaitement verifie partait a la poubelle. C'est
+   * la meme faute qu'en C1 S2 : conclure a la place du serveur.</p>
+   *
+   * <p>Maintenant : la session reste en place, et seule la navigation change --
+   * vers l'ecran de code si on connait l'adresse, vers la connexion sinon. Si le
+   * serveur refuse vraiment cette session, il repondra 401 et le chemin de
+   * rafraichissement tranchera, lui seul.</p>
+   */
   useEffect(() => {
     if (!isHydrated || !isAuthenticated || backendSessionEligible) return;
-    void authService.clearLocalSession();
-  }, [backendSessionEligible, isAuthenticated, isHydrated]);
+    // Aucune adresse e-mail dans la trace.
+    if (__DEV__) console.info('SESSION_EMAIL_UNVERIFIED');
+    const email = useAuthStore.getState().user?.email;
+    router.replace(email
+      ? { pathname: '/(auth)/verify-code', params: { email } }
+      : '/(auth)/login');
+  }, [backendSessionEligible, isAuthenticated, isHydrated, router]);
 
   useEffect(() => {
     const minimum = setTimeout(() => setMinimumSplashElapsed(true), 2600);
@@ -145,7 +168,7 @@ function RootNavigator() {
     registerUnauthenticatedHandler(() => {
       // A terminal 401 must also tear down the persisted session and STOMP
       // connection so a subsequent account cannot inherit this identity.
-      void authService.clearLocalSession();
+      void authService.clearLocalSession('TERMINAL_401');
       Alert.alert('Session expirée', 'Votre session a expiré. Reconnectez-vous.');
       router.replace('/(auth)/login');
     });
@@ -167,20 +190,25 @@ function RootNavigator() {
     })();
   }, [hydrateCountry, hydrateInterests, hydrateTheme, checkOnboardingStatus]);
 
+  // C1, defauts n.2 et n.3. Ces deux effets concluaient a la place du serveur.
+  //
+  // Avant : en cas d'echec de `/users/me/interests`, ou simplement au bout du
+  // minuteur du logo, `markResolutionUnavailable()` posait
+  // `hasCompletedInterestSelection: true`. Le garde de navigation envoyait alors
+  // l'utilisateur AU FIL -- il n'a jamais vu l'ecran des centres d'interet (n.3).
+  // Et entre l'echec et le minuteur, le garde sortait sans naviguer : ecran blanc
+  // apres l'animation du logo (n.2). Les deux symptomes, un seul mecanisme.
+  //
+  // Maintenant : trois essais a 1 s, 2 s et 4 s, puis `resolutionFailed`. Aucune
+  // conclusion sur les donnees ; l'ecran d'attente puis d'erreur est rendu plus bas.
   useEffect(() => {
     if (!isHydrated || !isAuthenticated || !user || areInterestsServerResolved) return;
     if (useAuthStore.getState().sessionMode !== 'backend') {
-      markResolutionUnavailable();
+      markLocalSessionResolved();
       return;
     }
-    void syncInterestsFromServer(String(user.id)).catch(() => {
-      if (useNetworkStore.getState().isConnected === false) markResolutionUnavailable();
-    });
-  }, [areInterestsServerResolved, isAuthenticated, isHydrated, markResolutionUnavailable, syncInterestsFromServer, user]);
-
-  useEffect(() => {
-    if (maximumSplashElapsed && isAuthenticated && !areInterestsServerResolved) markResolutionUnavailable();
-  }, [areInterestsServerResolved, isAuthenticated, markResolutionUnavailable, maximumSplashElapsed]);
+    void resolveInterestsFromServer(String(user.id));
+  }, [areInterestsServerResolved, isAuthenticated, isHydrated, markLocalSessionResolved, resolveInterestsFromServer, user]);
 
   useEffect(() => {
     if (!isHydrated || !isAuthenticated || useAuthStore.getState().sessionMode !== 'backend') return;
@@ -432,11 +460,21 @@ function RootNavigator() {
   // Route guard — runs after hydration
   useEffect(() => {
     if (!isHydrated || !isOnboardingHydrated || !areInterestsHydrated) return;
+    // Tant que le serveur n'a pas repondu, on ne navigue pas : c'est le rendu qui
+    // affiche l'attente puis l'erreur (voir plus bas). Ce `return` ne produit plus
+    // d'ecran blanc, parce que `awaitingInterests` et `interestsUnavailable`
+    // couvrent desormais les deux cas.
     if (isAuthenticated && backendSessionEligible && !areInterestsServerResolved) return;
 
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboardingGroup = segments[0] === '(onboarding)';
     const inInterests = segments[0] === 'interests';
+    // C2 F1. L'etape 5 de l'inscription partenaire doit survivre au garde : c'est
+    // lui qui, avant cette correction, ecrasait la redirection posee par
+    // `verify-code.tsx` et laissait le partenaire arriver au fil sans piece.
+    // `segments` est type sur les routes deja generees dans `.expo/types` ; la
+    // comparaison passe par la vue chaine, comme `routeSegments` plus bas.
+    const inPartnerIdentity = (segments as readonly string[])[0] === 'partner-identity';
     // Route groups are omitted from usePathname(): both `index` and
     // `(tabs)/index` have pathname `/`. Segments are required to distinguish
     // them and avoid redirecting the Feed to itself forever.
@@ -458,6 +496,7 @@ function RootNavigator() {
       isAuthenticated && backendSessionEligible
       && !hasCompletedInterestSelection
       && !inInterests
+      && !inPartnerIdentity
       && !inAuthGroup
     ) {
       router.replace('/interests');
@@ -484,9 +523,39 @@ function RootNavigator() {
     router,
   ]);
 
+  // C1, defaut n.3. Tant que le serveur n'a pas dit si l'utilisateur a choisi ses
+  // centres d'interet, on attend -- on ne va NI au fil NI a l'ecran de choix. Au bout
+  // des trois essais, `resolutionFailed` ouvre un ecran d'erreur avec « Reessayer »,
+  // jamais le fil.
+  const awaitingInterests = isAuthenticated && backendSessionEligible
+    && !areInterestsServerResolved && !interestsResolutionFailed;
+  const interestsUnavailable = isAuthenticated && backendSessionEligible
+    && !areInterestsServerResolved && interestsResolutionFailed;
+
   const bootstrapReady = isHydrated && isOnboardingHydrated && areInterestsHydrated
     && (!isAuthenticated || !backendSessionEligible || areInterestsServerResolved);
-  if (!minimumSplashElapsed || (!bootstrapReady && !maximumSplashElapsed)) return <StartupSplash />;
+  // `maximumSplashElapsed` ne doit plus court-circuiter l'attente des centres
+  // d'interet : c'est ce raccourci qui produisait l'ecran blanc du defaut n.2.
+  if (!minimumSplashElapsed || (!bootstrapReady && !maximumSplashElapsed) || awaitingInterests) {
+    return <StartupSplash />;
+  }
+
+  if (interestsUnavailable) {
+    // Composants existants, pas de nouvel ecran : `ErrorState` porte deja le bouton
+    // « Reessayer », et `SafeScreen` les marges de l'appareil.
+    return (
+      <>
+        <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+        <SafeScreen>
+          <ErrorState
+            title={i18n.t('profile.unavailableTitle')}
+            message={i18n.t('profile.unavailableMessage')}
+            retry={() => { if (user) void resolveInterestsFromServer(String(user.id)); }}
+          />
+        </SafeScreen>
+      </>
+    );
+  }
 
   return (
     <>
@@ -498,6 +567,10 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="interests" />
+        {/* C2 F1. Etape 5 de l'inscription partenaire. Route racine, comme
+            `interests`, pour que le garde ci-dessus la connaisse et ne la renvoie
+            pas au fil. */}
+        <Stack.Screen name="partner-identity" />
         <Stack.Screen
           name="(post)/[id]"
           options={{

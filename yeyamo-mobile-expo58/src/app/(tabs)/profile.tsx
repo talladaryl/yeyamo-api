@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ViewStates';
 import { YeyamoModal } from '@/components/ui/YeyamoModal';
@@ -154,7 +155,13 @@ export default function ProfileScreen() {
     }
     if (query.isLoading) return <View className="h-40"><LoadingState label={selectedTab === 'likes' ? 'Chargement des mentions J’aime…' : 'Chargement des publications…'} /></View>;
     if (query.isError) return <View className="h-40"><ErrorState title={selectedTab === 'likes' ? 'Mentions J’aime indisponibles' : 'Publications indisponibles'} retry={() => void query.refetch()} /></View>;
-    if (!displayedPosts.length) return <ProfileEmptyState icon={selectedTab === 'likes' ? 'heart-outline' : 'grid-outline'} title={selectedTab === 'likes' ? 'Aucune publication aimée' : 'Aucune publication'} message={selectedTab === 'likes' ? 'Les publications que vous aimez apparaîtront ici.' : 'Vos publications réellement créées apparaîtront ici.'} />;
+    // C1 S3. Un compte neuf arrive forcement ici. L'ancien libelle, « Vos
+    // publications reellement creees apparaitront ici », parlait au developpeur et
+    // laissait la personne devant un carre vide sans rien a faire : l'etat vide
+    // propose maintenant l'action, au meme endroit que le bouton Creer.
+    if (!displayedPosts.length) return selectedTab === 'likes'
+      ? <ProfileEmptyState icon="heart-outline" title="Aucune publication aimée" message="Les publications que vous aimez apparaîtront ici." />
+      : <ProfileEmptyState icon="grid-outline" title="Aucune publication pour le moment" message="Partagez une découverte, un lieu ou un moment : vos publications apparaîtront ici." actionLabel="Créer une publication" onAction={() => router.push(user.user_type === 'partner' ? '/(partner)/choice' : '/(create)/choice')} />;
     return <PublicationGrid publications={displayedPosts} onPressPublication={onPublicationPress} />;
   };
 
@@ -194,9 +201,18 @@ function ProfileTabButton({ tab, active, onPress }: { tab: (typeof PROFILE_TABS)
   return <TouchableOpacity onPress={onPress} className="flex-1 items-center border-b-2 py-3" style={{ borderColor: active ? colors.primary : 'transparent' }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={tab.label}><Icon name={active ? tab.activeIcon : tab.icon} size={23} color={active ? colors.primary : colors.textMuted} /></TouchableOpacity>;
 }
 
-function ProfileEmptyState({ icon, title, message }: { icon: string; title: string; message: string }) {
+function ProfileEmptyState({ icon, title, message, actionLabel, onAction }: { icon: string; title: string; message: string; actionLabel?: string; onAction?: () => void }) {
   const colors = useThemeStore((state) => state.colors);
-  return <View className="h-52"><EmptyState icon={<Icon name={icon} size={42} color={colors.textMuted} />} title={title} message={message} /></View>;
+  return (
+    <View className={actionLabel ? 'py-8' : 'h-52'}>
+      <EmptyState icon={<Icon name={icon} size={42} color={colors.textMuted} />} title={title} message={message} />
+      {actionLabel && onAction ? (
+        <View className="mt-5 items-center px-10">
+          <Button label={actionLabel} onPress={onAction} fullWidth={false} />
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 function Stat({ value, label, onPress }: { value?: number; label: string; onPress?: () => void }) { const colors = useThemeStore((state) => state.colors); return <TouchableOpacity disabled={!onPress} onPress={onPress} className="min-w-24 items-center px-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{value == null ? '—' : value > 999 ? `${(value / 1000).toFixed(1)}K` : value}</Text><Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{label}</Text></TouchableOpacity>; }

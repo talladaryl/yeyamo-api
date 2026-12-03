@@ -296,24 +296,59 @@ services:
     <<: *private-service
     deploy: *spring-infra-limits
 
+  # api-gateway:
+  #   extends: { file: docker-compose.yml, service: api-gateway }
+  #   profiles: ["core"]
+  #   <<: *private-service
+  #   expose: ["8083"]
+  #   networks:
+  #     yeyamo-network: {}
+  #     dokploy-network: {}
+  #   labels:
+  #     - traefik.enable=true
+  #     - traefik.docker.network=dokploy-network
+  #     - traefik.http.routers.yeyamo-api-http.rule=Host(`api.yeyamo.com`)
+  #     - traefik.http.routers.yeyamo-api-http.entrypoints=web
+  #     - traefik.http.routers.yeyamo-api-http.middlewares=redirect-to-https@file
+  #     - traefik.http.routers.yeyamo-api.rule=Host(`api.yeyamo.com`)
+  #     - traefik.http.routers.yeyamo-api.entrypoints=websecure
+  #     - traefik.http.routers.yeyamo-api.tls.certresolver=letsencrypt
+  #     - traefik.http.services.yeyamo-api.loadbalancer.server.port=8083
+
   api-gateway:
     extends: { file: docker-compose.yml, service: api-gateway }
     profiles: ["core"]
+    healthcheck: *java-healthcheck
     <<: *private-service
+    # Point d'entrée unique de l'API : Traefik retire du routage tout conteneur
+    # unhealthy, donc un démarrage lent coupe toute l'API. 0,5 CPU donnait
+    # ~400 s de démarrage, au-delà de la tolérance du healthcheck de l'image (60 s).
+    deploy:
+      resources:
+        limits:
+          cpus: "${GATEWAY_CPU_LIMIT:-2.0}"
+          memory: "${GATEWAY_MEMORY_LIMIT:-768M}"
     expose: ["8083"]
     networks:
       yeyamo-network: {}
       dokploy-network: {}
+    # C1 S0. Le bloc etait reduit a un commentaire, donc `labels: null`, et Compose
+    # refusait le FICHIER ENTIER : « services.api-gateway.labels must be a mapping ».
+    # Plus aucun conteneur ne demarrait, et api.yeyamo.com perdait sa route.
+    #
+    # `routers.yeyamo-api.service` est declare explicitement : avec deux routeurs sur
+    # le meme hote, Traefik ne devine pas toujours le service a associer.
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.yeyamo-api-http.rule=Host(`api.yeyamo.com`)
-      - traefik.http.routers.yeyamo-api-http.entrypoints=web
-      - traefik.http.routers.yeyamo-api-http.middlewares=redirect-to-https@file
       - traefik.http.routers.yeyamo-api.rule=Host(`api.yeyamo.com`)
       - traefik.http.routers.yeyamo-api.entrypoints=websecure
       - traefik.http.routers.yeyamo-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.yeyamo-api.service=yeyamo-api
       - traefik.http.services.yeyamo-api.loadbalancer.server.port=8083
+      - traefik.http.routers.yeyamo-api-http.rule=Host(`api.yeyamo.com`)
+      - traefik.http.routers.yeyamo-api-http.entrypoints=web
+      - traefik.http.routers.yeyamo-api-http.middlewares=redirect-to-https@file
 
   auth-service:
     extends: { file: docker-compose.yml, service: auth-service }

@@ -6,7 +6,7 @@ import { authApi } from './auth.api';
 import type { AuthApiUser, AuthUser, LoginCredentials, RegisterCredentials, SocialLoginCredentials } from './types';
 import { useInterestsStore } from '@/features/interests/interests.store';
 import { useCountryStore } from '@/features/country/country.store';
-import { invalidatePendingRefresh, registerTokenRefreshedHandler, resetUnauthenticatedSessionHandler } from '@/services/api/client';
+import { invalidatePendingRefresh, registerTokenRefreshedHandler, resetUnauthenticatedSessionHandler, type SessionLogoutReason } from '@/services/api/client';
 import { synchronizePushToken, unregisterCurrentPushToken } from '@/features/notifications/push.service';
 import { isDemoAllowed } from '@/config/env';
 import NetInfo from '@react-native-community/netinfo';
@@ -247,9 +247,16 @@ export const authService = {
     }
   },
 
-  /** Clears protected data only after an explicit server-side account action. */
-  async clearLocalSession(): Promise<void> {
-    if (__DEV__) console.info('SESSION_LOGOUT');
+  /**
+   * Clears protected data only after an explicit server-side account action.
+   *
+   * <p>C1 S1 : la raison est desormais obligatoire dans la trace. Pendant le test
+   * ferme, « SESSION_LOGOUT » seul ne disait pas si la personne s'etait deconnectee
+   * ou si l'application venait de decider a sa place. `USER_ACTION` par defaut,
+   * parce que c'est le seul cas ou l'appelant n'a rien d'autre a dire.</p>
+   */
+  async clearLocalSession(reason: SessionLogoutReason = 'USER_ACTION'): Promise<void> {
+    if (__DEV__) console.info('SESSION_LOGOUT', JSON.stringify({ reason }));
     invalidatePendingRefresh();
     reverbClient.disconnect();
     await secureStore.clearAuthSession();

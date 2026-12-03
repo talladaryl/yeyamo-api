@@ -38,6 +38,10 @@
   },
   "onboarding": {
     "welcome": "Bienvenue sur Yeyamo",
+    "welcomeTitleNamed": "Bienvenue {name} sur YeYamo",
+    "welcomeTitle": "Bienvenue sur YeYamo",
+    "welcomeBody": "Explorez les lieux, les événements et les cultures autour de vous. Partagez vos découvertes quand vous le souhaitez.",
+    "welcomeAction": "Commencer",
     "discover": "Découvrez",
     "explore": "Explorez",
     "connect": "Connectez-vous",
@@ -74,7 +78,9 @@
     "noFavorites": "Aucun favori",
     "noEvents": "Aucune sortie prévue",
     "noReservations": "Aucune réservation",
-    "noReviews": "Aucun avis"
+    "noReviews": "Aucun avis",
+    "unavailableTitle": "Votre profil n’a pas pu être chargé",
+    "unavailableMessage": "Nous n’avons pas réussi à joindre le serveur. Vérifiez votre connexion, puis réessayez. Vous restez connecté."
   },
   "settings": {
     "account": "Mon compte",
@@ -277,5 +283,31 @@
     },
     "aboutBody": "YeYamo est une plateforme sociale africaine de découverte qui rapproche les personnes des lieux, des expériences, des événements et des cultures qui les entourent.\n\nNé au Cameroun et pensé pour s'étendre progressivement à travers l'Afrique, YeYamo veut permettre à chacun de mieux découvrir son environnement, rencontrer sa communauté et valoriser les richesses de son pays.\n\nAu-delà de la découverte de lieux et d'événements, YeYamo met également en lumière les langues, traditions, histoires, œuvres et savoir-faire qui constituent le patrimoine africain.\n\nLes artisans et créateurs peuvent présenter leurs œuvres, raconter leur histoire et faire découvrir leur savoir-faire à une communauté locale et internationale.\n\nNotre ambition est simple : utiliser la technologie pour rapprocher les générations, les communautés et les cultures, tout en donnant davantage de visibilité aux personnes qui font vivre le patrimoine africain.",
     "signature": "Découvrir. Partager. Transmettre."
+  },
+  "errors": {
+    "http": {
+      "400": "Cette demande n'a pas pu être traitée. Réessayez.",
+      "401": "Votre session doit être renouvelée.",
+      "403": "Vous n'avez pas l'autorisation nécessaire.",
+      "404": "Ce contenu est introuvable.",
+      "409": "Cette opération entre en conflit avec les données existantes.",
+      "413": "Ce fichier est trop volumineux.",
+      "415": "Ce format de fichier n'est pas accepté.",
+      "422": "Certaines informations sont invalides.",
+      "429": "Trop de demandes ont été envoyées. Réessayez dans quelques instants.",
+      "500": "Une erreur est survenue de notre côté. Réessayez plus tard.",
+      "502": "Ce service est momentanément indisponible. Réessayez dans quelques instants.",
+      "503": "Ce service est momentanément indisponible. Réessayez dans quelques instants.",
+      "504": "Le serveur met trop de temps à répondre. Réessayez.",
+      "fallback": "La demande a échoué. Réessayez."
+    }
+  },
+  "coachmarks": {
+      "swipeUp": "Glissez vers le haut pour découvrir plus de contenu",
+      "like": "Appuyez ici pour aimer une publication",
+      "comment": "Appuyez ici pour commenter",
+      "skip": "Passer",
+      "next": "Suivant",
+      "done": "Terminer"
   }
 }

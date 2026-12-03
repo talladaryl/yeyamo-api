@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -11,6 +11,11 @@ import { isSponsoredFeedItem, type FeedAudience, type FeedItem } from '@/feature
 import { useAuthStore } from '@/features/auth/auth.store';
 import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { useFollowing } from '@/features/social/useSocial';
+import { WelcomeMessage } from '@/components/onboarding/WelcomeMessage';
+import { CoachMarks } from '@/components/coachmarks/CoachMarks';
+import { FEED_COACHMARKS_KEY, hasSeenCoachMarks } from '@/components/coachmarks/storage';
+import type { CoachMarkStep } from '@/components/coachmarks/types';
+import { COACHMARKS_ENABLED } from '@/config/features';
 
 function deduplicateFeed(items: FeedItem[]) {
   const seen = new Set<string>();
@@ -26,6 +31,7 @@ export default function FeedScreen() {
   const router = useRouter();
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const user = useAuthStore((state) => state.user);
   const [audience, setAudience] = useState<FeedAudience>('FOR_YOU');
   const feed = useFeed(audience);
   const following = useFollowing(audience === 'FOLLOWING');
@@ -33,6 +39,40 @@ export default function FeedScreen() {
   const posts = useMemo<FeedItem[]>(() => {
     return deduplicateFeed(feed.data?.pages.flatMap((page) => page.data) ?? []);
   }, [feed.data]);
+
+  // ─── Guide de premiere utilisation (C2 G1) ──────────────────────────────────
+  // Une seule fois par appareil, APRES la bienvenue, et seulement si le fil a du
+  // contenu : une etape « Appuyez ici pour aimer » sans publication a l'ecran ne
+  // montrerait rien. Si le fil est vide, `coachMarksEligible` reste vrai et le
+  // guide attend simplement la prochaine fois qu'il y a du contenu.
+  const likeRef = useRef<View | null>(null);
+  const commentRef = useRef<View | null>(null);
+  const actionRefs = useMemo(() => ({ like: likeRef, comment: commentRef }), []);
+  const [welcomeDone, setWelcomeDone] = useState(false);
+  const [coachMarksEligible, setCoachMarksEligible] = useState(false);
+  const [coachMarksDone, setCoachMarksDone] = useState(false);
+  const onWelcomeDone = useCallback(() => setWelcomeDone(true), []);
+
+  useEffect(() => {
+    if (!COACHMARKS_ENABLED) return undefined;
+    let cancelled = false;
+    void (async () => {
+      const [seen, screenReader] = await Promise.all([
+        hasSeenCoachMarks(FEED_COACHMARKS_KEY),
+        // Un lecteur d'ecran annonce deja chaque bouton : le guide n'apporte rien
+        // et masquerait l'ecran. En cas de doute, on s'abstient.
+        AccessibilityInfo.isScreenReaderEnabled().catch(() => true),
+      ]);
+      if (!cancelled && !seen && !screenReader) setCoachMarksEligible(true);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const coachMarkSteps = useMemo<CoachMarkStep[]>(() => [
+    { id: 'swipe', titleKey: 'coachmarks.swipeUp', variant: 'gesture-swipe-up' },
+    { id: 'like', titleKey: 'coachmarks.like', variant: 'spotlight', targetRef: likeRef },
+    { id: 'comment', titleKey: 'coachmarks.comment', variant: 'spotlight', targetRef: commentRef },
+  ], []);
 
   // The audience switcher lives in the header below. Returning early for the
   // loading, error and empty states used to drop that header, which left an
@@ -48,6 +88,11 @@ export default function FeedScreen() {
 
   return <View className="flex-1 bg-black">
     <StatusBar style="light" />
+    {/* C1 S5. Le fil est le premier ecran ou la personne arrive apres son
+        inscription : le message d'accueil s'y montre une fois, par compte et par
+        appareil. Il ne depend pas de l'etat du fil -- il s'affiche aussi quand le
+        fil est vide, ce qui est le cas le plus probable d'un compte neuf. */}
+    {user ? <WelcomeMessage userId={String(user.id)} displayName={user.display_name} onDone={onWelcomeDone} /> : null}
     {feed.isLoading
       ? <LoadingState label="Chargement de votre feed…" />
       : feed.isError && posts.length === 0
@@ -56,6 +101,7 @@ export default function FeedScreen() {
           ? <EmptyState title={emptyTitle} message={emptyMessage} />
           : <VerticalFeedList
               posts={posts}
+              firstItemActionRefs={actionRefs}
               onEndReached={() => { if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage(); }}
               onRefresh={() => void feed.refetch()}
               refreshing={feed.isRefetching && !feed.isFetchingNextPage}
@@ -96,5 +142,12 @@ export default function FeedScreen() {
         </View>
       </View>
     </SafeAreaView>
+
+    <CoachMarks
+      storageKey={FEED_COACHMARKS_KEY}
+      steps={coachMarkSteps}
+      visible={COACHMARKS_ENABLED && coachMarksEligible && !coachMarksDone && welcomeDone && posts.length > 0}
+      onFinish={() => setCoachMarksDone(true)}
+    />
   </View>;
 }

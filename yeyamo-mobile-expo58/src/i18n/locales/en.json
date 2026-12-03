@@ -38,6 +38,10 @@
   },
   "onboarding": {
     "welcome": "Welcome to Yeyamo",
+    "welcomeTitleNamed": "Welcome to YeYamo, {name}",
+    "welcomeTitle": "Welcome to YeYamo",
+    "welcomeBody": "Explore the places, events and cultures around you. Share your discoveries whenever you like.",
+    "welcomeAction": "Get started",
     "discover": "Discover",
     "explore": "Explore",
     "connect": "Connect",
@@ -74,7 +78,9 @@
     "noFavorites": "No favorites",
     "noEvents": "No upcoming events",
     "noReservations": "No reservations",
-    "noReviews": "No reviews"
+    "noReviews": "No reviews",
+    "unavailableTitle": "We could not load your profile",
+    "unavailableMessage": "We could not reach the server. Check your connection, then try again. You stay signed in."
   },
   "settings": {
     "account": "Account",
@@ -231,5 +237,31 @@
     },
     "aboutBody": "YeYamo is an African social discovery platform that brings people closer to the places, experiences, events and cultures around them.\n\nBorn in Cameroon and designed to grow progressively across Africa, YeYamo helps everyone discover their environment, meet their community and showcase the richness of their country.\n\nBeyond places and events, YeYamo highlights the languages, traditions, stories, artworks and skills that make up African heritage.\n\nArtisans and creators can present their work, tell their story and share their craft with a local and international community.\n\nOur ambition is simple: use technology to bring generations, communities and cultures closer while giving more visibility to the people who keep African heritage alive.",
     "signature": "Discover. Share. Pass it on."
+  },
+  "errors": {
+    "http": {
+      "400": "This request could not be processed. Please try again.",
+      "401": "Your session needs to be renewed.",
+      "403": "You do not have the required permission.",
+      "404": "This content could not be found.",
+      "409": "This action conflicts with existing data.",
+      "413": "This file is too large.",
+      "415": "This file format is not supported.",
+      "422": "Some information is invalid.",
+      "429": "Too many requests were sent. Please try again in a moment.",
+      "500": "Something went wrong on our side. Please try again later.",
+      "502": "This service is temporarily unavailable. Please try again shortly.",
+      "503": "This service is temporarily unavailable. Please try again shortly.",
+      "504": "The server is taking too long to respond. Please try again.",
+      "fallback": "The request failed. Please try again."
+    }
+  },
+  "coachmarks": {
+      "swipeUp": "Swipe up to discover more",
+      "like": "Tap here to like a post",
+      "comment": "Tap here to comment",
+      "skip": "Skip",
+      "next": "Next",
+      "done": "Finish"
   }
 }

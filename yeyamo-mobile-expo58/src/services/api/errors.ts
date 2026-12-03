@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios';
 import type { ApiErrorKind, AppApiError } from '@/types/api.types';
 import type { ServerErrorCode } from './server-error-codes';
+import { i18n } from '@/i18n';
 
 type JsonObject = Record<string, unknown>;
 const unsafe = /(?:stacktrace|sql|hibernate|postgres|kafka|jdbc|constraint \[|relation .* does not exist|org\.|java\.)/i;
@@ -137,6 +138,8 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   TIME_LIMITER_TIMEOUT: 'Le serveur met trop de temps à répondre. Réessayez.',
   INTERNAL_ERROR: 'Une erreur serveur est survenue. Réessayez plus tard.',
   VALIDATION_ERROR: 'Certaines informations sont invalides.',
+  INVALID_PARAMETER: 'Cette demande comporte un paramètre invalide. Réessayez.',
+  MISSING_HEADER: "Cette demande n'a pas pu être traitée. Réessayez.",
 
   // ---- auth-service -------------------------------------------------------
   INVALID_CREDENTIALS: 'Identifiant ou mot de passe incorrect.',
@@ -694,6 +697,24 @@ function header(raw: unknown, name: string): string | undefined {
 }
 
 /**
+ * La phrase d'un statut HTTP, dans la langue de l'application.
+ *
+ * <p>C1 S3. Les deux langues vivent dans `errors.http` des fichiers de langue, pas
+ * ici : c'est le seul endroit de ce fichier ou l'anglais existe aussi. Si la cle
+ * manque, `i18n.t()` rend la cle elle meme -- on retombe alors sur la table
+ * francaise `defaults`, puis sur une phrase neutre, jamais sur un libelle anglais
+ * du serveur.</p>
+ */
+function statusMessage(status: number): string {
+  const key = `errors.http.${status}`;
+  const translated = i18n.t(key);
+  if (translated !== key) return translated;
+  const fallbackKey = 'errors.http.fallback';
+  const fallback = i18n.t(fallbackKey);
+  return defaults[status] ?? (fallback !== fallbackKey ? fallback : 'La demande a échoué.');
+}
+
+/**
  * Classifies the failure by transport, which is what decides the wording when
  * the business code has no translation. Order matters: a timeout has no
  * response, so it has to be recognised before the no-response case.
@@ -715,7 +736,14 @@ export function normalizeApiError(error: unknown): AppApiError {
   if (!isAxiosError(error)) return { message: 'Une erreur inattendue est survenue.', kind: 'client' };
   const status = error.response?.status;
   const body = object(error.response?.data);
-  const code = text(body?.code) ?? text(body?.errorCode) ?? text(body?.scanResult) ?? text(body?.title);
+  // C1 S3. `body.title` a ete RETIRE de cette chaine. Avec
+  // `spring.mvc.problemdetails.enabled=true`, tout service renvoie un corps RFC 7807
+  // dont `title` vaut « Bad Request » ou « Not Found ». Lu comme un code metier, il
+  // produisait un code introuvable dans `serverMessages`, donc la phrase passe-partout
+  // « Une erreur est survenue » pour TOUS les 400 et 404 -- et un avertissement
+  // « code serveur sans traduction : Bad Request » qui envoyait chercher un code
+  // metier qui n'existe pas. Un titre HTTP n'est pas un code metier.
+  const code = text(body?.code) ?? text(body?.errorCode) ?? text(body?.scanResult);
   const correlationId = text(body?.correlationId) ?? header(error.response?.headers, 'x-correlation-id');
   const fallbackReason = header(error.response?.headers, FALLBACK_REASON_HEADER) ?? text(body?.reason);
   const transportKind = classify(status, error.code, error.message, fallbackReason);
@@ -727,22 +755,36 @@ export function normalizeApiError(error: unknown): AppApiError {
   // the middle of a French screen is exactly the defect B3 fixes.
   const safeBackendMessage = backendMessage && !unsafe.test(backendMessage) ? backendMessage : undefined;
 
-  const effectiveCode = code ?? (kind === 'service_unavailable' ? 'SERVICE_UNAVAILABLE' : undefined);
+  // C1 S3. Faute de code metier, le code devient `HTTP_<statut>` : stable, lisible
+  // dans les traces, et traduit par statut. Il ne pretend pas etre un code metier,
+  // donc il ne declenche plus l'avertissement de traduction manquante.
+  const statusCode = status ? `HTTP_${status}` : undefined;
+  const effectiveCode = code
+    ?? (kind === 'service_unavailable' ? 'SERVICE_UNAVAILABLE' : statusCode);
   const translation = effectiveCode
     ? (serverMessages as Record<string, string | undefined>)[effectiveCode]
     : undefined;
 
-  // Un code que le mobile ne connait pas : phrase generique, et le code lui
+  // Un code METIER que le mobile ne connait pas : phrase generique, et le code lui
   // meme journalise en developpement seulement, pour qu'il soit traduit.
-  if (__DEV__ && effectiveCode && !translation) {
-    console.warn(`[YEYAMO_ERROR] Code serveur sans traduction : ${effectiveCode}`);
+  if (__DEV__ && code && !translation) {
+    console.warn(`[YEYAMO_ERROR] Code serveur sans traduction : ${code}`);
+  }
+  // Une erreur sans code metier : le statut, la methode et le chemin suffisent a
+  // la retrouver cote serveur. Ni jeton, ni parametre de requete, ni corps.
+  if (__DEV__ && !code && status) {
+    console.info('HTTP_ERROR', JSON.stringify({
+      status,
+      method: error.config?.method?.toUpperCase(),
+      path: (error.config?.url ?? '').split('?')[0],
+    }));
   }
 
   const message =
     translation
-    ?? (effectiveCode ? UNKNOWN_CODE_MESSAGE : undefined)
+    ?? (code ? UNKNOWN_CODE_MESSAGE : undefined)
+    ?? (status ? statusMessage(status) : undefined)
     ?? kindMessages[kind]
-    ?? (status ? defaults[status] : undefined)
     ?? 'La demande a échoué.';
 
   return {

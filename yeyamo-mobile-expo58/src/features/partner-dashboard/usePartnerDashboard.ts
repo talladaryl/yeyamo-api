@@ -9,9 +9,18 @@ function useDemoPartner() {
   return useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
 }
 
-export function usePartnerProfile() {
+/**
+ * Le dossier partenaire du compte courant.
+ *
+ * <p>`enabled` est vrai par defaut : tous les appelants d'avant C2 gardent leur
+ * comportement. Le parametre existe pour le menu du profil, ouvert par TOUT le
+ * monde : sans lui, chaque explorateur declencherait un `GET /partners/me` qui
+ * ne peut rendre que 404.</p>
+ */
+export function usePartnerProfile(enabled = true) {
   const isDemo = useDemoPartner();
   return useQuery({
+    enabled,
     queryKey: ['partner', isDemo ? 'demo' : 'backend', 'profile'],
     queryFn: () => isDemo
       ? Promise.resolve({
