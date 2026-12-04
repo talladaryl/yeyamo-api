@@ -72,8 +72,14 @@ public final class SecurityHardeningFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
         } finally {
             long durationMs = java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
-            LOGGER.info("http_request_completed method={} path={} status={} durationMs={} correlationId={}",
-                    request.getMethod(), safePath(request.getRequestURI()), response.getStatus(), durationMs, correlationId);
+            String path = safePath(request.getRequestURI());
+            if (isDiscoveryHeartbeat(request.getRequestURI()) && response.getStatus() < 400) {
+                LOGGER.debug("http_request_completed method={} path={} status={} durationMs={} correlationId={}",
+                        request.getMethod(), path, response.getStatus(), durationMs, correlationId);
+            } else {
+                LOGGER.info("http_request_completed method={} path={} status={} durationMs={} correlationId={}",
+                        request.getMethod(), path, response.getStatus(), durationMs, correlationId);
+            }
             MDC.remove("correlationId");
         }
     }
@@ -177,6 +183,20 @@ public final class SecurityHardeningFilter extends OncePerRequestFilter {
     private boolean isSensitivePath(String uri) {
         String value = uri == null ? "" : uri.toLowerCase(Locale.ROOT);
         return value.contains("/auth/") || value.contains("/payment") || value.contains("/admin/");
+    }
+
+    /**
+     * Un signal de vie du registre de services.
+     *
+     * <p>registry-service recoit environ 200 requetes {@code /eureka/**} par minute,
+     * presque toutes des renouvellements de bail et des {@code GET /eureka/apps/delta}.
+     * Une ligne de journal par signal n'apprend rien et noie le reste, donc ces
+     * requetes passent en DEBUG -- mais seulement quand elles reussissent : un statut
+     * 400 ou plus reste en INFO, pour qu'une panne du registre reste visible.</p>
+     */
+    private boolean isDiscoveryHeartbeat(String uri) {
+        String value = uri == null ? "" : uri.toLowerCase(Locale.ROOT);
+        return value.startsWith("/eureka/");
     }
 
     private boolean isApiDocumentation(String uri) {

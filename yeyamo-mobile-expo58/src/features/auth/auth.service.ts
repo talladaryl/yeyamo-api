@@ -6,7 +6,7 @@ import { authApi } from './auth.api';
 import type { AuthApiUser, AuthUser, LoginCredentials, RegisterCredentials, SocialLoginCredentials } from './types';
 import { useInterestsStore } from '@/features/interests/interests.store';
 import { useCountryStore } from '@/features/country/country.store';
-import { invalidatePendingRefresh, registerTokenRefreshedHandler, resetUnauthenticatedSessionHandler, type SessionLogoutReason } from '@/services/api/client';
+import { invalidatePendingRefresh, markSessionClosed, registerTokenRefreshedHandler, resetUnauthenticatedSessionHandler, type SessionLogoutReason } from '@/services/api/client';
 import { synchronizePushToken, unregisterCurrentPushToken } from '@/features/notifications/push.service';
 import { isDemoAllowed } from '@/config/env';
 import NetInfo from '@react-native-community/netinfo';
@@ -257,6 +257,24 @@ export const authService = {
    */
   async clearLocalSession(reason: SessionLogoutReason = 'USER_ACTION'): Promise<void> {
     if (__DEV__) console.info('SESSION_LOGOUT', JSON.stringify({ reason }));
+    // ── C3 M6. L'ORDRE compte, et c'est tout l'objet de ce bloc ──────────────
+    //
+    // Daryl a vu partir, APRES une deconnexion volontaire, `/posts/me`,
+    // `/discovery/trending` cinq fois et `/users/social/stats`, toutes en 401.
+    // `queryClient.clear()` etait bien appele, mais en dernier et sans rien
+    // annuler : il vide le cache, il n'arrete pas ce qui est en vol, et les
+    // ecrans encore montes relancent leurs requetes au rendu suivant -- a ce
+    // moment-la le jeton n'existe plus.
+    //
+    // 1. Fermer la porte, AVANT tout le reste : plus aucune requete
+    //    authentifiee ne peut partir, meme emise par un rendu qui suit.
+    markSessionClosed();
+    // 2. Annuler ce qui est en vol. `cancelQueries` sans filtre les prend
+    //    toutes ; les resultats qui reviendraient quand meme sont ecartes.
+    try { await queryClient.cancelQueries(); } catch { /* rien a annuler */ }
+    // 3. Arreter les rafraichissements periodiques, avant de vider.
+    queryClient.getQueryCache().clear();
+    // 4. Le reste, comme avant.
     invalidatePendingRefresh();
     reverbClient.disconnect();
     await secureStore.clearAuthSession();

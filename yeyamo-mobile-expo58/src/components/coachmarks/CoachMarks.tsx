@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Modal, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Animated, {
@@ -34,6 +34,22 @@ const VEIL = 'rgba(0, 0, 0, 0.7)';
 const SWIPE_LOOP_MS = 1200;
 
 /**
+ * Les guides deja annonces, par cle de stockage (C3 M7).
+ *
+ * <p>Au niveau du MODULE, et non dans une reference de composant : Daryl a
+ * mesure `COACHMARKS_SHOWN` quatre fois pour un seul affichage. Une reference
+ * de composant repart a zero a chaque remontage -- et un ecran d'onglet se
+ * remonte pour des raisons qui ne dependent pas de ce composant : hydratation
+ * de la session, changement de theme, rechargement a chaud. Ici l'ensemble
+ * survit aux remontages, donc la trace est emise une fois par guide et par
+ * execution de l'application, quoi qu'il arrive au-dessus.</p>
+ *
+ * <p>Ce n'est pas la cle de persistance : celle-la vit dans le magasin securise
+ * et decide si le guide s'affiche. Cet ensemble-ci ne gouverne que la trace.</p>
+ */
+const announcedKeys = new Set<string>();
+
+/**
  * Le guide de premiere utilisation (C2 G1).
  *
  * <p>Rendu dans un `Modal` : c'est lui qui garantit que le fil ne recoit aucun
@@ -49,7 +65,6 @@ export function CoachMarks({ storageKey, steps, visible, onFinish }: CoachMarksP
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<TargetRect | null>(null);
-  const announced = useRef(false);
 
   const progress = useSharedValue(0);
   useEffect(() => {
@@ -71,11 +86,11 @@ export function CoachMarks({ storageKey, steps, visible, onFinish }: CoachMarksP
   }));
 
   useEffect(() => {
-    if (!visible || announced.current) return;
-    announced.current = true;
+    if (!visible || announcedKeys.has(storageKey)) return;
+    announcedKeys.add(storageKey);
     // Aucune donnee personnelle : ni identifiant, ni contenu.
     if (__DEV__) console.info('COACHMARKS_SHOWN', JSON.stringify({ steps: steps.length }));
-  }, [steps.length, visible]);
+  }, [steps.length, storageKey, visible]);
 
   // La mesure est refaite a chaque etape : entre deux etapes, la cible a pu
   // bouger (clavier, rotation, panneau d'information qui grandit).

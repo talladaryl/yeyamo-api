@@ -21,6 +21,12 @@ import com.yeyamo_mobile.api.media_service.domain.model.MediaType;
  * on the profile. Installing ffmpeg fixes new uploads but does nothing for the
  * existing ones; this runner regenerates them.</p>
  *
+ * <p>C3 M2.5 : il reprend aussi les {@code PENDING}. ffmpeg EST bien dans l'image
+ * de production -- {@code docker-compose.yml:889} pose {@code INSTALL_FFMPEG=true}
+ * et {@code extends} le transmet, ce que la configuration resolue confirme -- donc
+ * la cause des vignettes manquantes n'etait pas son absence, mais une tache
+ * differee qui ne revenait jamais.</p>
+ *
  * <p>Disabled unless {@code media.thumbnails.backfill-on-startup=true}: it is a
  * repair task, not part of normal operation.</p>
  */
@@ -57,7 +63,20 @@ public class ThumbnailBackfillRunner implements ApplicationRunner {
         int failed = 0;
         List<MediaAsset> candidates;
         try {
-            candidates = service.withFailedThumbnail(MediaType.VIDEO, batchSize);
+            // C3 M2.5. Les deux etats bloques, et non le seul FAILED.
+            //
+            // Une video peut rester en PENDING pour toujours : sa vignette est
+            // fabriquee par une tache differee, en memoire, qui ne tourne qu'une
+            // fois. Si le conteneur meurt entre la validation de la transaction et
+            // la fin d'ffmpeg -- ce qui arrivait, le pic de tas de l'original le
+            // provoquait -- plus rien ne la reprend. C'est ce que Daryl a observe.
+            //
+            // Les doublons sont impossibles : un media a un seul thumbnailStatus,
+            // donc les deux listes sont disjointes par construction.
+            List<MediaAsset> stranded = new java.util.ArrayList<>(
+                    service.withFailedThumbnail(MediaType.VIDEO, batchSize));
+            stranded.addAll(service.withPendingThumbnail(MediaType.VIDEO, batchSize));
+            candidates = stranded;
         } catch (RuntimeException unavailable) {
             log.warn("event=THUMBNAIL_BACKFILL_ABORTED reason=candidates_unavailable message={}",
                     unavailable.getMessage());

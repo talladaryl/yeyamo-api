@@ -23,6 +23,16 @@ public class JpaMediaRepositoryAdapter implements MediaRepository{
     org.springframework.data.domain.PageRequest.of(0,Math.max(1,limit)))
    .stream().map(this::domain).toList();
  }
+ public List<MediaAsset> findWithPendingThumbnail(com.yeyamo_mobile.api.media_service.domain.model.MediaType type,int limit){
+  // Meme restriction que pour FAILED : seuls les medias READY ont un original
+  // relisible. Une video laissee en PENDING l'est precisement parce que sa tache
+  // differee n'est jamais allee au bout, alors que la ligne, elle, est bien READY.
+  return repo.findByTypeAndThumbnailStatusAndStatusOrderByCreatedAtAsc(type,
+    com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.PENDING,
+    com.yeyamo_mobile.api.media_service.domain.model.MediaStatus.READY,
+    org.springframework.data.domain.PageRequest.of(0,Math.max(1,limit)))
+   .stream().map(this::domain).toList();
+ }
  private MediaEntity entity(MediaAsset m){
   MediaEntity e=new MediaEntity();
   e.setId(m.getId());e.setOwnerId(m.getOwnerId());e.setType(m.getType());e.setStatus(m.getStatus());e.setThumbnailStatus(m.getThumbnailStatus());

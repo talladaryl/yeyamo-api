@@ -9,6 +9,7 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { traceProfileRuntime } from '@/features/social/social.runtime-trace';
 import { useV1Features, type V1Features } from '@/config/features';
 import { usePartnerIdentityGate } from '@/features/partner-dashboard/usePartnerIdentityGate';
+import { usePartnerAccess } from '@/features/partner-dashboard/usePartnerAccess';
 import { useMyStaffEvents } from '@/features/partner-events/useEventStaff';
 
 const explorerSections = [
@@ -59,6 +60,13 @@ export default function ProfileMenuScreen() {
   const isPartner = user?.user_type === 'partner';
   const identityGate = usePartnerIdentityGate(isPartner);
   const partnerIdentityRequired = isPartner && identityGate.required;
+  // C3 M1.4. Les entrees restent VISIBLES -- les retirer laisserait croire que
+  // l'espace partenaire n'existe pas -- mais elles menent a l'ecran d'etat tant
+  // que le dossier n'est pas approuve. La redirection passe par le tableau de
+  // bord : c'est le layout du groupe qui decide quoi rendre, de sorte qu'il n'y a
+  // qu'un seul garde, et non un ici et un autre la-bas.
+  const partnerAccess = usePartnerAccess(isPartner);
+  const partnerSpaceLocked = isPartner && !partnerAccess.canUsePartnerFeatures;
   /**
    * « Controle des billets » n'apparait que pour qui en a vraiment : la liste des
    * evenements affectes decide, pas le type de compte. Un membre d'equipe est un
@@ -74,8 +82,8 @@ export default function ProfileMenuScreen() {
   const sections: readonly MenuSection[] = staffSection ? [staffSection, ...baseSections] : baseSections;
 
   const navigate = (route: string) => {
-    const destination = partnerIdentityRequired && route.startsWith('/(partner')
-      ? '/partner-identity'
+    const destination = partnerSpaceLocked && route.startsWith('/(partner')
+      ? '/(partner-dashboard)/dashboard'
       : route;
     traceProfileRuntime('PROFILE_MENU_NAVIGATION', { flow: 'profile-menu', viewerAuthUserId: user?.id ?? null, destination });
     router.push(destination as never);
@@ -93,21 +101,26 @@ export default function ProfileMenuScreen() {
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
         <View className="flex-row items-center px-5 pb-2 pt-5"><Avatar uri={user?.avatar_url ?? null} displayName={user?.display_name ?? 'Yeyamo'} size={48} /><View className="ml-3"><Text className="font-extrabold" style={{ color: colors.text }}>{user?.display_name}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>@{user?.username}</Text></View></View>
-        {partnerIdentityRequired ? (
+        {partnerSpaceLocked ? (
           <View className="px-4 pt-5">
             <TouchableOpacity
-              onPress={() => navigate('/partner-identity')}
+              onPress={() => router.push(partnerIdentityRequired ? '/partner-identity' : '/(partner-dashboard)/dashboard')}
               className="flex-row items-start p-4"
               style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.primary }}
               accessibilityRole="button"
-              accessibilityLabel="Terminer l'envoi de votre pièce d'identité"
+              accessibilityLabel={partnerIdentityRequired
+                ? "Terminer l'envoi de votre pièce d'identité"
+                : 'Voir l’état de votre dossier partenaire'}
             >
-              <Icon library="feather" name="alert-circle" size={20} color={colors.primary} />
+              <Icon library="feather" name={partnerIdentityRequired ? 'alert-circle' : 'clock'} size={20} color={colors.primary} />
               <View className="ml-3 flex-1">
-                <Text className="text-sm font-bold" style={{ color: colors.text }}>Dossier incomplet</Text>
+                <Text className="text-sm font-bold" style={{ color: colors.text }}>
+                  {partnerIdentityRequired ? 'Dossier incomplet' : 'Dossier en cours de validation'}
+                </Text>
                 <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
-                  Votre pièce d’identité n’a pas encore été envoyée. Votre espace partenaire
-                  s’ouvrira une fois votre dossier examiné.
+                  {partnerIdentityRequired
+                    ? 'Votre pièce d’identité n’a pas encore été envoyée. Votre espace partenaire s’ouvrira une fois votre dossier examiné.'
+                    : 'Votre espace partenaire s’ouvrira dès que votre dossier sera approuvé. En attendant, vous pouvez utiliser YeYamo comme n’importe quel explorateur.'}
                 </Text>
               </View>
               <Icon name="chevron-forward" size={18} color={colors.textMuted} />

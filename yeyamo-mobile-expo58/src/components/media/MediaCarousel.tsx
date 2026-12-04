@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { FlatList, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -256,11 +256,39 @@ function CarouselPage({ item, width, height, isCurrentPage, shouldPlay, playback
  * volume was fixed are still referenced by rows marked READY, so this is a
  * state users actually reach.
  */
-function MediaUnavailable({ width, height, icon, label }: { width: number; height: number; icon: string; label: string }) {
+function MediaUnavailable({ width, height, icon, label, thumbnailUrl, onRetry }: {
+  width: number;
+  height: number;
+  icon: string;
+  label: string;
+  /** C3 M3.4. La miniature derriere le message : une image vaut mieux qu'un rectangle. */
+  thumbnailUrl?: string | null;
+  /** C3 M3.4. Presente, elle affiche « Reessayer ». Une erreur reseau n'est pas definitive. */
+  onRetry?: () => void;
+}) {
   return (
     <View style={{ width, height, backgroundColor: UNAVAILABLE_BACKGROUND }} className="items-center justify-center px-6">
+      {thumbnailUrl ? (
+        <Image
+          source={{ uri: thumbnailUrl }}
+          style={[StyleSheet.absoluteFill, { opacity: 0.4 }]}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+        />
+      ) : null}
       <Icon library="feather" name={icon} size={32} color={UNAVAILABLE_ICON} />
       <Text className="mt-2 text-center text-sm" style={{ color: UNAVAILABLE_TEXT }}>{label}</Text>
+      {onRetry ? (
+        <TouchableOpacity
+          onPress={onRetry}
+          className="mt-4 items-center justify-center px-5"
+          style={{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: UNAVAILABLE_TEXT }}
+          accessibilityRole="button"
+          accessibilityLabel="Réessayer la lecture"
+        >
+          <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>Réessayer</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
@@ -331,6 +359,14 @@ function CarouselImagePage({ item, width, height }: { item: CarouselMediaItem; w
 function CarouselVideoPage({ item, width, height, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
+  /**
+   * C3 M3.4. Vrai jusqu'a ce que le lecteur sache rendre une image.
+   *
+   * <p>Sans cet etat, l'intervalle entre l'attachement de la source et la
+   * premiere image etait un rectangle NOIR, sans rien a lire -- et sur un reseau
+   * mobile cet intervalle dure. La miniature et un indicateur le remplissent.</p>
+   */
+  const [loading, setLoading] = useState(true);
   // Keyed on `isCurrentPage`, not on `shouldPlay`: a manually paused video has
   // to keep its source and its last frame so the progress bar can scrub it.
   const player = useVideoPlayer(isCurrentPage ? item.url : null, (instance) => {
@@ -343,18 +379,43 @@ function CarouselVideoPage({ item, width, height, isCurrentPage, shouldPlay, pla
   // a 404 on the original leaves VideoView showing nothing at all.
   useEffect(() => {
     const subscription = player.addListener('statusChange', (payload) => {
+      if (payload.status === 'readyToPlay') {
+        setLoading(false);
+        return;
+      }
       if (payload.status !== 'error') return;
       traceMediaRuntime('MEDIA_PLAYBACK_ERROR', {
         mediaId: item.id,
         message: payload.error?.message ?? 'unknown',
       });
+      setLoading(false);
       setPlaybackFailed(true);
     });
     return () => subscription.remove();
   }, [item.id, player]);
 
   // A new page means a new source: clear the previous failure.
-  useEffect(() => { setPlaybackFailed(false); setPosterFailed(false); }, [item.url]);
+  useEffect(() => { setPlaybackFailed(false); setPosterFailed(false); setLoading(true); }, [item.url]);
+
+  /**
+   * C3 M3.4. Rattache la source et relance.
+   *
+   * <p>`replace` plutot qu'un changement d'adresse : l'adresse est la bonne, et
+   * la lui redonner suffit a refaire la requete. Une adresse modifiee -- avec un
+   * parametre anti-cache, par exemple -- contournerait aussi le cache de l'objet
+   * deja telecharge, ce qui ferait payer le reseau deux fois.</p>
+   */
+  const retry = useCallback(() => {
+    setPlaybackFailed(false);
+    setLoading(true);
+    try {
+      player.replace(item.url);
+      if (shouldPlay) player.play();
+    } catch {
+      // Un lecteur deja libere : l'etat d'erreur revient au prochain statut.
+      setLoading(false);
+    }
+  }, [item.url, player, shouldPlay]);
 
   useEffect(() => {
     if (shouldPlay) player.play();
@@ -387,12 +448,40 @@ function CarouselVideoPage({ item, width, height, isCurrentPage, shouldPlay, pla
   }
 
   if (playbackFailed) {
-    return <MediaUnavailable width={width} height={height} icon="video-off" label="Vidéo indisponible" />;
+    return (
+      <MediaUnavailable
+        width={width}
+        height={height}
+        icon="video-off"
+        label="Vidéo indisponible"
+        thumbnailUrl={item.thumbnailUrl}
+        onRetry={retry}
+      />
+    );
   }
 
   return (
     <View style={{ width, height }}>
       <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />
+      {/* C3 M3.4. Pendant le chargement : la miniature et un indicateur, jamais
+          un rectangle noir muet. */}
+      {loading ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {item.thumbnailUrl ? (
+            <Image
+              source={{ uri: item.thumbnailUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+            />
+          ) : (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: UNAVAILABLE_BACKGROUND }]} />
+          )}
+          <View style={StyleSheet.absoluteFill} className="items-center justify-center">
+            <ActivityIndicator color="#FFFFFF" />
+          </View>
+        </View>
+      ) : null}
       {shouldPlay ? null : <ManualPauseOverlay />}
       {progressBarBottomInset === undefined ? null : (
         <VideoProgressBar

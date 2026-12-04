@@ -49,6 +49,13 @@ public class RoutedObjectStorageAdapter implements ObjectStoragePort {
   return legacyLocal().seekableResource(key);
  }
 
+ /** Seule une cle R2 a une adresse publique ; un fichier local est servi par ce service. */
+ @Override
+ public java.util.Optional<java.net.URI> publicReadUrl(String key){
+  if(key==null||!key.startsWith(R2_PREFIX))return java.util.Optional.empty();
+  return r2.publicReadUrl(key.substring(R2_PREFIX.length()));
+ }
+
  /** Only R2 keys can be presigned; a legacy local file is served by range instead. */
  @Override
  public java.util.Optional<java.net.URI> presignedReadUrl(String key,java.time.Duration ttl,String contentType){

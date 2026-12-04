@@ -184,6 +184,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...((base.plugins ?? []) as unknown as NonNullable<ExpoConfig['plugins']>),
       'expo-image',
       'expo-web-browser',
+      // C3 M2.1. Le greffon de react-native-compressor. Il n'est pas optionnel :
+      // `npx expo install` le reclame explicitement, et sans lui les sources
+      // natives du module ne sont pas liees -- le build reussit et la compression
+      // echoue a l'execution, ce qui est le pire des deux mondes.
+      'react-native-compressor',
     ],
 
     /**

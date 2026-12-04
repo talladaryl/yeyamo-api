@@ -67,11 +67,24 @@ public class MediaContentPolicy{
   * Full validation: MIME → magic bytes → size → returns resolved {@link MediaType}.
   */
  public MediaType validate(String contentType, byte[] bytes){
+  return validate(contentType, bytes.length, bytes);
+ }
+
+ /**
+  * Meme validation, sans tenir le fichier entier en memoire (C3 M2.4).
+  *
+  * <p>La taille arrive separement, et {@code head} ne porte que les premiers
+  * octets -- treize suffisent a toutes les signatures verifiees ici. C'est ce qui
+  * permet a une video de 30 Mo d'etre validee depuis un fichier temporaire au
+  * lieu du tas. La version a {@code byte[]} delegue ici : une seule regle, un
+  * seul endroit.</p>
+  */
+ public MediaType validate(String contentType, long size, byte[] head){
   MediaType mt = typeFromMime(contentType);
   long max = limitFor(mt);
-  if(bytes.length==0||bytes.length>max)
+  if(size<=0||size>max)
    throw new MediaException("INVALID_MEDIA_SIZE","Media size is out of range for "+mt);
-  checkMagic(mt, contentType, bytes);
+  checkMagic(mt, contentType, head);
   return mt;
  }
 

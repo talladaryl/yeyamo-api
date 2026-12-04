@@ -329,10 +329,21 @@ class MediaCultureUploadTests {
         }
         public java.util.List<MediaAsset> findWithFailedThumbnail(
                 com.yeyamo_mobile.api.media_service.domain.model.MediaType type, int limit) {
+            return stranded(type,
+                    com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.FAILED, limit);
+        }
+        /** C3 M2.5. Les medias restes en PENDING, que le rattrapage reprend aussi. */
+        public java.util.List<MediaAsset> findWithPendingThumbnail(
+                com.yeyamo_mobile.api.media_service.domain.model.MediaType type, int limit) {
+            return stranded(type,
+                    com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.PENDING, limit);
+        }
+        private java.util.List<MediaAsset> stranded(
+                com.yeyamo_mobile.api.media_service.domain.model.MediaType type,
+                com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus thumbnail, int limit) {
             return data.values().stream()
                     .filter(m -> m.getType() == type)
-                    .filter(m -> m.getThumbnailStatus()
-                            == com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.FAILED)
+                    .filter(m -> m.getThumbnailStatus() == thumbnail)
                     .filter(m -> m.getStatus() == MediaStatus.READY)
                     .limit(Math.max(1, limit)).toList();
         }

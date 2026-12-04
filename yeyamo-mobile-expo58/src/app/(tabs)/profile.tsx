@@ -17,6 +17,7 @@ import { useUserCollections } from '@/features/collections/useCollections';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useStories } from '@/features/story/useStory';
 import { traceProfileRuntime, traceStoryRuntime } from '@/features/social/social.runtime-trace';
+import { usePartnerAccess } from '@/features/partner-dashboard/usePartnerAccess';
 import type { UserPublication } from '@/features/profile/types';
 
 type ProfileTab = 'posts' | 'reposts' | 'collections' | 'likes' | 'saved';
@@ -33,6 +34,10 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const colors = useThemeStore((state) => state.colors);
+  // C3 M1.4. Un partenaire non approuve publie comme un explorateur : « Creer une
+  // publication » le mene a `(create)`, et non au hub partenaire qui le renverrait
+  // vers l'ecran d'etat. Le garde n'interroge le serveur que pour un partenaire.
+  const partnerAccess = usePartnerAccess(user?.user_type === 'partner');
   const tabBarHeight = useYeyamoTabBarHeight();
   const profile = useProfileSettings();
   const publications = useUserPublications();
@@ -161,7 +166,7 @@ export default function ProfileScreen() {
     // propose maintenant l'action, au meme endroit que le bouton Creer.
     if (!displayedPosts.length) return selectedTab === 'likes'
       ? <ProfileEmptyState icon="heart-outline" title="Aucune publication aimée" message="Les publications que vous aimez apparaîtront ici." />
-      : <ProfileEmptyState icon="grid-outline" title="Aucune publication pour le moment" message="Partagez une découverte, un lieu ou un moment : vos publications apparaîtront ici." actionLabel="Créer une publication" onAction={() => router.push(user.user_type === 'partner' ? '/(partner)/choice' : '/(create)/choice')} />;
+      : <ProfileEmptyState icon="grid-outline" title="Aucune publication pour le moment" message="Partagez une découverte, un lieu ou un moment : vos publications apparaîtront ici." actionLabel="Créer une publication" onAction={() => router.push(user.user_type === 'partner' && partnerAccess.canUsePartnerFeatures ? '/(partner)/choice' : '/(create)/choice')} />;
     return <PublicationGrid publications={displayedPosts} onPressPublication={onPublicationPress} />;
   };
 

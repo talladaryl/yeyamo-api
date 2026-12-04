@@ -112,6 +112,195 @@ class GatewayRouteDefinitionsTest {
         assertThat(withStatusCodes).isEmpty();
     }
 
+    // ---- C3b : le budget dedie a l'envoi de medias --------------------------
+
+    /**
+     * {@code POST /api/v1/media} resout vers l'instance {@code mediaUpload}, et
+     * tout le reste vers le defaut.
+     *
+     * <p>C'est la verification qui compte vraiment : un budget de 310 s declare
+     * pour une instance que le filtre n'utilise pas ne sert a rien. La resolution
+     * est donc rejouee ici, methode et chemin par methode et chemin.</p>
+     */
+    @Test
+    @DisplayName("POST /api/v1/media resout vers mediaUpload ; toute autre route vers le defaut")
+    void theUploadBudgetAppliesToUploadsOnly() throws IOException {
+        Map<Integer, Map<String, String>> routes = routes();
+
+        assertThat(circuitBreakerFor(routes, "POST", "/api/v1/media")).isEqualTo("mediaUpload");
+        assertThat(circuitBreakerFor(routes, "POST", "/api/v1/media/culture")).isEqualTo("mediaUpload");
+
+        // Les lectures gardent le disjoncteur -- et le budget -- des lectures.
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/media/abc/content")).isEqualTo("mediaService");
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/media/abc/thumbnail")).isEqualTo("mediaService");
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/media/batch")).isEqualTo("mediaService");
+        assertThat(circuitBreakerFor(routes, "DELETE", "/api/v1/media/abc")).isEqualTo("mediaService");
+
+        // Et une route d'un autre service n'est pas touchee.
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/posts/me")).isEqualTo("contentService");
+    }
+
+    /**
+     * Une seule instance de TimeLimiter est declaree, et c'est celle de l'envoi.
+     *
+     * <p>Le but de ce test est de rendre couteux l'ajout d'une seconde : chaque
+     * instance est une exception a l'invariant de
+     * {@code GatewayTimeoutOrderingValidator}, et doit etre justifiee.</p>
+     */
+    @Test
+    @DisplayName("Le seul budget nomme est mediaUpload, et il respecte l'invariant du read-timeout")
+    void theOnlyNamedBudgetIsTheUploadOne() throws IOException {
+        Properties properties = shipped();
+
+        Set<String> instances = new LinkedHashSet<>();
+        for (String name : properties.stringPropertyNames()) {
+            if (name.startsWith("resilience4j.timelimiter.instances.")
+                    && name.endsWith(".timeout-duration")) {
+                instances.add(name.substring("resilience4j.timelimiter.instances.".length(),
+                        name.length() - ".timeout-duration".length()));
+            }
+        }
+        assertThat(instances).containsExactly("mediaUpload");
+
+        long readTimeout = seconds(properties.getProperty("yeyamo.gateway.httpclient.read-timeout"));
+        long defaultBudget = seconds(properties.getProperty("resilience4j.timelimiter.configs.default.timeout-duration"));
+        long uploadBudget = seconds(properties.getProperty("resilience4j.timelimiter.instances.mediaUpload.timeout-duration"));
+
+        // L'invariant que le validateur applique au demarrage : le read-timeout
+        // strictement sous CHAQUE budget. Verifie ici sur le fichier livre, pour
+        // que la faute se voie avant le deploiement et non au demarrage.
+        assertThat(readTimeout).isLessThan(defaultBudget);
+        assertThat(readTimeout).isLessThan(uploadBudget);
+        // Et le budget de l'envoi doit depasser le plafond du client mobile (300 s),
+        // sinon la gateway coupe avant que le telephone ait renonce.
+        assertThat(uploadBudget).isGreaterThan(300L);
+    }
+
+    @Test
+    @DisplayName("Le disjoncteur de l'envoi herite du defaut, et ne s'ouvre pas sur la lenteur")
+    void theUploadBreakerDoesNotOpenOnSlowCalls() throws IOException {
+        Properties properties = shipped();
+
+        // Sans `base-config`, une instance nommee repart des defauts de
+        // Resilience4j et non des seuils declares plus haut.
+        assertThat(properties.getProperty("resilience4j.circuitbreaker.instances.mediaUpload.base-config"))
+            .isEqualTo("default");
+
+        long slowCall = seconds(properties.getProperty(
+                "resilience4j.circuitbreaker.instances.mediaUpload.slow-call-duration-threshold"));
+        long uploadBudget = seconds(properties.getProperty(
+                "resilience4j.timelimiter.instances.mediaUpload.timeout-duration"));
+
+        // Au-dela du budget : aucun appel ne peut etre compte comme lent, donc des
+        // envois longs qui REUSSISSENT ne ferment pas l'envoi pour tout le monde.
+        assertThat(slowCall).isGreaterThan(uploadBudget);
+        assertThat(slowCall).isGreaterThan(300L);
+    }
+
+    /**
+     * Le disjoncteur qu'une requete traverserait, sous LES DEUX regles de
+     * resolution possibles.
+     *
+     * <p>Pourquoi les deux. {@code spring-cloud-gateway-server-webmvc} enregistre
+     * les routes comme des fonctions de routage et les evalue dans l'ordre ou
+     * elles sont construites : la cle {@code order} n'y joue pas le role qu'elle
+     * joue dans la gateway reactive. Je ne veux pas que ce test depende de ce
+     * detail -- s'il changeait, il mentirait sans echouer.</p>
+     *
+     * <p>Alors il calcule la reponse selon chacune des deux regles et exige
+     * qu'elles CONCORDENT. Tant qu'elles concordent, la route gagnante est la
+     * meme quelle que soit la semantique ; le jour ou une route les fera
+     * divergeer, ce test echouera et dira laquelle.</p>
+     */
+    private static String circuitBreakerFor(Map<Integer, Map<String, String>> routes,
+            String method, String path) {
+        List<Map.Entry<Integer, Map<String, String>>> matching = routes.entrySet().stream()
+            .filter(entry -> matches(entry.getValue(), method, path))
+            .toList();
+        assertThat(matching).as("aucune route pour %s %s", method, path).isNotEmpty();
+
+        String byOrder = matching.stream()
+            .min(java.util.Comparator
+                .<Map.Entry<Integer, Map<String, String>>>comparingInt(
+                    entry -> Integer.parseInt(entry.getValue().getOrDefault("order", "0")))
+                .thenComparingInt(Map.Entry::getKey))
+            .orElseThrow().getValue().get("filters[0].args.id");
+
+        String byDeclaration = matching.stream()
+            .min(java.util.Comparator.comparingInt(Map.Entry::getKey))
+            .orElseThrow().getValue().get("filters[0].args.id");
+
+        assertThat(byOrder)
+            .as("%s %s : la route gagnante doit etre la meme que `order` soit pris en "
+                + "compte ou non, sinon le comportement depend d'un detail de la gateway",
+                method, path)
+            .isEqualTo(byDeclaration);
+        return byOrder;
+    }
+
+    /** Tous les predicats d'une route correspondent-ils ? Seuls Path et Method sont utilises. */
+    private static boolean matches(Map<String, String> route, String method, String path) {
+        boolean pathMatched = false;
+        for (Map.Entry<String, String> entry : route.entrySet()) {
+            if (!entry.getKey().startsWith("predicates[")) {
+                continue;
+            }
+            String predicate = entry.getValue();
+            if (predicate.startsWith("Path=")) {
+                pathMatched = java.util.Arrays.stream(predicate.substring("Path=".length()).split(","))
+                    .anyMatch(pattern -> PATTERNS.match(pattern.trim(), path));
+            } else if (predicate.startsWith("Method=")) {
+                boolean methodMatched = java.util.Arrays.stream(predicate.substring("Method=".length()).split(","))
+                    .anyMatch(allowed -> allowed.trim().equalsIgnoreCase(method));
+                if (!methodMatched) {
+                    return false;
+                }
+            } else {
+                // Un predicat d'un autre type rend cette route inexploitable ici :
+                // mieux vaut echouer que conclure a tort.
+                throw new AssertionError("predicat non gere par ce test : " + predicate);
+            }
+        }
+        return pathMatched;
+    }
+
+    /** Le MEME moteur de motifs que Spring MVC, et non une approximation. */
+    private static final org.springframework.web.util.pattern.PathPatternParser PARSER =
+            new org.springframework.web.util.pattern.PathPatternParser();
+
+    private static final PatternMatcher PATTERNS = (pattern, path) ->
+        PARSER.parse(pattern).matches(org.springframework.http.server.PathContainer
+            .parsePath(path));
+
+    @FunctionalInterface
+    private interface PatternMatcher {
+        boolean match(String pattern, String path);
+    }
+
+    /** Les secondes d'une duree ecrite `310s`, `PT310S` ou avec une valeur par defaut `${VAR:310s}`. */
+    private static long seconds(String raw) {
+        assertThat(raw).as("propriete absente").isNotNull();
+        String value = raw.trim();
+        if (value.startsWith("${")) {
+            int separator = value.indexOf(':');
+            value = separator < 0 ? value : value.substring(separator + 1, value.lastIndexOf('}'));
+        }
+        value = value.trim();
+        if (value.startsWith("P")) {
+            return java.time.Duration.parse(value).toSeconds();
+        }
+        if (value.endsWith("ms")) {
+            return java.time.Duration.ofMillis(Long.parseLong(value.substring(0, value.length() - 2))).toSeconds();
+        }
+        if (value.endsWith("s")) {
+            return Long.parseLong(value.substring(0, value.length() - 1));
+        }
+        if (value.endsWith("m")) {
+            return Long.parseLong(value.substring(0, value.length() - 1)) * 60L;
+        }
+        return Long.parseLong(value);
+    }
+
     // ---- lecture du fichier ------------------------------------------------
 
     private static Map<String, String> routeWithId(Map<Integer, Map<String, String>> routes, String id) {

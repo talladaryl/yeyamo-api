@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePartnerProfile } from '@/features/partner-dashboard/usePartnerDashboard';
+import { createIdempotencyKey } from '@/services/api/contracts';
 import { partnerEventsApi } from './partner-events.api';
 import type {
   PartnerEventDetail,
@@ -44,9 +46,30 @@ export function usePartnerEvent(eventId: string) {
 
 export function useCreatePartnerEvent() {
   const client = useQueryClient();
+  /**
+   * La cle d'idempotence de la tentative en cours (C3 M2.6).
+   *
+   * <p><strong>Le defaut corrige.</strong> `partnerEventsApi.create` a une cle par
+   * defaut, `createIdempotencyKey()`, evaluee a CHAQUE appel : une creation qui
+   * expirait cote client -- 15 secondes, et Daryl l'a vu se couper deux fois --
+   * repartait donc avec une cle NEUVE. Le serveur, qui deduplique sur
+   * (proprietaire, cle), n'avait alors aucun moyen de reconnaitre la meme
+   * demande : deux appuis, deux evenements. Le parcours explorateur
+   * (`event-review.tsx`) tenait deja sa cle ; celui du partenaire, non.</p>
+   *
+   * <p>Une reference, et non un etat : la changer ne doit provoquer aucun rendu.
+   * Elle n'est remise a zero qu'au succes, de sorte que tous les essais d'une
+   * meme creation partagent une cle, et que la creation SUIVANTE en ait une
+   * nouvelle.</p>
+   */
+  const attemptKey = useRef<string | null>(null);
   return useMutation({
-    mutationFn: (input: PartnerEventInput) => partnerEventsApi.create(input),
+    mutationFn: (input: PartnerEventInput) => {
+      if (!attemptKey.current) attemptKey.current = createIdempotencyKey();
+      return partnerEventsApi.create(input, attemptKey.current);
+    },
     onSuccess: (event) => {
+      attemptKey.current = null;
       // Un evenement nait en brouillon : seule cette portee change.
       client.setQueryData(partnerEventKeys.detail(event.id), event);
       void client.invalidateQueries({ queryKey: partnerEventKeys.list('draft') });

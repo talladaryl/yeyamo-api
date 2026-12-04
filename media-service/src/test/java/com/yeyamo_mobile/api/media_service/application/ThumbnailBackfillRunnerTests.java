@@ -62,6 +62,40 @@ class ThumbnailBackfillRunnerTests {
         verify(service, never()).retryThumbnail(any(UUID.class));
     }
 
+    /**
+     * C3 M2.5. Le rattrapage reprend aussi les {@code PENDING}.
+     *
+     * <p>C'est le defaut qui laissait les vignettes de Daryl bloquees : la tache
+     * differee ne tourne qu'une fois, en memoire, et le conteneur mourait avant
+     * sa fin. Sans ce rattrapage, la ligne restait {@code PENDING} pour
+     * toujours -- aucune requete ne la regardait.</p>
+     */
+    @Test
+    void picksUpVideosStrandedInPendingAsWellAsFailed() {
+        MediaAsset failed = asset();
+        MediaAsset pending = asset();
+        when(service.withFailedThumbnail(MediaType.VIDEO, 50)).thenReturn(List.of(failed));
+        when(service.withPendingThumbnail(MediaType.VIDEO, 50)).thenReturn(List.of(pending));
+        when(service.retryThumbnail(any(UUID.class))).thenReturn(ThumbnailRetryOutcome.REGENERATED);
+
+        new ThumbnailBackfillRunner(service, 50).backfill();
+
+        verify(service).retryThumbnail(failed.getId());
+        verify(service).retryThumbnail(pending.getId());
+        verify(service, times(2)).retryThumbnail(any(UUID.class));
+    }
+
+    @Test
+    void anEmptyPendingListAddsNothing() {
+        when(service.withFailedThumbnail(MediaType.VIDEO, 50)).thenReturn(List.of());
+        when(service.withPendingThumbnail(MediaType.VIDEO, 50)).thenReturn(List.of());
+
+        new ThumbnailBackfillRunner(service, 50).backfill();
+
+        verify(service).withPendingThumbnail(MediaType.VIDEO, 50);
+        verify(service, never()).retryThumbnail(any(UUID.class));
+    }
+
     private MediaAsset asset() {
         MediaAsset media = new MediaAsset();
         media.setId(UUID.randomUUID());

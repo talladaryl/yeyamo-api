@@ -32,6 +32,10 @@ import com.yeyamo_mobile.api.media_service.domain.model.MediaType;
  * creation, {@code 200} for an idempotent reuse or a repair, {@code 409} with
  * {@code existingMediaId} on a visibility mismatch. The body shape is the same
  * in the 200 and the 201 case.
+ *
+ * <p>C3 M2.4 : le controleur appelle desormais {@code uploadPayloadWithOutcome},
+ * qui recoit une source d'octets au lieu d'un tableau. Les doublures suivent ce
+ * nom ; le contrat HTTP verifie ici est inchange, et ce test le prouve.</p>
  */
 class MediaUploadStatusTest {
 
@@ -53,7 +57,7 @@ class MediaUploadStatusTest {
 
     @Test
     void aCreationAnswers201() throws Exception {
-        when(service.uploadWithOutcome(anyString(), any(), any(), any(), any(), any(), any(), any(),
+        when(service.uploadPayloadWithOutcome(anyString(), any(), any(), any(), any(), any(), any(), any(),
                 any(), anyBoolean(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new UploadOutcome(ready(), true));
 
@@ -64,7 +68,7 @@ class MediaUploadStatusTest {
 
     @Test
     void aReuseAnswers200WithTheSameBodyShape() throws Exception {
-        when(service.uploadWithOutcome(anyString(), any(), any(), any(), any(), any(), any(), any(),
+        when(service.uploadPayloadWithOutcome(anyString(), any(), any(), any(), any(), any(), any(), any(),
                 any(), anyBoolean(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new UploadOutcome(ready(), false));
 
@@ -76,7 +80,7 @@ class MediaUploadStatusTest {
     @Test
     void aVisibilityMismatchAnswers409AndNamesTheExistingMedia() throws Exception {
         UUID existing = UUID.randomUUID();
-        when(service.uploadWithOutcome(anyString(), any(), any(), any(), any(), any(), any(), any(),
+        when(service.uploadPayloadWithOutcome(anyString(), any(), any(), any(), any(), any(), any(), any(),
                 any(), anyBoolean(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new MediaException("MEDIA_DUPLICATE_VISIBILITY_MISMATCH",
                         "This media was already uploaded with a different visibility",

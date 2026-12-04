@@ -52,11 +52,34 @@ x-neo4j-limits: &neo4j-limits
       cpus: "${NEO4J_CPU_LIMIT:-0.75}"
       memory: "${NEO4J_MEMORY_LIMIT:-768M}"
 
+# C3 I0.2. config-server et registry-service passent de 0,5 a 1,5 CPU et de 512 a
+# 768 Mio. Mesure : registry-service tenait 86 % de son demi-processeur en regime
+# normal et jusqu'a 295 % juste apres un redemarrage, le temps que la compilation
+# JIT se fasse. Un registre bride etrangle toute la flotte -- chaque service
+# attend son tour pour s'enregistrer, et Dokploy declare `unhealthy` des JVM qui
+# n'etaient qu'en file d'attente. Le VPS a 8 coeurs et 24 Gio, dont 7 libres :
+# ces deux-la peuvent respirer.
 x-spring-infra-limits: &spring-infra-limits
   resources:
     limits:
-      cpus: "${SPRING_INFRA_CPU_LIMIT:-0.5}"
-      memory: "${SPRING_INFRA_MEMORY_LIMIT:-512M}"
+      cpus: "${SPRING_INFRA_CPU_LIMIT:-1.5}"
+      memory: "${SPRING_INFRA_MEMORY_LIMIT:-768M}"
+
+# C3 I0.2. Quatre services vivaient contre leur plafond de 512 Mio : analytics a
+# 507 Mio, feed a 489, auth a 482, gamification a 471. A ce niveau ce n'est plus
+# la JVM qui decide -- c'est Docker qui tue le conteneur, sans trace, parce que
+# -XX:+ExitOnOutOfMemoryError ne voit rien venir : le tas n'est pas plein, c'est
+# le conteneur qui l'est. 768 Mio avec un tas de 384 Mio reprend exactement le
+# reglage deja eprouve sur media-service, ou le hors-tas est borne terme par
+# terme (metaspace 160 Mio, code cache 64 Mio, direct 64 Mio, piles) et tient
+# dans la marge restante. Le processeur, lui, ne change pas.
+x-java-roomy-limits: &java-roomy-limits
+  resources:
+    limits:
+      cpus: "${JAVA_CPU_LIMIT:-0.5}"
+      memory: "${JAVA_ROOMY_MEMORY_LIMIT:-768M}"
+
+x-java-roomy-options: &java-roomy-options "-Xms64m -Xmx384m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError"
 
 x-production-java-env: &production-java-env
   # R2 lot A. Deux drapeaux ajoutes, le tas inchange a -Xmx256m :
@@ -69,7 +92,16 @@ x-production-java-env: &production-java-env
   #     n'empechait le hors-heap de pousser le conteneur contre sa limite de
   #     512 Mio, et c'est alors Docker qui tue -- sans aucune trace JVM, ce qui
   #     est bien plus penible a diagnostiquer.
-  JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError}"
+  #   -XX:TieredStopAtLevel=1 (C3 I0.1) : la JVM s'arrete au compilateur C1 et
+  #     n'allume jamais C2. Mesure a l'appui -- vingt minutes apres le
+  #     redemarrage de registry-service, son fil C2 CompilerThread avait
+  #     consomme 1 min 25 s de processeur, contre 18 s pour C1 et 5 s pour le
+  #     ramasse-miettes : la compilation optimisante etait la premiere
+  #     consommatrice de la machine, pas le travail utile. C1 seul compile en
+  #     une fraction du temps et demarre plus vite ; le code produit est plus
+  #     lent a l'execution, ce qui est sans portee pour des services qui
+  #     passent leur temps a attendre la base et le reseau.
+  JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError}"
   CONFIG_SERVER_URL: "${CONFIG_SERVER_URL:-http://config-server:8080}"
   CONFIG_SERVER_USERNAME: "${CONFIG_SERVER_USERNAME:?CONFIG_SERVER_USERNAME is required}"
   CONFIG_SERVER_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD is required}"
@@ -132,6 +164,12 @@ x-default-logging: &default-logging
 
 x-private-service: &private-service
   restart: unless-stopped
+  # C3 I0.2. 263 processus zombies sur la machine. La sonde de sante lance un
+  # `curl` toutes les 15 secondes dans chaque conteneur ; quand il meurt, c'est au
+  # PID 1 de recolter son code de sortie, et le PID 1 d'une image Java est la JVM,
+  # qui n'en fait rien. `init: true` interpose le tini de Docker, dont c'est le
+  # seul role. Aucun effet sur le processus applicatif.
+  init: true
   deploy: *java-limits
   ports: !reset []
   logging: *default-logging
@@ -272,10 +310,22 @@ services:
     healthcheck: *java-healthcheck-timings
     logging: *default-logging
     restart: unless-stopped
+    # C3 I0.2. config-server n'utilise pas l'ancre `x-private-service` : il
+    # declare ses cles une a une. `init: true` doit donc etre repete ici, sinon
+    # il reste le seul service Java a accumuler les `curl` orphelins de sa sonde.
+    init: true
     deploy: *spring-infra-limits
     ports: !reset []
     volumes: !reset []
     environment:
+      # C3b. config-server heritait des drapeaux JVM de `docker-compose.yml`
+      # (`-Xms64m -Xmx256m -XX:+UseSerialGC`) : sans plafond de metaspace, sans
+      # ExitOnOutOfMemoryError et sans TieredStopAtLevel. Il ne prend pas l'ancre
+      # `x-production-java-env`, puisqu'il declare ses cles une a une -- c'est
+      # pourquoi le correctif de C3 I0.1 ne l'avait pas atteint. Or c'est le
+      # service que les trente autres attendent au demarrage : sa duree de
+      # demarrage est sur leur chemin critique.
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError"
       SPRING_PROFILES_ACTIVE: prod
       CONFIG_SERVER_USERNAME: "${CONFIG_SERVER_USERNAME:?CONFIG_SERVER_USERNAME is required}"
       CONFIG_SERVER_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD is required}"
@@ -355,8 +405,10 @@ services:
     profiles: ["core"]
     healthcheck: *java-healthcheck
     <<: *private-service
+    deploy: *java-roomy-limits
     environment:
       <<: *production-java-env
+      JAVA_TOOL_OPTIONS: *java-roomy-options
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
       GOOGLE_CLIENT_IDS: "${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:-},${EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID:-},${EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID:-}"
       APPLE_CLIENT_ID: "${APPLE_CLIENT_ID:-}"
@@ -397,12 +449,22 @@ services:
       - partner-documents:/app/data
   campaign-service:
     extends: { file: docker-compose.yml, service: campaign-service }
-    profiles: ["advanced"]
+    # C3 I0.2. Profil `later`, et non `advanced` : zero requete en 24 h, arrete a
+    # la main par Daryl. Isole dans son propre profil, un Deploy depuis Dokploy ne
+    # le rallume plus -- les profils deployes sont core, discovery, social,
+    # experience et advanced.
+    #
+    # `!override` est indispensable, et verifie : `extends` FUSIONNE les listes de
+    # profils au lieu de les remplacer. Sans le tag, `docker-compose.yml` apporte
+    # son `advanced` et la configuration resolue donne `[advanced, later]` -- le
+    # service repart au premier Deploy, exactement ce qu'on cherche a eviter.
+    profiles: !override ["later"]
     healthcheck: *java-healthcheck
     <<: *private-service
   ads-delivery-service:
     extends: { file: docker-compose.yml, service: ads-delivery-service }
-    profiles: ["advanced"]
+    # C3 I0.2. Meme raison et meme necessite du tag que campaign-service ci-dessus.
+    profiles: !override ["later"]
     healthcheck: *java-healthcheck
     <<: *private-service
   ticket-service:
@@ -484,8 +546,10 @@ services:
     profiles: ["social"]
     healthcheck: *java-healthcheck
     <<: *private-service
+    deploy: *java-roomy-limits
     environment:
       <<: *production-java-env
+      JAVA_TOOL_OPTIONS: *java-roomy-options
       # R3 point 1. `feed-service.properties:48` ecrit
       # `${ADS_DELIVERY_SERVICE_URL:http://ads-delivery-service:8080}` ; le service
       # ecoute sur 8111. Le nom lu est bien ADS_DELIVERY_SERVICE_URL, et non le
@@ -515,6 +579,10 @@ services:
     profiles: ["advanced"]
     healthcheck: *java-healthcheck
     <<: *private-service
+    deploy: *java-roomy-limits
+    environment:
+      <<: *production-java-env
+      JAVA_TOOL_OPTIONS: *java-roomy-options
   mission-reward-service:
     extends: { file: docker-compose.yml, service: mission-reward-service }
     profiles: ["advanced"]
@@ -522,7 +590,8 @@ services:
     <<: *private-service
   referral-service:
     extends: { file: docker-compose.yml, service: referral-service }
-    profiles: ["advanced"]
+    # C3 I0.2. Meme raison et meme necessite du tag que campaign-service ci-dessus.
+    profiles: !override ["later"]
     healthcheck: *java-healthcheck
     <<: *private-service
   moderation-trust-service:
@@ -563,7 +632,7 @@ services:
       # Avec -Xmx256m et 0,5 CPU, un envoi de 50 Mo devait tenir aux cotes de son
       # empreinte SHA-256 et, pour une image, d'un BufferedImage de ~48 Mio --
       # plus serre qu'en local apres correction de R1.
-      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError"
     # 768 Mio et 1 CPU : 384 Mio de tas plus le hors-heap borne (metaspace
     # 160 Mio, code cache 64 Mio, direct 64 Mio, piles) ne tient pas dans les
     # 512 Mio de l'ancre commune, et Docker tuerait le conteneur sans trace.
@@ -662,15 +731,18 @@ services:
     profiles: ["advanced"]
     healthcheck: *java-healthcheck
     <<: *private-service
+    deploy: *java-roomy-limits
     environment:
       <<: *production-java-env
+      JAVA_TOOL_OPTIONS: *java-roomy-options
       # R3 point 1. Defaut du code : 8080 ; partner-service ecoute sur 8087.
       # Profil `advanced`, donc hors du deploiement V1 -- corrige pour que le
       # fichier soit juste le jour ou ce profil sera demarre.
       YEYAMO_SERVICES_PARTNER_URL: http://partner-service:8087
   ingestion-service:
     extends: { file: docker-compose.yml, service: ingestion-service }
-    profiles: ["advanced"]
+    # C3 I0.2. Meme raison et meme necessite du tag que campaign-service ci-dessus.
+    profiles: !override ["later"]
     healthcheck: *java-healthcheck
     <<: *private-service
 

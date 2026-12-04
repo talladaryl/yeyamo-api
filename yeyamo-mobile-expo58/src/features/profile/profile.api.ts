@@ -1,6 +1,6 @@
 import { apiClient, apiPost } from '@/services/api/client';
 import { collectionsApi } from '@/features/collections/collections.api';
-import { createIdempotencyKey, mediaContentUrl, type SpringPage } from '@/services/api/contracts';
+import { createIdempotencyKey, mediaThumbnailUrl, type SpringPage } from '@/services/api/contracts';
 import { secureStore } from '@/services/storage/secure-store';
 import { getMediaAttachments } from '@/features/media/media.api';
 import { traceProfileRuntime } from '@/features/social/social.runtime-trace';
@@ -276,6 +276,47 @@ export const profileApi = {
 };
 
 /** Maps posts using one batch request and intentionally has no N+1 fallback. */
+/**
+ * La taille d'un lot de resumes d'interactions (C3 M5).
+ *
+ * <p>Exactement la borne du serveur : `@Size(max = 50)` sur
+ * `PostSummariesRequest.postIds`. Les deux doivent rester egales ; si le serveur
+ * la change, c'est ici qu'il faut suivre.</p>
+ */
+const SUMMARIES_BATCH_SIZE = 50;
+
+/**
+ * L'adresse de la vignette d'une case de la grille (C3 M4.3).
+ *
+ * <p><strong>Les deux defauts corriges.</strong></p>
+ *
+ * <p>1. Pour une VIDEO sans vignette, l'ancien repli donnait `attachment.url` --
+ * l'original. La grille le passait alors a un `<Image>`, qui ne sait pas rendre
+ * une video : la case restait vide, sans erreur a rattraper, et sur un reseau
+ * mobile la tentative telechargeait quelques megaoctets pour rien. Une video sans
+ * vignette rend maintenant une chaine vide, et la grille affiche sa case neutre a
+ * l'icone « play ».</p>
+ *
+ * <p>2. Quand la resolution des medias a echoue -- un seul `GET /media/batch` en
+ * echec et aucun media n'est resolu -- l'ancien dernier repli etait
+ * `mediaContentUrl`, c'est-a-dire l'ORIGINAL. Pour une publication video, le meme
+ * probleme ; pour une photo, plusieurs megaoctets par case. C'est desormais
+ * `mediaThumbnailUrl`, un JPEG de ~36 kio, et un 404 y est franc : la grille
+ * bascule sur sa case neutre au lieu d'attendre.</p>
+ *
+ * <p>Ce qui n'est PAS une cause : l'echec de `POST /interactions/posts/summaries`.
+ * Il est rattrape plus haut et ne coute que les compteurs -- l'image ne depend pas
+ * de lui. C'est la regle de C3 M4.2, et elle etait deja tenue.</p>
+ */
+function gridPreviewUrl(attachment: MediaAttachment | undefined, firstMediaId: string | null): string {
+  if (attachment?.thumbnail_url) return attachment.thumbnail_url;
+  // Une video n'a pas d'image a montrer sans sa vignette : la case neutre le dit.
+  if (attachment) return attachment.type === 'video' ? '' : attachment.url;
+  // Media non resolu : la VIGNETTE, jamais l'original. Un 404 y est franc, et la
+  // grille bascule alors sur sa case neutre.
+  return firstMediaId ? mediaThumbnailUrl(firstMediaId) : '';
+}
+
 export async function mapProfilePosts(posts: BackendPost[], savedPostIds: ReadonlySet<string> = new Set()): Promise<UserPublication[]> {
   const mediaIds = [...new Set(posts.flatMap((post) => post.mediaIds ?? []).map(String).filter(Boolean))];
   traceProfileRuntime('PROFILE_MEDIA_BATCH_REQUEST', { flow: 'profile', postCount: posts.length, uniqueMediaCount: mediaIds.length });
@@ -291,8 +332,37 @@ export async function mapProfilePosts(posts: BackendPost[], savedPostIds: Readon
   const summariesByPostId = new Map<string, BackendInteractionSummary>();
   if (posts.length) {
     try {
-      const summaries = await apiPost<BackendInteractionSummary[]>('/interactions/posts/summaries', { postIds: posts.map((post) => post.id) });
-      summaries.forEach((summary) => summariesByPostId.set(String(summary.postId), summary));
+      // C3 M5. Par LOTS DE 50, et c'est la cause du 400 systematique.
+      //
+      // Le contrat du serveur borne la liste : `PostSummariesRequest` declare
+      // `@NotEmpty @Size(max = 50) List<@NotNull UUID> postIds`
+      // (`interaction-service/.../PostSummariesRequest.java:12`). Le mobile
+      // envoyait TOUS les identifiants de la page : des la cinquante-et-uniememe
+      // publication, la validation refusait la requete entiere et le profil
+      // perdait tous ses compteurs d'un coup, pas seulement ceux du surplus.
+      //
+      // Le decoupage, et non une borne cote serveur relachee : 50 est une
+      // decision du serveur -- `InteractionQueryService.summaries` tronque lui
+      // aussi a 50 -- et la relacher ferait grossir une requete de lecture sans
+      // limite. Les lots partent en parallele, et un lot en echec ne coute que
+      // ses propres compteurs.
+      const batches: string[][] = [];
+      for (let index = 0; index < posts.length; index += SUMMARIES_BATCH_SIZE) {
+        batches.push(posts.slice(index, index + SUMMARIES_BATCH_SIZE).map((post) => String(post.id)));
+      }
+      const results = await Promise.allSettled(batches.map((postIds) =>
+        apiPost<BackendInteractionSummary[]>('/interactions/posts/summaries', { postIds })));
+      results.forEach((result) => {
+        if (result.status !== 'fulfilled') return;
+        result.value.forEach((summary) => summariesByPostId.set(String(summary.postId), summary));
+      });
+      const failed = results.filter((result) => result.status === 'rejected').length;
+      if (failed) {
+        traceProfileRuntime('PROFILE_INTERACTION_SUMMARIES_ERROR', {
+          flow: 'profile', postCount: posts.length, batches: batches.length, failedBatches: failed,
+          errorType: 'BatchRejected',
+        });
+      }
     } catch (error) {
       traceProfileRuntime('PROFILE_INTERACTION_SUMMARIES_ERROR', { flow: 'profile', postCount: posts.length, errorType: error instanceof Error ? error.name : 'UnknownError' });
     }
@@ -307,7 +377,7 @@ export async function mapProfilePosts(posts: BackendPost[], savedPostIds: Readon
     return {
       id: post.id,
       type,
-      media_url: attachment?.thumbnail_url ?? attachment?.url ?? (firstMediaId ? mediaContentUrl(firstMediaId) : ''),
+      media_url: gridPreviewUrl(attachment, firstMediaId),
       media_id: firstMediaId,
       media_type: attachment?.type ?? null,
       caption: post.caption ?? post.content ?? null,

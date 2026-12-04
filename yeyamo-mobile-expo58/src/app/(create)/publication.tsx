@@ -20,6 +20,12 @@ import {
   MAX_VIDEO_UPLOAD_BYTES,
   type PickedMediaAsset,
 } from '@/features/media/media.utils';
+import {
+  VIDEO_TOO_LONG_MESSAGE,
+  VideoLimitError,
+  compressVideoForUpload,
+} from '@/features/media/video-compression';
+import { mediaUploadTimeoutMs } from '@/features/media/media.api';
 import { useCreateDraft, usePublishDraft, useUploadMedia } from '@/features/post/usePost';
 import { PostPublicationError } from '@/features/post/post.api';
 import { createIdempotencyKey } from '@/services/api/contracts';
@@ -100,6 +106,23 @@ export default function CreatePublicationScreen() {
   /** La progression du televersement, par URI locale, de 0 a 1. */
   const [progress, setProgress] = useState<Record<string, number>>({});
   /**
+   * La phase en cours pour chaque media : preparation (compression) ou envoi.
+   *
+   * <p>Deux phases, deux libelles, parce qu'elles n'ont pas la meme duree ni la
+   * meme cause : « Preparation de la video... » n'utilise pas le reseau, et une
+   * coupure pendant cette phase-la ne veut rien dire.</p>
+   */
+  const [phase, setPhase] = useState<Record<string, 'preparing' | 'uploading'>>({});
+  /**
+   * Les videos DEJA compressees, par URI d'origine (C3 M2.3).
+   *
+   * <p>Une reference et non un etat : un nouvel essai ne doit pas attendre un
+   * rendu pour retrouver le fichier. Sans cela, chaque « Reessayer » recompressait
+   * la meme video -- le travail le plus long du parcours, refait pour rien, et sur
+   * une batterie de telephone.</p>
+   */
+  const compressed = useRef<Record<string, PickedMediaAsset>>({});
+  /**
    * Le brouillon deja cree cote serveur.
    *
    * <p>Conserve dans l'etat ET dans `useCreateStore` : « Reessayer » reprend a
@@ -161,7 +184,9 @@ export default function CreatePublicationScreen() {
       if (!isVideoAsset(asset)) continue;
       const seconds = asset.duration == null ? null : Math.round(asset.duration / 1000);
       if (seconds != null && seconds > MAX_VIDEO_SECONDS) {
-        return `Cette vidéo dure ${seconds} secondes. La limite est de ${MAX_VIDEO_SECONDS} secondes.`;
+        // C3 M2.1. Le message exact de la consigne, suivi de la duree mesuree :
+        // la regle d'abord, la raison du refus ensuite.
+        return `${VIDEO_TOO_LONG_MESSAGE} Celle-ci en dure ${seconds}.`;
       }
       if (typeof asset.fileSize === 'number' && asset.fileSize > MAX_VIDEO_UPLOAD_BYTES) {
         const megabytes = Math.round(asset.fileSize / 1024 / 1024);
@@ -278,20 +303,42 @@ export default function CreatePublicationScreen() {
       for (const [index, asset] of media.entries()) {
         if (resolvedIds[asset.uri]) continue;
         try {
-          // Reduite a 2048 px et reencodee en JPEG : transfert plus court, moins
-          // de pression memoire sur media-service, et EXIF retiree au passage.
-          const prepared = isVideoAsset(asset)
-            ? asset
-            : await shrinkImageForUpload(asset as PickedMediaAsset, 'publication');
+          // Reduite a 2048 px et reencodee en JPEG pour une photo ; compressee en
+          // 720p H.264 pour une video. Dans les deux cas : transfert plus court,
+          // moins de pression memoire sur media-service, et metadonnees retirees.
+          let prepared: PickedMediaAsset;
+          if (!isVideoAsset(asset)) {
+            prepared = await shrinkImageForUpload(asset as PickedMediaAsset, 'publication');
+          } else if (compressed.current[asset.uri]) {
+            // C3 M2.3. Deja compressee a l'essai precedent : on renvoie le MEME
+            // fichier, sans refaire le travail.
+            prepared = compressed.current[asset.uri];
+          } else {
+            setPhase((current) => ({ ...current, [asset.uri]: 'preparing' }));
+            prepared = await compressVideoForUpload(asset as PickedMediaAsset, {
+              flow: 'publication',
+              onProgress: (ratio) => setProgress((current) => ({ ...current, [asset.uri]: ratio })),
+            });
+            compressed.current[asset.uri] = prepared;
+          }
+          setPhase((current) => ({ ...current, [asset.uri]: 'uploading' }));
+          setProgress((current) => ({ ...current, [asset.uri]: 0 }));
           const uploaded = await uploadMedia.mutateAsync({
-            formData: await toMediaFormData(prepared as PickedMediaAsset, 'publication', index),
+            formData: await toMediaFormData(prepared, 'publication', index),
             onProgress: (ratio) => setProgress((current) => ({ ...current, [asset.uri]: ratio })),
+            timeoutMs: mediaUploadTimeoutMs(prepared.fileSize ?? asset.fileSize),
           });
           resolvedIds[asset.uri] = String(uploaded.data.id);
           setUploadedIds((current) => ({ ...current, [asset.uri]: String(uploaded.data.id) }));
           setProgress((current) => ({ ...current, [asset.uri]: 1 }));
           persistDraft(media, trimmedCaption, { uploaded_media_ids: resolvedIds, idempotency_key: key });
         } catch (error) {
+          // Une limite franchie (60 s, 30 Mo) n'est pas une panne : la reessayer
+          // donnerait le meme refus. Le message est deja ecrit pour la personne.
+          if (error instanceof VideoLimitError) {
+            setFailure({ phase: 'upload', message: error.message });
+            return;
+          }
           if (scheduleAutomaticRetry(error, automatic)) return;
           setFailure({ phase: 'upload', message: `Média ${index + 1} : ${getUserMessage(error)}` });
           return;
@@ -386,7 +433,7 @@ export default function CreatePublicationScreen() {
 
       <View className="mt-5 gap-3">
         {media.length ? <MediaPreview asset={media[0]} /> : <TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-56 items-center justify-center rounded-2xl border border-dashed px-8" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityRole="button" accessibilityLabel="Ajouter une photo ou une vidéo"><Icon name="images-outline" size={48} color={colors.textMuted} /><Text className="mt-3 text-center text-sm font-semibold" style={{ color: colors.text }}>Ajouter une photo ou une vidéo</Text><Text className="mt-1 text-center text-xs" style={{ color: colors.textSecondary }}>Facultatif : vous pouvez aussi publier uniquement du texte.</Text></TouchableOpacity>}
-        {media.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}><TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-20 w-20 items-center justify-center rounded-xl border border-dashed" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityLabel="Ajouter un média"><Icon name="add" size={28} color={colors.primary} /></TouchableOpacity>{media.map((asset) => <MediaTile key={asset.uri} asset={asset} progress={isPublishing ? progress[asset.uri] : undefined} sent={Boolean(uploadedIds[asset.uri])} onRemove={() => removeMedia(asset.uri)} />)}</ScrollView> : null}
+        {media.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}><TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-20 w-20 items-center justify-center rounded-xl border border-dashed" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityLabel="Ajouter un média"><Icon name="add" size={28} color={colors.primary} /></TouchableOpacity>{media.map((asset) => <MediaTile key={asset.uri} asset={asset} progress={isPublishing ? progress[asset.uri] : undefined} phase={isPublishing ? phase[asset.uri] : undefined} sent={Boolean(uploadedIds[asset.uri])} onRemove={() => removeMedia(asset.uri)} />)}</ScrollView> : null}
         <View className="flex-row gap-3"><View className="flex-1"><Button label="Photo" variant="secondary" size="sm" onPress={() => void selectMedia('images')} /></View><View className="flex-1"><Button label="Vidéo" variant="secondary" size="sm" onPress={() => void selectMedia('videos')} /></View><View className="flex-1"><Button label="Caméra" variant="secondary" size="sm" onPress={chooseCameraMode} /></View></View>
       </View>
 
@@ -414,9 +461,11 @@ function VideoPreview({ uri, height }: { uri: string; height: number }) {
  * <p>La progression est affichée par média et non globalement : avec dix photos, une
  * barre unique ne dit pas si l'envoi avance ou s'il est bloqué sur la troisième.</p>
  */
-function MediaTile({ asset, progress, sent, onRemove }: {
+function MediaTile({ asset, progress, phase, sent, onRemove }: {
   asset: PublicationMediaDraft;
   progress?: number;
+  /** C3 M2.1. `preparing` = compression locale ; `uploading` = transfert reseau. */
+  phase?: 'preparing' | 'uploading';
   sent?: boolean;
   onRemove: () => void;
 }) {
@@ -426,7 +475,7 @@ function MediaTile({ asset, progress, sent, onRemove }: {
     {/* Pendant l'envoi : le pourcentage par-dessus la vignette, et une coche
         quand le serveur a confirmé ce média. */}
     {sent ? <View className="absolute right-1 top-1 h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: '#22C55E' }}><Icon library="feather" name="check" size={12} color="#FFFFFF" /></View> : null}
-    {!sent && percent != null ? <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-extrabold text-white">{percent} %</Text></View> : null}
+    {!sent && percent != null ? <View className="absolute inset-0 items-center justify-center px-1" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-extrabold text-white">{percent} %</Text><Text className="mt-0.5 text-center text-[8px] font-bold text-white">{phase === 'preparing' ? 'PRÉPARATION' : 'ENVOI'}</Text></View> : null}
   </View>{sent ? null : <TouchableOpacity onPress={onRemove} className="absolute -right-2 -top-2 h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: colors.primary }} accessibilityLabel="Retirer ce média"><Icon name="close" size={16} color="#FFFFFF" /></TouchableOpacity>}</View>;
 }
 

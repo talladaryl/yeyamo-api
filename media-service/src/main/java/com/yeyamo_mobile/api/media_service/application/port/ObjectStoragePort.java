@@ -30,6 +30,22 @@ public interface ObjectStoragePort{
  default Optional<URI> presignedReadUrl(String key,Duration ttl,String contentType){return Optional.empty();}
 
  /**
+  * Adresse publique STABLE d'un objet, sans signature ni expiration (C3 M3.1).
+  *
+  * <p>Un objet du seau public n'a pas besoin d'etre signe : il est lisible par
+  * son adresse. Signer quand meme a un cout reel -- l'adresse signee expire au
+  * bout de {@code media.delivery.presigned-ttl}, et un lecteur video qui rejoue
+  * la sienne apres l'expiration recoit un refus de R2. C'est le « HTTP 401:
+  * Unauthorized » sur {@code /api/v1/media/{id}/content} que Daryl a mesure,
+  * suivi d'un ecran noir : l'erreur ne venait pas de YeYamo mais de R2.</p>
+  *
+  * <p>Vide quand le magasin ne publie rien (disque local), quand l'objet est
+  * dans le seau prive, ou quand {@code R2_PUBLIC_BASE_URL} n'est pas renseignee.
+  * L'appelant retombe alors sur l'adresse signee, comme avant.</p>
+  */
+ default Optional<URI> publicReadUrl(String key){return Optional.empty();}
+
+ /**
   * Whether an object is actually present under {@code key}, without reading its
   * content.
   *

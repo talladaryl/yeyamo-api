@@ -91,6 +91,29 @@ public class R2StorageAdapter {
    throw unavailable(exception);
   }catch(SdkException exception){throw unavailable(exception);}
  }
+ /**
+  * L'adresse publique d'un objet du seau public (C3 M3.1).
+  *
+  * <p>{@code r2.public-base-url} etait declaree depuis le debut et n'etait lue
+  * par personne : toute lecture passait par une adresse signee, y compris pour
+  * une video publique. Vide pour le seau prive -- une piece d'identite ne doit
+  * jamais avoir d'adresse stable -- et vide si la variable n'est pas renseignee,
+  * auquel cas l'appelant garde l'adresse signee.</p>
+  */
+ public java.util.Optional<java.net.URI> publicReadUrl(String key){
+  String base=properties.getPublicBaseUrl();
+  if(base==null||base.isBlank())return java.util.Optional.empty();
+  if(key==null||!key.startsWith("public/"))return java.util.Optional.empty();
+  String objectKey=key.substring("public/".length());
+  if(objectKey.isBlank())return java.util.Optional.empty();
+  try{
+   return java.util.Optional.of(java.net.URI.create(
+     base.endsWith("/")?base+objectKey:base+"/"+objectKey));
+  }catch(IllegalArgumentException malformed){
+   log.warn("R2 public base URL is not a usable address");
+   return java.util.Optional.empty();
+  }
+ }
  private BucketObject bucketObject(String key){
   if(key==null||key.isBlank())throw new MediaException("INVALID_STORAGE_KEY","Media storage key is required");
   if(key.startsWith("public/"))return new BucketObject(properties.getPublicBucketName(),key.substring("public/".length()));

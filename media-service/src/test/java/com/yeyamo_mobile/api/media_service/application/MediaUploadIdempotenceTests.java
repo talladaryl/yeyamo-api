@@ -218,9 +218,16 @@ class MediaUploadIdempotenceTests {
                     .findFirst();
         }
         public List<MediaAsset> findWithFailedThumbnail(MediaType type, int limit) {
+            return stranded(type, ThumbnailStatus.FAILED, limit);
+        }
+        /** C3 M2.5. Les medias restes en PENDING, que le rattrapage reprend aussi. */
+        public List<MediaAsset> findWithPendingThumbnail(MediaType type, int limit) {
+            return stranded(type, ThumbnailStatus.PENDING, limit);
+        }
+        private List<MediaAsset> stranded(MediaType type, ThumbnailStatus thumbnail, int limit) {
             return data.values().stream()
                     .filter(m -> m.getType() == type)
-                    .filter(m -> m.getThumbnailStatus() == ThumbnailStatus.FAILED)
+                    .filter(m -> m.getThumbnailStatus() == thumbnail)
                     .filter(m -> m.getStatus() == MediaStatus.READY)
                     .limit(Math.max(1, limit)).toList();
         }

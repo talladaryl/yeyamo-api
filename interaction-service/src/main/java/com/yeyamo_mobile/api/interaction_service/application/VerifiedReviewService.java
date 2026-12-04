@@ -3,6 +3,7 @@ package com.yeyamo_mobile.api.interaction_service.application;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -144,11 +145,28 @@ public class VerifiedReviewService {
         return reviews.findByTargetTypeAndPlaceIdAndStatusOrderByCreatedAtDesc(type.name(), targetId, "ACTIVE", bounded);
     }
 
+    /**
+     * Le nombre et la moyenne des avis d'une cible (C3 M5).
+     *
+     * <p>Une cible SANS avis rend {@code 200} avec {@code count=0} et
+     * {@code average=null}. C'est le cas normal d'un evenement neuf, et la page de
+     * l'evenement interroge cette route a chaque ouverture : elle ne doit jamais
+     * repondre 500.</p>
+     *
+     * <p>Chaque forme que la couche de persistance peut rendre est traitee :
+     * aucune ligne, une ligne tronquee, une moyenne nulle. La moyenne EST nulle
+     * quand il n'y a aucun avis -- {@code avg()} de zero ligne vaut {@code null} en
+     * SQL -- et c'est bien ce que le contrat demande de rendre, plutot qu'un zero
+     * qui se lirait comme « note de 0 sur 5 ».</p>
+     */
     @Transactional(readOnly = true)
     public ReviewAggregateResponse aggregate(ReviewTargetType type, UUID targetId) {
-        Object[] values = reviews.aggregateActive(type.name(), targetId);
-        long count = values == null || values.length == 0 || values[0] == null ? 0L : ((Number) values[0]).longValue();
-        Double average = values == null || values.length < 2 || values[1] == null ? null : ((Number) values[1]).doubleValue();
+        List<Object[]> rows = reviews.aggregateActive(type.name(), targetId);
+        Object[] values = rows == null || rows.isEmpty() ? null : rows.get(0);
+        long count = values == null || values.length == 0 || !(values[0] instanceof Number total)
+                ? 0L : total.longValue();
+        Double average = values == null || values.length < 2 || !(values[1] instanceof Number mean)
+                ? null : mean.doubleValue();
         return new ReviewAggregateResponse(count, average);
     }
 

@@ -12,12 +12,13 @@ class FeedGatewayContractTest {
 
     @Test
     void routesBothPersonalizedAndPublicFeedToFeedService() throws IOException {
-        String properties = Files.readString(gatewayProperties());
+        // Par IDENTIFIANT, et non par index : l'index est une position dans un
+        // fichier, pas un contrat. Voir GatewayRoutesFixture.
+        var feed = GatewayRoutesFixture.route("feed-service");
 
-        assertThat(properties)
-                .contains("routes[12].id=feed-service")
-                .contains("routes[12].uri=lb://feed-service")
-                .contains("Path=/api/v1/feed/**,/api/v1/feed,/api/v1/public/feed/**,/api/v1/public/feed");
+        assertThat(feed).containsEntry("uri", "lb://feed-service");
+        assertThat(feed.get("predicates[0]"))
+                .isEqualTo("Path=/api/v1/feed/**,/api/v1/feed,/api/v1/public/feed/**,/api/v1/public/feed");
     }
 
     private Path gatewayProperties() {

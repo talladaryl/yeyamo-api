@@ -22,5 +22,22 @@ public class GlobalExceptionHandler{
   */
  @ExceptionHandler({MissingServletRequestParameterException.class,MethodArgumentTypeMismatchException.class})ResponseEntity<Map<String,Object>> parameter(Exception e){String name=e instanceof MissingServletRequestParameterException m?m.getParameterName():((MethodArgumentTypeMismatchException)e).getName();return body(HttpStatus.BAD_REQUEST,"INVALID_PARAMETER","Invalid request parameter: "+name);}
  @ExceptionHandler(MissingRequestHeaderException.class)ResponseEntity<Map<String,Object>> header(MissingRequestHeaderException e){return body(HttpStatus.BAD_REQUEST,"MISSING_HEADER","Missing request header: "+e.getHeaderName());}
+ /**
+  * Un service en aval injoignable ou trop lent (C3 M5).
+  *
+  * <p>Sortait en {@code 500} nu, dont le corps RFC 7807 ne porte que
+  * {@code "title": "Internal Server Error"} : le mobile n'avait que « Une erreur
+  * est survenue » a montrer, et rien ne disait que reessayer avait un sens.</p>
+  *
+  * <p>Ce n'est pas un masquage. Le statut reste un echec, la cause est journalisee
+  * en entier cote serveur, et {@code UPSTREAM_UNAVAILABLE} la nomme. Quand elle
+  * vient d'un delai depasse, la cause reelle est la charge de la machine -- traitee
+  * en C3 I0 -- et ce code-ci ne fait que la rendre lisible au client.</p>
+  */
+ @ExceptionHandler(org.springframework.web.client.RestClientException.class)
+ ResponseEntity<Map<String,Object>> upstream(org.springframework.web.client.RestClientException e){
+  LOG.warn("event=CONTENT_UPSTREAM_UNAVAILABLE cause={}",e.getMessage());
+  return body(HttpStatus.SERVICE_UNAVAILABLE,"UPSTREAM_UNAVAILABLE","Un service nécessaire est momentanément indisponible");}
+ private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
  private ResponseEntity<Map<String,Object>> body(HttpStatus s,String c,String m){return ResponseEntity.status(s).body(Map.of("code",c,"message",m,"timestamp",Instant.now().toString()));}
 }

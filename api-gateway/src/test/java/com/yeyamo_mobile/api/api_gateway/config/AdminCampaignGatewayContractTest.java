@@ -15,12 +15,17 @@ import org.springframework.security.oauth2.jwt.Jwt;
 class AdminCampaignGatewayContractTest {
     @Test
     void campaignAdminRouteIsMoreSpecificAndPrioritized() throws IOException {
-        String properties = Files.readString(gatewayProperties());
-        assertThat(properties).contains("routes[25].id=campaign-service");
-        assertThat(properties).contains("routes[25].order=-100");
-        assertThat(properties).contains("Path=/api/v1/campaigns/**,/api/v1/admin/campaigns/**");
-        assertThat(properties.indexOf("routes[4].id=admin-service"))
-                .isLessThan(properties.indexOf("routes[25].id=campaign-service"));
+        var campaign = GatewayRoutesFixture.route("campaign-service");
+        assertThat(campaign).containsEntry("order", "-100");
+        assertThat(campaign.get("predicates[0]"))
+                .startsWith("Path=/api/v1/campaigns/**,/api/v1/admin/campaigns/**");
+        // Ici l'ordre de DECLARATION est bien le contrat : la Gateway Server MVC
+        // arbitre par l'index, et la route specifique doit venir avant la
+        // generale. L'assertion porte donc sur les index, mais ils sont RESOLUS
+        // depuis les identifiants au lieu d'etre ecrits en dur.
+        assertThat(GatewayRoutesFixture.indexOf("campaign-service"))
+                .as("la route des campagnes doit preceder la route generale /admin/**")
+                .isLessThan(GatewayRoutesFixture.indexOf("admin-service"));
     }
 
     @Test
@@ -40,20 +45,25 @@ class AdminCampaignGatewayContractTest {
 
     @Test
     void platformUsersRouteTargetsAuthBeforeGenericAdmin() throws IOException {
-        String properties = Files.readString(gatewayProperties());
-        assertThat(properties).contains("routes[28].id=auth-service-admin-platform-users");
-        assertThat(properties).contains("routes[28].order=-110");
-        assertThat(properties).contains("Path=/api/v1/admin/platform-users/**,/api/v1/admin/platform-users");
-        assertThat(properties).contains("routes[28].uri=lb://auth-service");
+        var platformUsers = GatewayRoutesFixture.route("auth-service-admin-platform-users");
+        assertThat(platformUsers)
+                .containsEntry("order", "-110")
+                .containsEntry("uri", "lb://auth-service")
+                .containsEntry("predicates[0]",
+                        "Path=/api/v1/admin/platform-users/**,/api/v1/admin/platform-users");
+        assertThat(GatewayRoutesFixture.indexOf("auth-service-admin-platform-users"))
+                .isLessThan(GatewayRoutesFixture.indexOf("admin-service"));
     }
 
     @Test
     void xpLedgerRouteTargetsGamificationBeforeGenericAdmin() throws IOException {
-        String properties = Files.readString(gatewayProperties());
-        assertThat(properties).contains("routes[15].id=gamification-service");
-        assertThat(properties).contains("routes[15].order=-100");
-        assertThat(properties).contains("/api/v1/admin/gamification/**");
-        assertThat(properties).contains("routes[15].uri=lb://gamification-service");
+        var gamification = GatewayRoutesFixture.route("gamification-service");
+        assertThat(gamification)
+                .containsEntry("order", "-100")
+                .containsEntry("uri", "lb://gamification-service");
+        assertThat(gamification.get("predicates[0]")).contains("/api/v1/admin/gamification/**");
+        assertThat(GatewayRoutesFixture.indexOf("gamification-service"))
+                .isLessThan(GatewayRoutesFixture.indexOf("admin-service"));
     }
 
     private Path gatewayProperties() {

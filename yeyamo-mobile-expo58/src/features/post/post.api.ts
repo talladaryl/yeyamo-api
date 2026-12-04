@@ -25,11 +25,14 @@ export class PostPublicationError extends Error {
 }
 
 export const postApi = {
-  uploadMedia: async (formData: FormData, onProgress?: (ratio: number) => void): Promise<{ data: UploadedMedia }> => {
+  // C3 M2.2. `timeoutMs` vient de l'appelant parce que lui seul connait la taille
+  // du fichier : la FormData ne la porte pas, et son contexte de trace n'en garde
+  // qu'un intervalle, volontairement.
+  uploadMedia: async (formData: FormData, onProgress?: (ratio: number) => void, timeoutMs?: number): Promise<{ data: UploadedMedia }> => {
     // React Native must generate the multipart boundary itself. Supplying a
     // bare multipart Content-Type makes valid Expo assets unreadable by the
     // server on some Android/iOS transports.
-    const media = await uploadMediaFormData(formData, '/media', onProgress) as BackendMedia;
+    const media = await uploadMediaFormData(formData, '/media', onProgress, timeoutMs) as BackendMedia;
     return {
       data: {
         id: media.id,

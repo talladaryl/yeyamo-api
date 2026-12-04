@@ -12,6 +12,9 @@ import com.yeyamo_mobile.api.recommendation_service.domain.*;
 @Service
 public class RecommendationQueryService {
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(RecommendationQueryService.class);
+
     private final RecommendationProjectionPort projections;
     private final RecommendationCachePort cache;
     private final RecommendationOutboxPort outbox;
@@ -82,9 +85,22 @@ public class RecommendationQueryService {
                 Instant.now());
 
         cache.put(user, context, page, size, result);
-        outbox.append("recommendation.generated", user, correlation,
-                Map.of("userId", user, "count", result.items().size(),
-                       "page", page, "scoringVersion", 2));
+        // C3 I0.3. L'evenement sortant est de la telemetrie, pas un fait metier :
+        // personne ne le lit pour decider quoi que ce soit, et `RecommendationPage`
+        // est complete sans lui. Or `JpaRecommendationOutboxAdapter.append` reemballe
+        // toute defaillance en `IllegalStateException`, et aucun gestionnaire ne la
+        // rattrape -- une insertion refusee (pool de connexions epuise, base en
+        // bascule) transformait donc une lecture reussie en 500. Le defaut est ici,
+        // pas dans l'adaptateur : c'est l'appelant qui sait que cet appel est
+        // accessoire. L'echec est trace, jamais avale en silence.
+        try {
+            outbox.append("recommendation.generated", user, correlation,
+                    Map.of("userId", user, "count", result.items().size(),
+                           "page", page, "scoringVersion", 2));
+        } catch (RuntimeException failure) {
+            log.warn("recommendation_outbox_append_failed user={} page={} cause={}",
+                    user, page, failure.getMessage());
+        }
         return result;
     }
 

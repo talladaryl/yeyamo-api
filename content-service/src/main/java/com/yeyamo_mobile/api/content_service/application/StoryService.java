@@ -204,11 +204,37 @@ public class StoryService {
         view.setStoryId(storyId);
         view.setViewerId(viewerId);
         view.setViewedAt(Instant.now());
-        viewRepository.save(view);
+        try {
+            viewRepository.save(view);
+        } catch (org.springframework.dao.DataIntegrityViolationException alreadyViewed) {
+            // C3 M5. Deux vues simultanees de la MEME story par la MEME personne.
+            //
+            // Le `existsById` ci-dessus ne protege de rien entre deux requetes
+            // concurrentes, et le mobile en envoie bien deux : l'anneau de story
+            // declenche l'enregistrement a l'ouverture et le lecteur le refait a la
+            // premiere image. La seconde heurtait la cle primaire composite et
+            // sortait en 500, alors que cette route PROMET d'etre idempotente.
+            //
+            // Ce n'est pas un masquage : la vue est deja enregistree, donc le
+            // resultat voulu est atteint. Le cas est trace, et aucun autre echec
+            // d'integrite n'emprunte ce chemin -- la cle primaire est la seule
+            // contrainte de `story_views`.
+            log.info("event=STORY_VIEW_ALREADY_RECORDED storyId={} reason=concurrent-insert", storyId);
+            return;
+        }
 
-        // Événement Kafka
-        outbox.append("content.story.viewed", storyId.toString(), viewerId, correlationId,
-                java.util.Map.of("storyId", storyId.toString(), "viewerId", viewerId, "authorId", story.getAuthorId()));
+        // Événement Kafka.
+        //
+        // C3 M5. Un evenement sortant qui echoue ne doit pas annuler la vue : elle
+        // est deja en base, et c'est elle que la personne a demandee. Sans ce
+        // garde-fou, une boite d'envoi indisponible transformait une vue reussie en
+        // 500 -- et le lecteur de stories le refaisait a chaque image.
+        try {
+            outbox.append("content.story.viewed", storyId.toString(), viewerId, correlationId,
+                    java.util.Map.of("storyId", storyId.toString(), "viewerId", viewerId, "authorId", story.getAuthorId()));
+        } catch (RuntimeException failure) {
+            log.warn("event=STORY_VIEW_OUTBOX_FAILED storyId={} cause={}", storyId, failure.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)

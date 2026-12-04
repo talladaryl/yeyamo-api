@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -10,6 +10,8 @@ import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media
 import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoImageFilterEditor } from '@/components/media/YeyamoImageFilterEditor';
 import { isVideoAsset, toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
+import { VideoLimitError, compressVideoForUpload } from '@/features/media/video-compression';
+import { mediaUploadTimeoutMs } from '@/features/media/media.api';
 import { useUploadMedia } from '@/features/post/usePost';
 import { useCreateStory } from '@/features/story/useStory';
 import type { StoryCaptionFont, StoryCaptionStyle } from '@/features/story/types';
@@ -51,9 +53,29 @@ export default function CreateStoryScreen() {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [uploadedMediaId, setUploadedMediaId] = useState<string | null>(null);
   const [submissionKey, setSubmissionKey] = useState<string | null>(null);
+  /** C3 M2.1. `true` pendant la compression locale, avant tout transfert. */
+  const [preparing, setPreparing] = useState(false);
+  /** La progression, de 0 a 1 : compression puis envoi. */
+  const [progress, setProgress] = useState(0);
+  /**
+   * La video deja compressee (C3 M2.3).
+   *
+   * <p>Une reference : un nouvel essai doit reprendre le MEME fichier
+   * immediatement, sans attendre un rendu et sans refaire la compression.</p>
+   */
+  const compressed = useRef<PickedMediaAsset | null>(null);
   const uploadMedia = useUploadMedia();
   const createStory = useCreateStory();
-  const pending = uploadMedia.isPending || createStory.isPending;
+  // C3 M2.3. `preparing` compte : pendant la compression, ni l'envoi ni la
+  // creation ne sont « pending », et le bouton restait donc actionnable -- deux
+  // appuis auraient lance deux compressions de la meme video.
+  const pending = preparing || uploadMedia.isPending || createStory.isPending;
+  /** Le libelle du bouton : la phase, puis son avancement. */
+  const pendingLabel = preparing
+    ? `Préparation de la vidéo… ${Math.round(progress * 100)} %`
+    : uploadMedia.isPending
+      ? `Envoi… ${Math.round(progress * 100)} %`
+      : 'Publication...';
   const videoDuration = useMemo(() => videoDurationSeconds(asset), [asset]);
   const effectiveDuration = videoDuration ?? duration;
 
@@ -103,12 +125,36 @@ export default function CreateStoryScreen() {
     let mediaId = uploadedMediaId;
     if (!mediaId) {
       try {
-        const uploaded = await uploadMedia.mutateAsync({ formData: await toMediaFormData(asset, 'story', 0) });
+        // C3 M2.1. Une story video passe par la meme compression que la
+        // publication : 720p, son conserve, et les memes deux limites.
+        // `compressed` garde le fichier produit, pour qu'un nouvel essai
+        // n'ait pas a le refaire.
+        if (!compressed.current && isVideoAsset(asset)) {
+          setPreparing(true);
+          try {
+            compressed.current = await compressVideoForUpload(asset, {
+              flow: 'story',
+              onProgress: setProgress,
+            });
+          } finally {
+            setPreparing(false);
+          }
+        }
+        const prepared = compressed.current ?? asset;
+        setProgress(0);
+        const uploaded = await uploadMedia.mutateAsync({
+          formData: await toMediaFormData(prepared, 'story', 0),
+          onProgress: setProgress,
+          timeoutMs: mediaUploadTimeoutMs(prepared.fileSize ?? asset.fileSize),
+        });
         mediaId = String(uploaded.data.id);
         setUploadedMediaId(mediaId);
         traceStoryRuntime('STORY_MEDIA_READY', { flow: 'story', mediaId });
       } catch (caught) {
-        setError(`Le média n’a pas pu être envoyé. ${getUserMessage(caught)}`);
+        // Une limite franchie porte deja son message : la reessayer ne changerait rien.
+        setError(caught instanceof VideoLimitError
+          ? caught.message
+          : `Le média n’a pas pu être envoyé. ${getUserMessage(caught)}`);
         return;
       }
     }
@@ -172,7 +218,7 @@ export default function CreateStoryScreen() {
           </ScrollView>
         </View>
         {keyboardVisible ? <TouchableOpacity onPress={Keyboard.dismiss} className="self-end rounded-full bg-black/60 px-3 py-2" accessibilityRole="button" accessibilityLabel="Fermer le clavier"><Text className="text-xs font-bold text-white">Fermer le clavier</Text></TouchableOpacity> : null}
-        <TouchableOpacity onPress={() => void publish()} disabled={pending} className="items-center rounded-full bg-[#EF4444] px-5 py-4" style={{ opacity: pending ? 0.65 : 1 }} accessibilityRole="button"><Text className="font-bold text-white">{pending ? 'Publication...' : 'Publier dans ma story'}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => void publish()} disabled={pending} className="items-center rounded-full bg-[#EF4444] px-5 py-4" style={{ opacity: pending ? 0.65 : 1 }} accessibilityRole="button"><Text className="font-bold text-white">{pending ? pendingLabel : 'Publier dans ma story'}</Text></TouchableOpacity>
       </SafeAreaView> : null}
 
       {editingAsset ? <YeyamoImageFilterEditor asset={editingAsset} onCancel={() => setEditingAsset(null)} onConfirm={(filtered) => { setAsset(filtered); setEditingAsset(null); }} /> : null}

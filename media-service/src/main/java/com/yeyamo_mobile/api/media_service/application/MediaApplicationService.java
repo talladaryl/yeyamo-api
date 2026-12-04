@@ -1,5 +1,5 @@
 package com.yeyamo_mobile.api.media_service.application;
-import java.io.*;import java.nio.charset.StandardCharsets;import java.security.*;import java.time.*;import java.util.*;
+import java.io.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.security.*;import java.time.*;import java.util.*;
 import org.slf4j.Logger;import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
 import com.yeyamo_mobile.api.media_service.application.port.*;import com.yeyamo_mobile.api.media_service.application.thumbnail.ThumbnailStrategy;
@@ -109,9 +109,38 @@ public class MediaApplicationService{
    MediaUsageType usageType,boolean isArtisan,
    String copyrightOwner,String licenseType,String usagePermission,
    Boolean attributionRequired,ConsentStatus consentStatus,String consentRecordId){
+  return uploadPayloadWithOutcome(ownerId,filename,contentType,MediaPayload.of(bytes),altText,aggregateType,
+   aggregateId,correlationId,usageType,isArtisan,copyrightOwner,licenseType,usagePermission,
+   attributionRequired,consentStatus,consentRecordId);}
+
+ /**
+  * Le meme envoi, depuis une source d'octets quelconque (C3 M2.4).
+  *
+  * <p>Un seul chemin pour les deux provenances : la version a {@code byte[]}
+  * ci-dessus delegue ici, de sorte que l'idempotence, le quota, la boite d'envoi
+  * et les codes d'erreur ne puissent pas diverger entre une image et une video.
+  * Ce qui change, c'est que les octets ne traversent plus le tas : ils sont lus
+  * en flux vers R2 depuis le fichier temporaire du conteneur.</p>
+  *
+  * <p>Le contrat de l'API est inchange, empreinte comprise : {@code sha256}
+  * calcule la meme valeur en flux qu'en memoire, donc une video deja envoyee
+  * reste deduplique.</p>
+  *
+  * <p>Un NOM distinct, et non une surcharge : {@code byte[]} et {@code MediaPayload}
+  * sont tous deux des types reference, donc un quatrieme argument {@code null}
+  * rendait l'appel ambigu -- ce que les tests existants font.</p>
+  */
+ @Transactional
+ public UploadOutcome uploadPayloadWithOutcome(
+   String ownerId,String filename,String contentType,MediaPayload payload,
+   String altText,String aggregateType,String aggregateId,String correlationId,
+   MediaUsageType usageType,boolean isArtisan,
+   String copyrightOwner,String licenseType,String usagePermission,
+   Boolean attributionRequired,ConsentStatus consentStatus,String consentRecordId){
 
   // 1. Validate MIME + magic bytes
-  MediaType type = policy.validate(contentType, bytes);
+  // Seuls les premiers octets sont lus : treize suffisent a toutes les signatures.
+  MediaType type = policy.validate(contentType, payload.size(), payload.head(MAGIC_BYTES));
 
   // 2. Resolve effective type (PDF → DOCUMENT or CERTIFICATE based on usageType)
   MediaType effectiveType = policy.resolveEffectiveType(type, usageType);
@@ -127,20 +156,21 @@ public class MediaApplicationService{
   // daily ceiling must still be able to reuse one of their own videos in a
   // story. Enforcing the quota first would answer QUOTA_EXCEEDED for a request
   // that stores nothing.
-  String checksum = sha256(bytes);
+  String checksum = sha256(payload);
   String storageVisibility = storageVisibility(effectiveType);
-  UploadOutcome reused = reuseOrRepair(checksum,ownerId,storageVisibility,effectiveType,bytes,contentType,correlationId);
+  UploadOutcome reused = reuseOrRepair(checksum,ownerId,storageVisibility,effectiveType,payload,contentType,correlationId);
   if(reused!=null) return reused;
 
   // 5. Quota check (before any storage)
-  quota.checkAndEnforce(ownerId, isArtisan, effectiveType, usageType, bytes.length);
+  quota.checkAndEnforce(ownerId, isArtisan, effectiveType, usageType, payload.size());
 
   // 6. Audio transcoding (best-effort, non-blocking failure)
-  byte[] finalBytes = bytes;
+  // Seul l'audio passe ici, et seul l'audio lit donc ses octets en entier.
+  MediaPayload finalPayload = payload;
   String finalContentType = contentType;
   if(effectiveType==MediaType.AUDIO && transcoding.isEnabled()){
-   AudioTranscodingService.TranscodeResult result = transcoding.transcode(bytes,contentType);
-   finalBytes = result.bytes();
+   AudioTranscodingService.TranscodeResult result = transcoding.transcode(payload.all(),contentType);
+   finalPayload = MediaPayload.of(result.bytes());
    finalContentType = result.contentType();
    if(result.transcoded()){
     // The row carries the checksum of the bytes actually stored, so the
@@ -148,9 +178,9 @@ public class MediaApplicationService{
     // the first lookup used the fingerprint of the file as uploaded, which is
     // not what a previous upload of the same source file left in the database.
     // Still before any storage.
-    checksum = sha256(finalBytes);
+    checksum = sha256(finalPayload);
     UploadOutcome reusedTranscoded =
-      reuseOrRepair(checksum,ownerId,storageVisibility,effectiveType,finalBytes,finalContentType,correlationId);
+      reuseOrRepair(checksum,ownerId,storageVisibility,effectiveType,finalPayload,finalContentType,correlationId);
     if(reusedTranscoded!=null) return reusedTranscoded;
    }}
 
@@ -160,16 +190,22 @@ public class MediaApplicationService{
   String stored = null, thumbKey = null;
 
   try{
-   stored = storage.store(originalKey,new ByteArrayInputStream(finalBytes),finalBytes.length,finalContentType);
+   // Le flux part du fichier temporaire pour une video : aucun tableau de la
+   // taille du fichier n'est alloue ici.
+   try(InputStream content = finalPayload.open()){
+    stored = storage.store(originalKey,content,finalPayload.size(),finalContentType);
+   }catch(IOException streamFailure){
+    throw new UncheckedIOException(streamFailure);
+   }
 
    // 8. Create domain asset with effective type
    MediaAsset media;
    if(usageType!=null||copyrightOwner!=null||consentStatus!=null){
     media = MediaAsset.createWithUsage(ownerId,effectiveType,usageType,safeFilename,finalContentType,
-     finalBytes.length,checksum,stored,altText,aggregateType,aggregateId,
+     finalPayload.size(),checksum,stored,altText,aggregateType,aggregateId,
      copyrightOwner,licenseType,usagePermission,attributionRequired,consentStatus,consentRecordId);
    } else {
-    media = MediaAsset.create(ownerId,effectiveType,safeFilename,finalContentType,finalBytes.length,checksum,stored,altText,aggregateType,aggregateId);
+    media = MediaAsset.create(ownerId,effectiveType,safeFilename,finalContentType,finalPayload.size(),checksum,stored,altText,aggregateType,aggregateId);
    }
 
    // 9. Set audio duration placeholder (duration extraction requires ffprobe; deferred to async pipeline)
@@ -198,7 +234,8 @@ public class MediaApplicationService{
    } else {
     try{
      ThumbnailStrategy strategy = thumbnails.stream().filter(t->t.supports(effectiveType)).findFirst().orElseThrow();
-     ThumbnailStrategy.Thumbnail thumb = strategy.generate(finalBytes,finalContentType);
+     // Une video ne passe pas ici : sa vignette est differee (voir deferThumbnail).
+     ThumbnailStrategy.Thumbnail thumb = strategy.generate(finalPayload.all(),finalContentType);
      thumbKey = key(storageVisibility,"thumbnails",media.getId()+".jpg");
      storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
      media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
@@ -215,7 +252,7 @@ public class MediaApplicationService{
    outbox.append(eventType,media,correlationId,ownerId);
 
    // 11. Record quota after successful upload
-   quota.recordUpload(ownerId,effectiveType,finalBytes.length);
+   quota.recordUpload(ownerId,effectiveType,finalPayload.size());
 
    // 12. La vignette differee, APRES la validation de la transaction : un fil
    //     lance avant verrait une ligne qui n'existe pas encore pour lui.
@@ -227,7 +264,7 @@ public class MediaApplicationService{
    if(thumbKey!=null)safeDelete(thumbKey);
    if(stored!=null)safeDelete(stored);
    outbox.append("media.rejected",
-    MediaAsset.create(ownerId,type,safeFilename,contentType,bytes.length,checksum,"rejected",altText,aggregateType,aggregateId),
+    MediaAsset.create(ownerId,type,safeFilename,contentType,payload.size(),checksum,"rejected",altText,aggregateType,aggregateId),
     correlationId,ownerId);
    throw failure;
   }
@@ -252,7 +289,7 @@ public class MediaApplicationService{
   * created, and the owner is not charged twice for one file.</p>
   */
  private UploadOutcome reuseOrRepair(String checksum,String ownerId,String storageVisibility,
-   MediaType effectiveType,byte[] bytes,String contentType,String correlationId){
+   MediaType effectiveType,MediaPayload payload,String contentType,String correlationId){
   MediaAsset existing=repository.findActiveByChecksumAndOwnerId(checksum,ownerId).orElse(null);
   if(existing==null) return null;
 
@@ -273,12 +310,16 @@ public class MediaApplicationService{
   // is the repair: rewrite at the original key so every URL already handed out
   // keeps working.
   log.warn("event=MEDIA_CONTENT_REPAIRED mediaId={}",existing.getId());
-  storage.overwrite(existing.getStorageKey(),new ByteArrayInputStream(bytes),bytes.length,contentType);
+  try(InputStream content=payload.open()){
+   storage.overwrite(existing.getStorageKey(),content,payload.size(),contentType);
+  }catch(IOException streamFailure){
+   throw new UncheckedIOException(streamFailure);
+  }
 
   String thumbKey=null;
   try{
    ThumbnailStrategy strategy=thumbnails.stream().filter(t->t.supports(effectiveType)).findFirst().orElseThrow();
-   ThumbnailStrategy.Thumbnail thumb=strategy.generate(bytes,contentType);
+   ThumbnailStrategy.Thumbnail thumb=strategy.generate(payload.all(),contentType);
    thumbKey=existing.getThumbnailKey()!=null
      ? existing.getThumbnailKey()
      : key(storageVisibility,"thumbnails",existing.getId()+".jpg");
@@ -332,6 +373,10 @@ public class MediaApplicationService{
  /** Repositionable resource for a key, when the configured store offers one. */
  public Optional<org.springframework.core.io.Resource> seekable(String storageKey){
   return storage.seekableResource(storageKey);}
+
+ /** Adresse publique stable d'une cle, quand le magasin en publie une (C3 M3.1). */
+ public Optional<java.net.URI> publicRead(String storageKey){
+  return storage.publicReadUrl(storageKey);}
 
  /** Short-lived direct read URL for a key, when the configured store signs one. */
  public Optional<java.net.URI> presignedRead(String storageKey,java.time.Duration ttl,String contentType){
@@ -414,28 +459,67 @@ public class MediaApplicationService{
   MediaAsset media=repository.findById(id).orElse(null);
   if(media==null||media.getStorageKey()==null)return ThumbnailRetryOutcome.CONTENT_MISSING;
 
-  byte[] original;
-  try(InputStream content=storage.open(media.getStorageKey()).content()){
-   original=content.readAllBytes();
-  }catch(Exception absent){
-   return ThumbnailRetryOutcome.CONTENT_MISSING;
-  }
-  if(original.length==0)return ThumbnailRetryOutcome.CONTENT_MISSING;
-
-  String thumbKey=null;
+  // C3 M2.5. L'original descend sur le DISQUE, pas dans le tas.
+  //
+  // Avant : `content.readAllBytes()` allouait un tableau de la taille de la
+  // video -- 45 Mio pour celle du test de Daryl -- que `VideoThumbnailStrategy`
+  // reecrivait aussitot dans un fichier temporaire pour appeler ffmpeg. Deux
+  // copies, pour un pic de tas que `-Xmx384m` ne pouvait pas absorber ; et comme
+  // `-XX:+ExitOnOutOfMemoryError` tue la JVM, la tache differee mourait avec
+  // elle. Le media restait alors en PENDING pour toujours, ce qui est exactement
+  // ce que Daryl a observe -- 503 sur les images pendant une vingtaine de
+  // secondes juste apres l'envoi, le temps que le conteneur redemarre.
+  Path original;
   try{
-   ThumbnailStrategy strategy=thumbnails.stream().filter(t->t.supports(media.getType())).findFirst().orElseThrow();
-   ThumbnailStrategy.Thumbnail thumb=strategy.generate(original,media.getContentType());
-   thumbKey=key(storageVisibility(media.getType()),"thumbnails",media.getId()+".jpg");
-   storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
-   media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
-   repository.save(media);
-   return ThumbnailRetryOutcome.REGENERATED;
-  }catch(RuntimeException failure){
-   safeDelete(thumbKey);
+   original=Files.createTempFile("yeyamo-original-",".bin");
+  }catch(IOException unavailable){
+   log.warn("event=MEDIA_THUMBNAIL_TEMP_UNAVAILABLE mediaId={} reason={}",id,unavailable.getMessage());
+   return ThumbnailRetryOutcome.FAILED;
+  }
+  try{
+   try(InputStream content=storage.open(media.getStorageKey()).content()){
+    Files.copy(content,original,StandardCopyOption.REPLACE_EXISTING);
+   }catch(Exception absent){
+    return ThumbnailRetryOutcome.CONTENT_MISSING;
+   }
+   if(Files.size(original)==0L)return ThumbnailRetryOutcome.CONTENT_MISSING;
+
+   String thumbKey=null;
+   try{
+    ThumbnailStrategy strategy=thumbnails.stream().filter(t->t.supports(media.getType())).findFirst().orElseThrow();
+    ThumbnailStrategy.Thumbnail thumb=strategy.generate(original,media.getContentType());
+    thumbKey=key(storageVisibility(media.getType()),"thumbnails",media.getId()+".jpg");
+    storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+    media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
+    repository.save(media);
+    return ThumbnailRetryOutcome.REGENERATED;
+   }catch(RuntimeException failure){
+    safeDelete(thumbKey);
+    log.warn("Thumbnail retry failed for media {}: {}",id,failure.getMessage());
+    return ThumbnailRetryOutcome.FAILED;
+   }
+  }catch(IOException failure){
    log.warn("Thumbnail retry failed for media {}: {}",id,failure.getMessage());
    return ThumbnailRetryOutcome.FAILED;
+  }finally{
+   try{Files.deleteIfExists(original);}catch(IOException ignored){
+    log.warn("event=MEDIA_THUMBNAIL_TEMP_CLEANUP_FAILED path={}",original);
+   }
   }}
+
+ /**
+  * Les videos dont la vignette est restee en chemin (C3 M2.5).
+  *
+  * <p>{@link #withFailedThumbnail} ne voit que {@code FAILED}. Or une video peut
+  * rester en {@code PENDING} indefiniment : la tache differee ne tourne qu'une
+  * fois, en memoire, et si le conteneur meurt entre la validation de la
+  * transaction et la fin d'ffmpeg -- ce qui arrivait, voir {@link #retryThumbnail}
+  * -- plus personne ne la reprend. Ces lignes-la etaient donc abandonnees, et
+  * c'est ce que Daryl a vu : {@code thumbnailStatus PENDING} qui ne bouge plus.</p>
+  */
+ @Transactional(readOnly=true)
+ public List<MediaAsset> withPendingThumbnail(MediaType type,int limit){
+  return repository.findWithPendingThumbnail(type,limit);}
 
  /**
   * Retrieve protected content only when the signed URL token is valid.
@@ -461,5 +545,26 @@ public class MediaApplicationService{
  private String key(String visibility,String prefix,String filename){LocalDate d=LocalDate.now(ZoneOffset.UTC);return visibility+"/"+prefix+"/"+d.getYear()+"/"+String.format("%02d",d.getMonthValue())+"/"+UUID.randomUUID()+"-"+filename;}
  private String safe(String filename){String f=filename==null?"upload":filename.replace("\\","/");f=f.substring(f.lastIndexOf('/')+1).replaceAll("[^a-zA-Z0-9._-]","_");return f.isBlank()?"upload":f.substring(0,Math.min(f.length(),180));}
  private String sha256(byte[] bytes){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
+
+ /** Combien d'octets de tete suffisent a reconnaitre une signature de fichier. */
+ private static final int MAGIC_BYTES=16;
+ /** Taille du tampon de lecture de l'empreinte : constante, quelle que soit la video. */
+ private static final int DIGEST_BUFFER=8192;
+
+ /**
+  * L'empreinte, calculee en flux (C3 M2.4).
+  *
+  * <p>Meme valeur qu'en memoire -- SHA-256 est un calcul par blocs -- donc la
+  * deduplication d'une video deja envoyee continue de fonctionner a l'identique.
+  * La memoire utilisee est celle du tampon, pas celle du fichier.</p>
+  */
+ private String sha256(MediaPayload payload){
+  try(InputStream in=payload.open()){
+   MessageDigest digest=MessageDigest.getInstance("SHA-256");
+   byte[] buffer=new byte[DIGEST_BUFFER];
+   for(int read=in.read(buffer);read>0;read=in.read(buffer)) digest.update(buffer,0,read);
+   return HexFormat.of().formatHex(digest.digest());
+  }catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);
+  }catch(IOException e){throw new UncheckedIOException(e);}}
  private void safeDelete(String key){if(key==null)return;try{storage.delete(key);}catch(RuntimeException ignored){}}
 }

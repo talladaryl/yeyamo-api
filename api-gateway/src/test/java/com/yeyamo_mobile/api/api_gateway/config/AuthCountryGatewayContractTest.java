@@ -12,17 +12,19 @@ class AuthCountryGatewayContractTest {
 
     @Test
     void authAndCountriesUseLoadBalancedCircuitBreakerRoutes() throws IOException {
-        String properties = Files.readString(gatewayProperties());
+        var auth = GatewayRoutesFixture.route("auth-service");
+        var countries = GatewayRoutesFixture.route("country-config-service");
 
-        assertThat(properties)
-                .contains("routes[0].id=auth-service")
-                .contains("routes[0].uri=lb://auth-service")
-                .contains("routes[0].predicates[0]=Path=/api/v1/auth/**")
-                .contains("routes[0].filters[0].args.id=authService")
-                .contains("routes[39].id=country-config-service")
-                .contains("routes[39].uri=lb://country-config-service")
-                .contains("routes[39].predicates[0]=Path=/api/v1/countries/**")
-                .contains("routes[39].filters[0].args.id=countryConfigService");
+        assertThat(auth)
+                .containsEntry("uri", "lb://auth-service")
+                .containsEntry("filters[0].args.id", "authService");
+        assertThat(auth.get("predicates[0]")).startsWith("Path=/api/v1/auth/**");
+        assertThat(countries)
+                .containsEntry("uri", "lb://country-config-service")
+                .containsEntry("filters[0].args.id", "countryConfigService");
+        // Le chemin de tete, non la liste entiere : celle-ci s'est allongee des
+        // zones administratives et des localites.
+        assertThat(countries.get("predicates[0]")).startsWith("Path=/api/v1/countries/**");
     }
 
     private Path gatewayProperties() {

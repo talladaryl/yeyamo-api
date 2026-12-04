@@ -4,6 +4,8 @@ import com.yeyamo_mobile.api.media_service.domain.model.MediaType;
 public interface MediaRepository{MediaAsset save(MediaAsset media);Optional<MediaAsset> findById(UUID id);boolean existsByChecksumAndOwnerId(String checksum,String ownerId);
  /** Media of one type whose thumbnail generation failed, oldest first, capped at {@code limit}. */
  List<MediaAsset> findWithFailedThumbnail(MediaType type,int limit);
+ /** C3 M2.5. Les medias restes en PENDING : leur tache differee n'a jamais abouti. */
+ List<MediaAsset> findWithPendingThumbnail(MediaType type,int limit);
  /**
   * The live media of this owner carrying this checksum, if any.
   *

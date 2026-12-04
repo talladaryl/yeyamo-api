@@ -4,7 +4,9 @@ import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
-import { isVideoAsset, toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
+import { isVideoAsset, shrinkImageForUpload, toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
+import { VideoLimitError, compressVideoForUpload } from '@/features/media/video-compression';
+import { mediaUploadTimeoutMs } from '@/features/media/media.api';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useCreatePost, useUploadMedia } from '@/features/post/usePost';
 import { createIdempotencyKey } from '@/services/api/contracts';
@@ -17,13 +19,24 @@ export default function PartnerPublicationScreen() {
   const { pickFromLibrary, takePhoto } = useYeyamoMediaPicker();
   const [selectedMedia, setSelectedMedia] = useState<PickedMediaAsset[]>([]);
   const uploadedMediaIds = useRef<Record<string, string | number>>({});
+  /** C3 M2.3. Les medias deja prepares, par URI d'origine : un nouvel essai ne recompresse rien. */
+  const preparedMedia = useRef<Record<string, PickedMediaAsset>>({});
+  /** C3 M2.1. `true` pendant la compression locale, avant tout transfert. */
+  const [preparing, setPreparing] = useState(false);
+  /** La progression de la phase en cours, de 0 a 1. */
+  const [progress, setProgress] = useState(0);
   /** La cle d'idempotence de l'appui en cours (R1), reutilisee par ses reprises. */
   const attemptKey = useRef<string | null>(null);
   const [caption, setCaption] = useState('');
   const [pickerError, setPickerError] = useState<string | null>(null);
   const uploadMedia = useUploadMedia();
   const createPost = useCreatePost();
-  const pending = uploadMedia.isPending || createPost.isPending;
+  // `preparing` compte : pendant la compression, aucune mutation n'est en cours,
+  // et « Publier » restait actionnable -- deux appuis, deux compressions.
+  const pending = preparing || uploadMedia.isPending || createPost.isPending;
+  const pendingLabel = preparing
+    ? `Préparation… ${Math.round(progress * 100)} %`
+    : uploadMedia.isPending ? `Envoi… ${Math.round(progress * 100)} %` : 'Envoi…';
   const canPublish = Boolean(caption.trim() || selectedMedia.length) && !pending;
 
   const pickMedia = async (mediaTypes: ('images' | 'videos')[] = ['images']) => {
@@ -52,8 +65,35 @@ export default function PartnerPublicationScreen() {
       const mediaIds: (string | number)[] = [];
       for (const [index, media] of selectedMedia.entries()) {
         const existingId = uploadedMediaIds.current[media.uri];
-        const mediaId = existingId ?? (await uploadMedia.mutateAsync({
-          formData: await toMediaFormData(media, 'partner-publication', index),
+        if (existingId !== undefined) {
+          mediaIds.push(existingId);
+          continue;
+        }
+        // C3 M2.1. Photo reduite a 2048 px, video compressee en 720p. Le resultat
+        // est garde, pour que « Reessayez sans changer votre selection » soit vrai
+        // au pied de la lettre : le meme fichier repart, sans refaire le travail.
+        let prepared = preparedMedia.current[media.uri];
+        if (!prepared) {
+          if (isVideoAsset(media)) {
+            setPreparing(true);
+            try {
+              prepared = await compressVideoForUpload(media, {
+                flow: 'partner-publication',
+                onProgress: setProgress,
+              });
+            } finally {
+              setPreparing(false);
+            }
+          } else {
+            prepared = await shrinkImageForUpload(media, 'partner-publication');
+          }
+          preparedMedia.current[media.uri] = prepared;
+        }
+        setProgress(0);
+        const mediaId = (await uploadMedia.mutateAsync({
+          formData: await toMediaFormData(prepared, 'partner-publication', index),
+          onProgress: setProgress,
+          timeoutMs: mediaUploadTimeoutMs(prepared.fileSize ?? media.fileSize),
         })).data.id;
         uploadedMediaIds.current[media.uri] = mediaId;
         mediaIds.push(mediaId);
@@ -68,7 +108,12 @@ export default function PartnerPublicationScreen() {
       });
       attemptKey.current = null;
       Alert.alert('Publication envoyée', 'Votre publication est maintenant visible dans le Feed.', [{ text: 'OK', onPress: () => router.back() }]);
-    } catch {
+    } catch (error) {
+      // Une limite franchie porte deja son message, et la reessayer ne changerait rien.
+      if (error instanceof VideoLimitError) {
+        Alert.alert('Vidéo refusée', error.message);
+        return;
+      }
       Alert.alert('Publication impossible', 'Le média ou la publication n’a pas pu être envoyé. Réessayez sans changer votre sélection.');
     }
   };
@@ -81,7 +126,7 @@ export default function PartnerPublicationScreen() {
         headerTintColor: colors.text,
         headerTitle: 'Nouvelle publication',
         headerLeft: () => <TouchableOpacity onPress={() => router.back()} className="ml-4" accessibilityLabel="Fermer"><Icon name="close" size={24} color={colors.text} /></TouchableOpacity>,
-        headerRight: () => <TouchableOpacity onPress={() => void handlePublish()} disabled={!canPublish} className="mr-4"><Text className="text-base font-semibold" style={{ color: colors.primary, opacity: canPublish ? 1 : 0.45 }}>{pending ? 'Envoi…' : 'Publier'}</Text></TouchableOpacity>,
+        headerRight: () => <TouchableOpacity onPress={() => void handlePublish()} disabled={!canPublish} className="mr-4"><Text className="text-base font-semibold" style={{ color: colors.primary, opacity: canPublish ? 1 : 0.45 }}>{pending ? pendingLabel : 'Publier'}</Text></TouchableOpacity>,
       }} />
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">

@@ -49,12 +49,30 @@ export async function getMediaAttachment(mediaId: EntityId): Promise<MediaAttach
 }
 
 /** Feed uses one request instead of fetching each card's media metadata. */
+/** La borne de `GET /media/batch` : `MEDIA_BATCH_LIMIT` au-dela de 50 identifiants. */
+const MEDIA_BATCH_SIZE = 50;
+
 export async function getMediaAttachments(mediaIds: EntityId[]): Promise<Map<string, MediaAttachment>> {
-  const ids = [...new Set(mediaIds.map(String).filter(Boolean))].slice(0, 50);
+  const ids = [...new Set(mediaIds.map(String).filter(Boolean))];
   if (!ids.length) return new Map();
-  const query = ids.map((id) => `ids=${encodeURIComponent(id)}`).join('&');
-  const media = await apiGet<BackendMediaMetadata[]>(`/media/batch?${query}`);
-  return new Map(media.map((item) => [String(item.id), mapMediaAttachment(item)]));
+  // C3 M4. Par LOTS, au lieu de tronquer.
+  //
+  // `.slice(0, 50)` jetait silencieusement tout ce qui depassait : un profil de
+  // plus de cinquante medias voyait ses cases suivantes sans vignette, sans
+  // erreur et sans trace. Le serveur borne a 50 par requete
+  // (`MediaController.batchMetadata` -> `MEDIA_BATCH_LIMIT`), pas au total.
+  const batches: string[][] = [];
+  for (let index = 0; index < ids.length; index += MEDIA_BATCH_SIZE) {
+    batches.push(ids.slice(index, index + MEDIA_BATCH_SIZE));
+  }
+  const results = await Promise.allSettled(batches.map((batch) =>
+    apiGet<BackendMediaMetadata[]>(`/media/batch?${batch.map((id) => `ids=${encodeURIComponent(id)}`).join('&')}`)));
+  const resolved = new Map<string, MediaAttachment>();
+  results.forEach((result) => {
+    if (result.status !== 'fulfilled') return;
+    result.value.forEach((item) => resolved.set(String(item.id), mapMediaAttachment(item)));
+  });
+  return resolved;
 }
 
 /** Uploads a real local asset. No optimistic success is returned. */
@@ -87,10 +105,36 @@ export async function uploadMedia(
 /** Ce que le client attend d'un envoi de media. */
 export const MEDIA_UPLOAD_TIMEOUT_MS = 90_000;
 
+/** Les bornes du delai d'un envoi de video (C3 M2.2). */
+export const VIDEO_UPLOAD_TIMEOUT_BASE_MS = 60_000;
+export const VIDEO_UPLOAD_TIMEOUT_PER_MB_MS = 10_000;
+export const VIDEO_UPLOAD_TIMEOUT_MAX_MS = 300_000;
+
+/**
+ * Le delai d'un envoi, calcule sur la taille du fichier (C3 M2.2).
+ *
+ * <p>Les 90 secondes fixes etaient la cause mesuree des trois ECONNABORTED de
+ * Daryl : une video de 45 Mo sur un reseau mobile ne tient pas dedans, quel que
+ * soit l'etat du serveur. 60 secondes de base plus 10 secondes par megaoctet
+ * donnent 510 secondes pour 45 Mo, plafonnees a 300 -- soit 150 kio/s au pire, ce
+ * qu'un reseau mobile utilisable depasse toujours.</p>
+ *
+ * <p>Taille inconnue : on garde les 90 secondes d'avant, et non le plafond. Un
+ * delai de cinq minutes sur une requete qui n'aboutira pas fait attendre pour
+ * rien.</p>
+ */
+export function mediaUploadTimeoutMs(bytes?: number | null): number {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return MEDIA_UPLOAD_TIMEOUT_MS;
+  const megabytes = bytes / (1024 * 1024);
+  const computed = VIDEO_UPLOAD_TIMEOUT_BASE_MS + Math.ceil(megabytes) * VIDEO_UPLOAD_TIMEOUT_PER_MB_MS;
+  return Math.min(VIDEO_UPLOAD_TIMEOUT_MAX_MS, Math.max(MEDIA_UPLOAD_TIMEOUT_MS, computed));
+}
+
 export async function uploadMediaFormData(
   form: FormData,
   endpoint = '/media',
   onProgress?: (ratio: number) => void,
+  timeoutMs?: number,
 ): Promise<MediaUploadResponse> {
   const context = mediaTraceForFormData(form);
   const flow = context?.flow ?? 'generic-media';
@@ -107,7 +151,7 @@ export async function uploadMediaFormData(
     // Do not provide Content-Type: React Native assigns the multipart
     // boundary. The client transform preserves FormData before Axios defaults.
     const { data } = await apiClient.post<MediaUploadResponse>(endpoint, form, {
-      timeout: MEDIA_UPLOAD_TIMEOUT_MS,
+      timeout: timeoutMs ?? MEDIA_UPLOAD_TIMEOUT_MS,
       // La progression du televersement. `total` est absent quand la taille du
       // corps n'est pas connue : on n'invente alors aucun pourcentage.
       onUploadProgress: onProgress

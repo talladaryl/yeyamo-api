@@ -76,7 +76,7 @@ export function usePublishDraft() {
 export function useUploadMedia() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   return useMutation({
-    mutationFn: ({ formData, onProgress }: { formData: FormData; onProgress?: (ratio: number) => void }) =>
+    mutationFn: ({ formData, onProgress, timeoutMs }: { formData: FormData; onProgress?: (ratio: number) => void; timeoutMs?: number }) =>
       isDemo
         ? Promise.resolve({
             data: {
@@ -85,7 +85,7 @@ export function useUploadMedia() {
               type: 'image' as const,
             },
           })
-        : postApi.uploadMedia(formData, onProgress),
+        : postApi.uploadMedia(formData, onProgress, timeoutMs),
   });
 }
 

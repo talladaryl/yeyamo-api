@@ -1,10 +1,11 @@
 package com.yeyamo_mobile.api.media_service.interfaces.rest;
-import java.io.IOException;import java.net.URI;import java.time.Duration;import java.util.*;
+import java.io.IOException;import java.net.URI;import java.nio.file.*;import java.time.Duration;import java.util.*;
 import org.slf4j.Logger;import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;import org.springframework.core.io.Resource;import org.springframework.core.io.support.ResourceRegion;
 import org.springframework.http.*;import org.springframework.security.core.*;import org.springframework.web.bind.annotation.*;import org.springframework.web.multipart.MultipartFile;
 import com.yeyamo_mobile.api.media_service.application.MediaApplicationService;import com.yeyamo_mobile.api.media_service.application.MediaContentPolicy;
+import com.yeyamo_mobile.api.media_service.application.MediaPayload;
 import com.yeyamo_mobile.api.media_service.application.SignedUrlService;
 import com.yeyamo_mobile.api.media_service.application.port.ObjectStoragePort;
 import com.yeyamo_mobile.api.media_service.domain.model.ConsentStatus;
@@ -42,9 +43,53 @@ public class MediaController{
    @RequestHeader(value="X-Correlation-Id",required=false) String correlationId,
    Authentication auth) throws IOException{
   policy.validateDeclaredSize(file.getContentType(),file.getSize());
-  return created(service.uploadWithOutcome(auth.getName(),file.getOriginalFilename(),
-   file.getContentType(),file.getBytes(),altText,aggregateType,aggregateId,correlationId,
-   null,false,null,null,null,null,null,null));}
+  return withPayload(file,payload->created(service.uploadPayloadWithOutcome(auth.getName(),file.getOriginalFilename(),
+   file.getContentType(),payload,altText,aggregateType,aggregateId,correlationId,
+   null,false,null,null,null,null,null,null)));}
+
+ /** Ce que fait l'envoi une fois les octets localises. */
+ @FunctionalInterface private interface PayloadAction{ResponseEntity<MediaResponse> apply(MediaPayload payload);}
+
+ /** Les types dont le contenu passe par un fichier temporaire au lieu du tas. */
+ private static boolean streamedToDisk(String contentType){
+  return contentType!=null&&contentType.toLowerCase(Locale.ROOT).startsWith("video/");}
+
+ /**
+  * Localise les octets de l'envoi, puis nettoie (C3 M2.4).
+  *
+  * <p><strong>Une video passe par le disque.</strong> {@code file.getBytes()}
+  * allouait un tableau de la taille du fichier -- 45 Mio pour la video du test de
+  * Daryl -- avant toute validation, et aux cotes de la copie que le client R2 en
+  * fait ensuite. Avec {@code -Xmx384m}, c'est le conteneur qui se remplit, et
+  * Docker tue alors sans laisser de trace JVM.</p>
+  *
+  * <p>Le fichier temporaire est ecrit dans un REPERTOIRE a lui : {@code transferTo}
+  * refuse une destination qui existe deja, et un repertoire dedie evite aussi
+  * qu'un nom devine par un tiers soit lu entre l'ecriture et la suppression.</p>
+  *
+  * <p>La suppression est dans un {@code finally}, et elle couvre les deux : le
+  * fichier ET son repertoire. Un echec de suppression est journalise, jamais
+  * propage -- l'envoi a reussi, et une erreur de menage ne doit pas l'annuler.</p>
+  *
+  * <p>Les images, l'audio et les documents gardent le chemin en memoire : ils sont
+  * bornes a 10 Mio, et leur vignette comme leur transcodage ont de toute facon
+  * besoin des octets.</p>
+  */
+ private ResponseEntity<MediaResponse> withPayload(MultipartFile file,PayloadAction action) throws IOException{
+  if(!streamedToDisk(file.getContentType())) return action.apply(MediaPayload.of(file.getBytes()));
+  Path directory=Files.createTempDirectory("yeyamo-upload-");
+  Path target=directory.resolve("content.bin");
+  try{
+   file.transferTo(target);
+   return action.apply(MediaPayload.of(target.toFile()));
+  }finally{
+   try{
+    Files.deleteIfExists(target);
+    Files.deleteIfExists(directory);
+   }catch(IOException cleanupFailure){
+    log.warn("event=MEDIA_TEMP_CLEANUP_FAILED path={} reason={}",directory,cleanupFailure.getMessage());
+   }
+  }}
 
  /** {@code 201} for a new media, {@code 200} when an existing one is reused or repaired. */
  private ResponseEntity<MediaResponse> created(MediaApplicationService.UploadOutcome outcome){
@@ -76,11 +121,11 @@ public class MediaController{
   policy.validateDeclaredSize(file.getContentType(),file.getSize());
   boolean isArtisan=auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
    .anyMatch(a->a.equals("ROLE_ARTISAN")||a.equals("ROLE_PARTNER")||a.equals("ROLE_ADMIN"));
-  return created(service.uploadWithOutcome(
-   auth.getName(),file.getOriginalFilename(),file.getContentType(),file.getBytes(),
+  return withPayload(file,payload->created(service.uploadPayloadWithOutcome(
+   auth.getName(),file.getOriginalFilename(),file.getContentType(),payload,
    altText,aggregateType,aggregateId,correlationId,
    usageType,isArtisan,copyrightOwner,licenseType,usagePermission,
-   attributionRequired,consentStatus,consentRecordId));}
+   attributionRequired,consentStatus,consentRecordId)));}
 
  // ---- Metadata ----------------------------------------------------------------
  @Operation(summary="Get public media metadata")
@@ -197,6 +242,28 @@ public class MediaController{
  private ResponseEntity<?> stream(MediaApplicationService.ContentLocation location,boolean privateContent,String rangeHeader){
   CacheControl cache=privateContent?CacheControl.noStore():CacheControl.maxAge(Duration.ofDays(30)).cachePublic();
   MediaType mediaType=MediaType.parseMediaType(location.contentType());
+
+  // 0. C3 M3.1. Une adresse PUBLIQUE et STABLE quand l'objet en a une.
+  //
+  // Prefere a l'adresse signee pour une raison mesuree : une adresse signee
+  // expire au bout de `media.delivery.presigned-ttl` (dix minutes), et un lecteur
+  // video qui rejoue la sienne apres l'expiration -- ce que fait tout lecteur
+  // quand on revient sur une publication -- recoit un refus de R2. C'est le
+  // « HTTP 401: Unauthorized » suivi d'un ecran noir que Daryl a mesure.
+  //
+  // Ne s'applique QU'au contenu public : `publicReadUrl` rend vide pour une cle
+  // du seau prive, donc une piece d'identite ou un certificat garde son adresse
+  // signee et sa duree de vie courte. Et rien ne change si
+  // `R2_PUBLIC_BASE_URL` n'est pas renseignee.
+  if(redirectEnabled&&!privateContent){
+   Optional<URI> publicUrl=service.publicRead(location.storageKey());
+   if(publicUrl.isPresent()){
+    return ResponseEntity.status(HttpStatus.FOUND)
+      .location(publicUrl.get())
+      .cacheControl(cache)
+      .build();
+   }
+  }
 
   // 1. Let the object store serve the bytes when it can sign a direct read.
   if(redirectEnabled){

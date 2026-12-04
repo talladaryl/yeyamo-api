@@ -23,11 +23,33 @@ public class VideoThumbnailStrategy implements ThumbnailStrategy{
  public boolean supports(MediaType type){return type==MediaType.VIDEO;}
 
  public Thumbnail generate(byte[] original,String contentType){
-  Path input=null,output=null;
+  Path input=null;
   try{
    input=Files.createTempFile("yeyamo-video-",".bin");
-   output=Files.createTempFile("yeyamo-thumb-",".jpg");
    Files.write(input,original);
+   return generate(input,contentType);
+  }catch(IOException e){throw new IllegalStateException("Video thumbnail generation unavailable",e);}
+  finally{
+   try{if(input!=null)Files.deleteIfExists(input);}catch(Exception ignored){}
+  }
+ }
+
+ /**
+  * C3 M2.5. ffmpeg lit le fichier qu'on lui donne, sans detour par le tas.
+  *
+  * <p>C'etait deja le cas du processus : cette methode ecrivait le tableau recu
+  * dans un fichier temporaire avant de lancer ffmpeg. Le tableau etait donc une
+  * etape inutile -- et couteuse : pour une video de 45 Mo, 45 Mio de tas pour
+  * {@code readAllBytes}, puis autant de copie a l'ecriture, sur un service limite
+  * a 384 Mio de tas. Le fichier temporaire du contrôleur ou du rattrapage sert
+  * directement d'entree.</p>
+  *
+  * <p>Le fichier appartient a l'appelant : cette methode ne le supprime pas.</p>
+  */
+ @Override public Thumbnail generate(Path input,String contentType){
+  Path output=null;
+  try{
+   output=Files.createTempFile("yeyamo-thumb-",".jpg");
 
    // A clip shorter than the seek offset produces no frame at all, so fall
    // back to the first frame rather than reporting the video as unusable.
@@ -43,7 +65,7 @@ public class VideoThumbnailStrategy implements ThumbnailStrategy{
   catch(IllegalStateException e){throw e;}
   catch(Exception e){throw new IllegalStateException("Video thumbnail generation unavailable",e);}
   finally{
-   try{if(input!=null)Files.deleteIfExists(input);if(output!=null)Files.deleteIfExists(output);}catch(Exception ignored){}
+   try{if(output!=null)Files.deleteIfExists(output);}catch(Exception ignored){}
   }
  }
 

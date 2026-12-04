@@ -638,43 +638,16 @@ function RootNavigator() {
         <Stack.Screen name="(partner)/add-place-step3" />
         <Stack.Screen name="(partner)/add-place-step4" />
         <Stack.Screen name="(partner)/offer" />
-        <Stack.Screen name="(partner-dashboard)/dashboard" />
-        <Stack.Screen name="(partner-dashboard)/dossier" />
-        <Stack.Screen name="(partner-dashboard)/establishments" />
-        <Stack.Screen name="(partner-dashboard)/events/index" />
-        <Stack.Screen name="(partner-dashboard)/events/create" />
-        <Stack.Screen name="(partner-dashboard)/events/[id]/index" />
-        <Stack.Screen name="(partner-dashboard)/events/[id]/edit" />
-        <Stack.Screen name="(partner-dashboard)/events/[id]/tickets" />
-        <Stack.Screen name="(partner-dashboard)/events/[id]/staff" />
+        {/* C3 M1.2. Le groupe a desormais son propre layout, qui porte le garde
+            de l'espace partenaire. Les trente-trois ecrans etaient declares un a un
+            ici, ce qui n'etait possible QUE sans layout de groupe : avec un layout,
+            c'est le groupe entier qui est un ecran de cette pile. Meme forme que
+            `(create)`, `(social-graph)` et `(profile)`. */}
+        <Stack.Screen name="(partner-dashboard)" />
         <Stack.Screen name="(offers)/index" />
         <Stack.Screen name="(offers)/[id]" />
         <Stack.Screen name="(offers)/[id]/book" />
         <Stack.Screen name="(bookings)/reservation/[id]" />
-        <Stack.Screen name="(partner-dashboard)/offers/index" />
-        <Stack.Screen name="(partner-dashboard)/offers/create" />
-        <Stack.Screen name="(partner-dashboard)/offers/[id]/index" />
-        <Stack.Screen name="(partner-dashboard)/offers/[id]/edit" />
-        <Stack.Screen name="(partner-dashboard)/offers/[id]/slots" />
-        <Stack.Screen name="(partner-dashboard)/offers/[id]/slots/[slotId]" />
-        <Stack.Screen name="(partner-dashboard)/reservations" />
-        <Stack.Screen name="(partner-dashboard)/reviews" />
-        <Stack.Screen name="(partner-dashboard)/statistics" />
-        <Stack.Screen name="(partner-dashboard)/campaigns" />
-        <Stack.Screen name="(partner-dashboard)/campaign-create" />
-        <Stack.Screen name="(partner-dashboard)/campaign/[id]" />
-        <Stack.Screen name="(partner-dashboard)/event/[id]/tickets" />
-        <Stack.Screen name="(partner-dashboard)/event/[id]/ticket-create" />
-        <Stack.Screen name="(partner-dashboard)/event/[id]/ticket-orders" />
-        <Stack.Screen name="(partner-dashboard)/event/[id]/ticket-scans" />
-        <Stack.Screen name="(partner-dashboard)/event/[id]/staff" />
-        <Stack.Screen name="(partner-dashboard)/event/[id]/analytics" />
-        <Stack.Screen name="(partner-dashboard)/promotions" />
-        <Stack.Screen name="(partner-dashboard)/promotion-create" />
-        <Stack.Screen name="(partner-dashboard)/finance" />
-        <Stack.Screen name="(partner-dashboard)/transaction/[id]" />
-        <Stack.Screen name="(partner-dashboard)/notifications" />
-        <Stack.Screen name="(partner-dashboard)/settings" />
         <Stack.Screen name="(social-graph)" />
         <Stack.Screen name="(collections)" />
         <Stack.Screen name="(profile)" options={{ headerShown: false }} />

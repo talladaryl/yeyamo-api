@@ -55,6 +55,36 @@ public class GlobalExceptionHandler {
                 request.getHeader("X-Correlation-ID")));
     }
 
+    /**
+     * C3 I0.2 / M1.5. `PartnerOperationsController.require` leve un
+     * {@link SecurityException} quand une permission manque. Sans ce cas, il
+     * tombait dans le fourre-tout et sortait en 500 : un refus d'acces annonce
+     * comme une panne du serveur.
+     */
+    @ExceptionHandler(SecurityException.class)
+    ResponseEntity<ErrorResponse> permission(SecurityException exception, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ErrorResponse.of("FORBIDDEN",
+                "Acces refuse", null, request.getHeader("X-Correlation-ID")));
+    }
+
+    /**
+     * C3 I0.2. commerce-service ou campaign-service injoignable.
+     *
+     * <p>campaign-service est passe au profil `later` : il ne demarre plus. La
+     * seule route qui l'appelle,
+     * {@code GET /api/v1/partners/{id}/operations/advertising-credits}, sortait
+     * alors en 500 nu. Elle rend desormais 503 avec un code -- la regle de C3 I0.2,
+     * « liste vide ou 503 avec un code, jamais en 500 ». Le mobile ne l'appelle pas
+     * en V1 : la correction est preventive, et elle ne masque rien.</p>
+     */
+    @ExceptionHandler(org.springframework.web.client.RestClientException.class)
+    ResponseEntity<ErrorResponse> upstream(org.springframework.web.client.RestClientException exception,
+            HttpServletRequest request) {
+        log.warn("Partner upstream service unavailable", exception);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ErrorResponse.of("UPSTREAM_UNAVAILABLE",
+                "Un service necessaire est momentanement indisponible", null, request.getHeader("X-Correlation-ID")));
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> unexpected(Exception exception, HttpServletRequest request) {
         log.error("Unexpected partner-service error", exception);

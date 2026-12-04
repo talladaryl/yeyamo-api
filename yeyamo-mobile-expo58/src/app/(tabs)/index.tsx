@@ -68,6 +68,13 @@ export default function FeedScreen() {
     return () => { cancelled = true; };
   }, []);
 
+  /**
+   * C3 M3.3. Vrai pendant le guide : la video du fil se met en pause.
+   *
+   * <p>Calcule ici, et non dans la liste : le guide est une modale posee par cet
+   * ecran, et `useFocusEffect` ne la voit pas -- une modale ne change pas
+   * d'ecran. Sans cela, la video jouait derriere le voile, son compris.</p>
+   */
   const coachMarkSteps = useMemo<CoachMarkStep[]>(() => [
     { id: 'swipe', titleKey: 'coachmarks.swipeUp', variant: 'gesture-swipe-up' },
     { id: 'like', titleKey: 'coachmarks.like', variant: 'spotlight', targetRef: likeRef },
@@ -81,6 +88,12 @@ export default function FeedScreen() {
   if (!isHydrated || !isAuthenticated) {
     return <View className="flex-1 bg-black"><StatusBar style="light" /><LoadingState label="Chargement de votre feed…" /></View>;
   }
+
+  // C3 M7. UNE seule expression decide de l'affichage du guide, et elle est lue
+  // a deux endroits : la modale, et la mise en pause du fil. La dupliquer
+  // laisserait les deux divergeer au premier changement.
+  const coachMarksShowing = COACHMARKS_ENABLED && coachMarksEligible && !coachMarksDone
+    && welcomeDone && posts.length > 0;
 
   const followsNobody = audience === 'FOLLOWING' && following.data?.length === 0;
   const emptyTitle = followsNobody ? 'Vous ne suivez encore personne.' : audience === 'FOLLOWING' ? 'Aucune publication de vos abonnements' : 'Aucune publication pour le moment';
@@ -102,6 +115,7 @@ export default function FeedScreen() {
           : <VerticalFeedList
               posts={posts}
               firstItemActionRefs={actionRefs}
+              suspended={coachMarksShowing}
               onEndReached={() => { if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage(); }}
               onRefresh={() => void feed.refetch()}
               refreshing={feed.isRefetching && !feed.isFetchingNextPage}
@@ -143,11 +157,16 @@ export default function FeedScreen() {
       </View>
     </SafeAreaView>
 
-    <CoachMarks
-      storageKey={FEED_COACHMARKS_KEY}
-      steps={coachMarkSteps}
-      visible={COACHMARKS_ENABLED && coachMarksEligible && !coachMarksDone && welcomeDone && posts.length > 0}
-      onFinish={() => setCoachMarksDone(true)}
-    />
+    {/* C3 M7. Monte SEULEMENT quand il doit s'afficher. Rendu en permanence, il
+        gardait une `Modal` dans l'arbre du fil en toutes circonstances, et chaque
+        remontage de l'ecran remontait aussi le guide. */}
+    {coachMarksShowing ? (
+      <CoachMarks
+        storageKey={FEED_COACHMARKS_KEY}
+        steps={coachMarkSteps}
+        visible
+        onFinish={() => setCoachMarksDone(true)}
+      />
+    ) : null}
   </View>;
 }

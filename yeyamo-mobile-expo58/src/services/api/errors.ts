@@ -730,10 +730,25 @@ function classify(status: number | undefined, axiosCode: string | undefined, mes
   return 'client';
 }
 
+/**
+ * Le code que porte une requete refusee apres une deconnexion (C3 M6).
+ *
+ * <p>Repete ici plutot qu'importe de `client.ts` : ce module ne doit rien
+ * importer du client, qui l'importe lui-meme. Les deux valeurs sont figees.</p>
+ */
+const SESSION_CLOSED = 'SESSION_CLOSED';
+
 export function normalizeApiError(error: unknown): AppApiError {
   const normalized = object(error);
   if (!isAxiosError(error) && text(normalized?.message) && (normalized?.status !== undefined || normalized?.code !== undefined)) return error as AppApiError;
   if (!isAxiosError(error)) return { message: 'Une erreur inattendue est survenue.', kind: 'client' };
+  // C3 M6. Une requete refusee parce que la session est fermee n'est NI une panne
+  // reseau NI une erreur du serveur : rien n'est parti. Elle garde son code, de
+  // sorte qu'un ecran encore monte au moment de la deconnexion puisse se taire au
+  // lieu d'afficher « Verifiez votre connexion ».
+  if (error.code === SESSION_CLOSED) {
+    return { code: SESSION_CLOSED, message: 'Votre session est fermée.', kind: 'client' };
+  }
   const status = error.response?.status;
   const body = object(error.response?.data);
   // C1 S3. `body.title` a ete RETIRE de cette chaine. Avec

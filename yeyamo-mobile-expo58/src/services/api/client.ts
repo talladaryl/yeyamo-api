@@ -116,6 +116,34 @@ function traceBusinessHttp(config: InternalAxiosRequestConfig, phase: 'HTTP_BUSI
   }
 }
 
+/**
+ * Vrai depuis une deconnexion, et jusqu'au prochain jeton (C3 M6).
+ *
+ * <p><strong>Le defaut mesure.</strong> Apres une deconnexion, Daryl a vu partir
+ * `/posts/me`, `/discovery/trending` cinq fois et `/users/social/stats`, toutes en
+ * 401. `queryClient.clear()` vide le cache mais n'annule pas ce qui est en vol, et
+ * les ecrans encore montes relancent leurs requetes au rendu suivant -- sans
+ * jeton, puisqu'il vient d'etre efface. Chacune ne pouvait que recevoir 401.</p>
+ *
+ * <p>Un drapeau, et non la seule absence de jeton : une personne qui n'a JAMAIS
+ * ouvert de session lit le fil public sans jeton, et ces lectures-la doivent
+ * passer. Le drapeau distingue « pas encore connecte » de « vient de se
+ * deconnecter ».</p>
+ *
+ * <p>Il se rouvre tout seul : des qu'une requete trouve un jeton dans le magasin
+ * securise, la session est de nouveau ouverte. Aucun appel a ajouter sur le chemin
+ * de connexion, donc aucun moyen de l'oublier.</p>
+ */
+let sessionClosed = false;
+
+/** Ferme la porte. Appele par chaque chemin de deconnexion. */
+export function markSessionClosed(): void {
+  sessionClosed = true;
+}
+
+/** L'erreur rendue a une requete authentifiee emise apres une deconnexion. */
+export const SESSION_CLOSED_CODE = 'SESSION_CLOSED';
+
 function isPublicRequest(config: InternalAxiosRequestConfig): boolean {
   const url = config.url ?? '';
   return url.startsWith('/countries')
@@ -191,6 +219,9 @@ function tracePath(config: InternalAxiosRequestConfig | undefined): string {
  */
 async function handleTerminalAuthenticationFailure(reason: SessionLogoutReason): Promise<void> {
   if (__DEV__) console.info('SESSION_LOGOUT', JSON.stringify({ reason }));
+  // C3 M6. Fermee AVANT que le jeton disparaisse : entre les deux, une requete
+  // partirait sans en-tete d'autorisation et recevrait 401.
+  markSessionClosed();
   invalidatePendingRefresh();
   await secureStore.clearAuthSession();
   if (!unauthenticatedSessionHandled) {
@@ -238,10 +269,26 @@ apiClient.interceptors.request.use(
     removeJsonContentTypeForMultipart(config);
 
     const token = await secureStore.get(secureStore.KEYS.AUTH_TOKEN);
+    // C3 M6. Un jeton est la : la session est ouverte, quoi qu'il se soit passe
+    // avant. C'est ce qui rouvre la porte apres une reconnexion, sans qu'aucun
+    // chemin de connexion ait a y penser.
+    if (token) sessionClosed = false;
+    const needsAuthentication = !isPublicRequest(config);
+    if (sessionClosed && needsAuthentication) {
+      // Refusee ICI, sans toucher au reseau : sans jeton, elle ne pourrait que
+      // recevoir 401. L'erreur porte un code, de sorte qu'un appelant qui la
+      // regarde sache que ce n'est pas une panne.
+      if (__DEV__) {
+        console.info('REQUEST_BLOCKED_AFTER_LOGOUT',
+          JSON.stringify({ url: (config.url ?? '').split('?')[0] }));
+      }
+      const blocked = new AxiosError('La session est fermée.', SESSION_CLOSED_CODE, config);
+      throw blocked;
+    }
     // An expired bearer token makes otherwise public Spring Security endpoints
     // answer 401 before their permitAll rule is evaluated. Registration and
     // country selection must therefore remain true guest requests.
-    if (token && config.headers && !isPublicRequest(config)) {
+    if (token && config.headers && needsAuthentication) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     if (config.headers && !config.headers['X-Correlation-ID'] && !config.headers['X-Correlation-Id']) {

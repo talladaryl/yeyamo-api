@@ -5,6 +5,8 @@ import { Icon } from '@/components/ui/Icon';
 import { CreationOptionCard } from '@/components/create/CreationOptionCard';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { PartnerStatusScreen } from '@/components/partner-dashboard/PartnerStatusScreen';
+import { usePartnerAccess } from '@/features/partner-dashboard/usePartnerAccess';
 import type { PartnerCreationOption, PartnerCreationType } from '@/features/partner/types';
 
 const OPTIONS: PartnerCreationOption[] = [
@@ -20,6 +22,12 @@ export default function PartnerChoiceScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const colors = useThemeStore((state) => state.colors);
+  // C3 M1. Le hub de creation partenaire est l'autre porte de l'espace partenaire,
+  // celle du groupe `(partner)`. Elle passe par le MEME garde que
+  // `(partner-dashboard)`, sinon « Ajouter un lieu » et « Creer une offre »
+  // resteraient atteignables a un dossier non approuve -- et echoueraient en 403
+  // apres que la personne a rempli le formulaire.
+  const partnerAccess = usePartnerAccess();
 
   const open = (id: PartnerCreationType) => {
     const routes = {
@@ -32,6 +40,15 @@ export default function PartnerChoiceScreen() {
     } as const;
     router.push(routes[id]);
   };
+
+  if (!partnerAccess.canUsePartnerFeatures) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
+        <PartnerStatusScreen />
+      </>
+    );
+  }
 
   return (
     <SafeScreen>

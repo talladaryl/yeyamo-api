@@ -24,9 +24,27 @@ public class PublicTicketTypeController {
         this.partnerStatus = partnerStatus;
     }
 
+    /**
+     * Les billets en vente pour un evenement, ou rien (C3 M5).
+     *
+     * <p>Un evenement SANS billetterie rend {@code 200} et une liste vide. Avant,
+     * il rendait {@code 500} : {@code configurationForEvent} faisait
+     * {@code .orElseThrow()} et le {@code NoSuchElementException} n'etait rattrape
+     * par personne. Or c'est le cas normal -- toute sortie creee par un
+     * explorateur n'a pas de billetterie -- et la page de l'evenement interroge
+     * cette route a chaque ouverture.</p>
+     *
+     * <p>Ce n'est pas un masquage : « aucun billet » est une reponse vraie, et le
+     * client l'affiche comme telle. Une billetterie qui existe mais dont le
+     * partenaire est suspendu continue de rendre {@code 404 OFFER_UNAVAILABLE},
+     * parce que la cacher est alors une decision, pas une absence.</p>
+     */
     @GetMapping("/{eventId}/types")
     public AvailableTicketTypesResponse available(@PathVariable String eventId) {
-        TicketSaleConfigurationEntity configuration = service.configurationForEvent(eventId);
+        TicketSaleConfigurationEntity configuration = service.findConfigurationForEvent(eventId).orElse(null);
+        if (configuration == null) {
+            return new AvailableTicketTypesResponse(eventId, null, List.of());
+        }
         // Billetterie d'un partenaire suspendu : l'offre n'existe plus pour le public.
         if (!partnerStatus.isApproved(configuration.getPartnerId())) {
             throw new PartnerStatusException("OFFER_UNAVAILABLE", "Cette offre n'est plus disponible",

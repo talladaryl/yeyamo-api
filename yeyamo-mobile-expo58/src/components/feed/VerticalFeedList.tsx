@@ -50,9 +50,17 @@ type VerticalFeedListProps = {
    * guide montre, puisqu'il ne s'affiche qu'a l'arrivee sur le fil.
    */
   firstItemActionRefs?: { like?: React.RefObject<View | null>; comment?: React.RefObject<View | null> };
+  /**
+   * C3 M3.3. Suspend toute lecture, sans demonter la liste.
+   *
+   * <p>Porte ce que la liste ne peut pas savoir d'elle-meme : une modale
+   * plein ecran posee par l'ecran, comme le guide de premiere utilisation.
+   * `useFocusEffect` ne la voit pas -- une modale ne change pas d'ecran.</p>
+   */
+  suspended?: boolean;
 };
 
-export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = false, isFetchingNextPage = false, nextPageError, onRetryNextPage, firstItemActionRefs }: VerticalFeedListProps) {
+export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = false, isFetchingNextPage = false, nextPageError, onRetryNextPage, firstItemActionRefs, suspended = false }: VerticalFeedListProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const colors = useThemeStore((state) => state.colors);
@@ -109,7 +117,18 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     return () => setIsScreenFocused(false);
   }, []));
   const appIsActive = useAppIsActive();
-  const feedActive = isScreenFocused && appIsActive;
+  /**
+   * C3 M3.3. Vrai quand une feuille recouvre le fil.
+   *
+   * <p>La feuille des commentaires occupe la plus grande partie de l'ecran, et la
+   * video continuait de jouer derriere, son compris, pendant qu'on lisait les
+   * commentaires. `useFocusEffect` ne le voit pas : la feuille ne change pas
+   * d'ecran, l'onglet garde le focus.</p>
+   */
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // `suspended` vient de l'ecran : il porte ce que la liste ne peut pas savoir,
+  // comme le guide de premiere utilisation, qui est une modale plein ecran.
+  const feedActive = isScreenFocused && appIsActive && !sheetOpen && !suspended;
 
   // La publication suivante demarre toujours. La pause manuelle survit en
   // revanche a un passage en arriere-plan ou a un changement d'onglet, car
@@ -165,7 +184,11 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     });
   }).current;
 
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 1_000 }).current;
+  // C3 M3.2. 60 % et non 50 : a 50 %, deux publications a demi visibles
+  // satisfont toutes les deux le seuil pendant un defilement lent, et
+  // `activeIndex` peut alors osciller -- deux lecteurs demarrent tour a tour.
+  // A 60 %, une seule publication peut etre « visible » a un instant donne.
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 1_000 }).current;
 
   /** Retrouve la publication organique rendue sous cet identifiant. */
   const findPost = useCallback((postId: string): FeedPost | null => {
@@ -356,7 +379,10 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const handleLikeRef = useRef(handleLike);
   handleLikeRef.current = handleLike;
 
-  const handleComment = useCallback((postId: string) => commentsSheetRef.current?.present(postId), []);
+  const handleComment = useCallback((postId: string) => {
+    setSheetOpen(true);
+    commentsSheetRef.current?.present(postId);
+  }, []);
 
   const handleTogglePause = useCallback((postId: string) => {
     setManuallyPausedPostId((current) => (current === postId ? null : postId));
@@ -627,7 +653,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
         onClose={() => setReportPost(null)}
       />
 
-      <CommentsSheet ref={commentsSheetRef} />
+      <CommentsSheet ref={commentsSheetRef} onDismiss={() => setSheetOpen(false)} />
 
       <PostActionsSheet
         ref={actionsSheetRef}

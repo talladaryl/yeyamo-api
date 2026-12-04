@@ -74,6 +74,61 @@ class StoryServiceTest {
         assertFalse(payload.getValue().containsKey("postId"));
     }
 
+    // ─── C3 M5 : POST /stories/{id}/view ────────────────────────────────────────
+
+    /**
+     * Deux vues simultanées de la même story par la même personne.
+     *
+     * <p>Le `existsById` ne protège de rien entre deux requêtes concurrentes, et le
+     * mobile en envoie bien deux : l'anneau de story enregistre à l'ouverture, le
+     * lecteur refait l'appel à la première image. La seconde heurtait la clé
+     * primaire composite de `story_views` et sortait en 500 — alors que cette route
+     * PROMET d'être idempotente.</p>
+     *
+     * <p>Cause <strong>NON VÉRIFIÉE</strong> faute de journaux serveur : ce test
+     * prouve que ce chemin-là ne peut plus produire de 500.</p>
+     */
+    @Test
+    void aConcurrentSecondViewIsSilentlySuccessful() {
+        when(storyRepository.findActiveById(eq(storyId), any(Instant.class))).thenReturn(story);
+        when(viewRepository.existsById(any())).thenReturn(false);
+        when(viewRepository.save(any(StoryViewEntity.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate key"));
+
+        assertDoesNotThrow(() -> service.recordView(storyId, viewerId, "corr-1"));
+
+        // La vue existe déjà : aucun événement ne doit partir une seconde fois.
+        verify(outbox, never()).append(eq("content.story.viewed"), anyString(), anyString(), anyString(), anyMap());
+    }
+
+    /**
+     * L'événement sortant est de la télémétrie : son échec ne doit pas annuler une
+     * vue déjà enregistrée en base, ni la transformer en 500.
+     */
+    @Test
+    void anOutboxFailureDoesNotCostTheRecordedView() {
+        when(storyRepository.findActiveById(eq(storyId), any(Instant.class))).thenReturn(story);
+        when(viewRepository.existsById(any())).thenReturn(false);
+        doThrow(new IllegalStateException("outbox unavailable"))
+                .when(outbox).append(anyString(), anyString(), anyString(), any(), anyMap());
+
+        assertDoesNotThrow(() -> service.recordView(storyId, viewerId, "corr-1"));
+
+        verify(viewRepository).save(any(StoryViewEntity.class));
+    }
+
+    /** Le chemin normal reste inchangé : la vue est enregistrée et l'événement part. */
+    @Test
+    void aFirstViewIsRecordedAndAnnounced() {
+        when(storyRepository.findActiveById(eq(storyId), any(Instant.class))).thenReturn(story);
+        when(viewRepository.existsById(any())).thenReturn(false);
+
+        service.recordView(storyId, viewerId, "corr-1");
+
+        verify(viewRepository).save(any(StoryViewEntity.class));
+        verify(outbox).append(eq("content.story.viewed"), eq(storyId.toString()), eq(viewerId), eq("corr-1"), anyMap());
+    }
+
     // ─── TESTS LECTURE ──────────────────────────────────────────────────────────
 
     @Test
