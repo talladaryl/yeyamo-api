@@ -6,7 +6,15 @@ public class GlobalExceptionHandler{
  private static final Logger log=LoggerFactory.getLogger(GlobalExceptionHandler.class);
  @ExceptionHandler(MediaException.class)ResponseEntity<Map<String,Object>> media(MediaException e){
   HttpStatus s=switch(e.getCode()){
-   case "MEDIA_NOT_FOUND"        -> HttpStatus.NOT_FOUND;
+   case "MEDIA_NOT_FOUND",
+   // C4 T1. Une miniature pas encore fabriquee, ou enregistree dans un magasin
+   // qui n'est plus actif : elle n'existe pas pour le client. 404, et non 400 --
+   // un 400 accuse la requete, qui est pourtant correcte.
+        "THUMBNAIL_NOT_READY",
+        "THUMBNAIL_NOT_AVAILABLE" -> HttpStatus.NOT_FOUND;
+   // C4 T1. Le magasin herite est indisponible : c'est une panne de
+   // configuration du service, pas une faute du client.
+   case "LEGACY_LOCAL_STORAGE_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
    case "MEDIA_FORBIDDEN"        -> HttpStatus.FORBIDDEN;
    case "MEDIA_DUPLICATE",
         "MEDIA_DUPLICATE_VISIBILITY_MISMATCH" -> HttpStatus.CONFLICT;

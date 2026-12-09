@@ -6,6 +6,7 @@ import { Image } from 'expo-image';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
 import { useMarkStoryViewed, useStories, useStoryDetail } from '@/features/story/useStory';
 import type { Story, StoryCaptionFont, StoryCaptionStyle } from '@/features/story/types';
 import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
@@ -161,13 +162,13 @@ export default function StoryViewerScreen() {
   }, [currentStoryId, duration, goNext, isPaused, progress]);
 
   if (detail.isLoading && !currentStory) {
-    return <View className="flex-1 items-center justify-center bg-black"><StatusBar hidden /><ActivityIndicator color="#FFFFFF" /></View>;
+    return <View className="flex-1 items-center justify-center bg-black"><StatusBar hidden /><AndroidLightSystemBars /><ActivityIndicator color="#FFFFFF" /></View>;
   }
 
   if (!currentStory) {
     return (
       <View className="flex-1 items-center justify-center bg-black px-8">
-        <StatusBar hidden />
+        <StatusBar hidden /><AndroidLightSystemBars />
         <Text className="text-center text-base text-white">Cette story n’est plus disponible.</Text>
         <TouchableOpacity onPress={() => router.back()} className="mt-5 rounded-full bg-white px-5 py-3" accessibilityRole="button">
           <Text className="font-bold text-black">Retour</Text>
@@ -178,7 +179,7 @@ export default function StoryViewerScreen() {
 
   return (
     <View className="flex-1 bg-black">
-      <StatusBar hidden />
+      <StatusBar hidden /><AndroidLightSystemBars />
       {currentStory.media.type === 'video'
         ? <StoryVideo uri={currentStory.media.url} paused={isPaused} />
         : <Image source={{ uri: currentStory.media.url }} style={{ width, height }} contentFit="cover" />}

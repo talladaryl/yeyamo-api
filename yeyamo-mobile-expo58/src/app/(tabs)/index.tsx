@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Text, TouchableOpacity, View } from 'react-native';
+import { AccessibilityInfo, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
 import { VerticalFeedList } from '@/components/feed/VerticalFeedList';
 import { Icon } from '@/components/ui/Icon';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ViewStates';
@@ -25,6 +26,10 @@ function deduplicateFeed(items: FeedItem[]) {
     seen.add(key);
     return true;
   });
+}
+
+function FeedSystemBars() {
+  return Platform.OS === 'android' ? <AndroidLightSystemBars /> : <StatusBar style="light" />;
 }
 
 export default function FeedScreen() {
@@ -86,7 +91,7 @@ export default function FeedScreen() {
   // account following nobody with no way back to "Pour vous". The header is
   // therefore rendered in every feed state and only the body varies.
   if (!isHydrated || !isAuthenticated) {
-    return <View className="flex-1 bg-black"><StatusBar style="light" /><LoadingState label="Chargement de votre feed…" /></View>;
+    return <View className="flex-1 bg-black"><FeedSystemBars /><LoadingState label="Chargement de votre feed…" /></View>;
   }
 
   // C3 M7. UNE seule expression decide de l'affichage du guide, et elle est lue
@@ -100,7 +105,7 @@ export default function FeedScreen() {
   const emptyMessage = followsNobody ? 'Suivez des profils pour retrouver ici leurs prochaines publications.' : audience === 'FOLLOWING' ? 'Les comptes que vous suivez n’ont pas encore publié de contenu visible.' : 'Explorez Yeyamo ou revenez un peu plus tard.';
 
   return <View className="flex-1 bg-black">
-    <StatusBar style="light" />
+    <FeedSystemBars />
     {/* C1 S5. Le fil est le premier ecran ou la personne arrive apres son
         inscription : le message d'accueil s'y montre une fois, par compte et par
         appareil. Il ne depend pas de l'etat du fil -- il s'affiche aussi quand le

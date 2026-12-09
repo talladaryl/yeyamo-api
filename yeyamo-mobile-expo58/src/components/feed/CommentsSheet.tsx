@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Text, TouchableOpacity, View } from 'react-native';
 import {
   BottomSheetBackdrop,
   BottomSheetFlatList,
@@ -8,7 +8,7 @@ import {
   type BottomSheetBackdropProps,
   type BottomSheetFooterProps,
 } from '@gorhom/bottom-sheet';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { CommentItem } from '@/components/comments/CommentItem';
@@ -22,8 +22,10 @@ import { incrementFeedCommentCount } from '@/features/feed/useFeed';
 import { usePostDetail } from '@/features/post/usePost';
 import { traceInteractionRuntime } from '@/features/social/social.runtime-trace';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useAndroidKeyboardHeight } from '@/hooks/useAndroidKeyboardHeight';
 import { getUserMessage } from '@/services/api/errors';
 import { i18n } from '@/i18n';
+import { SheetTextInput, sheetKeyboardProps, useSheetKeyboardHeight } from './sheetKeyboard';
 
 /** `CommentRequest` in interaction-service: `@NotBlank @Size(max=2000)`. */
 export const COMMENT_BODY_LIMIT = 2000;
@@ -44,8 +46,11 @@ export interface CommentsSheetHandle {
 }
 
 /**
- * Comments at a fixed 60 % of the screen, whose top edge does not move when the
- * keyboard opens.
+ * Comments at 60 % of the screen.
+ *
+ * <p>Android: the library moves the sheet above the keyboard and back, see
+ * `sheetKeyboard.ts`. Everything below describes iOS, where the top edge does
+ * not move when the keyboard opens.</p>
  *
  * <p>The composer is a plain `react-native` TextInput, never
  * `BottomSheetTextInput`. That is the whole mechanism: `@gorhom/bottom-sheet`
@@ -99,7 +104,7 @@ function CommentsSheetBody({
 }) {
   const colors = useThemeStore((state) => state.colors);
   const insets = useSafeAreaInsets();
-  const keyboard = useAnimatedKeyboard();
+  const keyboardHeight = useSheetKeyboardHeight();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
@@ -194,19 +199,19 @@ function CommentsSheetBody({
           viewer={user}
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}
-          keyboardHeight={keyboard.height}
+          keyboardHeight={keyboardHeight}
           bottomSafeInset={insets.bottom}
           onKeyboardVisibilityChange={(visible) => { keyboardVisibleRef.current = visible; }}
           onSubmitted={handleSubmitted}
         />
       ) : null}
     </BottomSheetFooter>
-  ), [handleSubmitted, insets.bottom, isDemo, keyboard.height, postId, replyingTo, user]);
+  ), [handleSubmitted, insets.bottom, isDemo, keyboardHeight, postId, replyingTo, user]);
 
   // The footer is absolutely positioned and lifted with the keyboard, so the
   // list reserves both heights to keep the last comment reachable.
   const listFooterStyle = useAnimatedStyle(() => ({
-    height: COMPOSER_RESERVED_HEIGHT + Math.max(0, keyboard.height.get() - insets.bottom),
+    height: COMPOSER_RESERVED_HEIGHT + Math.max(0, keyboardHeight.get() - insets.bottom),
   }));
 
   const count = roots.length;
@@ -217,7 +222,9 @@ function CommentsSheetBody({
       snapPoints={SNAP_POINTS}
       enableDynamicSizing={false}
       enablePanDownToClose
-      enableBlurKeyboardOnGesture
+      // Android: it would close the keyboard as soon as the list is scrolled.
+      enableBlurKeyboardOnGesture={Platform.OS !== 'android'}
+      {...sheetKeyboardProps(insets.top)}
       onAnimate={handleAnimate}
       onDismiss={onDismiss}
       backdropComponent={renderBackdrop}
@@ -302,8 +309,9 @@ function CommentComposer({
   const [text, setText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const androidKeyboardOpen = useAndroidKeyboardHeight() > 0;
 
-  // The sheet itself never moves, so the composer lifts by exactly the part of
+  // On iOS the sheet itself never moves, so the composer lifts by exactly the part of
   // the keyboard that the bottom safe inset does not already cover.
   const lift = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.max(0, keyboardHeight.get() - bottomSafeInset) }],
@@ -355,7 +363,7 @@ function CommentComposer({
     <Animated.View style={lift}>
       <View
         className="border-t px-3 pt-2"
-        style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.borderSoft, paddingBottom: Math.max(bottomSafeInset, 8) }}
+        style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.borderSoft, paddingBottom: androidKeyboardOpen ? 8 : Math.max(bottomSafeInset, 8) }}
       >
         {/* La feuille reste a son cran et la frappe en cours est conservee :
             fermer le clavier ferait redescendre le champ sous les yeux. */}
@@ -371,7 +379,7 @@ function CommentComposer({
           </View>
         ) : null}
         <View className="flex-row items-end gap-2">
-          <TextInput
+          <SheetTextInput
             value={text}
             onChangeText={(value) => setText(value.slice(0, COMMENT_BODY_LIMIT))}
             onFocus={() => onKeyboardVisibilityChange(true)}

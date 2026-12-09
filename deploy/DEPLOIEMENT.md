@@ -226,6 +226,32 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml stop
 docker compose -f docker-compose.yml -f docker-compose.production.yml up -d
 ```
 
+## Contrôle de l'affichage des médias
+
+Après tout déploiement qui touche à `media-service` ou à la configuration R2 :
+
+```bash
+API_BASE_URL=https://yeyamo.com scripts/check-media.sh <id-photo> <id-photo> <id-video>
+```
+
+Le script teste `/content` **et** `/thumbnail` de chaque média, puis **suit la
+redirection** et vérifie le code et le type de contenu de l'adresse finale. Il rend
+un code de sortie non nul dès qu'une ligne est en ÉCHEC.
+
+Il existe parce qu'un contrôle naïf ne voyait pas la panne de décembre : l'API
+répondait bien `302`, donc « tout va bien », vers une adresse R2 qui rendait
+`400 application/xml`. Aucune image ne s'affichait, et aucun journal ne le disait.
+Toute redirection vers `r2.cloudflarestorage.com` — l'API S3 privée — est désormais
+signalée en ÉCHEC, puisqu'elle ne peut servir aucune image.
+
+Un `404` sur `/thumbnail` est compté **OK** : la miniature n'est pas encore
+fabriquée, ce que le code `THUMBNAIL_NOT_READY` dit explicitement.
+
+Ne l'utilisez que sur des médias **publics** : une pièce d'identité est servie par
+adresse signée et n'a pas à passer ici.
+
+---
+
 **N'employez jamais `down -v` sur la production** : `-v` supprime les volumes, donc les 25
 bases de données et les médias stockés localement. `stop` suffit, et conserve tout.
 
@@ -240,6 +266,7 @@ migration pose problème, la réponse est une migration suivante, pas une annula
 - `deploy/ADMIN_BOOTSTRAP.md` — le premier administrateur
 - `deploy/YEYAMO_ADMIN_ENV.md` — les variables de `yeyamo-admin`
 - `scripts/check-production-env.sh` — avant l'étape 3
+- `scripts/check-media.sh` — après chaque déploiement qui touche aux médias
 - `scripts/smoke-test.sh` / `.ps1` — l'étape 7
 - `scripts/fresh-stack-rehearsal.ps1` — la répétition générale
 - `RAPPORT_R2.md` — ce qui a été corrigé, et ce qui reste REPORTABLE

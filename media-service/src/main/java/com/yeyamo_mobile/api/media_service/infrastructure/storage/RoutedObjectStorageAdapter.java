@@ -49,6 +49,32 @@ public class RoutedObjectStorageAdapter implements ObjectStoragePort {
   return legacyLocal().seekableResource(key);
  }
 
+ /**
+  * C4 T1. Une cle R2 est toujours servable ; une cle locale heritee ne l'est que
+  * si l'adaptateur local est present.
+  *
+  * <p>En production {@code MEDIA_STORAGE_LOCAL_ENABLED=false}, donc aucune cle
+  * locale n'est servable -- et c'est ce que l'appelant doit pouvoir savoir AVANT
+  * de tenter la lecture, pour repondre « pas prete » au lieu de « requete
+  * invalide ».</p>
+  */
+ @Override
+ public boolean canServe(String key){
+  if(key==null||key.isBlank())return false;
+  return key.startsWith(R2_PREFIX)||local.isPresent();
+ }
+
+ /**
+  * C4 T1. `r2/`, mais seulement quand le stockage local est absent.
+  *
+  * <p>Avec un adaptateur local present, une cle sans prefixe reste servable, et
+  * il n'y a donc rien a rattraper.</p>
+  */
+ @Override
+ public java.util.Optional<String> servableKeyPrefix(){
+  return local.isPresent()?java.util.Optional.empty():java.util.Optional.of(R2_PREFIX);
+ }
+
  /** Seule une cle R2 a une adresse publique ; un fichier local est servi par ce service. */
  @Override
  public java.util.Optional<java.net.URI> publicReadUrl(String key){

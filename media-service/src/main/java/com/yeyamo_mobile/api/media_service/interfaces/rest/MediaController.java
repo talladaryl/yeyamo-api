@@ -174,7 +174,17 @@ public class MediaController{
    if(expires==null||sig==null) throw new com.yeyamo_mobile.api.media_service.application.MediaException("SIGNED_URL_REQUIRED","A signed URL is required for this media type");
    signedUrlService.validate(id,expires,sig);
   }
-  return stream(service.contentLocation(id,true),privateMedia,range);}
+  // C4 T1. Une miniature absente ou illisible rend 404 THUMBNAIL_NOT_READY.
+  //
+  // Avant, elle rendait 400 : soit THUMBNAIL_NOT_AVAILABLE (aucune cle), soit
+  // LEGACY_LOCAL_STORAGE_UNAVAILABLE (une cle enregistree sans le marqueur du
+  // magasin R2, donc relue comme un fichier local herite). Le mobile ne pouvait
+  // pas distinguer ces 400 d'une requete fautive, et son `<Image>` ne retentait
+  // jamais. 404 dit la verite : elle n'est pas prete.
+  return service.thumbnailLocation(id)
+    .map(location->stream(location,privateMedia,range))
+    .orElseThrow(()->new com.yeyamo_mobile.api.media_service.application.MediaException(
+      "THUMBNAIL_NOT_READY","Thumbnail is not ready yet"));}
 
  @Operation(summary="Generate a signed URL for protected media (DOCUMENT/CERTIFICATE)",
             security=@SecurityRequirement(name="bearerAuth"))

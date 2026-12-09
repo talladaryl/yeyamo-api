@@ -1,6 +1,7 @@
 import { Alert, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { profileHref } from '@/utils/profile-route';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { ConversationAvatar } from '@/components/chat/ConversationAvatar';
@@ -78,6 +79,10 @@ export default function ChatInfoScreen() {
   }
 
   const isGroup = conversation.type === 'group';
+  // Compte supprime ou identite non resolue : pas de profil a ouvrir.
+  const profileParticipant = !isGroup && (conversation.participant?.account_state ?? 'ACTIVE') === 'ACTIVE'
+    ? conversation.participant
+    : null;
   const isPartner = conversation.type === 'partner';
   // Counted server-side; participants excludes the viewer and is one short.
   const memberTotal = conversation.member_count
@@ -216,7 +221,7 @@ export default function ChatInfoScreen() {
             <Pressable className="rounded-t-[28px] px-4 pb-8 pt-3" style={{ backgroundColor: colors.card }} onPress={(event) => event.stopPropagation()}>
               <View className="mb-4 h-1 w-10 self-center rounded-full" style={{ backgroundColor: colors.border }} />
               <Text className="mb-4 text-lg font-extrabold" style={{ color: colors.text }}>Plus d’actions</Text>
-              {!isGroup && conversation.participant ? <SettingRow icon="person-outline" iconColor="#38BDF8" title="Voir le profil" onPress={() => { setMoreOpen(false); router.push(`/(profile)/${conversation.participant?.username}`); }} /> : null}
+              {profileParticipant ? <SettingRow icon="person-outline" iconColor="#38BDF8" title="Voir le profil" onPress={() => { setMoreOpen(false); router.push(profileHref({ id: profileParticipant.profile_id, username: profileParticipant.username })); }} /> : null}
               <SettingRow icon="search-outline" iconColor="#A78BFA" title="Rechercher dans la conversation" onPress={() => { setMoreOpen(false); openTool('search'); }} />
               <SettingRow icon="notifications-off-outline" iconColor="#F59E0B" title="Gérer les notifications" onPress={() => { setMoreOpen(false); openTool('notifications'); }} />
               <SettingRow icon="share-outline" iconColor="#10B981" title="Exporter la conversation" onPress={() => Alert.alert('Export', 'La préparation de l’export de cette conversation a commencé.')} />

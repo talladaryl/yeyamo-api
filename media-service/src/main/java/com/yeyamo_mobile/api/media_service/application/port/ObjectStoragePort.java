@@ -46,6 +46,29 @@ public interface ObjectStoragePort{
  default Optional<URI> publicReadUrl(String key){return Optional.empty();}
 
  /**
+  * Ce magasin peut-il servir cette cle, sans aller le demander (C4 T1) ?
+  *
+  * <p>Repond sur la seule FORME de la cle, donc sans aucun appel reseau. Sert a
+  * distinguer « la miniature n'est pas prete » de « le magasin est en panne » :
+  * une cle heritee du stockage local, alors que le stockage local est desactive,
+  * ne sera jamais lisible -- c'est un 404, pas un 400 ni un 503.</p>
+  *
+  * <p>Vrai par defaut : un magasin a un seul dos-arriere sert tout ce qu'il
+  * stocke.</p>
+  */
+ default boolean canServe(String key){return key!=null&&!key.isBlank();}
+
+ /**
+  * Le prefixe que porte toute cle que ce magasin peut servir, s'il en impose un
+  * (C4 T1).
+  *
+  * <p>Existe pour que le RATTRAPAGE puisse poser la question en SQL plutot que
+  * de lire toutes les lignes pour les filtrer en memoire. Vide quand le magasin
+  * n'impose aucun prefixe, et l'appelant renonce alors a ce tri.</p>
+  */
+ default Optional<String> servableKeyPrefix(){return Optional.empty();}
+
+ /**
   * Whether an object is actually present under {@code key}, without reading its
   * content.
   *

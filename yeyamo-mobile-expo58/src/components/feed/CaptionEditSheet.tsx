@@ -6,13 +6,15 @@ import {
   BottomSheetView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { FeedPost } from '@/features/feed/types';
+import { useAndroidKeyboardHeight } from '@/hooks/useAndroidKeyboardHeight';
 import { getUserMessage } from '@/services/api/errors';
+import { SheetTextInput, sheetKeyboardProps, useSheetKeyboardHeight } from './sheetKeyboard';
 
 /** `Post.apply` / `editCaption` in content-service: 5000 characters. */
 export const CAPTION_LIMIT = 5000;
@@ -32,7 +34,10 @@ export interface CaptionEditSheetProps {
 }
 
 /**
- * Correction de légende, à 60 % de l'écran, bord haut immobile.
+ * Correction de légende, à 60 % de l'écran.
+ *
+ * <p>Android : la librairie déplace la feuille, voir {@code sheetKeyboard.ts}.
+ * La suite décrit iOS, où le bord haut reste immobile.</p>
  *
  * <p>Même mécanique de clavier que {@code CommentsSheet} : le champ est un
  * {@code TextInput} de {@code react-native}, jamais un
@@ -47,7 +52,8 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
   function CaptionEditSheet({ onSave }, ref) {
     const colors = useThemeStore((state) => state.colors);
     const insets = useSafeAreaInsets();
-    const keyboard = useAnimatedKeyboard();
+    const keyboardHeight = useSheetKeyboardHeight();
+    const androidKeyboardOpen = useAndroidKeyboardHeight() > 0;
     const sheetRef = useRef<BottomSheetModal>(null);
     const keyboardVisibleRef = useRef(false);
     // `React.ComponentRef`, et non `TextInput` : sous React Native 0.88 le
@@ -102,7 +108,9 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
     }, []);
 
     const lift = useAnimatedStyle(() => ({
-      paddingBottom: Math.max(insets.bottom, 12) + Math.max(0, keyboard.height.get() - insets.bottom),
+      paddingBottom: androidKeyboardOpen
+        ? 12
+        : Math.max(insets.bottom, 12) + Math.max(0, keyboardHeight.get() - insets.bottom),
     }));
 
     const save = async () => {
@@ -136,6 +144,7 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
         snapPoints={SNAP_POINTS}
         enableDynamicSizing={false}
         enablePanDownToClose
+        {...sheetKeyboardProps(insets.top)}
         onAnimate={handleAnimate}
         onDismiss={() => {
           setPostId(null);
@@ -186,7 +195,7 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
               />
             ) : null}
 
-            <TextInput
+            <SheetTextInput
               ref={inputRef}
               value={text}
               onChangeText={(value) => setText(value.slice(0, CAPTION_LIMIT))}

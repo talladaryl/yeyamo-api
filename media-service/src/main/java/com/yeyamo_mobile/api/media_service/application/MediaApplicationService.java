@@ -236,8 +236,19 @@ public class MediaApplicationService{
      ThumbnailStrategy strategy = thumbnails.stream().filter(t->t.supports(effectiveType)).findFirst().orElseThrow();
      // Une video ne passe pas ici : sa vignette est differee (voir deferThumbnail).
      ThumbnailStrategy.Thumbnail thumb = strategy.generate(finalPayload.all(),finalContentType);
-     thumbKey = key(storageVisibility,"thumbnails",media.getId()+".jpg");
-     storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+     // C4 T1. La cle RENDUE par le magasin, et non celle qu'on lui a donnee.
+     //
+     // C'etait la cause du 400 LEGACY_LOCAL_STORAGE_UNAVAILABLE sur TOUTES les
+     // miniatures. `RoutedObjectStorageAdapter.store` prefixe la cle de `r2/`
+     // et rend la cle PREFIXEE ; c'est ce prefixe, et lui seul, qui fait router
+     // la lecture vers R2. L'original capturait bien ce retour (voir `stored`
+     // plus haut) ; la miniature le jetait et enregistrait la cle brute. Elle
+     // etait donc relue comme un fichier local herite -- absent, puisque le
+     // stockage local est desactive en production.
+     //
+     // Les octets, eux, partaient bien vers R2 : seul l'enregistrement etait faux.
+     thumbKey = storage.store(key(storageVisibility,"thumbnails",media.getId()+".jpg"),
+       new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
      media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
     }catch(Exception thumbnailFailure){
      safeDelete(thumbKey); thumbKey=null;
@@ -320,10 +331,16 @@ public class MediaApplicationService{
   try{
    ThumbnailStrategy strategy=thumbnails.stream().filter(t->t.supports(effectiveType)).findFirst().orElseThrow();
    ThumbnailStrategy.Thumbnail thumb=strategy.generate(payload.all(),contentType);
-   thumbKey=existing.getThumbnailKey()!=null
-     ? existing.getThumbnailKey()
-     : key(storageVisibility,"thumbnails",existing.getId()+".jpg");
-   storage.overwrite(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+   // C4 T1. Meme defaut, meme correction. `overwrite` conserve la cle deja
+   // stockee (prefixe comprise) ; une cle NEUVE doit en revanche passer par
+   // `store`, qui est le seul a poser le marqueur du magasin.
+   if(existing.getThumbnailKey()!=null){
+    thumbKey=existing.getThumbnailKey();
+    storage.overwrite(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+   } else {
+    thumbKey=storage.store(key(storageVisibility,"thumbnails",existing.getId()+".jpg"),
+      new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+   }
    existing.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
   }catch(Exception thumbnailFailure){
    // The original is back, which is what the viewer needs; a missing thumbnail
@@ -369,6 +386,24 @@ public class MediaApplicationService{
   String k=thumbnail?m.getThumbnailKey():m.getStorageKey();
   if(k==null)throw new MediaException("THUMBNAIL_NOT_AVAILABLE","Thumbnail is not available");
   return new ContentLocation(k,thumbnail?"image/jpeg":m.getContentType());}
+
+ /**
+  * L'emplacement d'une miniature, ou rien (C4 T1).
+  *
+  * <p>Rend vide dans les deux cas ou la miniature n'est pas servable : aucune
+  * cle enregistree, ou une cle que le magasin actif ne peut pas servir -- une
+  * cle du stockage local herite alors que celui-ci est desactive. Les deux
+  * veulent dire la meme chose pour le client : <strong>pas encore prete</strong>,
+  * donc 404, et non 400 « requete invalide » ni 500.</p>
+  *
+  * <p>Aucun appel reseau : la decision se prend sur la forme de la cle.</p>
+  */
+ @Transactional(readOnly=true)
+ public Optional<ContentLocation> thumbnailLocation(UUID id){
+  MediaAsset m=metadata(id);
+  String k=m.getThumbnailKey();
+  if(k==null||!storage.canServe(k))return Optional.empty();
+  return Optional.of(new ContentLocation(k,"image/jpeg"));}
 
  /** Repositionable resource for a key, when the configured store offers one. */
  public Optional<org.springframework.core.io.Resource> seekable(String storageKey){
@@ -488,8 +523,11 @@ public class MediaApplicationService{
    try{
     ThumbnailStrategy strategy=thumbnails.stream().filter(t->t.supports(media.getType())).findFirst().orElseThrow();
     ThumbnailStrategy.Thumbnail thumb=strategy.generate(original,media.getContentType());
-    thumbKey=key(storageVisibility(media.getType()),"thumbnails",media.getId()+".jpg");
-    storage.store(thumbKey,new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
+    // C4 T1. La cle rendue par le magasin. C'est ce chemin que prennent la
+    // vignette DIFFEREE d'une video et le rattrapage au demarrage : les deux
+    // enregistraient une cle sans marqueur, donc illisible ensuite.
+    thumbKey=storage.store(key(storageVisibility(media.getType()),"thumbnails",media.getId()+".jpg"),
+      new ByteArrayInputStream(thumb.bytes()),thumb.bytes().length,thumb.contentType());
     media.ready(thumbKey,thumb.width(),thumb.height(),thumb.durationMs());
     repository.save(media);
     return ThumbnailRetryOutcome.REGENERATED;
@@ -520,6 +558,23 @@ public class MediaApplicationService{
  @Transactional(readOnly=true)
  public List<MediaAsset> withPendingThumbnail(MediaType type,int limit){
   return repository.findWithPendingThumbnail(type,limit);}
+
+ /**
+  * Les miniatures enregistrees dans un magasin qui n'est plus servable (C4 T1).
+  *
+  * <p>Celles-la sont en {@code READY} : le rattrapage de C3 ne les voyait pas,
+  * puisqu'il ne cherchait que {@code FAILED} et {@code PENDING}. Ce sont
+  * pourtant elles qui causaient les 400 sur toutes les miniatures de
+  * production -- une cle enregistree sans le marqueur du magasin R2.</p>
+  *
+  * <p>Vide quand le magasin n'impose aucun prefixe : il n'y a alors rien a
+  * rattraper, et la question ne se pose pas.</p>
+  */
+ @Transactional(readOnly=true)
+ public List<MediaAsset> withUnservableThumbnail(MediaType type,int limit){
+  return storage.servableKeyPrefix()
+    .map(prefix->repository.findWithUnservableThumbnail(type,prefix,limit))
+    .orElseGet(List::of);}
 
  /**
   * Retrieve protected content only when the signed URL token is valid.

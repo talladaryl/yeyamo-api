@@ -7,6 +7,16 @@ public interface MediaRepository{MediaAsset save(MediaAsset media);Optional<Medi
  /** C3 M2.5. Les medias restes en PENDING : leur tache differee n'a jamais abouti. */
  List<MediaAsset> findWithPendingThumbnail(MediaType type,int limit);
  /**
+  * C4 T1. Les medias dont la miniature est enregistree sous une cle que le
+  * magasin actif ne peut pas servir -- typiquement une cle sans le marqueur
+  * `r2/`, relue comme un fichier local herite.
+  *
+  * <p>Ceux-la sont en {@code thumbnailStatus=READY} : ni
+  * {@link #findWithFailedThumbnail} ni {@link #findWithPendingThumbnail} ne les
+  * voient, et c'est pourquoi le rattrapage de C3 les laissait en place.</p>
+  */
+ List<MediaAsset> findWithUnservableThumbnail(MediaType type,String servablePrefix,int limit);
+ /**
   * The live media of this owner carrying this checksum, if any.
   *
   * <p>Soft-deleted media are excluded, matching the partial unique index

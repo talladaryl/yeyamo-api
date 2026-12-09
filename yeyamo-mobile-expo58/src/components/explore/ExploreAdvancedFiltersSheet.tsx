@@ -1,7 +1,8 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import { Keyboard, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Input } from '@/components/ui/Input';
 import { CTAButton } from '@/components/ui/CTAButton';
 import { Icon } from '@/components/ui/Icon';
@@ -41,27 +42,31 @@ type Props = {
 export const ExploreAdvancedFiltersSheet = forwardRef<ExploreAdvancedFiltersSheetHandle, Props>(
   ({ filters, regions, languages, onChange, onReset, onApply }, ref) => {
     const colors = useThemeStore((state) => state.colors);
-    const sheetRef = useRef<BottomSheet>(null);
+    const insets = useSafeAreaInsets();
+    const sheetRef = useRef<BottomSheetModal>(null);
     const snapPoints = useMemo(() => ['78%', '92%'], []);
     const update = (patch: Partial<ExploreAdvancedFilters>) => onChange({ ...filters, ...patch });
     const renderBackdrop = (props: BottomSheetBackdropProps) => <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.38} pressBehavior="close" />;
 
     useImperativeHandle(ref, () => ({
-      open: () => sheetRef.current?.snapToIndex(0),
-      close: () => sheetRef.current?.close(),
+      open: () => {
+        Keyboard.dismiss();
+        sheetRef.current?.present();
+      },
+      close: () => sheetRef.current?.dismiss(),
     }));
 
     return (
-      <BottomSheet
+      <BottomSheetModal
         ref={sheetRef}
-        index={-1}
         snapPoints={snapPoints}
+        enableDynamicSizing={false}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
         backgroundStyle={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }}
         handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
       >
-        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+        <BottomSheetScrollView style={{ marginBottom: insets.bottom }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
           <View className="mb-4 flex-row items-center justify-between">
             <View>
               <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{i18n.t('explore.advanced.title')}</Text>
@@ -111,10 +116,10 @@ export const ExploreAdvancedFiltersSheet = forwardRef<ExploreAdvancedFiltersShee
           <ToggleChoice label={i18n.t('explore.advanced.forSale')} icon="pricetag-outline" selected={Boolean(filters.availableForSale)} onPress={() => update({ availableForSale: !filters.availableForSale })} />
 
           <View className="mt-6">
-            <CTAButton title={i18n.t('explore.advanced.apply')} onPress={() => { onApply(); sheetRef.current?.close(); }} />
+            <CTAButton title={i18n.t('explore.advanced.apply')} onPress={() => { onApply(); sheetRef.current?.dismiss(); }} />
           </View>
         </BottomSheetScrollView>
-      </BottomSheet>
+      </BottomSheetModal>
     );
   },
 );

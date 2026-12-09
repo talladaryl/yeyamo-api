@@ -1,3 +1,5 @@
+import { formatRelativeDuration } from './datetime';
+
 /**
  * Compact number formatting: 1234 → "1.2K", 1_200_000 → "1.2M"
  */
@@ -8,18 +10,18 @@ export function formatCount(n: number): string {
 }
 
 /**
- * Relative time: "2m ago", "3h ago", "4d ago"
+ * Duree relative, traduite (C4 T5.2).
+ *
+ * <p>Cette fonction rendait « just now », « 2m ago », « 1d ago » : des libelles
+ * ANGLAIS figes, affiches sous une interface francaise. Elle delegue desormais a
+ * {@link formatRelativeDuration}, qui passe par les traductions.</p>
+ *
+ * <p>Conservee comme nom, et non supprimee : trois ecrans l'appellent, et les
+ * faire tous pointer vers la meme implementation est precisement ce qu'on
+ * cherche -- une seule fonction de formatage partagee.</p>
  */
 export function timeAgo(isoDate: string): string {
-  const diff = Date.now() - new Date(isoDate).getTime();
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return formatRelativeDuration(isoDate);
 }
 
 const deviceLocale = Intl.DateTimeFormat().resolvedOptions().locale || 'fr';

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_INTERESTS, type ProfileSettings } from '@/features/settings/types';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { useYeyamoMediaPicker } from '@/components/media/useYeyamoMediaPicker';
@@ -23,6 +24,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export default function EditProfileScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const profileQuery = useProfileSettings();
@@ -110,7 +112,7 @@ export default function EditProfileScreen() {
 
   const avatarUri = avatarAsset?.uri ?? settings.avatar_url;
   return <View className="flex-1" style={{ backgroundColor: colors.background }}>
-    <View className="flex-row items-center border-b px-4 py-3" style={{ borderColor: colors.border }}><TouchableOpacity onPress={() => router.back()} className="-ml-2 p-2" accessibilityRole="button" accessibilityLabel="Retour"><Ionicons name="chevron-back" size={24} color={colors.text} /></TouchableOpacity><Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>Modifier le profil</Text></View>
+    <View className="flex-row items-center border-b px-4 py-3" style={[{ borderColor: colors.border }, Platform.OS === 'android' && { paddingTop: insets.top + 12 }]}><TouchableOpacity onPress={() => router.back()} className="-ml-2 p-2" accessibilityRole="button" accessibilityLabel="Retour"><Ionicons name="chevron-back" size={24} color={colors.text} /></TouchableOpacity><Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>Modifier le profil</Text></View>
     <YeyamoFormScreen footer={<View className="p-4"><Button label="Enregistrer" onPress={() => void handleSave()} isLoading={busy} /></View>}>
       <View className="items-center border-b py-6" style={{ borderColor: colors.border }}><View className="relative">{avatarUri ? <Image source={{ uri: avatarUri }} className="h-24 w-24 rounded-full" /> : <View className="h-24 w-24 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Ionicons name="person" size={40} color={colors.textMuted} /></View>}<TouchableOpacity className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: colors.primary }} onPress={() => void handlePickAvatar()} accessibilityRole="button" accessibilityLabel="Modifier la photo"><Ionicons name="camera" size={16} color="#FFFFFF" /></TouchableOpacity></View><Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>Photo de profil</Text></View>
       <View className="gap-4 px-4 py-6">

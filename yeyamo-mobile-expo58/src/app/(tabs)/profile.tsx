@@ -144,7 +144,9 @@ export default function ProfileScreen() {
   const openOwnStoryChooser = () => { if (ownStory) setStoryChooserOpen(true); };
 
   const content = () => {
-    if (selectedTab === 'reposts') return <ProfileEmptyState icon="repeat-outline" title="Aucun repost" message="Les republications apparaîtront ici lorsqu’un contrat backend persistant sera disponible." />;
+    // C4 T6. Le meme libelle que sur le profil des autres, et une phrase ecrite
+    // pour la personne : l'ancienne parlait d'un « contrat backend persistant ».
+    if (selectedTab === 'reposts') return <ProfileEmptyState icon="repeat-outline" title="Aucune republication" message="Les publications que vous republiez apparaîtront ici." />;
     if (selectedTab === 'collections') {
       if (collections.isLoading) return <View className="h-40"><LoadingState label="Chargement des collections…" /></View>;
       if (collections.isError) return <View className="h-40"><ErrorState title="Collections indisponibles" retry={() => void collections.refetch()} /></View>;

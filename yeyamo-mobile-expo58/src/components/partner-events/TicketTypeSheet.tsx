@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -36,6 +37,8 @@ export function TicketTypeSheet({
   onClose: () => void;
 }) {
   const colors = useThemeStore((state) => state.colors);
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [free, setFree] = useState(false);
@@ -92,13 +95,15 @@ export function TicketTypeSheet({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View className="flex-1 justify-end" style={{ backgroundColor: colors.overlay }}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView className="flex-1 justify-end" style={{ paddingTop: insets.top }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View
             style={{
               backgroundColor: colors.background,
               borderTopLeftRadius: 16,
               borderTopRightRadius: 16,
-              maxHeight: '92%',
+              flexShrink: 1,
+              // En pixels : un pourcentage se calculerait sur le contenu.
+              maxHeight: windowHeight * 0.9,
             }}
           >
             <View className="flex-row items-center px-5 pb-2 pt-4">

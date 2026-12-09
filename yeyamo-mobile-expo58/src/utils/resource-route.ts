@@ -1,4 +1,5 @@
 import type { EntityId } from '@/types/api.types';
+import { isProfileUuid, profileHref } from './profile-route';
 
 /**
  * The mobile app receives resource references from several services (saves,
@@ -71,6 +72,7 @@ export function resolveResourceRoute({ type, id, metadata }: ResourceRouteInput)
   }
 
   if (normalizedType === 'profile') {
+    if (isProfileUuid(id)) return { href: profileHref({ id, username: '' }), type: normalizedType };
     const username = profileUsername(metadata);
     return username
       ? { href: `/(profile)/${encodeURIComponent(username)}`, type: normalizedType }

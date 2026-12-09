@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { View, Text, FlatList } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
+import { profileHref } from '@/utils/profile-route';
 import { Icon } from '@/components/ui/Icon';
 import { SuggestionCard } from '@/components/social/SuggestionCard';
 import { useFollowActions, useFriendSuggestions } from '@/features/social/useSocial';
@@ -45,7 +46,7 @@ export default function FindFriendsScreen() {
         renderItem={({ item }) => (
           <SuggestionCard
             user={item}
-            onPress={() => router.push(`/(profile)/${item.username}`)}
+            onPress={() => router.push(profileHref(item))}
             onFollowPress={() => follow.mutate(item.id)}
             onDismiss={() => setDismissedIds((current) => [...current, String(item.id)])}
           />

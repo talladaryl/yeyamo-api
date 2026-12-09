@@ -121,7 +121,7 @@
     "types": { "place": "Places", "event": "Events", "experience": "Experiences", "culture": "Culture", "artwork": "Artworks", "artisan": "Artisans" },
     "searchSuggestions": "Suggestions and results",
     "searchEmptyTitle": "Search for inspiration",
-    "searchEmptyDescription": "Search Discovery for places, events, artworks, artisans and cultures.",
+    "searchEmptyDescription": "Find places, events, artworks, artisans and cultures.",
     "searchUnavailable": "Search is unavailable.",
     "noSearchResults": "No results for these filters.",
     "searchRetry": "Try again",
@@ -255,6 +255,15 @@
       "504": "The server is taking too long to respond. Please try again.",
       "fallback": "The request failed. Please try again."
     }
+  },
+  "datetime": {
+    "now": "just now",
+    "minutes": "{n} min ago",
+    "hours": "{n} h ago",
+    "days": "{n} d ago",
+    "yesterdayAt": "yesterday at {time}",
+    "today": "Today",
+    "yesterday": "Yesterday"
   },
   "coachmarks": {
       "swipeUp": "Swipe up to discover more",

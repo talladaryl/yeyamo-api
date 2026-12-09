@@ -33,6 +33,13 @@ public class JpaMediaRepositoryAdapter implements MediaRepository{
     org.springframework.data.domain.PageRequest.of(0,Math.max(1,limit)))
    .stream().map(this::domain).toList();
  }
+ public List<MediaAsset> findWithUnservableThumbnail(com.yeyamo_mobile.api.media_service.domain.model.MediaType type,String servablePrefix,int limit){
+  if(servablePrefix==null||servablePrefix.isBlank())return List.of();
+  return repo.findUnservableThumbnails(type,
+    com.yeyamo_mobile.api.media_service.domain.model.MediaStatus.READY,servablePrefix,
+    org.springframework.data.domain.PageRequest.of(0,Math.max(1,limit)))
+   .stream().map(this::domain).toList();
+ }
  private MediaEntity entity(MediaAsset m){
   MediaEntity e=new MediaEntity();
   e.setId(m.getId());e.setOwnerId(m.getOwnerId());e.setType(m.getType());e.setStatus(m.getStatus());e.setThumbnailStatus(m.getThumbnailStatus());

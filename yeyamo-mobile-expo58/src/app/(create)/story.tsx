@@ -4,6 +4,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
@@ -173,6 +174,7 @@ export default function CreateStoryScreen() {
   return (
     <KeyboardAvoidingView className="flex-1 bg-black" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Stack.Screen options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+      <AndroidLightSystemBars />
       {asset ? (
         <View className="absolute inset-0">
           {isVideoAsset(asset) ? <StoryPreviewVideo uri={asset.uri} /> : <Image source={{ uri: asset.uri }} style={{ width, height }} contentFit="cover" />}

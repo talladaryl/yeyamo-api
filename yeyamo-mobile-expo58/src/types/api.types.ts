@@ -116,6 +116,8 @@ export interface UserSummary {
   avatar_url: string | null;
   is_verified: boolean;
   user_type?: 'local' | 'diaspora' | 'partner' | string;
+  /** Id du profil public, quand `id` porte l'id de connexion (messagerie). */
+  profile_id?: EntityId;
   /** Absent vaut `ACTIVE` : les listes qui ne portent pas ce champ n'exposent
    * de toute facon aucun compte supprime, le serveur les filtre. */
   account_state?: AccountState;

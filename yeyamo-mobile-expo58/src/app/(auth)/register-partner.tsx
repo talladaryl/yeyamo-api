@@ -24,6 +24,9 @@ const TOTAL_STEPS = 4;
  * des le depart, pour que « Creer le dossier » ne passe pas pour la fin.
  */
 const PARCOURS_STEPS = 5;
+const PASSWORD_MIN_LENGTH = 12;
+/** Forme texte@domaine.extension ; aucun domaine n'est refuse. */
+const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function RegisterPartnerScreen() {
   const router = useRouter();
@@ -47,8 +50,11 @@ export default function RegisterPartnerScreen() {
   const [countryCode, setCountryCode] = useState('CM');
   const [description, setDescription] = useState('');
 
+  const displayNameValid = isValidDisplayName(displayName);
+  const emailValid = EMAIL_FORMAT.test(email.trim());
+  const passwordValid = password.length >= PASSWORD_MIN_LENGTH;
   const stepValid = step === 1
-    ? Boolean(isValidDisplayName(displayName) && email.trim() && password.length >= 12)
+    ? displayNameValid && emailValid && passwordValid
     : step === 2
       ? Boolean(legalName.trim() && (socialAuthenticated || passwordConfirmation === password))
       : step === 3
@@ -56,7 +62,7 @@ export default function RegisterPartnerScreen() {
         : true;
   const canSubmit = Boolean(legalName.trim() && email.trim() && businessType
     && /^[A-Za-z]{2}$/.test(countryCode.trim())
-    && (socialAuthenticated || (isValidDisplayName(displayName) && password.length >= 12 && password === passwordConfirmation)));
+    && (socialAuthenticated || (displayNameValid && emailValid && passwordValid && password === passwordConfirmation)));
 
   const submit = async () => {
     if (!canSubmit || submitting || !businessType) return;
@@ -119,9 +125,9 @@ export default function RegisterPartnerScreen() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         {step === 1 ? <View className="gap-4">
           <Text className="text-lg font-bold" style={{ color: colors.text }}>Votre identité</Text>
-          <Input label="Nom du responsable" value={displayName} onChangeText={setDisplayName} placeholder="Nom affiché" maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={DISPLAY_NAME_MESSAGE} />
-          <Input label="E-mail professionnel" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="contact@entreprise.com" />
-          <Input label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry placeholder="12 caractères minimum" />
+          <Input label="Nom du responsable" value={displayName} onChangeText={setDisplayName} placeholder="Nom affiché" maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={DISPLAY_NAME_MESSAGE} error={displayName && !displayNameValid ? DISPLAY_NAME_MESSAGE : undefined} />
+          <Input label="E-mail professionnel" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="contact@entreprise.com" error={email.trim() && !emailValid ? 'Adresse e-mail invalide.' : undefined} />
+          <Input label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry placeholder="12 caractères minimum" helperText={`${PASSWORD_MIN_LENGTH} caractères minimum.`} error={password && !passwordValid ? `${PASSWORD_MIN_LENGTH} caractères minimum (${password.length} saisi${password.length > 1 ? 's' : ''}).` : undefined} />
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>ou continuer avec</Text>
           <SocialButton provider="google" onPress={() => void authenticate('google')} disabled={isLoading || !googleRequest} />
           <SocialButton provider="apple" onPress={() => void authenticate('apple')} disabled={isLoading} />
@@ -129,7 +135,7 @@ export default function RegisterPartnerScreen() {
 
         {step === 2 ? <View className="gap-4">
           <Text className="text-lg font-bold" style={{ color: colors.text }}>Structure</Text>
-          {socialAuthenticated ? <Text className="font-semibold" style={{ color: colors.text }}>Connecté avec {authUser?.email}</Text> : <Input label="Confirmer le mot de passe" value={passwordConfirmation} onChangeText={setPasswordConfirmation} secureTextEntry placeholder="Confirmez le mot de passe" />}
+          {socialAuthenticated ? <Text className="font-semibold" style={{ color: colors.text }}>Connecté avec {authUser?.email}</Text> : <Input label="Confirmer le mot de passe" value={passwordConfirmation} onChangeText={setPasswordConfirmation} secureTextEntry placeholder="Confirmez le mot de passe" error={passwordConfirmation && passwordConfirmation !== password ? 'Les mots de passe ne correspondent pas.' : undefined} />}
           <Input label="Raison sociale" value={legalName} onChangeText={setLegalName} placeholder="Nom légal" />
           <Input label="Nom commercial (facultatif)" value={tradeName} onChangeText={setTradeName} placeholder="Nom visible" />
         </View> : null}

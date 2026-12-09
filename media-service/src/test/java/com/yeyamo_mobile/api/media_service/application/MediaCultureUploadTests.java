@@ -338,6 +338,15 @@ class MediaCultureUploadTests {
             return stranded(type,
                     com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus.PENDING, limit);
         }
+        /** C4 T1. Les miniatures enregistrees sous une cle que le magasin ne sert pas. */
+        public java.util.List<MediaAsset> findWithUnservableThumbnail(
+                com.yeyamo_mobile.api.media_service.domain.model.MediaType type, String prefix, int limit) {
+            return data.values().stream()
+                    .filter(m -> m.getType() == type)
+                    .filter(m -> m.getStatus() == MediaStatus.READY)
+                    .filter(m -> m.getThumbnailKey() != null && !m.getThumbnailKey().startsWith(prefix))
+                    .limit(Math.max(1, limit)).toList();
+        }
         private java.util.List<MediaAsset> stranded(
                 com.yeyamo_mobile.api.media_service.domain.model.MediaType type,
                 com.yeyamo_mobile.api.media_service.domain.model.ThumbnailStatus thumbnail, int limit) {

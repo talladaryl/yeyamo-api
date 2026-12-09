@@ -75,6 +75,7 @@ function userForAuthId(authUserId: string, identities: IdentityByAuthId): UserSu
   const state = identity.accountState ?? 'ACTIVE';
   return {
     ...fallbackUser(identity.authUserId, identity.displayName),
+    profile_id: identity.profileId,
     // Un compte supprime garde ses messages -- ils appartiennent a la
     // conversation des autres -- mais n'a plus de photo ni de profil (X5).
     avatar_url: state === 'DELETED' ? null : identity.avatarUrl,

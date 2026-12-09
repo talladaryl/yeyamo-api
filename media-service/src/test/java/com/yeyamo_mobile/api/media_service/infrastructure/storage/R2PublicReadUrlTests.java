@@ -79,6 +79,68 @@ class R2PublicReadUrlTests {
                 "Une clé sans préfixe de visibilité n'appartient à aucun seau");
     }
 
+    // ---- C4 T2 : le garde-fou sur R2_PUBLIC_BASE_URL -----------------------
+
+    /**
+     * Le défaut mesuré en production : {@code R2_PUBLIC_BASE_URL} valait
+     * {@code https://<compte>.r2.cloudflarestorage.com} — l'API S3 PRIVÉE, et sans
+     * nom de seau. Chaque lecture redirigeait vers une adresse qui répond 400
+     * {@code application/xml} : plus aucune image ne s'affichait, et rien dans les
+     * journaux ne le disait, puisque la redirection elle-même réussissait.
+     */
+    @Test
+    @DisplayName("Une adresse pointant vers l'API S3 privée est IGNORÉE")
+    void thePrivateS3ApiIsRefused() {
+        assertTrue(adapter("https://abc123.r2.cloudflarestorage.com")
+                .publicReadUrl("public/originals/x.jpg").isEmpty(),
+                "mieux vaut une adresse signee qui marche qu'une adresse publique qui rend 400");
+        // Avec un nom de seau, c'est toujours l'API privée : elle exige une signature.
+        assertTrue(adapter("https://abc123.r2.cloudflarestorage.com/yeyamo-public-media")
+                .publicReadUrl("public/originals/x.jpg").isEmpty());
+        // Et quelle que soit la casse.
+        assertTrue(adapter("https://ABC.R2.CloudflareStorage.COM")
+                .publicReadUrl("public/originals/x.jpg").isEmpty());
+    }
+
+    @Test
+    @DisplayName("Une adresse qui n'est pas du https valide est IGNORÉE")
+    void aNonHttpsAddressIsRefused() {
+        for (String refused : new String[] {
+                "http://media.yeyamo.com",
+                "media.yeyamo.com",
+                "https://",
+                "ftp://media.yeyamo.com",
+                "   ",
+                "///" }) {
+            assertTrue(adapter(refused).publicReadUrl("public/originals/x.jpg").isEmpty(),
+                    "doit etre refusee : " + refused);
+        }
+    }
+
+    @Test
+    @DisplayName("Une adresse valable est retenue, et ses barres obliques finales retirées")
+    void aValidAddressIsKeptAndTrimmed() {
+        assertEquals("https://media.yeyamo.com/originals/x.jpg",
+                adapter("https://media.yeyamo.com").publicReadUrl("public/originals/x.jpg").orElseThrow().toString());
+        assertEquals("https://media.yeyamo.com/originals/x.jpg",
+                adapter("https://media.yeyamo.com/").publicReadUrl("public/originals/x.jpg").orElseThrow().toString());
+        assertEquals("https://media.yeyamo.com/originals/x.jpg",
+                adapter("https://media.yeyamo.com///").publicReadUrl("public/originals/x.jpg").orElseThrow().toString());
+        assertEquals("https://media.yeyamo.com/originals/x.jpg",
+                adapter("  https://media.yeyamo.com  ").publicReadUrl("public/originals/x.jpg").orElseThrow().toString());
+    }
+
+    @Test
+    @DisplayName("La normalisation, isolément : les trois cas et leur résultat")
+    void theNormalisationItself() {
+        assertEquals(null, R2StorageAdapter.acceptablePublicBaseUrl(null));
+        assertEquals(null, R2StorageAdapter.acceptablePublicBaseUrl(""));
+        assertEquals(null, R2StorageAdapter.acceptablePublicBaseUrl("https://x.r2.cloudflarestorage.com"));
+        assertEquals(null, R2StorageAdapter.acceptablePublicBaseUrl("http://media.yeyamo.com"));
+        assertEquals("https://media.yeyamo.com",
+                R2StorageAdapter.acceptablePublicBaseUrl("https://media.yeyamo.com/"));
+    }
+
     @Test
     @DisplayName("Le routeur ne demande l'adresse publique que pour une clé R2")
     void theRouterOnlyAsksR2() {

@@ -2,13 +2,14 @@ import '../../global.css';
 import { i18n } from '@/i18n'; // Initialiser i18n, et traduire l'ecran d'erreur d'amorcage
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Appearance, Platform, TouchableOpacity, View } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { queryClient } from '@/services/query/query-client';
 import NetInfo from '@react-native-community/netinfo';
 import { StatusBar } from 'expo-status-bar';
-import * as NavigationBar from 'expo-navigation-bar';
+import { NavigationBar } from 'expo-navigation-bar';
+import * as SystemUI from 'expo-system-ui';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { registerUnauthenticatedHandler } from '@/services/api/client';
@@ -16,6 +17,7 @@ import { authService } from '@/features/auth/auth.service';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useOnboardingStore } from '@/features/onboarding/onboarding.store';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { themeColors, type ResolvedTheme } from '@/constants/theme';
 import { useInterestsStore } from '@/features/interests/interests.store';
 import { useCountryStore } from '@/features/country/country.store';
 import { countryApi } from '@/features/country/country.api';
@@ -57,6 +59,17 @@ export const unstable_settings = {
  * requetes, meme si le reseau ou le premier plan oscillent.
  */
 const MAXIMUM_AUTOMATIC_COUNTRY_RETRIES = 3;
+
+function androidNavigationTheme(resolvedTheme: ResolvedTheme) {
+  const base = resolvedTheme === 'dark' ? DarkTheme : DefaultTheme;
+  const { primary, background, card, text, border } = themeColors[resolvedTheme];
+  return { ...base, colors: { ...base.colors, primary, background, card, text, border } };
+}
+
+/** iOS garde le theme par defaut d'Expo Router : son rendu ne doit pas changer. */
+const NAVIGATION_THEMES = Platform.OS === 'android'
+  ? { light: androidNavigationTheme('light'), dark: androidNavigationTheme('dark') }
+  : { light: DefaultTheme, dark: DefaultTheme };
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return <AppErrorScreen error={error} onRetry={retry} />;
@@ -229,21 +242,9 @@ function RootNavigator() {
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-
-    const hideAndroidNavigation = async () => {
-      try {
-        NavigationBar.NavigationBar.setHidden(true);
-      } catch {
-        // Some vendor ROMs can refuse immersive mode; the app remains usable.
-      }
-    };
-
-    void hideAndroidNavigation();
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void hideAndroidNavigation();
-    });
-    return () => subscription.remove();
-  }, []);
+    // Fond de la fenetre native, visible derriere les barres systeme.
+    void SystemUI.setBackgroundColorAsync(colors.background).catch(() => undefined);
+  }, [colors.background]);
 
   useEffect(() => {
     let unsubscribe: () => void = () => undefined;
@@ -546,6 +547,7 @@ function RootNavigator() {
     return (
       <>
         <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+        <NavigationBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
         <SafeScreen>
           <ErrorState
             title={i18n.t('profile.unavailableTitle')}
@@ -558,8 +560,10 @@ function RootNavigator() {
   }
 
   return (
-    <>
+    <ThemeProvider value={NAVIGATION_THEMES[resolvedTheme]}>
       <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+      {/* Sans effet hors Android. Le style designe la couleur des boutons. */}
+      <NavigationBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
       <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <Stack initialRouteName="index" screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Screen name="index" />
@@ -655,6 +659,6 @@ function RootNavigator() {
       </Stack>
       </View>
       <OfflineBanner />
-    </>
+    </ThemeProvider>
   );
 }

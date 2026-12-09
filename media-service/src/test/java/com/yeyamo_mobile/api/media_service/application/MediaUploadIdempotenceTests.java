@@ -224,6 +224,14 @@ class MediaUploadIdempotenceTests {
         public List<MediaAsset> findWithPendingThumbnail(MediaType type, int limit) {
             return stranded(type, ThumbnailStatus.PENDING, limit);
         }
+        /** C4 T1. Les miniatures enregistrees sous une cle que le magasin ne sert pas. */
+        public List<MediaAsset> findWithUnservableThumbnail(MediaType type, String prefix, int limit) {
+            return data.values().stream()
+                    .filter(m -> m.getType() == type)
+                    .filter(m -> m.getStatus() == MediaStatus.READY)
+                    .filter(m -> m.getThumbnailKey() != null && !m.getThumbnailKey().startsWith(prefix))
+                    .limit(Math.max(1, limit)).toList();
+        }
         private List<MediaAsset> stranded(MediaType type, ThumbnailStatus thumbnail, int limit) {
             return data.values().stream()
                     .filter(m -> m.getType() == type)

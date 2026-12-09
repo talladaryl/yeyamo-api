@@ -121,7 +121,7 @@
     "types": { "place": "Lieux", "event": "Événements", "experience": "Expériences", "culture": "Culture", "artwork": "Œuvres", "artisan": "Artisans" },
     "searchSuggestions": "Suggestions et résultats",
     "searchEmptyTitle": "Recherchez ce qui vous inspire",
-    "searchEmptyDescription": "Lieux, événements, œuvres, artisans et cultures sont recherchés dans Discovery.",
+    "searchEmptyDescription": "Trouvez des lieux, événements, œuvres, artisans et cultures.",
     "searchUnavailable": "La recherche est indisponible.",
     "noSearchResults": "Aucun résultat pour ces filtres.",
     "searchRetry": "Réessayer",
@@ -301,6 +301,15 @@
       "504": "Le serveur met trop de temps à répondre. Réessayez.",
       "fallback": "La demande a échoué. Réessayez."
     }
+  },
+  "datetime": {
+    "now": "à l'instant",
+    "minutes": "il y a {n} min",
+    "hours": "il y a {n} h",
+    "days": "il y a {n} j",
+    "yesterdayAt": "hier à {time}",
+    "today": "Aujourd'hui",
+    "yesterday": "Hier"
   },
   "coachmarks": {
       "swipeUp": "Glissez vers le haut pour découvrir plus de contenu",

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { formatDayHeader, isSameLocalDay } from '@/utils/datetime';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { ConversationAvatar } from '@/components/chat/ConversationAvatar';
@@ -211,7 +212,21 @@ export default function ChatScreen() {
             ref={listRef}
             data={messages}
             keyExtractor={(item) => String(item.id)}
-            renderItem={({ item }) => (
+            renderItem={({ item, index }) => (
+              <>
+                {/* C4 T5.2. Un separateur AVANT chaque message qui ouvre un
+                    nouveau jour LOCAL. Avant, un unique « Aujourd'hui » coiffait
+                    la liste entiere : les messages de la veille s'y trouvaient
+                    donc rangés sous « Aujourd'hui ». */}
+                {index === 0 || !isSameLocalDay(messages[index - 1]?.created_at, item.created_at) ? (
+                  <View className="mb-3 mt-1 items-center">
+                    <View className="rounded-full px-4 py-1.5" style={{ backgroundColor: colors.elevated }}>
+                      <Text className="text-[10px] font-medium" style={{ color: colors.textSecondary }}>
+                        {formatDayHeader(item.created_at)}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
               <MessageBubble
                 message={item}
                 isOwnMessage={String(item.sender.id) === String(currentUser?.id)}
@@ -224,16 +239,10 @@ export default function ChatScreen() {
                   });
                 }}
               />
+              </>
             )}
             contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingVertical: 12 }}
             keyboardShouldPersistTaps="handled"
-            ListHeaderComponent={messages.length ? (
-              <View className="mb-4 items-center">
-                <View className="rounded-full px-4 py-1.5" style={{ backgroundColor: colors.elevated }}>
-                  <Text className="text-[10px] font-medium" style={{ color: colors.textSecondary }}>Aujourd’hui</Text>
-                </View>
-              </View>
-            ) : null}
             ListEmptyComponent={(
               <View className="flex-1 items-center justify-center px-8">
                 <Icon name="chatbubbles-outline" size={42} color={colors.textMuted} />

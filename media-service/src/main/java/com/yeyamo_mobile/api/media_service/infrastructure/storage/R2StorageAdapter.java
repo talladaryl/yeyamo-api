@@ -23,7 +23,65 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 public class R2StorageAdapter {
  private static final Logger log=LoggerFactory.getLogger(R2StorageAdapter.class);
  private final S3Client client; private final R2StorageProperties properties; private final S3Presigner presigner;
- public R2StorageAdapter(S3Client client,R2StorageProperties properties,S3Presigner presigner){this.client=client;this.properties=properties;this.presigner=presigner;}
+ /** L'adresse publique retenue, deja normalisee et validee, ou {@code null}. */
+ private final String publicBaseUrl;
+ public R2StorageAdapter(S3Client client,R2StorageProperties properties,S3Presigner presigner){this.client=client;this.properties=properties;this.presigner=presigner;this.publicBaseUrl=acceptablePublicBaseUrl(properties.getPublicBaseUrl());}
+
+ /** L'hote de l'API S3 privee de R2. Une adresse publique ne doit JAMAIS y pointer. */
+ private static final String PRIVATE_S3_HOST="r2.cloudflarestorage.com";
+
+ /**
+  * L'adresse publique a retenir, ou {@code null} pour n'en retenir aucune (C4 T2).
+  *
+  * <p><strong>Pourquoi ce garde-fou existe.</strong> {@code R2_PUBLIC_BASE_URL}
+  * valait {@code https://<compte>.r2.cloudflarestorage.com} : l'API S3 PRIVEE, et
+  * sans nom de seau. Chaque lecture de media redirigeait donc vers une adresse qui
+  * repond 400 {@code application/xml}. Aucune photo, aucune video, aucun avatar ne
+  * s'affichait -- et rien dans les journaux ne le disait, puisque la redirection
+  * elle-meme reussissait.</p>
+  *
+  * <p>Une variable mal renseignee ne doit pas pouvoir casser tout l'affichage en
+  * silence. Les trois cas sont donc traites, et chacun est journalise :</p>
+  * <ul>
+  *   <li>absente : adresses signees, comme avant ce correctif ;</li>
+  *   <li>pointant vers l'API S3 privee, ou non conforme : IGNOREE, avec un
+  *       avertissement nomme, et retour aux adresses signees -- qui fonctionnent ;</li>
+  *   <li>valable : retenue, barre oblique finale retiree.</li>
+  * </ul>
+  *
+  * <p>Refuser plutot que corriger : on ne peut pas deviner le domaine public a
+  * partir de l'adresse de l'API S3, et un seau servi par l'API privee n'a pas
+  * d'adresse publique du tout.</p>
+  */
+ static String acceptablePublicBaseUrl(String raw){
+  if(raw==null||raw.isBlank()){
+   log.info("R2_PUBLIC_BASE_URL n'est pas renseignee : les medias publics sont servis par adresse signee");
+   return null;
+  }
+  String trimmed=raw.trim();
+  while(trimmed.endsWith("/"))trimmed=trimmed.substring(0,trimmed.length()-1);
+  if(trimmed.isEmpty()){
+   log.warn("R2_PUBLIC_BASE_URL ne contient que des barres obliques : adresses publiques desactivees");
+   return null;
+  }
+  if(trimmed.toLowerCase(java.util.Locale.ROOT).contains(PRIVATE_S3_HOST)){
+   log.warn("R2_PUBLIC_BASE_URL pointe vers l'API S3 privee : adresses publiques desactivees");
+   return null;
+  }
+  java.net.URI parsed;
+  try{
+   parsed=java.net.URI.create(trimmed);
+  }catch(IllegalArgumentException malformed){
+   log.warn("R2_PUBLIC_BASE_URL n'est pas une adresse utilisable : adresses publiques desactivees");
+   return null;
+  }
+  if(!"https".equalsIgnoreCase(parsed.getScheme())||parsed.getHost()==null||parsed.getHost().isBlank()){
+   log.warn("R2_PUBLIC_BASE_URL n'est pas une adresse https valide : adresses publiques desactivees");
+   return null;
+  }
+  log.info("R2_PUBLIC_BASE_URL retenue pour les medias publics host={}",parsed.getHost());
+  return trimmed;
+ }
  public String store(String key,InputStream content,long length,String contentType){
   try{
    BucketObject object=bucketObject(key);
@@ -101,16 +159,16 @@ public class R2StorageAdapter {
   * auquel cas l'appelant garde l'adresse signee.</p>
   */
  public java.util.Optional<java.net.URI> publicReadUrl(String key){
-  String base=properties.getPublicBaseUrl();
-  if(base==null||base.isBlank())return java.util.Optional.empty();
+  // C4 T2. `publicBaseUrl` est deja normalisee et validee au demarrage : ici il
+  // n'y a plus rien a verifier sur l'adresse, seulement sur la cle.
+  if(publicBaseUrl==null)return java.util.Optional.empty();
   if(key==null||!key.startsWith("public/"))return java.util.Optional.empty();
   String objectKey=key.substring("public/".length());
   if(objectKey.isBlank())return java.util.Optional.empty();
   try{
-   return java.util.Optional.of(java.net.URI.create(
-     base.endsWith("/")?base+objectKey:base+"/"+objectKey));
+   return java.util.Optional.of(java.net.URI.create(publicBaseUrl+"/"+objectKey));
   }catch(IllegalArgumentException malformed){
-   log.warn("R2 public base URL is not a usable address");
+   log.warn("La cle ne forme pas une adresse utilisable sous R2_PUBLIC_BASE_URL");
    return java.util.Optional.empty();
   }
  }

@@ -1,7 +1,8 @@
-import { memo, useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { View, Text, TouchableOpacity, Image, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Icon } from '@/components/ui/Icon';
+import { mediaContentUrl } from '@/services/api/contracts';
 import type { UserPublication } from '@/features/profile/types';
 
 interface PublicationGridProps {
@@ -16,9 +17,33 @@ interface PublicationGridItemProps {
 }
 
 const PublicationGridItem = memo(function PublicationGridItem({ publication, itemSize, onPressPublication }: PublicationGridItemProps) {
-  const hasPreview = Boolean(publication.media_url);
-  const [mediaFailed, setMediaFailed] = useState(false);
-  const isTextTile = publication.type === 'text' || !hasPreview || mediaFailed;
+  /**
+   * C4 T3.1. Un seul repli, et jamais deux.
+   *
+   * <p>`media_url` est la MINIATURE quand elle existe. Si elle manque -- un 404
+   * `THUMBNAIL_NOT_READY` parce que la vignette n'est pas encore fabriquee --
+   * une PHOTO retombe sur son original, qui lui est deja la. Une VIDEO, non :
+   * son original n'est pas une image, et `<Image>` ne saurait pas le rendre.</p>
+   *
+   * <p>`fallback` passe de `null` a l'adresse de l'original puis a `'failed'`.
+   * Trois etats, donc au plus DEUX requetes par case : sans ce compteur, un
+   * `onError` qui rebascule sur la meme adresse boucle indefiniment et chauffe
+   * le reseau sur chaque case du profil.</p>
+   */
+  const [fallback, setFallback] = useState<string | null | 'failed'>(null);
+  const canRetryAsOriginal = publication.type !== 'video'
+    && publication.type !== 'text'
+    && Boolean(publication.media_id);
+
+  const onImageError = useCallback(() => {
+    setFallback((current) => {
+      if (current === null && canRetryAsOriginal) return mediaContentUrl(publication.media_id!);
+      return 'failed';
+    });
+  }, [canRetryAsOriginal, publication.media_id]);
+
+  const previewUrl = fallback === 'failed' ? null : fallback ?? publication.media_url;
+  const isTextTile = publication.type === 'text' || !previewUrl;
   return (
     <TouchableOpacity
       onPress={() => onPressPublication(publication)}
@@ -40,7 +65,7 @@ const PublicationGridItem = memo(function PublicationGridItem({ publication, ite
           <Icon library="feather" name={publication.type === 'video' ? 'play' : 'image'} size={24} color="#9CA3AF" />
         </View>
       ) : (
-        <Image source={{ uri: publication.media_url }} className="h-full w-full" resizeMode="cover" onError={() => setMediaFailed(true)} />
+        <Image source={{ uri: previewUrl ?? undefined }} className="h-full w-full" resizeMode="cover" onError={onImageError} />
       )}
       {publication.type === 'video' ? <View className="absolute right-2 top-2"><Ionicons name="play-circle" size={21} color="#FFFFFF" /></View> : null}
       {/* Several media: the tile still shows the first one, with a marker.

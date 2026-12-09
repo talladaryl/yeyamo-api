@@ -1,5 +1,5 @@
 import { Tabs, useRouter } from 'expo-router';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import {
   TAB_BAR_HEIGHT,
   TAB_BAR_RADIUS,
@@ -97,6 +97,7 @@ export default function TabsLayout() {
       safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         headerShown: false,
+        sceneStyle: Platform.OS === 'android' ? { backgroundColor: colors.background } : undefined,
         tabBarStyle: {
           position: 'absolute',
           left: 0,
@@ -147,6 +148,8 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Accueil',
+          // Le fil est plein ecran et noir dans les deux themes.
+          ...(Platform.OS === 'android' ? { sceneStyle: { backgroundColor: '#000000' } } : null),
           tabBarIcon: ({ focused }) => <TabIcon kind="feed" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
           tabBarAccessibilityLabel: 'Home feed',
         }}

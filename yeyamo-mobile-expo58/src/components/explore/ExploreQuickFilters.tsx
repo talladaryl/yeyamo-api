@@ -24,12 +24,13 @@ const QUICK_FILTERS: QuickFilter[] = [
 type ExploreQuickFiltersProps = {
   selectedType?: DiscoveryType;
   nearby: boolean;
-  activeFilterCount: number;
+  activeFilterCount?: number;
   onSelect: (filter: { type?: DiscoveryType; nearby: boolean }) => void;
-  onOpenAdvanced: () => void;
+  /** Absent : l'ecran affiche lui-meme son bouton de filtres. */
+  onOpenAdvanced?: () => void;
 };
 
-export function ExploreQuickFilters({ selectedType, nearby, activeFilterCount, onSelect, onOpenAdvanced }: ExploreQuickFiltersProps) {
+export function ExploreQuickFilters({ selectedType, nearby, activeFilterCount = 0, onSelect, onOpenAdvanced }: ExploreQuickFiltersProps) {
   const colors = useThemeStore((state) => state.colors);
   const activeKey = nearby ? 'nearby' : QUICK_FILTERS.find((item) => item.type === selectedType)?.key ?? 'all';
 
@@ -53,7 +54,7 @@ export function ExploreQuickFilters({ selectedType, nearby, activeFilterCount, o
             </TouchableOpacity>
           );
         })}
-        <TouchableOpacity
+        {onOpenAdvanced ? <TouchableOpacity
           onPress={onOpenAdvanced}
           className="h-9 flex-row items-center rounded-xl border px-3"
           style={{ backgroundColor: colors.elevated, borderColor: colors.border }}
@@ -64,7 +65,7 @@ export function ExploreQuickFilters({ selectedType, nearby, activeFilterCount, o
           <Icon name="options-outline" size={15} color={colors.textSecondary} />
           <Text className="ml-1.5 text-xs font-semibold" style={{ color: colors.text }}>{i18n.t('explore.quickFilters.filters')}</Text>
           {activeFilterCount > 0 ? <View className="ml-1.5 h-4 min-w-4 items-center justify-center rounded-full px-1" style={{ backgroundColor: colors.primary }}><Text className="text-[9px] font-bold text-white">{activeFilterCount}</Text></View> : null}
-        </TouchableOpacity>
+        </TouchableOpacity> : null}
       </ScrollView>
     </View>
   );

@@ -112,7 +112,7 @@ export default function SearchScreen() {
         </TouchableOpacity>
         <View className="flex-1">
           <Input
-            autoFocus
+            autoFocus={params.filters !== '1'}
             placeholder={i18n.t('explore.searchPlaceholderModern')}
             value={query}
             onChangeText={setQuery}
@@ -121,10 +121,14 @@ export default function SearchScreen() {
             accessibilityLabel={i18n.t('common.search')}
           />
         </View>
+        <TouchableOpacity onPress={() => advancedSheetRef.current?.open()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel={i18n.t('explore.advanced.title')} accessibilityValue={activeFilterCount > 0 ? { text: String(activeFilterCount) } : undefined}>
+          <Icon name="options-outline" size={22} color={colors.text} />
+          {activeFilterCount > 0 ? <View className="absolute right-0 top-0 h-4 min-w-4 items-center justify-center rounded-full px-1" style={{ backgroundColor: colors.primary }}><Text className="text-[9px] font-bold text-white">{activeFilterCount}</Text></View> : null}
+        </TouchableOpacity>
         {hasSearchContext ? <TouchableOpacity onPress={resetFilters} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={i18n.t('explore.advanced.reset')}><Icon name="close-circle-outline" size={22} color={colors.textSecondary} /></TouchableOpacity> : null}
       </View>
 
-      <ExploreQuickFilters selectedType={activeType} nearby={nearby} activeFilterCount={activeFilterCount} onSelect={selectQuickFilter} onOpenAdvanced={() => advancedSheetRef.current?.open()} />
+      <ExploreQuickFilters selectedType={activeType} nearby={nearby} onSelect={selectQuickFilter} />
 
       {!hasSearchContext ? (
         <View className="flex-1 items-center justify-center px-8">
