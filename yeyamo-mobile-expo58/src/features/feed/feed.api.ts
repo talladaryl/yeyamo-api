@@ -135,6 +135,14 @@ interface BackendComment {
   liked?: boolean;
 }
 
+/**
+ * C5 K2. Exportee sous un nom explicite pour le harnais
+ * `scripts/tests/_test_certified_badge.js` : la decision d'afficher le badge
+ * vit ici, et un test qui la recopierait ne garderait rien.
+ */
+export const mapAuthorForTests = (authUserId: string, identity?: ContentAuthorIdentity) =>
+  mapAuthor(authUserId, identity);
+
 function mapAuthor(authUserId: string, identity?: ContentAuthorIdentity) {
   if (!identity) return {
     id: authUserId,
@@ -155,6 +163,12 @@ function mapAuthor(authUserId: string, identity?: ContentAuthorIdentity) {
     avatar_url: identity.accountState === 'DELETED' ? null : identity.avatarUrl,
     is_verified: false,
     account_state: identity.accountState ?? 'ACTIVE',
+    // C5 K2. Un compte supprime ou indisponible ne porte jamais de badge : le
+    // serveur rend deja `certified: false` dans ces cas, mais on ne depend pas
+    // de lui pour cela -- c'est la meme prudence que pour l'avatar ci-dessus.
+    certified: identity.accountState === 'ACTIVE' || identity.accountState === undefined
+      ? identity.certified === true
+      : false,
   };
 }
 

@@ -1,3 +1,4 @@
+import { TurboModuleRegistry } from 'react-native';
 import { File } from 'expo-file-system';
 import { traceMediaRuntime } from './media.runtime-trace';
 import { isVideoAsset, type PickedMediaAsset } from './media.utils';
@@ -44,19 +45,55 @@ type CompressorModule = {
 };
 
 let cached: CompressorModule | null | undefined;
+/** Le resultat de la detection, retenu pour toute la session. */
+let nitroModulesPresent: boolean | undefined;
+
+/**
+ * Vrai quand le moteur natif NitroModules est present dans ce binaire.
+ *
+ * <p>C5 K7.3. `react-native-compressor` repose sur NitroModules, et son module
+ * JavaScript cherche l'objet natif des son CHARGEMENT. Dans Expo Go cet objet
+ * n'existe pas : la bibliotheque ecrivait alors une ERREUR rouge
+ * (« Failed to get NitroModules: The native NitroModules Turbo/Native Module
+ * could not be found ») a chaque envoi de video. Le `try/catch` autour du
+ * `require` rattrapait bien l'exception, mais pas le message : il est ecrit par
+ * la bibliotheque elle-meme, avant de lever.</p>
+ *
+ * <p>La seule facon de ne pas le voir est donc de ne PAS charger la
+ * bibliotheque. `TurboModuleRegistry.get` rend `null` quand le module natif est
+ * absent, sans lever et sans rien journaliser -- contrairement a
+ * `getEnforcing`.</p>
+ */
+function hasNitroModules(): boolean {
+  if (nitroModulesPresent !== undefined) return nitroModulesPresent;
+  try {
+    nitroModulesPresent = TurboModuleRegistry.get('NitroModules') != null;
+  } catch {
+    // Un registre indisponible se lit comme une absence : on ne chargera rien.
+    nitroModulesPresent = false;
+  }
+  return nitroModulesPresent;
+}
 
 /**
  * Le module natif, ou `null` quand il n'est pas la.
  *
  * <p><strong>Dans Expo Go, il n'est pas la.</strong> Le client Expo embarque un
  * ensemble fixe de modules natifs ; `react-native-compressor` n'en fait pas
- * partie. Son module JavaScript est pourtant bien dans le paquet, donc le
- * `require` peut reussir et c'est l'appel qui echoue -- ou l'inverse, selon le
- * moment ou Nitro cherche son objet natif. Les deux cas sont donc rattrapes :
- * ici, et autour de l'appel. L'application ne doit jamais s'arreter la-dessus.</p>
+ * partie. La presence de NitroModules est verifiee AVANT tout chargement, une
+ * seule fois par session, et le resultat est retenu : aucune erreur rouge, et
+ * aucune tentative repetee. Dans un build ou le module existe, le chemin est
+ * exactement celui d'avant -- `require`, puis verification de
+ * `Video.compress`.</p>
  */
 export function loadVideoCompressor(): CompressorModule | null {
   if (cached !== undefined) return cached;
+  if (!hasNitroModules()) {
+    cached = null;
+    // Une seule trace par session : la detection est memorisee.
+    traceMediaRuntime('MEDIA_VIDEO_COMPRESSOR_ABSENT', { reason: 'nitro-modules-absent' });
+    return cached;
+  }
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const module = require('react-native-compressor') as CompressorModule;

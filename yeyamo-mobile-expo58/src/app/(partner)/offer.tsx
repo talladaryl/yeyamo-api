@@ -32,7 +32,7 @@ export default function PartnerOfferScreen() {
 
   const publish = () => {
     if (!isDemo) {
-      Alert.alert('Fonctionnalité indisponible', 'La publication d’offres n’est pas encore raccordée à un contrat backend.');
+      Alert.alert('Fonctionnalité indisponible', 'La publication d’offres n’est pas disponible dans cette version de l’application.');
       return;
     }
     const numericPrice = Number(price.replace(/\s/g, ''));
@@ -72,7 +72,7 @@ export default function PartnerOfferScreen() {
           <View className="flex-row gap-3"><View className="flex-1"><Field label="Prix promotionnel *" value={price} onChangeText={setPrice} placeholder="25 000" keyboardType="numeric" suffix="FCFA" /></View><View className="flex-1"><Field label="Prix initial" value={originalPrice} onChangeText={setOriginalPrice} placeholder="30 000" keyboardType="numeric" suffix="FCFA" /></View></View>
           <DateTimeField label="Valable jusqu’au" value={validUntil} onChange={setValidUntil} minimumDate={new Date()} required />
           <Field label="Conditions de l’offre" value={terms} onChangeText={setTerms} placeholder="Ex. Sur réservation, hors boissons…" multiline />
-          <View className="mb-5 flex-row rounded-xl bg-[#FEE2E2] p-3"><Icon name="information-circle-outline" size={20} color="#E60012" /><Text className="ml-2 flex-1 text-xs leading-5 text-[#991B1B]">{isDemo ? 'Démonstration : aucune offre réelle ne sera publiée.' : 'Publication indisponible : aucun contrat backend d’offre n’est actuellement disponible.'}</Text></View>
+          <View className="mb-5 flex-row rounded-xl bg-[#FEE2E2] p-3"><Icon name="information-circle-outline" size={20} color="#E60012" /><Text className="ml-2 flex-1 text-xs leading-5 text-[#991B1B]">{isDemo ? 'Démonstration : aucune offre réelle ne sera publiée.' : 'Publication indisponible : cette version de l’application ne permet pas encore de publier une offre.'}</Text></View>
           <CTAButton title={isDemo ? 'Simuler la publication' : 'Publication indisponible'} variant="primary" onPress={publish} disabled={!isDemo} />
         </ScrollView>
       </KeyboardAvoidingView>

@@ -48,7 +48,12 @@ class PostControllerRequestBindingTests {
   @BeforeEach
   void setUp() {
     service = mock(PostApplicationService.class);
-    mvc = MockMvcBuilders.standaloneSetup(new PostController(service))
+    // C5 K1.3. Le controleur recoit le garde de creation partenaire. Une doublure
+    // qui n'interdit rien : ces tests portent sur la LIAISON des requetes, pas sur
+    // le droit de publier -- celui-la a ses propres tests
+    // (`PartnerCreationGuardTests`).
+    mvc = MockMvcBuilders.standaloneSetup(new PostController(service,
+            mock(com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard.class)))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
   }

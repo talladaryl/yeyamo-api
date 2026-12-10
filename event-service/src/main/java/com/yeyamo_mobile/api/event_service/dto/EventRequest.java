@@ -47,6 +47,13 @@ public class EventRequest {
     @DecimalMin("-180.0") @DecimalMax("180.0")
     private Double locationLongitude;
 
+    /**
+     * Reference du lieu renvoyee par la recherche d'adresse du serveur. Facultative :
+     * une localisation libre reste valable sans elle.
+     */
+    @Size(max = 512)
+    private String locationPlaceId;
+
     private com.yeyamo_mobile.api.event_service.enums.EventVisibility visibility = com.yeyamo_mobile.api.event_service.enums.EventVisibility.PUBLIC;
     private boolean allowUninvitedParticipants = true;
     private boolean commentsParticipantsOnly;
@@ -124,6 +131,8 @@ public class EventRequest {
     public void setLocationLatitude(Double locationLatitude) { this.locationLatitude = locationLatitude; }
     public Double getLocationLongitude() { return locationLongitude; }
     public void setLocationLongitude(Double locationLongitude) { this.locationLongitude = locationLongitude; }
+    public String getLocationPlaceId() { return locationPlaceId; }
+    public void setLocationPlaceId(String locationPlaceId) { this.locationPlaceId = locationPlaceId; }
     public com.yeyamo_mobile.api.event_service.enums.EventVisibility getVisibility() { return visibility; }
     public void setVisibility(com.yeyamo_mobile.api.event_service.enums.EventVisibility visibility) { this.visibility = visibility; }
     public boolean isAllowUninvitedParticipants() { return allowUninvitedParticipants; }

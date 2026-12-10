@@ -121,6 +121,17 @@ export interface UserSummary {
   /** Absent vaut `ACTIVE` : les listes qui ne portent pas ce champ n'exposent
    * de toute facon aucun compte supprime, le serveur les filtre. */
   account_state?: AccountState;
+  /**
+   * C5 K2. Partenaire certifie : son dossier partenaire est `APPROVED`.
+   *
+   * <p>Distinct de `is_verified`, et ce n'est pas un doublon : `is_verified`
+   * marque un compte verifie, `certified` marque un dossier PARTENAIRE approuve.
+   * Un compte peut porter l'un, l'autre, les deux, ou aucun.</p>
+   *
+   * <p>Absent vaut faux : une liste qui ne porte pas ce champ n'affiche
+   * simplement pas de badge.</p>
+   */
+  certified?: boolean;
 }
 
 export interface MediaAttachment {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
 import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoImageFilterEditor } from '@/components/media/YeyamoImageFilterEditor';
-import { isVideoAsset, toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
+import { isVideoAsset, normalizeImageForUpload, toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
 import { VideoLimitError, compressVideoForUpload } from '@/features/media/video-compression';
 import { mediaUploadTimeoutMs } from '@/features/media/media.api';
 import { useUploadMedia } from '@/features/post/usePost';
@@ -56,6 +56,8 @@ export default function CreateStoryScreen() {
   const [submissionKey, setSubmissionKey] = useState<string | null>(null);
   /** C3 M2.1. `true` pendant la compression locale, avant tout transfert. */
   const [preparing, setPreparing] = useState(false);
+  /** C5 K6. `true` pendant la conversion d'une photo HEIC, avant les filtres. */
+  const [converting, setConverting] = useState(false);
   /** La progression, de 0 a 1 : compression puis envoi. */
   const [progress, setProgress] = useState(0);
   /**
@@ -70,9 +72,11 @@ export default function CreateStoryScreen() {
   // C3 M2.3. `preparing` compte : pendant la compression, ni l'envoi ni la
   // creation ne sont « pending », et le bouton restait donc actionnable -- deux
   // appuis auraient lance deux compressions de la meme video.
-  const pending = preparing || uploadMedia.isPending || createStory.isPending;
+  const pending = converting || preparing || uploadMedia.isPending || createStory.isPending;
   /** Le libelle du bouton : la phase, puis son avancement. */
-  const pendingLabel = preparing
+  const pendingLabel = converting
+    ? 'Préparation de la photo…'
+    : preparing
     ? `Préparation de la vidéo… ${Math.round(progress * 100)} %`
     : uploadMedia.isPending
       ? `Envoi… ${Math.round(progress * 100)} %`
@@ -89,14 +93,45 @@ export default function CreateStoryScreen() {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
+  /**
+   * Ouvre l'etape des filtres sur une photo que la carte graphique sait lire.
+   *
+   * <p>C5 K6. L'apercu filtre passe par une texture OpenGL
+   * (`YeyamoImageFilterEditor`, expo-gl), qui recoit le fichier choisi tel
+   * quel. Une photo d'iPhone au format HEIC y donnait un apercu noir, alors
+   * que l'etape suivante -- rendue par `expo-image`, donc par le decodeur du
+   * systeme -- l'affichait normalement. La conversion existait deja, mais
+   * seulement a l'envoi, dans `toMediaFormData` : trop tard pour l'apercu.</p>
+   *
+   * <p>C'est la fonction de la publication qui est reutilisee, pas une copie :
+   * elle ne touche ni un JPEG ni un PNG, qui continuent donc exactement comme
+   * avant. Le fichier converti sert ensuite a l'apercu, au filtre et a
+   * l'envoi.</p>
+   */
+  const openPhotoEditor = async (picked: PickedMediaAsset) => {
+    setConverting(true);
+    try {
+      setEditingAsset(await normalizeImageForUpload(picked, 'story', 0));
+    } catch (caught) {
+      // Une conversion impossible est une vraie erreur : la dire, et ne pas
+      // ouvrir les filtres sur un fichier que l'apercu ne saura pas rendre.
+      setError(caught instanceof Error
+        ? caught.message
+        : 'Cette photo ne peut pas être préparée. Choisissez-en une autre puis réessayez.');
+    } finally {
+      setConverting(false);
+    }
+  };
+
   const chooseMedia = async () => {
     if (pending) return;
     setError(null);
     try {
       const result = await pickFromLibrary({ mediaTypes: ['images', 'videos'], allowsEditing: false, quality: 0.9 });
       if (!result.cancelled && result.assets[0]) {
-        if (isVideoAsset(result.assets[0])) setAsset(result.assets[0]); else setEditingAsset(result.assets[0]);
         setUploadedMediaId(null); setSubmissionKey(null);
+        if (isVideoAsset(result.assets[0])) setAsset(result.assets[0]);
+        else await openPhotoEditor(result.assets[0]);
       }
     } catch (caught) {
       setError(caught instanceof YeyamoMediaPickerError ? caught.message : 'Le média ne peut pas être sélectionné pour le moment.');
@@ -109,8 +144,9 @@ export default function CreateStoryScreen() {
     try {
       const result = await captureFromCamera(kind, { allowsEditing: kind === 'photo', quality: 0.9, videoMaxDuration: 60 });
       if (!result.cancelled && result.assets[0]) {
-        if (isVideoAsset(result.assets[0])) setAsset(result.assets[0]); else setEditingAsset(result.assets[0]);
         setUploadedMediaId(null); setSubmissionKey(null);
+        if (isVideoAsset(result.assets[0])) setAsset(result.assets[0]);
+        else await openPhotoEditor(result.assets[0]);
       }
     } catch (caught) {
       setError(caught instanceof YeyamoMediaPickerError ? caught.message : 'La caméra ne peut pas être ouverte pour le moment.');
@@ -181,11 +217,21 @@ export default function CreateStoryScreen() {
         </View>
       ) : (
         <View className="flex-1 items-center justify-center px-10">
+          {converting ? (
+            <>
+              <ActivityIndicator color="#FFFFFF" size="large" />
+              <Text className="mt-5 text-center text-base font-semibold text-white">Préparation de la photo…</Text>
+              <Text className="mt-2 text-center text-sm text-white/70">Un instant : la photo est convertie pour l’aperçu et les filtres.</Text>
+            </>
+          ) : (
+          <>
           <Icon name="images-outline" size={58} color="#FFFFFF" />
           <Text className="mt-5 text-center text-base font-semibold text-white">Créer une story photo ou vidéo</Text>
           <Text className="mt-2 text-center text-sm text-white/70">Choisissez un média : il sera envoyé au service média avant publication.</Text>
           <TouchableOpacity onPress={() => void chooseMedia()} className="mt-7 rounded-full bg-white px-6 py-3" accessibilityRole="button"><Text className="font-bold text-black">Choisir dans la galerie</Text></TouchableOpacity>
           <View className="mt-3 flex-row gap-3"><TouchableOpacity onPress={() => void captureMedia('photo')} className="rounded-full border border-white/60 px-5 py-3" accessibilityRole="button"><Text className="font-bold text-white">Photo</Text></TouchableOpacity><TouchableOpacity onPress={() => void captureMedia('video')} className="rounded-full border border-white/60 px-5 py-3" accessibilityRole="button"><Text className="font-bold text-white">Vidéo</Text></TouchableOpacity></View>
+          </>
+          )}
         </View>
       )}
 

@@ -28,7 +28,8 @@ class SocialSettingsTest {
         when(profiles.save(profile)).thenReturn(profile);
         SocialGraphService service = new SocialGraphService(profiles,
                 mock(SpringDataFollowRepository.class), mock(SpringDataBlockRepository.class),
-                mock(SpringDataMuteRepository.class), mock(OutboxPort.class));
+                mock(SpringDataMuteRepository.class), mock(OutboxPort.class),
+                mock(com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService.class));
 
         var update = new SocialGraphService.SocialSettingsUpdate(
                 ProfileVisibility.PRIVATE, false, null, null,

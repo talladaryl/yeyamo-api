@@ -46,7 +46,9 @@ public record EventResponse(
         UUID partnerId,
         String countryCode,
         ProposedPlaceStatus proposedPlaceStatus,
-        List<UUID> mediaIds
+        List<UUID> mediaIds,
+        /** Reference du lieu choisi dans la recherche d'adresse, pour une remodification. */
+        String locationPlaceId
 ) {
     /** Sans la galerie : les reponses qui n'en ont pas besoin ne la lisent pas. */
     public static EventResponse from(Event event) {
@@ -90,7 +92,8 @@ public record EventResponse(
                 event.getPartnerId(),
                 event.getGeography() == null ? null : event.getGeography().getCountryCode(),
                 event.getProposedPlaceStatus(),
-                mediaIds == null ? List.of() : mediaIds
+                mediaIds == null ? List.of() : mediaIds,
+                event.getLocationPlaceId()
         );
     }
 }

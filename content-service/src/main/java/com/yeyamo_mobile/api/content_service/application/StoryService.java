@@ -242,6 +242,96 @@ public class StoryService {
         return viewRepository.countByStoryId(storyId);
     }
 
+    // ─── C5 K4 : qui a vu ma story ──────────────────────────────────────────────
+
+    /** Taille de page par defaut, et plafond : le lot d'identites de user-service s'arrete a 50. */
+    static final int VIEWERS_DEFAULT_PAGE_SIZE = 20;
+    static final int VIEWERS_MAX_PAGE_SIZE = 50;
+
+    /**
+     * La liste des vues d'une story, reservee a son auteur.
+     *
+     * <p>Les plus recentes d'abord, paginees par curseur : un simple numero de page
+     * se decalerait a chaque vue nouvelle, et la feuille affiche justement une
+     * story en cours de diffusion.</p>
+     *
+     * <p>L'auteur ne figure pas dans sa propre liste, et les comptes bloques --
+     * dans les deux sens -- en sont retires, du compte total comme des pages.</p>
+     */
+    @Transactional(readOnly = true)
+    public StoryViewersPage viewers(UUID storyId, String callerAuthId, String cursor, Integer requestedLimit) {
+        StoryEntity story = storyRepository.findById(storyId)
+                .filter(candidate -> candidate.getDeletedAt() == null)
+                .orElseThrow(() -> new ContentException("STORY_NOT_FOUND", "Story introuvable"));
+        if (callerAuthId == null || !callerAuthId.equals(story.getAuthorId())) {
+            // Un refus de droit, pas un 404 : la story existe, et son auteur le sait.
+            throw new ContentException("STORY_VIEWERS_FORBIDDEN",
+                    "Seul l'auteur d'une story voit qui l'a vue");
+        }
+        int limit = requestedLimit == null || requestedLimit <= 0
+                ? VIEWERS_DEFAULT_PAGE_SIZE
+                : Math.min(requestedLimit, VIEWERS_MAX_PAGE_SIZE);
+
+        // L'auteur est toujours exclu : la liste ne doit jamais etre vide, sans quoi
+        // la clause `NOT IN` de la requete serait invalide.
+        java.util.Set<String> excluded = new java.util.LinkedHashSet<>();
+        excluded.add(story.getAuthorId());
+        excluded.addAll(userServiceClient.getHiddenAccountIds(callerAuthId));
+
+        Cursor position = Cursor.decode(cursor);
+        var page = org.springframework.data.domain.PageRequest.of(0, limit + 1);
+        List<StoryViewEntity> rows = position == null
+                ? viewRepository.findViewers(storyId, excluded, page)
+                : viewRepository.findViewersAfterCursor(storyId, excluded, position.viewedAt(),
+                        position.viewerId(), page);
+        boolean hasMore = rows.size() > limit;
+        List<StoryViewEntity> visible = hasMore ? rows.subList(0, limit) : rows;
+        String nextCursor = hasMore
+                ? new Cursor(visible.get(visible.size() - 1).getViewedAt(),
+                        visible.get(visible.size() - 1).getViewerId()).encode()
+                : null;
+        long total = viewRepository.countViewers(storyId, excluded);
+        log.info("event=STORY_VIEWERS_LISTED storyId={} returned={} total={} hasMore={}",
+                storyId, visible.size(), total, hasMore);
+        return new StoryViewersPage(
+                visible.stream().map(row -> new StoryViewer(row.getViewerId(), row.getViewedAt())).toList(),
+                nextCursor, total);
+    }
+
+    /** Une vue, telle que l'auteur la voit : qui, et quand. */
+    public record StoryViewer(String viewerId, Instant viewedAt) {}
+
+    public record StoryViewersPage(List<StoryViewer> viewers, String nextCursor, long totalCount) {}
+
+    /**
+     * La position dans la liste, rendue opaque au client.
+     *
+     * <p>Encodee en base64 url-safe pour qu'elle traverse une URL sans echappement,
+     * et pour qu'aucun client ne se mette a la fabriquer lui-meme.</p>
+     */
+    record Cursor(Instant viewedAt, String viewerId) {
+        String encode() {
+            String raw = viewedAt.toEpochMilli() + "|" + viewerId;
+            return java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        static Cursor decode(String encoded) {
+            if (encoded == null || encoded.isBlank()) return null;
+            try {
+                String raw = new String(java.util.Base64.getUrlDecoder().decode(encoded.trim()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                int separator = raw.indexOf('|');
+                if (separator <= 0 || separator == raw.length() - 1) throw new IllegalArgumentException();
+                return new Cursor(Instant.ofEpochMilli(Long.parseLong(raw.substring(0, separator))),
+                        raw.substring(separator + 1));
+            } catch (RuntimeException invalid) {
+                // Le curseur vient de nous : s'il est illisible, la requete est fautive.
+                throw new ContentException("INVALID_CURSOR", "Curseur de pagination invalide");
+            }
+        }
+    }
+
     // ─── SUPPRESSION ────────────────────────────────────────────────────────────
 
     @Transactional

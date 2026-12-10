@@ -38,7 +38,10 @@ class SocialGraphAlignmentTest {
         profiles = mock(UserProfileRepository.class);
         follows = mock(SpringDataFollowRepository.class);
         blocks = mock(SpringDataBlockRepository.class);
-        service = new SocialGraphService(profiles, follows, blocks, mock(SpringDataMuteRepository.class), mock(OutboxPort.class));
+        // C5 K2. Une doublure qui ne certifie personne : ces tests portent sur le
+        // graphe social, pas sur le badge -- celui-la a ses propres tests.
+        service = new SocialGraphService(profiles, follows, blocks, mock(SpringDataMuteRepository.class),
+                mock(OutboxPort.class), mock(com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService.class));
     }
 
     @Test

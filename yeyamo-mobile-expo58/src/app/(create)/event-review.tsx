@@ -77,7 +77,7 @@ export default function EventReviewScreen() {
       }
       const created = await eventsApi.createEvent({
         ...(hasCustomLocation
-          ? { locationName: eventForm.location, locationAddress: eventForm.location_address || eventForm.location, locationLatitude: latitude, locationLongitude: longitude }
+          ? { locationName: eventForm.location, locationAddress: eventForm.location_address || eventForm.location, locationLatitude: latitude, locationLongitude: longitude, locationPlaceId: eventForm.location_place_id || undefined }
           : { placeId: eventForm.location }),
         title: eventForm.title,
         description: eventForm.description || undefined,

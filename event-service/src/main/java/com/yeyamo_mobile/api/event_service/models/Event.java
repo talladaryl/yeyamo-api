@@ -65,6 +65,8 @@ public class Event {
     @Column(name = "location_address", length = 500) private String locationAddress;
     @Column(name = "location_latitude") private Double locationLatitude;
     @Column(name = "location_longitude") private Double locationLongitude;
+    /** Reference du lieu choisi dans la recherche d'adresse. Facultative, jamais affichee. */
+    @Column(name = "location_place_id", length = 512) private String locationPlaceId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

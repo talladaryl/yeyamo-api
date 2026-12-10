@@ -56,14 +56,22 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 2
 fi
 
-# Rend "<code> <type-de-contenu> <adresse-de-redirection>" pour une adresse,
+# Rend "<code>|<type-de-contenu>|<adresse-de-redirection>" pour une adresse,
 # SANS suivre la redirection : c'est elle qu'on veut inspecter.
+#
+# C5 K7.1 - Le separateur est explicite, et ce n'est pas un detail de style.
+# Une redirection 302 ne porte pas de Content-Type : curl ecrivait donc un
+# champ VIDE au milieu, et le decoupage par espaces d'awk tassait les champs
+# d'un rang -- l'adresse de redirection etait lue comme le type de contenu, et
+# `redirect` ressortait vide. D'ou les quatre lignes « 302 sans en-tete
+# Location » sur des redirections parfaitement correctes. L'en-tete etait la ;
+# c'est la lecture qui le perdait.
 probe() {
   local url="$1"
   curl "${CURL_COMMON[@]}" \
        --output /dev/null \
-       --write-out '%{http_code} %{content_type} %{redirect_url}' \
-       "$url" 2>/dev/null || echo "000 - -"
+       --write-out '%{http_code}|%{content_type}|%{redirect_url}' \
+       "$url" 2>/dev/null || printf '000||'
 }
 
 report() {
@@ -81,9 +89,10 @@ check_one() {
 
   local first code type redirect
   first="$(probe "$url")"
-  code="$(printf '%s' "$first" | awk '{print $1}')"
-  type="$(printf '%s' "$first" | awk '{print $2}')"
-  redirect="$(printf '%s' "$first" | awk '{print $3}')"
+  IFS='|' read -r code type redirect <<<"$first" || true
+  # Un champ absent reste lisible dans le rapport, sans decaler les suivants.
+  [ -z "${code:-}" ] && code="000"
+  [ -z "${type:-}" ] && type="-"
 
   case "$code" in
     000)
@@ -112,8 +121,8 @@ check_one() {
       ;;
   esac
 
-  if [ -z "$redirect" ] || [ "$redirect" = "-" ]; then
-    report "ECHEC" "$label" "${code} sans en-tete Location"
+  if [ -z "${redirect:-}" ] || [ "$redirect" = "-" ]; then
+    report "ECHEC" "$label" "${code} sans adresse de redirection"
     return
   fi
 
@@ -125,10 +134,11 @@ check_one() {
       ;;
   esac
 
-  local second final_code final_type
+  local second final_code final_type final_redirect
   second="$(probe "$redirect")"
-  final_code="$(printf '%s' "$second" | awk '{print $1}')"
-  final_type="$(printf '%s' "$second" | awk '{print $2}')"
+  IFS='|' read -r final_code final_type final_redirect <<<"$second" || true
+  [ -z "${final_code:-}" ] && final_code="000"
+  [ -z "${final_type:-}" ] && final_type="-"
 
   local host="${redirect#*://}"
   host="${host%%/*}"

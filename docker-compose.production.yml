@@ -614,6 +614,12 @@ services:
       R2_PUBLIC_BASE_URL: "${R2_PUBLIC_BASE_URL:-}"
       R2_ENABLED: "true"
       MEDIA_STORAGE_LOCAL_ENABLED: "false"
+      # C5 K7.2. Le rattrapage des miniatures au demarrage, pose explicitement a
+      # false. Il relit toutes les medias sans miniature des que le service
+      # demarre : c'est exactement le pire moment pour une machine de 4 Go, et
+      # cela doit rester une action decidee, pas un effet de bord d'un
+      # redemarrage. La valeur reste surchargeable par Dokploy.
+      MEDIA_THUMBNAILS_BACKFILL_ON_STARTUP: "${MEDIA_THUMBNAILS_BACKFILL_ON_STARTUP:-false}"
       # R3 point 3. L'autre moitie du jeton de service culture <-> media.
       # `CultureServiceTokenFilter` n'enregistre aucun decodeur si le secret est
       # vide, donc il refuserait le jeton que culture-service signe. La MEME valeur

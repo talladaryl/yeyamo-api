@@ -80,6 +80,8 @@ function userForAuthId(authUserId: string, identities: IdentityByAuthId): UserSu
     // conversation des autres -- mais n'a plus de photo ni de profil (X5).
     avatar_url: state === 'DELETED' ? null : identity.avatarUrl,
     account_state: state,
+    // C5 K2. Le badge suit le nom, y compris dans une conversation.
+    certified: state === 'ACTIVE' && identity.certified === true,
   };
 }
 

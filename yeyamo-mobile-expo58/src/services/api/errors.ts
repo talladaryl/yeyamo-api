@@ -506,6 +506,7 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
 
   // ---- discovery-service ---------------------------------------------
   LOCATION_NOT_FOUND: 'Cette adresse est introuvable.',
+  GEO_LIMIT_REACHED: 'Trop de recherches d’adresse. Patientez un instant avant de réessayer.',
   INVALID_REQUEST: 'Cette recherche n’est pas valide.',
   MAPS_PROVIDER_UNAVAILABLE: 'Le service de cartes est momentanément indisponible. Réessayez dans quelques instants.',
   MAPS_PROVIDER_FORBIDDEN: 'Le service de cartes est momentanément indisponible. Réessayez dans quelques instants.',

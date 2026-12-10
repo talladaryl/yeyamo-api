@@ -24,6 +24,8 @@ export interface CreateEventForm {
   location_label?: string;
   location_address?: string;
   location_mode?: 'YEYAMO_PLACE' | 'CUSTOM_LOCATION';
+  /** Reference du lieu retenu dans la recherche d'adresse du serveur (C5 K3). */
+  location_place_id?: string;
   latitude?: string;
   longitude?: string;
   date: string;

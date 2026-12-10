@@ -38,6 +38,14 @@ export interface UserProfile {
   city: string | null;
   is_verified: boolean;
   is_partner: boolean;
+  /**
+   * C5 K2. Partenaire certifie : son dossier partenaire est `APPROVED`.
+   *
+   * <p>Distinct de `is_partner`, qui dit seulement « c'est un compte
+   * professionnel » : un partenaire en attente ou suspendu est `is_partner` sans
+   * etre `certified`. Absent vaut faux.</p>
+   */
+  certified?: boolean;
   followers_count: number;
   following_count: number;
   posts_count: number;

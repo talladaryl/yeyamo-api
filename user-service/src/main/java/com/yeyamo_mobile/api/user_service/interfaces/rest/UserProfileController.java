@@ -35,8 +35,14 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/v1/users")
 public class UserProfileController {
     private final UserProfileService service;
+    /** C5 K2. Qui porte le badge « partenaire certifie ». */
+    private final com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification;
 
-    public UserProfileController(UserProfileService service) { this.service = service; }
+    public UserProfileController(UserProfileService service,
+            com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification) {
+        this.service = service;
+        this.certification = certification;
+    }
 
     @GetMapping("/me")
     public MyProfileResponse me(JwtAuthenticationToken authentication,
@@ -129,7 +135,9 @@ public class UserProfileController {
 
     @GetMapping("/{id}")
     public PublicProfileResponse byId(@PathVariable UUID id, Authentication authentication) {
-        return PublicProfileResponse.from(service.publicProfile(id, authentication == null ? null : authentication.getName()));
+        var profile = service.publicProfile(id, authentication == null ? null : authentication.getName());
+        // C5 K2. Le badge sur l'en-tete du profil : un seul statut le donne, APPROVED.
+        return PublicProfileResponse.from(profile, certification.isCertified(profile.getAuthUserId()));
     }
 
     @GetMapping

@@ -23,9 +23,13 @@ import jakarta.validation.Valid;
 public class StoryController {
     
     private final StoryService service;
+    /** C5 K1.3. Un compte partenaire non valide ne cree rien. */
+    private final com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard partnerCreation;
 
-    public StoryController(StoryService service) {
+    public StoryController(StoryService service,
+            com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard partnerCreation) {
         this.service = service;
+        this.partnerCreation = partnerCreation;
     }
 
     // ─── GET /api/v1/stories ────────────────────────────────────────────────────
@@ -62,6 +66,30 @@ public class StoryController {
         return StoryResponse.from(story, viewCount, false);
     }
 
+    // ─── GET /api/v1/stories/{id}/viewers ───────────────────────────────────────
+
+    /**
+     * Qui a vu cette story (C5 K4). Reserve a son auteur : 403 pour tout autre
+     * compte, meme si la story lui est visible.
+     *
+     * <p>Les identifiants sont rendus tels quels ; c'est l'application qui resout
+     * les noms et les photos par le lot d'identites de user-service, comme le fil
+     * le fait deja pour les auteurs. Le serveur ne recopie donc aucun profil.</p>
+     */
+    @GetMapping("/{id}/viewers")
+    @Operation(
+        summary = "Les vues d'une story",
+        description = "Reserve a l'auteur de la story. Les plus recentes d'abord, paginees par curseur.",
+        security = @SecurityRequirement(name = "bearerAuth")
+    )
+    public StoryService.StoryViewersPage getViewers(
+            @PathVariable UUID id,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit,
+            Authentication auth) {
+        return service.viewers(id, auth == null ? null : auth.getName(), cursor, limit);
+    }
+
     // ─── POST /api/v1/stories/{id}/view ─────────────────────────────────────────
 
     @PostMapping("/{id}/view")
@@ -95,6 +123,8 @@ public class StoryController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             Authentication auth) {
         
+        // C5 K1.3. Avant toute ecriture : un client n'est pas une barriere.
+        partnerCreation.requireCreationAllowed(auth);
         String authorId = auth.getName();
         int duration = request.durationSeconds() != null ? request.durationSeconds() : 15;
         

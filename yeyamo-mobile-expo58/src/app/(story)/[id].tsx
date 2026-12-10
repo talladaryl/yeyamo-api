@@ -1,12 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Dimensions, Platform, Pressable, ScrollView, StatusBar, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
+import { StoryViewersSheet } from '@/components/story/StoryViewersSheet';
+import { useAuthStore } from '@/features/auth/auth.store';
 import { useMarkStoryViewed, useStories, useStoryDetail } from '@/features/story/useStory';
 import type { Story, StoryCaptionFont, StoryCaptionStyle } from '@/features/story/types';
 import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
@@ -101,6 +103,8 @@ export default function StoryViewerScreen() {
   const [index, setIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [viewersOpen, setViewersOpen] = useState(false);
+  const viewerAuthUserId = useAuthStore((state) => state.user?.id);
 
   const requestedIds = useMemo(() => (storyIds ? storyIds.split(',').filter(Boolean) : [id]).map(String), [id, storyIds]);
   const sequence = useMemo(() => {
@@ -113,6 +117,11 @@ export default function StoryViewerScreen() {
   const currentStoryId = currentStory?.id;
   const currentStoryViewed = currentStory?.viewed;
   const duration = currentStory ? storyDurationMs(currentStory) : 5_000;
+  // Sa propre story : l'oeil et la liste des vues n'existent que la. Les deux
+  // identifiants doivent etre presents -- deux valeurs absentes ne font pas
+  // une egalite.
+  const isOwnStory = Boolean(viewerAuthUserId) && Boolean(currentStory?.author_auth_user_id)
+    && String(currentStory?.author_auth_user_id) === String(viewerAuthUserId);
 
   useEffect(() => {
     const selectedIndex = sequence.findIndex((story) => String(story.id) === String(id));
@@ -122,6 +131,7 @@ export default function StoryViewerScreen() {
   useEffect(() => {
     setProgress(0);
     setIsPaused(false);
+    setViewersOpen(false);
     if (currentStoryId && !currentStoryViewed) {
       traceStoryRuntime('STORY_VIEWER_OPEN', { flow: 'story-viewer', storyId: String(currentStoryId) });
       markViewed(currentStoryId, {
@@ -151,7 +161,7 @@ export default function StoryViewerScreen() {
   }, [index, router, sequence.length]);
 
   useEffect(() => {
-    if (!currentStoryId || isPaused) return;
+    if (!currentStoryId || isPaused || viewersOpen) return;
     const startedAt = Date.now() - progress * duration;
     const timer = setInterval(() => {
       const next = Math.min(1, (Date.now() - startedAt) / duration);
@@ -159,7 +169,7 @@ export default function StoryViewerScreen() {
       if (next >= 1) goNext();
     }, 50);
     return () => clearInterval(timer);
-  }, [currentStoryId, duration, goNext, isPaused, progress]);
+  }, [currentStoryId, duration, goNext, isPaused, progress, viewersOpen]);
 
   if (detail.isLoading && !currentStory) {
     return <View className="flex-1 items-center justify-center bg-black"><StatusBar hidden /><AndroidLightSystemBars /><ActivityIndicator color="#FFFFFF" /></View>;
@@ -215,7 +225,26 @@ export default function StoryViewerScreen() {
         </TouchableOpacity>
       </View>
 
+      {isOwnStory ? (
+        <TouchableOpacity
+          onPress={() => setViewersOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Voir qui a vu cette story : ${currentStory.views_count} vue(s)`}
+          className="absolute left-4 flex-row items-center gap-2 rounded-xl bg-black/45 px-3 py-2"
+          style={{ bottom: insets.bottom + 16 }}
+        >
+          <Feather name="eye" size={16} color="#FFFFFF" />
+          <Text className="text-sm font-semibold text-white">{currentStory.views_count}</Text>
+        </TouchableOpacity>
+      ) : null}
+
       <StoryCaption story={currentStory} bottomInset={insets.bottom} onExpandedChange={setIsPaused} />
+
+      <StoryViewersSheet
+        visible={viewersOpen}
+        storyId={isOwnStory ? currentStoryId : undefined}
+        onClose={() => setViewersOpen(false)}
+      />
     </View>
   );
 }

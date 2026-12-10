@@ -12,9 +12,28 @@ public record UserProfileSummaryResponse(
         String bio,
         boolean isFollowing,
         long followersCount,
-        long followingCount) {
-    
+        long followingCount,
+        /**
+         * C5 K2. Partenaire certifie : son dossier est {@code APPROVED}.
+         *
+         * <p>Champ AJOUTE en fin de record ; aucun champ existant ne change, et un
+         * client qui ne le lit pas encore continue de fonctionner.</p>
+         */
+        boolean certified) {
+
+    /**
+     * Sans information de certification.
+     *
+     * <p>Conservee pour les appelants qui n'ont pas de raison de la calculer --
+     * une liste d'abonnes, une activite de reseau. Ils ne portent pas de badge, et
+     * ne le pretendent pas.</p>
+     */
     public static UserProfileSummaryResponse from(UserProfile p, boolean isFollowing, long followersCount, long followingCount) {
+        return from(p, isFollowing, followersCount, followingCount, false);
+    }
+
+    public static UserProfileSummaryResponse from(UserProfile p, boolean isFollowing, long followersCount,
+            long followingCount, boolean certified) {
         return new UserProfileSummaryResponse(
                 p.getId(),
                 p.getAuthUserId(),
@@ -23,7 +42,8 @@ public record UserProfileSummaryResponse(
                 p.getBio(),
                 isFollowing,
                 followersCount,
-                followingCount);
+                followingCount,
+                certified);
     }
 
     public static UserProfileSummaryResponse fromBasic(UserProfile p) {
@@ -35,6 +55,7 @@ public record UserProfileSummaryResponse(
                 p.getBio(),
                 false,
                 0,
-                0);
+                0,
+                false);
     }
 }

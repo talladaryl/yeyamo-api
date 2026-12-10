@@ -19,6 +19,8 @@ interface BackendProfileSummary {
   isFollowing: boolean;
   followersCount: number;
   followingCount: number;
+  /** C5 K2. Partenaire certifie (`APPROVED`). Absent vaut faux. */
+  certified?: boolean;
 }
 
 export interface ContentAuthorIdentity {
@@ -29,6 +31,14 @@ export interface ContentAuthorIdentity {
   isFollowing: boolean;
   /** `FeedAuthorIdentityResponse.accountState` (X5). Absent vaut `ACTIVE`. */
   accountState?: AccountState;
+  /**
+   * C5 K2. Partenaire certifie : son dossier est `APPROVED`.
+   *
+   * <p>Facultatif : un serveur d'avant C5 ne l'envoie pas, et absent vaut
+   * « non certifie ». Le mobile n'a donc pas besoin d'attendre le deploiement
+   * pour fonctionner.</p>
+   */
+  certified?: boolean;
 }
 
 interface BackendActivity {
@@ -67,6 +77,9 @@ function mapFollowUser(profile: BackendProfileSummary): FollowUser {
     following_count: profile.followingCount,
     is_following: profile.isFollowing,
     is_followed_by: false,
+    // C5 K2. Le badge suit le nom : resultats de recherche, abonnes,
+    // suggestions, et en-tete d'un profil public.
+    certified: profile.certified === true,
   };
 }
 

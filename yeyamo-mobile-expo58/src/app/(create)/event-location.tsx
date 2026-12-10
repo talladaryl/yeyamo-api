@@ -5,23 +5,30 @@ import { YeyamoFormFooter } from '@/components/forms/YeyamoFormFooter';
 import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { YeyamoFormStep } from '@/components/forms/YeyamoFormStep';
-import { NativeMap, NativeMarker, PROVIDER_GOOGLE } from '@/components/maps/NativeMap';
+import { AddressPicker } from '@/components/location/AddressPicker';
 import { DateTimeField } from '@/components/ui/DateTimeField';
 import { SearchSelect, type SearchSelectItem } from '@/components/ui/SearchSelect';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useCreateStore } from '@/features/create/create.store';
 import { usePlaces } from '@/features/places/usePlaces';
+import type { ResolvedAddress } from '@/features/geo/geo.api';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 type LocationMode = 'YEYAMO_PLACE' | 'CUSTOM_LOCATION';
-type Coordinates = { latitude: number; longitude: number };
-const neutralMapRegion = { latitude: 0, longitude: 0, latitudeDelta: 80, longitudeDelta: 80 };
 
-function asCoordinates(latitude?: string, longitude?: string): Coordinates | null {
-  const parsedLatitude = Number(latitude);
-  const parsedLongitude = Number(longitude);
-  return Number.isFinite(parsedLatitude) && Number.isFinite(parsedLongitude) ? { latitude: parsedLatitude, longitude: parsedLongitude } : null;
+/** Reconstruit l'adresse deja choisie quand on revient sur cette etape. */
+function asChosenAddress(form: { location_address?: string; latitude?: string; longitude?: string; location_place_id?: string }): ResolvedAddress | null {
+  const latitude = Number(form.latitude);
+  const longitude = Number(form.longitude);
+  if (!form.location_address || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return {
+    placeId: form.location_place_id ?? null,
+    formattedAddress: form.location_address,
+    displayName: form.location_address,
+    latitude,
+    longitude,
+  };
 }
 
 export default function EventLocationScreen() {
@@ -35,8 +42,9 @@ export default function EventLocationScreen() {
   const [selectedPlaceLabel, setSelectedPlaceLabel] = useState(initial.location_mode === 'YEYAMO_PLACE' ? initial.location_label ?? '' : '');
   const [selectedPlaceAddress, setSelectedPlaceAddress] = useState(initial.location_mode === 'YEYAMO_PLACE' ? initial.location_address ?? '' : '');
   const [locationName, setLocationName] = useState(initial.location_mode === 'CUSTOM_LOCATION' ? initial.location ?? '' : '');
-  const [locationAddress, setLocationAddress] = useState(initial.location_mode === 'CUSTOM_LOCATION' ? initial.location_address ?? '' : '');
-  const [coordinates, setCoordinates] = useState<Coordinates | null>(asCoordinates(initial.latitude, initial.longitude));
+  const [chosenAddress, setChosenAddress] = useState<ResolvedAddress | null>(
+    initial.location_mode === 'CUSTOM_LOCATION' ? asChosenAddress(initial) : null,
+  );
   const [date, setDate] = useState(initial.date ?? '');
   const [time, setTime] = useState(initial.time ?? '');
   const [endTime, setEndTime] = useState(initial.end_time ?? '');
@@ -59,8 +67,8 @@ export default function EventLocationScreen() {
       Alert.alert('Lieu requis', 'Recherchez puis choisissez un lieu Yeyamo, ou ajoutez un lieu personnalisé.');
       return;
     }
-    if (mode === 'CUSTOM_LOCATION' && (!locationName.trim() || !locationAddress.trim() || !coordinates)) {
-      Alert.alert('Localisation incomplète', 'Indiquez le nom, l’adresse puis positionnez le lieu sur la carte.');
+    if (mode === 'CUSTOM_LOCATION' && (!locationName.trim() || !chosenAddress)) {
+      Alert.alert('Localisation incomplète', 'Indiquez le nom du lieu, puis cherchez son adresse ou utilisez votre position actuelle.');
       return;
     }
     if (!date || !time || !endTime) {
@@ -73,8 +81,8 @@ export default function EventLocationScreen() {
     }
 
     setEventForm(mode === 'YEYAMO_PLACE'
-      ? { location_mode: mode, location: selectedPlaceId, location_label: selectedPlaceLabel, location_address: selectedPlaceAddress, latitude: undefined, longitude: undefined, date, time, end_time: endTime }
-      : { location_mode: mode, location: locationName.trim(), location_label: locationName.trim(), location_address: locationAddress.trim(), latitude: String(coordinates?.latitude), longitude: String(coordinates?.longitude), date, time, end_time: endTime });
+      ? { location_mode: mode, location: selectedPlaceId, location_label: selectedPlaceLabel, location_address: selectedPlaceAddress, latitude: undefined, longitude: undefined, location_place_id: undefined, date, time, end_time: endTime }
+      : { location_mode: mode, location: locationName.trim(), location_label: locationName.trim(), location_address: chosenAddress?.formattedAddress ?? '', latitude: String(chosenAddress?.latitude), longitude: String(chosenAddress?.longitude), location_place_id: chosenAddress?.placeId ?? undefined, date, time, end_time: endTime });
     router.push('/(create)/event-organization');
   };
 
@@ -95,15 +103,7 @@ export default function EventLocationScreen() {
           </View> : <SearchSelect label="Rechercher un lieu" query={query} onQueryChange={setQuery} items={placeItems} onSelect={selectPlace} placeholder="Nom du parc, restaurant, musée…" helperText="Saisissez au moins deux caractères." isLoading={places.isFetching} error={places.isError ? 'La recherche de lieux est indisponible.' : undefined} emptyMessage="Aucun lieu trouvé. Vous pouvez ajouter un lieu personnalisé." />}
         </View> : <View className="gap-4">
           <Input label="Nom du lieu *" value={locationName} onChangeText={setLocationName} placeholder="Ex. Point de rendez-vous Bonanjo" autoCapitalize="words" returnKeyType="next" />
-          <Input label="Adresse ou indication *" value={locationAddress} onChangeText={setLocationAddress} placeholder="Ex. Entrée principale, avenue…" autoCapitalize="sentences" returnKeyType="done" />
-          <View className="h-60 overflow-hidden rounded-2xl border" style={{ borderColor: colors.border }}>
-            <NativeMap provider={PROVIDER_GOOGLE} style={{ flex: 1 }} initialRegion={coordinates ? { latitude: coordinates.latitude, longitude: coordinates.longitude, latitudeDelta: 0.08, longitudeDelta: 0.08 } : neutralMapRegion} onPress={(event: { nativeEvent: { coordinate: Coordinates } }) => setCoordinates(event.nativeEvent.coordinate)}>
-              {coordinates ? <NativeMarker coordinate={coordinates} pinColor={colors.primary} draggable onDragEnd={(event: { nativeEvent: { coordinate: Coordinates } }) => setCoordinates(event.nativeEvent.coordinate)} /> : null}
-            </NativeMap>
-            <View className="absolute left-3 right-3 top-3 rounded-xl p-3" style={{ backgroundColor: colors.surfaceGlassStrong }}>
-              <Text className="text-xs font-semibold" style={{ color: colors.text }}>{coordinates ? 'Position choisie' : 'Touchez la carte pour positionner le lieu. Aucune ville n’est présélectionnée.'}</Text>
-            </View>
-          </View>
+          <AddressPicker label="Adresse *" address={chosenAddress} onChange={setChosenAddress} />
           <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>Cette localisation ne crée pas un lieu public Yeyamo. Pour proposer un lieu à la communauté, utilisez « Suggérer un lieu ».</Text>
         </View>}
 

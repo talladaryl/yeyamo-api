@@ -4,7 +4,12 @@ import com.yeyamo_mobile.api.content_service.application.*;import com.yeyamo_mob
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;import io.swagger.v3.oas.annotations.tags.Tag;import jakarta.validation.Valid;import jakarta.validation.constraints.*;
 @RestController @RequestMapping("/api/v1/posts") @Tag(name="Posts",description="Drafts and social publications")
 public class PostController{
- private final PostApplicationService service;public PostController(PostApplicationService s){service=s;}
+ private final PostApplicationService service;
+ /** C5 K1.3. Un compte partenaire non valide ne cree rien. */
+ private final com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard partnerCreation;
+ public PostController(PostApplicationService s,
+   com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard partnerCreation){
+  service=s;this.partnerCreation=partnerCreation;}
  /**
   * Cree un brouillon.
   *
@@ -19,6 +24,8 @@ public class PostController{
    @RequestHeader(value="X-Correlation-Id",required=false)String correlation,
    @RequestHeader(value="Idempotency-Key",required=false)String idempotencyKey,
    Authentication auth){
+  // C5 K1.3. Avant toute ecriture : un client n'est pas une barriere.
+  partnerCreation.requireCreationAllowed(auth);
   return PostResponse.from(service.createDraft(auth.getName(),command(r),correlation,idempotencyKey));}
  @Operation(summary="Update a draft",security=@SecurityRequirement(name="bearerAuth"))@PutMapping("/{id}")
  public PostResponse update(@PathVariable UUID id,@Valid @RequestBody PostRequest r,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){

@@ -37,6 +37,8 @@ public class EventUpdateRequest {
     @Size(max = 500) private String locationAddress;
     private Double locationLatitude;
     private Double locationLongitude;
+    /** Reference du lieu choisi dans la recherche d'adresse. Facultative. */
+    @Size(max = 512) private String locationPlaceId;
 
     @NotNull
     @Future
@@ -71,6 +73,10 @@ public class EventUpdateRequest {
     public Double getLocationLatitude() { return locationLatitude; }
 
     public void setLocationLatitude(Double locationLatitude) { this.locationLatitude = locationLatitude; }
+
+    public String getLocationPlaceId() { return locationPlaceId; }
+
+    public void setLocationPlaceId(String locationPlaceId) { this.locationPlaceId = locationPlaceId; }
 
     public Double getLocationLongitude() { return locationLongitude; }
 

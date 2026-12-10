@@ -112,6 +112,31 @@ class GatewayRouteDefinitionsTest {
         assertThat(withStatusCodes).isEmpty();
     }
 
+    // ---- C5 K3 : la recherche d'adresse ------------------------------------
+
+    /**
+     * {@code /api/v1/geo/**} atteint discovery-service, qui detient la cle du
+     * fournisseur de cartes.
+     *
+     * <p>La passerelle MVC ignore {@code order} : c'est le premier index dont le
+     * predicat correspond qui gagne. Une route ajoutee derriere une route plus
+     * generale serait donc inatteignable, sans aucune trace dans les journaux. La
+     * resolution est rejouee ici, chemin par chemin.</p>
+     */
+    @Test
+    @DisplayName("Les routes de recherche d'adresse atteignent discovery-service")
+    void addressSearchReachesDiscoveryService() throws IOException {
+        Map<Integer, Map<String, String>> routes = routes();
+
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/geo/autocomplete")).isEqualTo("discoveryService");
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/geo/place/ChIJ1")).isEqualTo("discoveryService");
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/geo/reverse")).isEqualTo("discoveryService");
+
+        // Les routes de cartes deja en place ne bougent pas.
+        assertThat(circuitBreakerFor(routes, "GET", "/api/v1/maps/geocode")).isEqualTo("discoveryService");
+        assertThat(circuitBreakerFor(routes, "POST", "/api/v1/maps/route")).isEqualTo("discoveryService");
+    }
+
     // ---- C3b : le budget dedie a l'envoi de medias --------------------------
 
     /**

@@ -2,6 +2,7 @@ import { ActivityIndicator, Alert, View, Text, ScrollView, TouchableOpacity, Tex
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { formatPostDate } from '@/utils/datetime';
+import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -159,7 +160,11 @@ export default function PostDetailScreen() {
             />
             <View>
               <View className="flex-row items-center gap-1">
-                <Text className="font-semibold text-base" style={{ color: colors.text }}>{post.author.display_name}</Text>
+                <View className="flex-row items-center gap-1.5">
+                  <Text className="font-semibold text-base" style={{ color: colors.text }}>{post.author.display_name}</Text>
+                  {/* C5 K2. Le meme badge qu'au fil, le meme composant. */}
+                  {post.author.certified ? <CertifiedBadge size={15} /> : null}
+                </View>
                 {post.author.is_verified && (
                   <Ionicons name="checkmark-circle" size={16} color="#3B82F6" />
                 )}

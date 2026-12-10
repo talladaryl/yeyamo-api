@@ -6,10 +6,12 @@ import { useRouter } from 'expo-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
+import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
 import { DoubleTapHeart, type DoubleTapHeartHandle } from './DoubleTapHeart';
 import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
+import { colors as brand } from '@/constants/theme';
 import type { FeedPost } from '@/features/feed/types';
 
 const COLLAPSED_DESCRIPTION_LINES = 5;
@@ -209,7 +211,7 @@ function VerticalFeedItemComponent({
 
       {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + 8 }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
         {reachable
-          ? <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}</Pressable>
+          ? <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}{post.author.certified ? <CertifiedBadge size={15} /> : null}</Pressable>
           : <View className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white/70" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text></View>}
         {description ? <>
           <Text
@@ -224,7 +226,7 @@ function VerticalFeedItemComponent({
 
         {post.place_tag ? <View className="mb-2 flex-row items-center gap-1"><Icon library="ionicons" name="location" size={14} color="#EF4444" /><Text className="text-xs text-white">{post.place_tag.name}</Text></View> : null}
 
-        {isOuting ? <TouchableOpacity onPress={() => onOpenOutingGroup(postId)} className="mt-1 min-h-12 flex-row items-center justify-center rounded-xl bg-[#DC2626] px-4 py-3" accessibilityRole="button" accessibilityLabel="Accéder au groupe de cette sortie"><Icon library="ionicons" name="people" size={18} color="#FFFFFF" /><Text className="ml-2 text-sm font-extrabold text-white">Accéder au groupe</Text><Icon library="ionicons" name="chevron-forward" size={18} color="#FFFFFF" /></TouchableOpacity> : null}
+        {isOuting ? <TouchableOpacity onPress={() => onOpenOutingGroup(postId)} className="mt-1 min-h-12 flex-row items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: brand.primary }} accessibilityRole="button" accessibilityLabel="Accéder au groupe de cette sortie"><Icon library="ionicons" name="people" size={18} color="#FFFFFF" /><Text className="ml-2 text-sm font-extrabold text-white">Accéder au groupe</Text><Icon library="ionicons" name="chevron-forward" size={18} color="#FFFFFF" /></TouchableOpacity> : null}
       </View> : null}
     </View>
   </View>;

@@ -40,17 +40,22 @@ public class SocialGraphService {
     private final SpringDataMuteRepository muteRepository;
     private final OutboxPort outbox;
 
+    /** C5 K2. Qui porte le badge « partenaire certifie ». */
+    private final com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification;
+
     public SocialGraphService(
             UserProfileRepository profileRepository,
             SpringDataFollowRepository followRepository,
             SpringDataBlockRepository blockRepository,
             SpringDataMuteRepository muteRepository,
-            OutboxPort outbox) {
+            OutboxPort outbox,
+            com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification) {
         this.profileRepository = profileRepository;
         this.followRepository = followRepository;
         this.blockRepository = blockRepository;
         this.muteRepository = muteRepository;
         this.outbox = outbox;
+        this.certification = certification;
     }
 
     // ─── FOLLOW OPERATIONS ──────────────────────────────────────────────────────
@@ -247,6 +252,27 @@ public class SocialGraphService {
         return profileRepository.findByIdIn(getBlockedUserIds(authUserId));
     }
 
+    /**
+     * Les comptes qu'un utilisateur ne doit pas voir apparaitre dans ses propres
+     * listes : ceux qu'il a bloques, et ceux qui l'ont bloque (C5 K4).
+     *
+     * <p>Rendu en identifiants d'authentification, parce que les autres services
+     * ne connaissent pas les identifiants de profil. La liste est celle d'un seul
+     * compte : elle tient en quelques entrees.</p>
+     */
+    @Transactional(readOnly = true)
+    public List<String> hiddenAuthUserIds(String authUserId) {
+        UUID userId = getProfileId(authUserId);
+        java.util.Set<UUID> hidden = new java.util.LinkedHashSet<>(blockRepository.findBlockedIds(userId));
+        hidden.addAll(blockRepository.findBlockerIds(userId));
+        if (hidden.isEmpty()) return List.of();
+        return profileRepository.findByIdIn(List.copyOf(hidden)).stream()
+                .map(UserProfile::getAuthUserId)
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+    }
+
     @Transactional
     public void mute(String muterAuthId, UUID mutedId, String correlationId) {
         UUID muterId = getProfileId(muterAuthId);
@@ -314,9 +340,12 @@ public class SocialGraphService {
         java.util.Map<String, UserProfile> byAuthUserId = foundProfiles.stream()
                 .collect(Collectors.toMap(UserProfile::getAuthUserId, java.util.function.Function.identity(),
                         (first, second) -> first));
+        // C5 K2. UNE lecture de la projection pour tout le lot, sur les seuls
+        // profils visibles : un profil masque ne porte pas de badge de toute facon.
+        java.util.Set<String> certifiedOwners = certification.certifiedAmong(visibleAuthUserIds);
         return requestedAuthUserIds.stream()
                 .map(authUserId -> identity(byAuthUserId.get(authUserId), authUserId, viewerAuthUserId,
-                        viewerProfileId))
+                        viewerProfileId, certifiedOwners))
                 .toList();
     }
 
@@ -330,13 +359,30 @@ public class SocialGraphService {
      */
     private FeedAuthorIdentityResponse identity(UserProfile profile, String authUserId, String viewerAuthUserId,
             UUID viewerProfileId) {
+        return identity(profile, authUserId, viewerAuthUserId, viewerProfileId, java.util.Set.of());
+    }
+
+    /**
+     * La meme identite, en sachant qui est certifie (C5 K2).
+     *
+     * <p>{@code certifiedOwners} est calcule UNE fois pour tout le lot : le fil
+     * demande jusqu'a cinquante auteurs d'un coup, et interroger la projection par
+     * auteur multiplierait les allers-retours a la base par le nombre de
+     * publications affichees.</p>
+     *
+     * <p>Un profil efface ou indisponible ne porte jamais de badge : on ne certifie
+     * pas ce qu'on ne montre pas.</p>
+     */
+    private FeedAuthorIdentityResponse identity(UserProfile profile, String authUserId, String viewerAuthUserId,
+            UUID viewerProfileId, java.util.Set<String> certifiedOwners) {
         AccountState state = AccountState.of(profile, viewerAuthUserId);
         return switch (state) {
             case DELETED -> FeedAuthorIdentityResponse.deleted(profile);
             case UNAVAILABLE -> FeedAuthorIdentityResponse.unavailable(authUserId);
             case ACTIVE -> FeedAuthorIdentityResponse.from(profile,
                     viewerProfileId != null
-                            && followRepository.existsByIdFollowerIdAndIdFolloweeId(viewerProfileId, profile.getId()));
+                            && followRepository.existsByIdFollowerIdAndIdFolloweeId(viewerProfileId, profile.getId()),
+                    certifiedOwners.contains(profile.getAuthUserId()));
         };
     }
 
@@ -362,8 +408,11 @@ public class SocialGraphService {
         java.util.Map<String, UserProfile> byAuthUserId = profiles.stream()
                 .collect(Collectors.toMap(UserProfile::getAuthUserId, java.util.function.Function.identity(),
                         (first, second) -> first));
+        java.util.Set<String> certifiedOwners = certification.certifiedAmong(
+                profiles.stream().map(UserProfile::getAuthUserId).toList());
         return requested.stream()
-                .map(authUserId -> identity(byAuthUserId.get(authUserId), authUserId, viewerAuthUserId, null))
+                .map(authUserId -> identity(byAuthUserId.get(authUserId), authUserId, viewerAuthUserId, null,
+                        certifiedOwners))
                 .toList();
     }
 

@@ -27,6 +27,29 @@ interface BackendStory {
   referenceId?: string | null;
 }
 
+/** Une vue d'une story, telle que son auteur la voit (C5 K4). */
+export interface StoryViewerEntry {
+  authUserId: string;
+  /** Absent quand le profil n'est plus resoluble : la ligne reste affichable. */
+  profileId: string | null;
+  displayName: string;
+  avatarUrl: string | null;
+  certified: boolean;
+  viewedAt: string;
+}
+
+export interface StoryViewersPage {
+  viewers: StoryViewerEntry[];
+  nextCursor: string | null;
+  totalCount: number;
+}
+
+interface BackendStoryViewersPage {
+  viewers: { viewerId: string; viewedAt: string }[];
+  nextCursor: string | null;
+  totalCount: number;
+}
+
 export interface CreateStoryPayload {
   mediaId: EntityId;
   caption?: string;
@@ -141,6 +164,46 @@ export const storyApi = {
       traceStoryRuntime('STORY_CREATE_ERROR', { flow: 'story', url: '/stories', errorType: error instanceof Error ? error.name : 'UnknownError' });
       throw error;
     }
+  },
+
+  /**
+   * Qui a vu cette story (C5 K4). Le serveur ne renvoie que des identifiants et
+   * des instants ; les noms et les photos viennent du lot d'identites, celui que
+   * le fil utilise deja. Une identite manquante ne fait pas disparaitre la vue.
+   */
+  getViewers: async (storyId: EntityId, cursor?: string | null): Promise<StoryViewersPage> => {
+    const page = await apiGet<BackendStoryViewersPage>(`/stories/${storyId}/viewers`, {
+      params: cursor ? { cursor } : undefined,
+    });
+    const rows = Array.isArray(page?.viewers) ? page.viewers : [];
+    let identities: ContentAuthorIdentity[] = [];
+    try {
+      identities = await socialApi.resolveContentAuthorIdentities(rows.map((row) => row.viewerId));
+    } catch (error) {
+      traceStoryRuntime('STORY_VIEWERS_IDENTITY_ERROR', {
+        flow: 'story-viewers', requestedAuthorCount: rows.length,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
+    const byAuthUserId = new Map(identities.map((identity) => [identity.authUserId, identity]));
+    return {
+      viewers: rows.map((row) => {
+        const identity = byAuthUserId.get(row.viewerId);
+        const deleted = identity?.accountState === 'DELETED';
+        return {
+          authUserId: row.viewerId,
+          profileId: identity && !deleted ? identity.profileId : null,
+          displayName: deleted
+            ? 'Compte supprimé'
+            : identity?.displayName || fallbackUser(row.viewerId).display_name,
+          avatarUrl: deleted ? null : identity?.avatarUrl ?? null,
+          certified: identity?.accountState !== 'DELETED' && identity?.certified === true,
+          viewedAt: row.viewedAt,
+        };
+      }),
+      nextCursor: page?.nextCursor ?? null,
+      totalCount: typeof page?.totalCount === 'number' ? page.totalCount : rows.length,
+    };
   },
 
   markViewed: (payload: StoryViewPayload) =>

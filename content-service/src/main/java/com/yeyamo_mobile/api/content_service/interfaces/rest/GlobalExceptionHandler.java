@@ -3,7 +3,15 @@ import java.time.Instant;import java.util.Map;import org.springframework.http.*;
 import com.yeyamo_mobile.api.content_service.application.ContentException;import jakarta.validation.ConstraintViolationException;
 @RestControllerAdvice
 public class GlobalExceptionHandler{
- @ExceptionHandler(ContentException.class)ResponseEntity<Map<String,Object>> content(ContentException e){HttpStatus s=e.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:e.getCode().endsWith("FORBIDDEN")?HttpStatus.FORBIDDEN:e.getCode().endsWith("TARGET_INVALID")?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.BAD_REQUEST;return body(s,e.getCode(),e.getMessage());}
+ /**
+  * C5 K1.3. `PARTNER_NOT_APPROVED` est nomme explicitement.
+  *
+  * <p>Le reste de ce mapping se decide sur le SUFFIXE du code, et
+  * `PARTNER_NOT_APPROVED` se termine par « APPROVED » : il tombait donc en 400,
+  * alors qu'un refus de droit est un 403. Un cas nomme plutot qu'un suffixe de
+  * plus : la regle par suffixe est deja assez implicite.</p>
+  */
+ @ExceptionHandler(ContentException.class)ResponseEntity<Map<String,Object>> content(ContentException e){HttpStatus s="PARTNER_NOT_APPROVED".equals(e.getCode())?HttpStatus.FORBIDDEN:e.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:e.getCode().endsWith("FORBIDDEN")?HttpStatus.FORBIDDEN:e.getCode().endsWith("TARGET_INVALID")?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.BAD_REQUEST;return body(s,e.getCode(),e.getMessage());}
  @ExceptionHandler({IllegalArgumentException.class,IllegalStateException.class})ResponseEntity<Map<String,Object>> domain(RuntimeException e){return body(HttpStatus.BAD_REQUEST,"INVALID_POST_OPERATION",e.getMessage());}
  @ExceptionHandler({MethodArgumentNotValidException.class,ConstraintViolationException.class})ResponseEntity<Map<String,Object>> validation(Exception e){return body(HttpStatus.BAD_REQUEST,"VALIDATION_ERROR","Request validation failed");}
  /**

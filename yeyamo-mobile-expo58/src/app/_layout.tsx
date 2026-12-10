@@ -634,14 +634,11 @@ function RootNavigator() {
         <Stack.Screen name="(explore)/adventure" />
         <Stack.Screen name="(explore)/adventure-plan" />
         <Stack.Screen name="(create)" options={{ headerShown: false }} />
-        <Stack.Screen name="(partner)/choice" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="(partner)/publication" />
-        <Stack.Screen name="(partner)/story" options={{ presentation: 'fullScreenModal' }} />
-        <Stack.Screen name="(partner)/add-place-step1" />
-        <Stack.Screen name="(partner)/add-place-step2" />
-        <Stack.Screen name="(partner)/add-place-step3" />
-        <Stack.Screen name="(partner)/add-place-step4" />
-        <Stack.Screen name="(partner)/offer" />
+        {/* C5 K1.2. Le groupe a desormais son propre layout, qui porte le
+            garde de creation. Les huit ecrans etaient declares un a un ici,
+            ce qui n'etait possible QUE sans layout de groupe. Les
+            presentations modales ont suivi dans ce layout. */}
+        <Stack.Screen name="(partner)" />
         {/* C3 M1.2. Le groupe a desormais son propre layout, qui porte le garde
             de l'espace partenaire. Les trente-trois ecrans etaient declares un a un
             ici, ce qui n'etait possible QUE sans layout de groupe : avec un layout,

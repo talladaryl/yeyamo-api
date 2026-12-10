@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { MOCK_STORIES } from '@/features/mock/mockData';
 import type { EntityId } from '@/types/api.types';
@@ -107,5 +107,28 @@ export function useCreateStory() {
           flow: 'story', storyId: String(createdStory.id), errorType: error instanceof Error ? error.name : 'UnknownError',
         }));
     },
+  });
+}
+
+/**
+ * Qui a vu ma story (C5 K4).
+ *
+ * <p>Paginee par curseur, et jamais activee pour la story d'un autre : la route
+ * repond 403, et une requete qu'on sait refusee n'a pas a etre envoyee.</p>
+ */
+export function useStoryViewers(storyId: EntityId | undefined, enabled: boolean) {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  const isHydrated = useAuthStore((state) => state.isHydrated);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+
+  return useInfiniteQuery({
+    queryKey: ['story-viewers', isDemo ? 'demo' : 'backend', String(storyId ?? '')],
+    queryFn: ({ pageParam }) => isDemo
+      ? Promise.resolve({ viewers: [], nextCursor: null, totalCount: 0 })
+      : storyApi.getViewers(storyId as EntityId, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: Boolean(storyId) && enabled && isHydrated && isAuthenticated,
+    staleTime: 1000 * 30,
   });
 }

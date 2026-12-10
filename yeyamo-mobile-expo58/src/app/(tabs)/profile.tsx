@@ -17,7 +17,6 @@ import { useUserCollections } from '@/features/collections/useCollections';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useStories } from '@/features/story/useStory';
 import { traceProfileRuntime, traceStoryRuntime } from '@/features/social/social.runtime-trace';
-import { usePartnerAccess } from '@/features/partner-dashboard/usePartnerAccess';
 import type { UserPublication } from '@/features/profile/types';
 
 type ProfileTab = 'posts' | 'reposts' | 'collections' | 'likes' | 'saved';
@@ -34,10 +33,13 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const colors = useThemeStore((state) => state.colors);
-  // C3 M1.4. Un partenaire non approuve publie comme un explorateur : « Creer une
-  // publication » le mene a `(create)`, et non au hub partenaire qui le renverrait
-  // vers l'ecran d'etat. Le garde n'interroge le serveur que pour un partenaire.
-  const partnerAccess = usePartnerAccess(user?.user_type === 'partner');
+  // C5 K1. Daryl a REVU la decision de C3 M1.4 : un partenaire non approuve ne
+  // publie plus « comme un explorateur », il ne publie pas du tout. C'est le
+  // layout du groupe `(create)` qui le refuse maintenant, donc cette entree n'a
+  // plus a arbitrer -- elle mene au hub, qui affiche l'ecran d'attente. C'est
+  // precisement cette double decision qui produisait le defaut mesure : le
+  // bouton « + » attendait, et celui du profil ouvrait le parcours. Le garde
+  // n'est donc plus consulte ICI, et son appel a disparu avec son arbitrage.
   const tabBarHeight = useYeyamoTabBarHeight();
   const profile = useProfileSettings();
   const publications = useUserPublications();
@@ -168,7 +170,7 @@ export default function ProfileScreen() {
     // propose maintenant l'action, au meme endroit que le bouton Creer.
     if (!displayedPosts.length) return selectedTab === 'likes'
       ? <ProfileEmptyState icon="heart-outline" title="Aucune publication aimée" message="Les publications que vous aimez apparaîtront ici." />
-      : <ProfileEmptyState icon="grid-outline" title="Aucune publication pour le moment" message="Partagez une découverte, un lieu ou un moment : vos publications apparaîtront ici." actionLabel="Créer une publication" onAction={() => router.push(user.user_type === 'partner' && partnerAccess.canUsePartnerFeatures ? '/(partner)/choice' : '/(create)/choice')} />;
+      : <ProfileEmptyState icon="grid-outline" title="Aucune publication pour le moment" message="Partagez une découverte, un lieu ou un moment : vos publications apparaîtront ici." actionLabel="Créer une publication" onAction={() => router.push(user.user_type === 'partner' ? '/(partner)/choice' : '/(create)/choice')} />;
     return <PublicationGrid publications={displayedPosts} onPressPublication={onPublicationPress} />;
   };
 

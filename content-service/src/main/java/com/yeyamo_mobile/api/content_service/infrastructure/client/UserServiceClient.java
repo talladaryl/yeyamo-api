@@ -24,12 +24,43 @@ public class UserServiceClient {
     
     private final RestTemplate restTemplate;
     private final String userServiceBaseUrl;
+    private final String internalToken;
 
     public UserServiceClient(
             RestTemplate restTemplate,
-            @Value("${yeyamo.user-service.base-url:http://localhost:8086}") String userServiceBaseUrl) {
+            @Value("${yeyamo.user-service.base-url:http://localhost:8086}") String userServiceBaseUrl,
+            @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.restTemplate = restTemplate;
         this.userServiceBaseUrl = userServiceBaseUrl;
+        this.internalToken = internalToken == null ? "" : internalToken;
+    }
+
+    /**
+     * Les comptes a masquer dans les listes de cet utilisateur : ceux qu'il a
+     * bloques, et ceux qui l'ont bloque (C5 K4).
+     *
+     * <p>Appelle {@code GET /internal/users/social/hidden}, derriere le jeton de
+     * service interne. Rien n'est rattrape ici : un echec de cet appel doit
+     * remonter, sinon la liste des vues afficherait justement les comptes que
+     * l'auteur a bloques. {@code GlobalExceptionHandler} le rend en
+     * {@code 503 UPSTREAM_UNAVAILABLE}.</p>
+     */
+    public List<String> getHiddenAccountIds(String authUserId) {
+        if (internalToken.isBlank()) {
+            throw new IllegalStateException("INTERNAL_SERVICE_TOKEN_REQUIRED");
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Internal-Token", internalToken);
+        ResponseEntity<List<String>> response = restTemplate.exchange(
+                userServiceBaseUrl + "/internal/users/social/hidden?authUserId={authUserId}",
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                new ParameterizedTypeReference<List<String>>() {},
+                authUserId);
+        List<String> hidden = response.getBody() == null ? List.of() : response.getBody();
+        // Le nombre, jamais les identifiants : une liste de blocages est une donnee personnelle.
+        log.info("event=CONTENT_HIDDEN_ACCOUNTS_RESOLVED count={}", hidden.size());
+        return hidden;
     }
 
     /**

@@ -43,9 +43,13 @@ import jakarta.validation.Valid;
 public class SocialGraphController {
     
     private final SocialGraphService socialGraphService;
+    /** C5 K2. Qui porte le badge « partenaire certifie ». */
+    private final com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification;
 
-    public SocialGraphController(SocialGraphService socialGraphService) {
+    public SocialGraphController(SocialGraphService socialGraphService,
+            com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification) {
         this.socialGraphService = socialGraphService;
+        this.certification = certification;
     }
 
     /** Batch resolver used by Feed/Story mobile clients. Never returns a
@@ -81,7 +85,9 @@ public class SocialGraphController {
                 profile,
                 socialGraphService.isFollowing(authentication.getName(), profileId),
                 socialGraphService.countFollowers(profileId),
-                socialGraphService.countFollowing(profileId));
+                socialGraphService.countFollowing(profileId),
+                // C5 K2. Le badge de l'en-tete du profil.
+                certification.isCertified(profile.getAuthUserId()));
     }
 
     // ─── FOLLOW OPERATIONS ──────────────────────────────────────────────────────
@@ -330,7 +336,13 @@ public class SocialGraphController {
         
         String authUserId = authentication.getName();
         Page<UserProfile> results = socialGraphService.searchUsers(query, pageable, authUserId);
-        
+
+        // C5 K2. UNE lecture de la projection pour toute la page de resultats.
+        java.util.Set<String> certifiedOwners = certification.certifiedAmong(results.getContent().stream()
+                .filter(java.util.Objects::nonNull)
+                .map(UserProfile::getAuthUserId)
+                .toList());
+
         return results.map(profile -> {
             if (profile == null) return null; // Filtered blocked user
             
@@ -338,7 +350,8 @@ public class SocialGraphController {
             long followingCount = socialGraphService.countFollowing(profile.getId());
             boolean isFollowing = socialGraphService.isFollowing(authUserId, profile.getId());
             
-            return UserProfileSummaryResponse.from(profile, isFollowing, followersCount, followingCount);
+            return UserProfileSummaryResponse.from(profile, isFollowing, followersCount, followingCount,
+                    certifiedOwners.contains(profile.getAuthUserId()));
         });
     }
 

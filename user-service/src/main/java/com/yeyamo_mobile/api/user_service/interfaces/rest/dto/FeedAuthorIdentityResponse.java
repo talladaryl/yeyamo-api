@@ -22,19 +22,36 @@ public record FeedAuthorIdentityResponse(
         String displayName,
         String avatarUrl,
         boolean isFollowing,
-        AccountState accountState) {
+        AccountState accountState,
+        /**
+         * C5 K2. Partenaire certifie : son dossier est {@code APPROVED}.
+         *
+         * <p>Champ AJOUTE en fin de record, aucun champ existant n'est renomme ni
+         * retire : un client qui ne le lit pas encore continue de fonctionner.</p>
+         *
+         * <p>Faux pour tout autre statut, suspension comprise, et faux pour un
+         * profil efface ou indisponible -- on ne certifie pas ce qu'on ne montre
+         * pas.</p>
+         */
+        boolean certified) {
 
     /** Le repli affiche pour un profil que ce spectateur ne peut pas voir. */
     private static final String UNAVAILABLE_DISPLAY_NAME = "Profil indisponible";
 
     public static FeedAuthorIdentityResponse from(UserProfile profile, boolean isFollowing) {
+        return from(profile, isFollowing, false);
+    }
+
+    /** La meme identite, en disant si ce compte est un partenaire certifie (C5 K2). */
+    public static FeedAuthorIdentityResponse from(UserProfile profile, boolean isFollowing, boolean certified) {
         return new FeedAuthorIdentityResponse(
                 profile.getId(),
                 profile.getAuthUserId(),
                 profile.getDisplayName(),
                 profile.getAvatarUrl(),
                 isFollowing,
-                AccountState.ACTIVE);
+                AccountState.ACTIVE,
+                certified);
     }
 
     /**
@@ -51,7 +68,8 @@ public record FeedAuthorIdentityResponse(
                 UserProfile.DELETED_DISPLAY_NAME,
                 null,
                 false,
-                AccountState.DELETED);
+                AccountState.DELETED,
+                false);
     }
 
     /**
@@ -68,6 +86,7 @@ public record FeedAuthorIdentityResponse(
                 UNAVAILABLE_DISPLAY_NAME,
                 null,
                 false,
-                AccountState.UNAVAILABLE);
+                AccountState.UNAVAILABLE,
+                false);
     }
 }

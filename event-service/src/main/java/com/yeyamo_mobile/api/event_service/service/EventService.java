@@ -236,6 +236,7 @@ public class EventService {
         event.setLocationAddress(blankToNull(request.getLocationAddress()));
         event.setLocationLatitude(request.getLocationLatitude());
         event.setLocationLongitude(request.getLocationLongitude());
+        event.setLocationPlaceId(blankToNull(request.getLocationPlaceId()));
         // Un lieu publie fait foi : ses coordonnees remplacent celles du client.
         if (request.getPlaceId() != null) {
             copyFromPublishedPlace(event, request.getPlaceId());
@@ -602,6 +603,9 @@ public class EventService {
         event.setLocationAddress(place.address());
         if (place.latitude() != null) event.setLocationLatitude(place.latitude());
         if (place.longitude() != null) event.setLocationLongitude(place.longitude());
+        // La reference de la recherche d'adresse ne vaut que tant que l'adresse stockee
+        // vient d'elle : un lieu de YeYamo qui prend le relais l'efface.
+        event.setLocationPlaceId(null);
         event.setProposedPlaceStatus(null);
     }
 
@@ -615,6 +619,7 @@ public class EventService {
         event.setLocationAddress(proposed.address());
         event.setLocationLatitude(proposed.latitude());
         event.setLocationLongitude(proposed.longitude());
+        event.setLocationPlaceId(null);
         event.setProposedPlaceStatus(ProposedPlaceStatus.PENDING);
     }
 
@@ -641,6 +646,7 @@ public class EventService {
                 event.setLocationAddress(place.address());
                 if (place.latitude() != null) event.setLocationLatitude(place.latitude());
                 if (place.longitude() != null) event.setLocationLongitude(place.longitude());
+                event.setLocationPlaceId(null);
             } catch (ApiException unavailable) {
                 // Le rattachement attendra : l'evenement garde son adresse.
                 org.slf4j.LoggerFactory.getLogger(EventService.class).warn(
@@ -789,6 +795,8 @@ public class EventService {
         }
         if (request.getLocationLatitude() != null) event.setLocationLatitude(request.getLocationLatitude());
         if (request.getLocationLongitude() != null) event.setLocationLongitude(request.getLocationLongitude());
+        if (blankToNull(request.getLocationPlaceId()) != null)
+            event.setLocationPlaceId(blankToNull(request.getLocationPlaceId()));
     }
 
     private ApiException lockedAfterSales(java.util.List<String> fields) {
@@ -1039,7 +1047,8 @@ public class EventService {
                 return;
             }
             if (request.getLocationName() != null || request.getLocationAddress() != null
-                    || request.getLocationLatitude() != null || request.getLocationLongitude() != null) {
+                    || request.getLocationLatitude() != null || request.getLocationLongitude() != null
+                    || request.getLocationPlaceId() != null) {
                 throw new ApiException("EVENT_LOCATION_AMBIGUOUS", "Choisissez un lieu canonique ou une localisation libre", HttpStatus.BAD_REQUEST);
             }
             return;

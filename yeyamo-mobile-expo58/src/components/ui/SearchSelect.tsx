@@ -20,14 +20,16 @@ type SearchSelectProps = {
   isLoading?: boolean;
   error?: string;
   emptyMessage?: string;
+  /** Nombre de caracteres a partir duquel la liste s'ouvre. Deux par defaut. */
+  minQueryLength?: number;
 };
 
 /** Controlled remote-result selector. It never owns form state, so typing cannot remount its input. */
 export function SearchSelect({
-  label, query, onQueryChange, items, onSelect, selectedId, placeholder = 'Rechercher…', helperText, isLoading = false, error, emptyMessage = 'Aucun résultat.',
+  label, query, onQueryChange, items, onSelect, selectedId, placeholder = 'Rechercher…', helperText, isLoading = false, error, emptyMessage = 'Aucun résultat.', minQueryLength = 2,
 }: SearchSelectProps) {
   const colors = useThemeStore((state) => state.colors);
-  const hasQuery = query.trim().length >= 2;
+  const hasQuery = query.trim().length >= minQueryLength;
 
   return <View>
     <Input label={label} value={query} onChangeText={onQueryChange} placeholder={placeholder} helperText={helperText} autoCapitalize="words" returnKeyType="search" />

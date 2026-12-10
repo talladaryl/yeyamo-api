@@ -1,5 +1,8 @@
 import { Stack } from 'expo-router';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { PartnerStatusScreen } from '@/components/partner-dashboard/PartnerStatusScreen';
+import { useCreationAccess } from '@/features/partner-dashboard/useCreationAccess';
+import { LoadingState } from '@/components/ui/ViewStates';
 
 const titles: Record<string, string> = {
   event: 'Créer une sortie',
@@ -16,6 +19,21 @@ const titles: Record<string, string> = {
 
 export default function CreateLayout() {
   const colors = useThemeStore((state) => state.colors);
+  /**
+   * C5 K1.2. Le garde vit DANS le layout du groupe, et non dans chaque entree.
+   *
+   * <p>C'est ce qui ferme la derniere porte : tant que ce layout ne rend pas de
+   * navigateur, aucun ecran enfant n'est monte -- ni par le bouton « + », ni par
+   * celui du profil, ni par un lien profond, ni par une route tapee a la main.
+   * Les entrees n'ont plus a decider chacune pour elle-meme, ce qui est
+   * exactement ce qui les avait fait divergeer.</p>
+   *
+   * <p>Un EXPLORATEUR n'est pas concerne : `canCreate` vaut vrai pour lui, et
+   * `useCreationAccess` ne declenche alors aucune requete.</p>
+   */
+  const creation = useCreationAccess();
+  if (creation.isLoading) return <LoadingState label="Vérification de votre compte…" />;
+  if (!creation.canCreate) return <PartnerStatusScreen />;
   const headerOptions = {
     headerShown: true,
     headerStyle: { backgroundColor: colors.background },

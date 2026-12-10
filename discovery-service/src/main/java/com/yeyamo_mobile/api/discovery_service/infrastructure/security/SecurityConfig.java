@@ -24,7 +24,7 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/v1/admin/search/**").hasAnyRole("ADMIN","SUPER_ADMIN","SUPPORT")
                         .requestMatchers("/api/v1/admin/search/**").hasAnyRole("ADMIN","SUPER_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/public/search").permitAll()
-                        .requestMatchers("/api/v1/discovery/**","/api/v1/maps/**").authenticated().anyRequest().authenticated())
+                        .requestMatchers("/api/v1/discovery/**","/api/v1/maps/**","/api/v1/geo/**").authenticated().anyRequest().authenticated())
                 .oauth2ResourceServer(o->o.jwt(j->j.jwtAuthenticationConverter(roles))).build();
     }
     @Bean JwtDecoder decoder(@Value("${jwt.secret}") String secret) {

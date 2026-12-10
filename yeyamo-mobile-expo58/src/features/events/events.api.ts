@@ -42,6 +42,8 @@ export interface CreateEventInput {
   locationAddress?: string;
   locationLatitude?: number;
   locationLongitude?: number;
+  /** Reference du lieu retenu dans la recherche d'adresse du serveur (C5 K3). */
+  locationPlaceId?: string;
   title: string;
   description?: string;
   coverMediaId?: string;
