@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Dimensions, Platform, Pressable, ScrollView, StatusBar, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, StatusBar, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { VideoView, useVideoPlayer } from 'expo-video';
@@ -9,8 +9,14 @@ import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSyst
 import { MediaImage } from '@/components/media/MediaImage';
 import { Avatar } from '@/components/ui/Avatar';
 import { StoryViewersSheet } from '@/components/story/StoryViewersSheet';
+import { StoryActionsSheet } from '@/components/story/StoryActionsSheet';
+import { FeedReportSheet } from '@/components/feed/FeedReportSheet';
+import { socialApi } from '@/features/social/social.api';
+import { isProfileUuid } from '@/utils/profile-route';
+import { getUserMessage } from '@/services/api/errors';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { useMarkStoryViewed, useStories, useStoryDetail } from '@/features/story/useStory';
+import { useDeleteStory, useMarkStoryViewed, useStories, useStoryDetail, STORIES_QUERY_KEY } from '@/features/story/useStory';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Story, StoryCaptionFont, StoryCaptionStyle } from '@/features/story/types';
 import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
 
@@ -101,10 +107,16 @@ export default function StoryViewerScreen() {
   const { data: stories = [] } = useStories();
   const detail = useStoryDetail(id);
   const { mutate: markViewed } = useMarkStoryViewed();
+  const deleteStory = useDeleteStory();
+  const queryClient = useQueryClient();
   const [index, setIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(0);
   const [viewersOpen, setViewersOpen] = useState(false);
+  /** C6b-2 S1. Menu « ⋯ » ouvert : la story est en pause, minuterie et video. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
   const viewerAuthUserId = useAuthStore((state) => state.user?.id);
 
   const requestedIds = useMemo(() => (storyIds ? storyIds.split(',').filter(Boolean) : [id]).map(String), [id, storyIds]);
@@ -133,6 +145,8 @@ export default function StoryViewerScreen() {
     setProgress(0);
     setIsPaused(false);
     setViewersOpen(false);
+    setMenuOpen(false);
+    setReportOpen(false);
     if (currentStoryId && !currentStoryViewed) {
       traceStoryRuntime('STORY_VIEWER_OPEN', { flow: 'story-viewer', storyId: String(currentStoryId) });
       markViewed(currentStoryId, {
@@ -162,7 +176,7 @@ export default function StoryViewerScreen() {
   }, [index, router, sequence.length]);
 
   useEffect(() => {
-    if (!currentStoryId || isPaused || viewersOpen) return;
+    if (!currentStoryId || isPaused || viewersOpen || menuOpen || reportOpen) return;
     const startedAt = Date.now() - progress * duration;
     const timer = setInterval(() => {
       const next = Math.min(1, (Date.now() - startedAt) / duration);
@@ -170,7 +184,70 @@ export default function StoryViewerScreen() {
       if (next >= 1) goNext();
     }, 50);
     return () => clearInterval(timer);
-  }, [currentStoryId, duration, goNext, isPaused, progress, viewersOpen]);
+  }, [currentStoryId, duration, goNext, isPaused, progress, viewersOpen, menuOpen, reportOpen]);
+
+  /**
+   * C6b-2 S1. Supprimer SA story.
+   *
+   * <p>Le serveur verifie la propriete (403) et l'existence (404) ; le cache est
+   * mis a jour par `useDeleteStory`, donc l'anneau et la grille du profil
+   * perdent la story sans rechargement. On passe ensuite a la suivante du meme
+   * auteur, et s'il n'y en a plus, on ferme.</p>
+   */
+  const confirmDelete = useCallback(() => {
+    if (!currentStoryId) return;
+    Alert.alert('Supprimer cette story ?', undefined, [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Supprimer',
+        style: 'destructive',
+        onPress: () => {
+          setActionBusy(true);
+          deleteStory.mutate(currentStoryId, {
+            onSuccess: () => {
+              setActionBusy(false);
+              setMenuOpen(false);
+              const remaining = sequence.filter((story) => String(story.id) !== String(currentStoryId));
+              if (remaining.length === 0) { router.back(); return; }
+              setIndex((current) => Math.min(current, remaining.length - 1));
+              setProgress(0);
+            },
+            onError: (error: unknown) => {
+              setActionBusy(false);
+              setMenuOpen(false);
+              Alert.alert('Suppression impossible', getUserMessage(error));
+            },
+          });
+        },
+      },
+    ]);
+  }, [currentStoryId, deleteStory, router, sequence]);
+
+  /**
+   * C6b-2 S3. La sourdine EXISTANTE de user-service (`PUT /users/social/{id}/mute`).
+   *
+   * <p>Elle masque deja les publications de la personne dans le fil
+   * (feed-service). L'anneau de stories la respecte desormais aussi, cote
+   * mobile : `useStories` ecarte les auteurs mis en sourdine.</p>
+   */
+  const muteAuthor = useCallback(() => {
+    const profileId = currentStory?.author?.id;
+    if (!isProfileUuid(profileId)) { setMenuOpen(false); return; }
+    setActionBusy(true);
+    void socialApi.muteUser(profileId)
+      .then(async () => {
+        await queryClient.invalidateQueries({ queryKey: ['social'], exact: false });
+        await queryClient.invalidateQueries({ queryKey: STORIES_QUERY_KEY, exact: false });
+        setActionBusy(false);
+        setMenuOpen(false);
+        router.back();
+      })
+      .catch((error: unknown) => {
+        setActionBusy(false);
+        setMenuOpen(false);
+        Alert.alert('Sourdine impossible', getUserMessage(error));
+      });
+  }, [currentStory?.author?.id, queryClient, router]);
 
   if (detail.isLoading && !currentStory) {
     return <View className="flex-1 items-center justify-center bg-black"><StatusBar hidden /><AndroidLightSystemBars /><ActivityIndicator color="#FFFFFF" /></View>;
@@ -192,7 +269,7 @@ export default function StoryViewerScreen() {
     <View className="flex-1 bg-black">
       <StatusBar hidden /><AndroidLightSystemBars />
       {currentStory.media.type === 'video'
-        ? <StoryVideo uri={currentStory.media.url} paused={isPaused} />
+        ? <StoryVideo uri={currentStory.media.url} paused={isPaused || viewersOpen || menuOpen || reportOpen} />
         : <MediaImage
             mediaId={String(currentStory.media.id)}
             uri={currentStory.media.url}
@@ -233,9 +310,14 @@ export default function StoryViewerScreen() {
             <Text className="text-xs text-white/80">{formatCreatedAt(currentStory.created_at)}</Text>
           </View>
         </View>
-        <TouchableOpacity onPress={() => router.back()} className="h-10 w-10 items-center justify-center rounded-full bg-black/35" accessibilityLabel="Fermer la story">
-          <Ionicons name="close" size={25} color="#FFFFFF" />
-        </TouchableOpacity>
+        <View className="flex-row items-center gap-2">
+          <TouchableOpacity onPress={() => setMenuOpen(true)} className="h-10 w-10 items-center justify-center rounded-full bg-black/35" accessibilityRole="button" accessibilityLabel="Options de la story">
+            <Feather name="more-horizontal" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.back()} className="h-10 w-10 items-center justify-center rounded-full bg-black/35" accessibilityLabel="Fermer la story">
+            <Ionicons name="close" size={25} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {isOwnStory ? (
@@ -257,6 +339,25 @@ export default function StoryViewerScreen() {
         visible={viewersOpen}
         storyId={isOwnStory ? currentStoryId : undefined}
         onClose={() => setViewersOpen(false)}
+      />
+
+      <StoryActionsSheet
+        visible={menuOpen}
+        isOwnStory={isOwnStory}
+        authorName={currentStory.author.display_name}
+        busy={actionBusy}
+        onClose={() => setMenuOpen(false)}
+        onDelete={confirmDelete}
+        onMute={muteAuthor}
+        onReport={() => { setMenuOpen(false); setReportOpen(true); }}
+      />
+
+      {/* C6b-2 S4. La feuille de signalement du fil, avec une cible STORY : meme
+          endpoint, memes motifs, aucun second systeme. */}
+      <FeedReportSheet
+        visible={reportOpen}
+        target={currentStoryId ? { type: 'STORY', id: String(currentStoryId), heading: 'Signaler cette story' } : null}
+        onClose={() => setReportOpen(false)}
       />
     </View>
   );

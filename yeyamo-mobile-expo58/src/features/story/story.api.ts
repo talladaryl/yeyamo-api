@@ -1,5 +1,5 @@
 import { getMediaAttachment } from '@/features/media/media.api';
-import { apiGet, apiPost } from '@/services/api/client';
+import { apiDelete, apiGet, apiPost } from '@/services/api/client';
 import { fallbackUser, mediaContentUrl } from '@/services/api/contracts';
 import type { EntityId } from '@/types/api.types';
 import type { Story, StoryCaptionStyle, StoryViewPayload } from './types';
@@ -208,4 +208,16 @@ export const storyApi = {
 
   markViewed: (payload: StoryViewPayload) =>
     apiPost<void>(`/stories/${payload.story_id}/view`),
+
+  /**
+   * Supprime SA story (C6b-2 S2).
+   *
+   * <p>Le serveur seul decide : il verifie la propriete et repond 403 sinon,
+   * 404 si la story est deja supprimee. Le mobile ne fait que refleter.</p>
+   */
+  remove: async (storyId: EntityId): Promise<void> => {
+    traceStoryRuntime('STORY_DELETE_REQUEST', { flow: 'story', storyId: String(storyId) });
+    await apiDelete<void>(`/stories/${storyId}`);
+    traceStoryRuntime('STORY_DELETE_RESPONSE', { flow: 'story', storyId: String(storyId), status: 204 });
+  },
 };

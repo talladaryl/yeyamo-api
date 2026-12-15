@@ -21,6 +21,7 @@ import { useCurrentViewerContentIdentity } from '@/features/social/useSocial';
 import { commentAuthorDestination } from '@/features/comments/comment-navigation';
 import { profileHref } from '@/utils/profile-route';
 import type { Comment } from '@/features/comments/types';
+import { commentCountLabel, visibleCommentCount } from '@/features/comments/comment-count';
 import { feedApi } from '@/features/feed/feed.api';
 import { incrementFeedCommentCount } from '@/features/feed/useFeed';
 import { usePostDetail } from '@/features/post/usePost';
@@ -246,7 +247,11 @@ function CommentsSheetBody({
     height: COMPOSER_RESERVED_HEIGHT + Math.max(0, keyboardHeight.get() - insets.bottom),
   }));
 
-  const count = roots.length;
+  // C6b-2 X2. Le compteur suit la DEFINITION unique : tous les commentaires
+  // visibles, reponses comprises -- exactement ce que la liste affiche. Il
+  // comptait `roots.length`, donc une publication d'un commentaire et quatre
+  // reponses annoncait « 1 commentaire » au-dessus d'une liste de cinq.
+  const count = visibleCommentCount(comments);
 
   return (
     <BottomSheetModal
@@ -268,7 +273,7 @@ function CommentsSheetBody({
         <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
           <View className="w-11" />
           <Text className="flex-1 text-center text-[16px] font-extrabold" style={{ color: colors.text }}>
-            {count === 1 ? '1 commentaire' : `${count} commentaires`}
+            {commentCountLabel(count)}
           </Text>
           <TouchableOpacity onPress={() => sheetRef.current?.dismiss()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={i18n.t('comments.close')}>
             <Icon library="feather" name="x" size={22} color={colors.text} />

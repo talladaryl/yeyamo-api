@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
-import { moderationApi, type ReportReason } from '@/features/interactions/moderation.api';
+import { moderationApi, type ReportReason, type ReportTargetType } from '@/features/interactions/moderation.api';
 import { getUserMessage } from '@/services/api/errors';
 import { traceInteractionRuntime } from '@/features/social/social.runtime-trace';
 import type { FeedPost } from '@/features/feed/types';
@@ -33,7 +33,13 @@ const POST_REPORT_REASONS: { reason: ReportReason; label: string }[] = [
 
 type FeedReportSheetProps = {
   visible: boolean;
-  post: FeedPost | null;
+  post?: FeedPost | null;
+  /**
+   * C6b-2 S4. Une cible explicite, pour signaler autre chose qu'une publication
+   * du fil -- une story, par exemple. Les memes motifs, le meme endpoint, la
+   * meme feuille : aucun second systeme de signalement.
+   */
+  target?: { type: ReportTargetType; id: string; heading?: string } | null;
   onClose: () => void;
 };
 
@@ -45,7 +51,7 @@ type FeedReportSheetProps = {
  * signalement avait ete pris en compte alors que rien n'etait envoye
  * (cf. RAPPORT_15, constat 12).</p>
  */
-export function FeedReportSheet({ visible, post, onClose }: FeedReportSheetProps) {
+export function FeedReportSheet({ visible, post, target, onClose }: FeedReportSheetProps) {
   const [pendingReason, setPendingReason] = useState<ReportReason | null>(null);
 
   // Une feuille rouverte sur une autre publication ne doit pas heriter de
@@ -54,21 +60,29 @@ export function FeedReportSheet({ visible, post, onClose }: FeedReportSheetProps
     if (!visible) setPendingReason(null);
   }, [visible]);
 
-  if (!post) return null;
+  const resolved = post
+    ? { type: 'POST' as ReportTargetType, id: String(post.id), heading: 'Signaler cette publication' }
+    : target
+      ? { type: target.type, id: String(target.id), heading: target.heading ?? 'Signaler ce contenu' }
+      : null;
+  if (!resolved) return null;
 
-  const postId = String(post.id);
+  const postId = resolved.id;
 
   const submit = async (reason: ReportReason) => {
     if (pendingReason) return;
     setPendingReason(reason);
-    traceInteractionRuntime('REPORT_REQUEST', { flow: 'report', postId, targetType: 'POST', reason });
+    traceInteractionRuntime('REPORT_REQUEST', { flow: 'report', postId, targetType: resolved.type, reason });
     try {
-      await moderationApi.createReport({ targetType: 'POST', targetId: postId, reason });
+      await moderationApi.createReport({ targetType: resolved.type, targetId: postId, reason });
       traceInteractionRuntime('REPORT_RESPONSE', { flow: 'report', postId, reason, status: 201 });
       setPendingReason(null);
       onClose();
-      // Message de confirmation uniquement apres une reponse 2xx.
-      Alert.alert('Signalement', 'Merci. Nous allons examiner cette publication.');
+      // Message de confirmation uniquement apres une reponse 2xx. Le libelle du
+      // fil ne change pas ; une autre cible porte celui demande en S4.
+      Alert.alert('Signalement', resolved.type === 'POST'
+        ? 'Merci. Nous allons examiner cette publication.'
+        : 'Merci, votre signalement a été envoyé.');
     } catch (error) {
       traceInteractionRuntime('REPORT_ERROR', { flow: 'report', postId, reason });
       setPendingReason(null);
@@ -87,7 +101,7 @@ export function FeedReportSheet({ visible, post, onClose }: FeedReportSheetProps
         <SafeAreaView edges={['bottom']} className="overflow-hidden rounded-t-[28px] bg-[#191919]">
           <View className="items-center pb-2 pt-3">
             <View className="h-1 w-11 rounded-full bg-white/30" />
-            <Text className="mt-3 text-[15px] font-extrabold text-white">Signaler cette publication</Text>
+            <Text className="mt-3 text-[15px] font-extrabold text-white">{resolved.heading}</Text>
             <Text className="mt-1 px-8 text-center text-xs text-white/55">
               Choisissez le motif qui correspond le mieux.
             </Text>

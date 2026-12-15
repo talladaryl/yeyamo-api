@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { MOCK_STORIES } from '@/features/mock/mockData';
 import type { EntityId } from '@/types/api.types';
+import { socialApi } from '@/features/social/social.api';
 import { storyApi, type CreateStoryPayload } from './story.api';
 import type { Story } from './types';
 import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
@@ -13,16 +15,50 @@ function storyCacheKey(isDemo: boolean, viewerId?: string | number) {
   return [...STORIES_QUERY_KEY, isDemo ? 'demo' : 'backend', String(viewerId ?? 'anonymous')] as const;
 }
 
+/**
+ * Les comptes mis en sourdine, pour en écarter les stories (C6b-2 S3).
+ *
+ * <p>La sourdine de user-service masque déjà les publications dans le fil
+ * (feed-service lit `MutedAuthorEntity`), mais rien ne filtrait les stories :
+ * content-service ne connaît pas le graphe social. Plutôt que d'ajouter un
+ * appel interne par liste de stories, l'anneau applique ici la liste existante
+ * — une requête, mise en cache cinq minutes, partagée par tous les écrans.</p>
+ */
+export function useMutedProfileIds() {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  const isHydrated = useAuthStore((state) => state.isHydrated);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+
+  return useQuery({
+    queryKey: ['social', isDemo ? 'demo' : 'backend', 'muted-ids'],
+    queryFn: async () => {
+      if (isDemo) return [] as string[];
+      try {
+        return (await socialApi.getMutedUsers()).map((user) => String(user.id));
+      } catch {
+        // Une sourdine qu'on ne peut pas lire ne doit pas vider l'anneau :
+        // mieux vaut tout montrer que rien.
+        return [] as string[];
+      }
+    },
+    staleTime: 1000 * 60 * 5,
+    enabled: isHydrated && isAuthenticated,
+  });
+}
+
 export function useStories() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const viewerId = useAuthStore((state) => state.user?.id);
+  const { data: mutedIds } = useMutedProfileIds();
+  const muted = useMemo(() => new Set(mutedIds ?? []), [mutedIds]);
 
   return useQuery({
     queryKey: storyCacheKey(isDemo, viewerId),
     queryFn: () => isDemo ? Promise.resolve({ data: MOCK_STORIES }) : storyApi.getStories(),
-    select: (res) => res.data,
+    // C6b-2 S3. Les stories d'un compte en sourdine sortent de l'anneau.
+    select: (res) => res.data.filter((story) => !muted.has(String(story.author.id))),
     staleTime: 1000 * 60 * 5,
     enabled: isHydrated && isAuthenticated,
   });
@@ -55,6 +91,28 @@ export function useMarkStoryViewed() {
         ? { data: response.data.map((story) => String(story.id) === String(storyId) ? { ...story, viewed: true } : story) }
         : response,
       );
+    },
+  });
+}
+
+/**
+ * Supprime une story et la retire des caches, sans rechargement (C6b-2 S1).
+ *
+ * <p>L'anneau et la grille du profil lisent le meme cache `STORIES_QUERY_KEY` :
+ * retirer la ligne suffit a la faire disparaitre des deux, immediatement.</p>
+ */
+export function useDeleteStory() {
+  const queryClient = useQueryClient();
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+
+  return useMutation({
+    mutationFn: (storyId: EntityId) => isDemo ? Promise.resolve() : storyApi.remove(storyId),
+    onSuccess: (_, storyId) => {
+      queryClient.setQueriesData<StoriesResponse>({ queryKey: STORIES_QUERY_KEY }, (response) => response
+        ? { data: response.data.filter((story) => String(story.id) !== String(storyId)) }
+        : response);
+      queryClient.removeQueries({ queryKey: ['story-viewers'], exact: false });
+      traceStoryRuntime('STORY_DELETED', { flow: 'story', storyId: String(storyId) });
     },
   });
 }

@@ -339,6 +339,14 @@ public class StoryService {
         StoryEntity story = storyRepository.findById(storyId)
                 .orElseThrow(() -> new ContentException("STORY_NOT_FOUND", "Story introuvable"));
 
+        // C6b-2 S2. Une story deja supprimee est introuvable, pas re-supprimable.
+        // Sans ce garde, un second appel repondait 204 et reecrivait `deleted_at` :
+        // le mobile, qui enchaine les suppressions depuis la visionneuse, pouvait
+        // le faire sans s'en rendre compte, et l'evenement partait deux fois.
+        if (story.getDeletedAt() != null) {
+            throw new ContentException("STORY_NOT_FOUND", "Story introuvable");
+        }
+
         // Vérifier la propriété
         if (!story.getAuthorId().equals(authorId)) {
             throw new ContentException("STORY_FORBIDDEN", "Vous n'êtes pas l'auteur de cette story");
