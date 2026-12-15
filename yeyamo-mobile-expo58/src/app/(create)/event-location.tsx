@@ -68,7 +68,7 @@ export default function EventLocationScreen() {
       return;
     }
     if (mode === 'CUSTOM_LOCATION' && (!locationName.trim() || !chosenAddress)) {
-      Alert.alert('Localisation incomplète', 'Indiquez le nom du lieu, puis cherchez son adresse ou utilisez votre position actuelle.');
+      Alert.alert('Localisation incomplète', 'Indiquez le point de rendez-vous, puis cherchez son adresse ou utilisez votre position actuelle.');
       return;
     }
     if (!date || !time || !endTime) {
@@ -102,7 +102,11 @@ export default function EventLocationScreen() {
             <Button label="Changer de lieu" variant="ghost" size="sm" fullWidth={false} onPress={() => { setSelectedPlaceId(''); setSelectedPlaceLabel(''); setSelectedPlaceAddress(''); }} />
           </View> : <SearchSelect label="Rechercher un lieu" query={query} onQueryChange={setQuery} items={placeItems} onSelect={selectPlace} placeholder="Nom du parc, restaurant, musée…" helperText="Saisissez au moins deux caractères." isLoading={places.isFetching} error={places.isError ? 'La recherche de lieux est indisponible.' : undefined} emptyMessage="Aucun lieu trouvé. Vous pouvez ajouter un lieu personnalisé." />}
         </View> : <View className="gap-4">
-          <Input label="Nom du lieu *" value={locationName} onChangeText={setLocationName} placeholder="Ex. Point de rendez-vous Bonanjo" autoCapitalize="words" returnKeyType="next" />
+          {/* C7 3.5. Renomme : quand l'adresse inverse echoue, le selecteur d'adresse
+          demande lui aussi un « Nom du lieu ». Deux champs du meme nom sur un
+          meme ecran ne se distinguent pas ; celui-ci designe le point de
+          rencontre, l'autre l'adresse. La valeur envoyee ne change pas. */}
+          <Input label="Point de rendez-vous *" value={locationName} onChangeText={setLocationName} placeholder="Ex. Entrée principale, Bonanjo" autoCapitalize="words" returnKeyType="next" />
           <AddressPicker label="Adresse *" address={chosenAddress} onChange={setChosenAddress} />
           <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>Cette localisation ne crée pas un lieu public Yeyamo. Pour proposer un lieu à la communauté, utilisez « Suggérer un lieu ».</Text>
         </View>}

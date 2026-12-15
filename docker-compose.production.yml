@@ -342,7 +342,14 @@ services:
   registry-service:
     extends: { file: docker-compose.yml, service: registry-service }
     profiles: ["core", "discovery", "social", "experience", "advanced"]
-    healthcheck: *java-healthcheck-timings
+    # C7 4.2. La sonde lancait un `curl` dans le conteneur toutes les 15 secondes,
+    # soit 5 760 processus par jour pour le seul registre -- et c'est lui qu'on
+    # mesure a 124 % de processeur en permanence. Trente secondes suffisent a
+    # detecter une panne de registre, et l'intervalle des deux autres services
+    # qui partagent l'ancre n'est pas touche.
+    healthcheck:
+      <<: *java-healthcheck-timings
+      interval: 30s
     <<: *private-service
     deploy: *spring-infra-limits
 
@@ -599,6 +606,12 @@ services:
     profiles: ["advanced"]
     healthcheck: *java-healthcheck
     <<: *private-service
+    # C7 4.1. Mesure : 485 Mio sur un plafond de 512, meme raison que
+    # notification-service ci-dessus. Seul le tas est pose ici : le reste de
+    # l'environnement vient de docker-compose.yml, comme avant.
+    deploy: *java-roomy-limits
+    environment:
+      JAVA_TOOL_OPTIONS: *java-roomy-options
   media-service:
     extends: { file: docker-compose.yml, service: media-service }
     profiles: ["discovery"]
@@ -654,8 +667,14 @@ services:
     profiles: ["social"]
     healthcheck: *java-healthcheck
     <<: *private-service
+    # C7 4.1. Mesure : 491 Mio sur un plafond de 512. Comme pour analytics et
+    # gamification en C3, ce n'est plus la JVM qui decide a ce niveau mais Docker,
+    # qui tue le conteneur sans laisser de trace. Memes ancres que les quatre
+    # services deja passes a 768 Mio : plafond 768, tas 384, hors-tas borne.
+    deploy: *java-roomy-limits
     environment:
       <<: *production-java-env
+      JAVA_TOOL_OPTIONS: *java-roomy-options
       # R3 point 1. Les deux defauts sont dans cloud-conf-yeyamo, et tous deux
       # valent 8080 : `notification-service.properties:50` et `:51`. content-service
       # ecoute sur 8090 et user-service sur 8086. Sans ces deux lignes, aucune

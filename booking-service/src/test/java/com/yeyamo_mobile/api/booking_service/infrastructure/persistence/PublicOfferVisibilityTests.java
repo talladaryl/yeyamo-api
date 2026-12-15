@@ -32,6 +32,13 @@ import com.yeyamo_mobile.api.booking_service.partner.PartnerStatusProjectionRepo
 @SpringBootTest
 @TestPropertySource(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @Transactional
+/*
+ * C7 1.3. Deux methodes au lieu d'un filtre `(:kind is null or ...)` : un enum nul
+ * arrive sans type a PostgreSQL, qui refuse alors la requete entiere (42P18) --
+ * le meme defaut que la liste d'administration des partenaires. Les appels sans
+ * filtre passent par `findPublishedWithOpenSlots`, ceux avec filtre par
+ * `findPublishedWithOpenSlotsOfKind`. Les resultats attendus ne changent pas.
+ */
 class PublicOfferVisibilityTests {
 
     @Autowired private BookableOfferRepository offers;
@@ -45,7 +52,7 @@ class PublicOfferVisibilityTests {
         partners.save(new PartnerStatusProjection(UUID.randomUUID(), "owner-approved", "APPROVED", Instant.now()));
         openSlot(offer);
 
-        var page = offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, null, Instant.now(),
+        var page = offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, Instant.now(),
                 PageRequest.of(0, 20));
 
         assertThat(page.getContent()).extracting(BookableOfferEntity::getId).containsExactly(offer.getId());
@@ -58,7 +65,7 @@ class PublicOfferVisibilityTests {
         partners.save(new PartnerStatusProjection(UUID.randomUUID(), "owner-suspended", "SUSPENDED", Instant.now()));
         openSlot(offer);
 
-        var page = offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, null, Instant.now(),
+        var page = offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, Instant.now(),
                 PageRequest.of(0, 20));
 
         assertThat(page.getContent()).isEmpty();
@@ -76,7 +83,7 @@ class PublicOfferVisibilityTests {
         closed.close();
         slots.save(closed);
 
-        var page = offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, null, Instant.now(),
+        var page = offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, Instant.now(),
                 PageRequest.of(0, 20));
 
         assertThat(page.getContent()).isEmpty();
@@ -91,7 +98,7 @@ class PublicOfferVisibilityTests {
         full.reserve(full.getCapacity());
         slots.save(full);
 
-        assertThat(offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, null, Instant.now(),
+        assertThat(offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, Instant.now(),
                 PageRequest.of(0, 20)).getContent()).isEmpty();
     }
 
@@ -105,7 +112,7 @@ class PublicOfferVisibilityTests {
         partners.save(new PartnerStatusProjection(UUID.randomUUID(), "owner-draft", "APPROVED", Instant.now()));
         openSlot(draft);
 
-        assertThat(offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, null, Instant.now(),
+        assertThat(offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, Instant.now(),
                 PageRequest.of(0, 20)).getContent()).isEmpty();
     }
 
@@ -116,9 +123,9 @@ class PublicOfferVisibilityTests {
         partners.save(new PartnerStatusProjection(UUID.randomUUID(), "owner-kind", "APPROVED", Instant.now()));
         openSlot(activity);
 
-        assertThat(offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, OfferKind.ACTIVITY, Instant.now(),
+        assertThat(offers.findPublishedWithOpenSlotsOfKind(OfferStatus.PUBLISHED, OfferKind.ACTIVITY, Instant.now(),
                 PageRequest.of(0, 20)).getContent()).hasSize(1);
-        assertThat(offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, OfferKind.TABLE, Instant.now(),
+        assertThat(offers.findPublishedWithOpenSlotsOfKind(OfferStatus.PUBLISHED, OfferKind.TABLE, Instant.now(),
                 PageRequest.of(0, 20)).getContent()).isEmpty();
     }
 

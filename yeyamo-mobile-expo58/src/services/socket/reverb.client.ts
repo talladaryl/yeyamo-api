@@ -146,12 +146,32 @@ class StompMessagingClient {
     }, 10_000);
   }
 
+  /**
+   * Les délais entre deux tentatives (C7 E7).
+   *
+   * <p>L'échelle précédente plafonnait à 30 s : quand la passerelle refuse la
+   * connexion pour son origine (`ORIGIN_NOT_ALLOWED`), le refus ne change pas
+   * d'une tentative à l'autre, et le journal du serveur portait une ligne de
+   * rejet toutes les 30 secondes, indéfiniment, pour un même téléphone.</p>
+   *
+   * <p>Cinq secondes puis quinze couvrent une coupure réseau passagère ; une
+   * minute puis cinq couvrent une panne qui dure, sans tenir le serveur occupé.
+   * Au-delà de la dernière marche, le délai reste à cinq minutes.</p>
+   */
+  private static readonly RECONNECT_DELAYS_MS = [5_000, 15_000, 60_000, 300_000] as const;
+
   private scheduleReconnect(): void {
     if (this.manuallyClosed || !this.token || this.reconnectAttempts >= 8) return;
     this.clearReconnectTimer();
-    const delay = Math.min(30_000, 1_000 * 2 ** this.reconnectAttempts);
+    const delays = StompMessagingClient.RECONNECT_DELAYS_MS;
+    const delay = delays[Math.min(this.reconnectAttempts, delays.length - 1)];
     this.reconnectAttempts += 1;
     this.reconnectTimer = setTimeout(() => this.open(), delay);
+  }
+
+  /** Les délais appliqués, pour le harnais : l'échelle est une décision, pas un détail. */
+  static reconnectDelaysForTests(): readonly number[] {
+    return StompMessagingClient.RECONNECT_DELAYS_MS;
   }
 
   private clearReconnectTimer(): void {

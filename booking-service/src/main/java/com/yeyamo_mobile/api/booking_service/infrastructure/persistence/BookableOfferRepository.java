@@ -32,8 +32,22 @@ public interface BookableOfferRepository extends JpaRepository<BookableOfferEnti
      * requete</strong>, comme pour les creneaux : une offre suspendue ne doit pas
      * apparaitre, meme le temps d'un filtrage en memoire.</p>
      */
+    /**
+     * C7 1.3. Deux requetes au lieu d'un filtre conditionnel.
+     *
+     * <p>La requete portait {@code (:kind is null or o.kind = :kind)}. C'est le
+     * motif qui fait repondre 500 a la liste d'administration des partenaires
+     * (E1) : un enum nul arrive sans type a PostgreSQL, qui refuse alors la
+     * requete entiere ({@code 42P18 could not determine data type of parameter}).
+     * Le filtre {@code kind} de {@code GET /api/v1/offers} est facultatif, donc
+     * ce chemin est atteignable.</p>
+     *
+     * <p>Les sous-requetes et le tri etant identiques dans les deux cas, la
+     * correction est un dedoublement litteral plutot qu'une reecriture en API
+     * Criteria : aucune condition ne change, et la variante sans filtre
+     * n'envoie tout simplement plus le parametre.</p>
+     */
     @Query("select o from BookableOfferEntity o where o.status = :status "
-            + "and (:kind is null or o.kind = :kind) "
             + "and not exists (select 1 from PartnerStatusProjection p "
             + "  where p.ownerUserId = o.ownerUserId and p.status <> 'APPROVED') "
             + "and exists (select 1 from ActivitySlotEntity s where s.offerId = o.id "
@@ -41,6 +55,18 @@ public interface BookableOfferRepository extends JpaRepository<BookableOfferEnti
             + "  and s.reservedCount < s.capacity) "
             + "order by o.publishedAt desc")
     Page<BookableOfferEntity> findPublishedWithOpenSlots(@Param("status") OfferStatus status,
+            @Param("after") Instant after, Pageable pageable);
+
+    /** La meme liste, restreinte a un type d'offre. */
+    @Query("select o from BookableOfferEntity o where o.status = :status "
+            + "and o.kind = :kind "
+            + "and not exists (select 1 from PartnerStatusProjection p "
+            + "  where p.ownerUserId = o.ownerUserId and p.status <> 'APPROVED') "
+            + "and exists (select 1 from ActivitySlotEntity s where s.offerId = o.id "
+            + "  and s.startsAt > :after and s.status = com.yeyamo_mobile.api.booking_service.domain.SlotStatus.OPEN "
+            + "  and s.reservedCount < s.capacity) "
+            + "order by o.publishedAt desc")
+    Page<BookableOfferEntity> findPublishedWithOpenSlotsOfKind(@Param("status") OfferStatus status,
             @Param("kind") OfferKind kind, @Param("after") Instant after, Pageable pageable);
 
     @Query("select o from BookableOfferEntity o where o.id = :id and o.status = :status "

@@ -243,8 +243,13 @@ public class OfferService {
     /** La liste publique : offres publiées de partenaires approuvés, avec un créneau. */
     @Transactional(readOnly = true)
     public Page<PublicOfferView> published(OfferKind kind, Pageable pageable) {
-        return offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, kind, Instant.now(), pageable)
-                .map(offer -> publicView(offer, List.of()));
+        Instant now = Instant.now();
+        // C7 1.3. Sans filtre de type, la requete n'envoie plus de parametre a
+        // typer : c'est la meme correction que pour la liste des partenaires.
+        Page<BookableOfferEntity> page = kind == null
+                ? offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, now, pageable)
+                : offers.findPublishedWithOpenSlotsOfKind(OfferStatus.PUBLISHED, kind, now, pageable);
+        return page.map(offer -> publicView(offer, List.of()));
     }
 
     @Transactional(readOnly = true)

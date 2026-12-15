@@ -10,8 +10,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.discovery_service.application.geo.AutocompleteQuery;
 import com.yeyamo_mobile.api.discovery_service.application.geo.PlaceDetails;
 import com.yeyamo_mobile.api.discovery_service.application.geo.PlaceSuggestion;
@@ -19,6 +19,10 @@ import com.yeyamo_mobile.api.discovery_service.application.maps.Coordinate;
 import com.yeyamo_mobile.api.discovery_service.infrastructure.maps.ExternalMapsException;
 
 /**
+ * Pins the Places API (New) field names. C7 E4 : le JsonNode est celui de
+ * Jackson 3 (tools.jackson), la seule version que le convertisseur HTTP de
+ * Spring Boot 4 sait construire -- lire vers celui de Jackson 2 sortait en 500.
+ *
  * Pins the Places API (New) field names. These payloads are the shapes documented by Google; if the
  * mapping drifts, the mobile application silently loses the suggestion list or the position.
  */
@@ -69,7 +73,9 @@ class GooglePlacesAdapterMappingTests {
     void refusesDetailsWithoutAPosition() throws Exception {
         var error = assertThrows(ExternalMapsException.class,
                 () -> GooglePlacesAdapter.mapDetails(mapper.readTree("{\"id\":\"ChIJ1\"}"), "ChIJ1"));
-        assertEquals("LOCATION_NOT_FOUND", error.code());
+        // C7 3.4. Le code unifie des absences d'adresse est ADDRESS_NOT_FOUND,
+        // rendu en 404 ; les pannes du fournisseur passent par MAPS_UNAVAILABLE.
+        assertEquals("ADDRESS_NOT_FOUND", error.code());
         assertThrows(ExternalMapsException.class, () -> GooglePlacesAdapter.mapDetails(null, "ChIJ1"));
     }
 

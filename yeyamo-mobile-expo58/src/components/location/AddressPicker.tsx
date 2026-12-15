@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { NativeMap, NativeMarker, PROVIDER_GOOGLE } from '@/components/maps/NativeMap';
+import { Input } from '@/components/ui/Input';
 import { SearchSelect, type SearchSelectItem } from '@/components/ui/SearchSelect';
 import { MIN_ADDRESS_QUERY_LENGTH, type ResolvedAddress } from '@/features/geo/geo.api';
 import { useAddressSearch } from '@/features/geo/useAddressSearch';
@@ -34,12 +35,28 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
   );
   const search = useAddressSearch({ position: biasedPosition });
   const chosen = search.address ?? address;
+  /** C7 3.5. Le nom saisi quand l'adresse inverse a échoué mais que la position est connue. */
+  const [manualName, setManualName] = useState('');
 
   useEffect(() => {
     if (search.address) onChange(search.address);
     // onChange est appelé seulement quand le moteur a résolu une adresse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search.address]);
+
+  // C7 3.5. Position connue sans adresse : le nom saisi tient lieu d'adresse, et
+  // la sortie peut être publiée avec ces coordonnées. Un nom vide ne vaut rien :
+  // l'écran refusera de continuer, comme pour une adresse absente.
+  useEffect(() => {
+    const position = search.manualPosition;
+    if (!position) return;
+    const name = manualName.trim();
+    onChange(name
+      ? { placeId: null, formattedAddress: name, displayName: name,
+          latitude: position.latitude, longitude: position.longitude }
+      : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualName, search.manualPosition]);
 
   const items = useMemo<SearchSelectItem[]>(
     () => search.suggestions.map((suggestion) => ({
@@ -58,33 +75,13 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
 
   const changeAddress = () => {
     search.clear();
+    setManualName('');
     onChange(null);
   };
 
   if (chosen) {
     return <View className="gap-3">
-      <View className="h-48 overflow-hidden rounded-2xl border" style={{ borderColor: colors.border }}>
-        <NativeMap
-          provider={PROVIDER_GOOGLE}
-          style={{ flex: 1 }}
-          pointerEvents="none"
-          scrollEnabled={false}
-          zoomEnabled={false}
-          rotateEnabled={false}
-          pitchEnabled={false}
-          region={{
-            latitude: chosen.latitude,
-            longitude: chosen.longitude,
-            latitudeDelta: 0.01,
-            longitudeDelta: 0.01,
-          }}
-        >
-          <NativeMarker
-            coordinate={{ latitude: chosen.latitude, longitude: chosen.longitude }}
-            pinColor={colors.primary}
-          />
-        </NativeMap>
-      </View>
+      <PositionPreview latitude={chosen.latitude} longitude={chosen.longitude} />
       <View className="rounded-2xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
         <View className="flex-row items-start gap-3">
           <Feather name="map-pin" size={18} color={colors.primary} />
@@ -100,6 +97,43 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
           accessibilityRole="button"
           accessibilityLabel="Changer l'adresse"
           className="mt-3 self-start rounded-xl border px-4 py-2"
+          style={{ borderColor: colors.border }}
+        >
+          <Text className="text-xs font-semibold" style={{ color: colors.text }}>Changer</Text>
+        </TouchableOpacity>
+      </View>
+    </View>;
+  }
+
+  // C7 3.5. Le fournisseur de cartes a refusé, mais la position est là : plutôt
+  // que de la perdre, on demande un nom de lieu. La sortie part alors avec ces
+  // coordonnées et ce nom -- exactement ce qui manquait pour publier.
+  if (search.manualPosition) {
+    return <View className="gap-3">
+      <PositionPreview latitude={search.manualPosition.latitude} longitude={search.manualPosition.longitude} />
+      <View className="rounded-2xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
+        <View className="flex-row items-start gap-3">
+          <Feather name="map-pin" size={18} color={colors.primary} />
+          <Text className="flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
+            Votre position est enregistrée, mais son adresse n’a pas pu être retrouvée. Donnez un nom à ce lieu
+            pour continuer.
+          </Text>
+        </View>
+        <View className="mt-3">
+          <Input
+            label="Nom du lieu *"
+            value={manualName}
+            onChangeText={setManualName}
+            placeholder="Ex. Entrée du parc, carrefour Dideros"
+            autoCapitalize="sentences"
+            returnKeyType="done"
+          />
+        </View>
+        <TouchableOpacity
+          onPress={changeAddress}
+          accessibilityRole="button"
+          accessibilityLabel="Changer l'adresse"
+          className="mt-1 self-start rounded-xl border px-4 py-2"
           style={{ borderColor: colors.border }}
         >
           <Text className="text-xs font-semibold" style={{ color: colors.text }}>Changer</Text>
@@ -150,5 +184,24 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
         <Text className="text-xs font-semibold" style={{ color: colors.text }}>Ouvrir les réglages</Text>
       </TouchableOpacity> : null}
     </View> : null}
+  </View>;
+}
+
+/** L'aperçu d'une position : une carte figée, un marqueur, rien de cliquable. */
+function PositionPreview({ latitude, longitude }: { latitude: number; longitude: number }) {
+  const colors = useThemeStore((state) => state.colors);
+  return <View className="h-48 overflow-hidden rounded-2xl border" style={{ borderColor: colors.border }}>
+    <NativeMap
+      provider={PROVIDER_GOOGLE}
+      style={{ flex: 1 }}
+      pointerEvents="none"
+      scrollEnabled={false}
+      zoomEnabled={false}
+      rotateEnabled={false}
+      pitchEnabled={false}
+      region={{ latitude, longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+    >
+      <NativeMarker coordinate={{ latitude, longitude }} pinColor={colors.primary} />
+    </NativeMap>
   </View>;
 }

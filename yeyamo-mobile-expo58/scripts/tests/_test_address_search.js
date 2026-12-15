@@ -283,6 +283,57 @@ scenario('Le jeton de session est un UUID v4, meme sans `crypto` global', async 
     calls[0].params.sessionToken !== sent, `${calls[0].params.sessionToken} == ${sent}`);
 });
 
+// ─── 11. C7 3.5 : la position est gardee quand l'adresse inverse echoue ──────
+scenario('Ma position actuelle : un refus du serveur ne fait pas perdre la position', async (check) => {
+  const { search } = engine({
+    describe: async () => {
+      const refusal = new Error('Recherche d\u2019adresse momentan\u00e9ment indisponible.');
+      refusal.status = 503;
+      refusal.code = 'MAPS_UNAVAILABLE';
+      throw refusal;
+    },
+  });
+
+  await search.useCurrentPosition({ latitude: 4.05, longitude: 9.7 });
+  const state = search.getState();
+
+  check('aucune adresse resolue', state.address === null);
+  check('la position est CONSERVEE',
+    Boolean(state.manualPosition) && state.manualPosition.latitude === 4.05 && state.manualPosition.longitude === 9.7,
+    JSON.stringify(state.manualPosition));
+  check('le message explique la panne', String(state.error).includes('indisponible'), String(state.error));
+  check('plus rien ne charge', state.isResolving === false);
+  check('aucune suggestion affichee', state.suggestions.length === 0);
+});
+
+scenario('Quand l\'adresse inverse reussit, rien ne change', async (check) => {
+  const { search } = engine({
+    describe: async () => ({ placeId: 'ChIJ9', formattedAddress: 'Akwa, Douala', displayName: 'Akwa', latitude: 4.05, longitude: 9.7 }),
+  });
+
+  await search.useCurrentPosition({ latitude: 4.05, longitude: 9.7 });
+  const state = search.getState();
+
+  check('l\'adresse est resolue', state.address && state.address.displayName === 'Akwa');
+  check('aucun repli manuel', state.manualPosition === null);
+  check('aucune erreur', state.error === null);
+});
+
+scenario('« Changer » efface aussi la position du repli', async (check) => {
+  const { search } = engine({
+    describe: async () => { throw new Error('indisponible'); },
+  });
+
+  await search.useCurrentPosition({ latitude: 4.05, longitude: 9.7 });
+  check('le repli est en place', search.getState().manualPosition !== null);
+
+  search.clear();
+  const state = search.getState();
+  check('la position du repli est effacee', state.manualPosition === null);
+  check('l\'erreur est effacee', state.error === null);
+  check('la saisie est vierge', state.input === '');
+});
+
 runAll((check) => {
   check('le plancher de saisie est bien de trois caracteres', geo.MIN_ADDRESS_QUERY_LENGTH === 3);
   nativeInfo('');

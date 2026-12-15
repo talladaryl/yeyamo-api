@@ -28,6 +28,15 @@ export interface AddressSearchState {
   /** Message prêt à afficher, déjà traduit par le catalogue d'erreurs. */
   error: string | null;
   address: ResolvedAddress | null;
+  /**
+   * C7 3.5. La position retenue quand l'adresse inverse a échoué.
+   *
+   * <p>Sans elle, un refus du fournisseur de cartes faisait perdre la position
+   * que la personne venait d'autoriser : il fallait recommencer, et la sortie
+   * ne pouvait pas être publiée. La position est conservée ; l'écran demande
+   * alors un nom de lieu, et cela suffit à publier.</p>
+   */
+  manualPosition: { latitude: number; longitude: number } | null;
 }
 
 export interface AddressSearchDeps {
@@ -61,6 +70,7 @@ const EMPTY: AddressSearchState = {
   isResolving: false,
   error: null,
   address: null,
+  manualPosition: null,
 };
 
 export function createAddressSearch(deps: AddressSearchDeps = {}): AddressSearch {
@@ -146,14 +156,17 @@ export function createAddressSearch(deps: AddressSearchDeps = {}): AddressSearch
     async useCurrentPosition(current) {
       stopPending();
       requestId += 1;
-      emit({ isResolving: true, isSearching: false, error: null });
+      emit({ isResolving: true, isSearching: false, error: null, manualPosition: null });
       try {
         const address = await describe(current.latitude, current.longitude);
         if (disposed) return;
-        emit({ address, suggestions: [], input: '', isResolving: false, error: null });
+        emit({ address, suggestions: [], input: '', isResolving: false, error: null, manualPosition: null });
       } catch (error) {
         if (disposed) return;
-        emit({ isResolving: false, error: describeError(error) });
+        // C7 3.5. L'adresse manque, pas la position : on la garde, et l'écran
+        // demande un nom de lieu plutôt que de tout faire recommencer.
+        emit({ isResolving: false, error: describeError(error), suggestions: [], input: '',
+          manualPosition: { latitude: current.latitude, longitude: current.longitude } });
       }
     },
     clear() {

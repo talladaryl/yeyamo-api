@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.PrecisionModel;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import com.yeyamo_mobile.api.catalog_service.domain.model.AssetStatus;
@@ -35,10 +36,20 @@ public class JpaCatalogAssetRepositoryAdapter implements CatalogAssetRepository 
         return repository.findBySourceAndExternalId(source, externalId).map(this::toDomain);
     }
     @Override public boolean existsBySlugAndIdNot(String slug, UUID id) { return repository.existsBySlugAndIdNot(slug, id); }
+    /**
+     * C7 E2. Les filtres passent par {@link CatalogAssetSpecifications} : un critere
+     * absent ne produit aucune condition, donc aucun parametre sans type que
+     * PostgreSQL prendrait pour un {@code bytea}. La requete reste UNE seule
+     * requete -- {@code findBy} applique le tri et la limite sans compter les
+     * lignes -- avec le meme ordre et la meme borne qu'avant.
+     */
     @Override public List<CatalogAsset> search(AssetStatus status, AssetType type, String regionCode,
             String categoryCode, String query, int limit) {
-        return repository.search(status, type, blankToNull(regionCode), blankToNull(categoryCode),
-                blankToNull(query), limit).stream().map(this::toDomain).toList();
+        return repository.findBy(
+                CatalogAssetSpecifications.of(status, type, blankToNull(regionCode), blankToNull(categoryCode),
+                        blankToNull(query)),
+                fluent -> fluent.sortBy(Sort.by(Sort.Direction.DESC, "updatedAt")).limit(limit).all())
+                .stream().map(this::toDomain).toList();
     }
     @Override public List<CatalogAsset> findNearby(double latitude, double longitude, double radiusMeters,
             AssetType type, String categoryCode, int limit) {

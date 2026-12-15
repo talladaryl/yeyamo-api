@@ -21,7 +21,16 @@ import com.yeyamo_mobile.api.partner_service.interfaces.rest.AdminPartnerRespons
 public class AdminPartnerService {
     private final SpringPartnerRepository partners; private final SpringPartnerDocumentRepository documents; private final PartnerValidationHistoryRepository history; private final DocumentStoragePort storage; private final RestClient placeClient;
     public AdminPartnerService(SpringPartnerRepository partners,SpringPartnerDocumentRepository documents,PartnerValidationHistoryRepository history,DocumentStoragePort storage,@Value("${yeyamo.services.place-service.url:http://place-service:8080}")String placeServiceUrl){this.partners=partners;this.documents=documents;this.history=history;this.storage=storage;this.placeClient=RestClient.builder().baseUrl(placeServiceUrl).build();}
-    @Transactional(readOnly=true) public Page<AdminPartnerResponse.Summary> search(String search,PartnerStatus status,Instant from,Instant to,Pageable pageable){return partners.adminSearch(search==null?"":search.trim(),status,from,to,pageable).map(AdminPartnerResponse::summary);}
+    /**
+     * La liste d'administration des partenaires.
+     *
+     * <p>C7 E1. Les filtres passent par {@link AdminPartnerSpecifications} : un
+     * critere absent ne produit aucune condition, donc aucun parametre a typer.
+     * L'ancienne requete JPQL portait {@code (:status is null or ...)} et
+     * PostgreSQL la refusait en 42P18 des qu'un filtre manquait. Le tri, la
+     * pagination et la forme de la reponse sont inchanges.</p>
+     */
+    @Transactional(readOnly=true) public Page<AdminPartnerResponse.Summary> search(String search,PartnerStatus status,Instant from,Instant to,Pageable pageable){return partners.findAll(AdminPartnerSpecifications.of(search,status,from,to),pageable).map(AdminPartnerResponse::summary);}
     @Transactional(readOnly=true) public AdminPartnerResponse.Detail detail(UUID id){PartnerEntity partner=require(id);return new AdminPartnerResponse.Detail(AdminPartnerResponse.summary(partner),kyc(id),validationHistory(id));}
     @Transactional(readOnly=true) public List<AdminPartnerResponse.Document> kyc(UUID id){PartnerEntity partner=require(id);return documents.findByPartnerIdOrderByUploadedAtDesc(id).stream().map(document->AdminPartnerResponse.document(document,partner.getSubmittedAt())).toList();}
     @Transactional(readOnly=true) public List<AdminPartnerResponse.History> validationHistory(UUID id){require(id);return history.findByPartnerIdOrderByCreatedAtDesc(id).stream().map(AdminPartnerResponse::history).toList();}
