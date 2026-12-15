@@ -5,6 +5,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Icon } from '@/components/ui/Icon';
+import { MediaImage } from '@/components/media/MediaImage';
 import { VideoProgressBar } from './VideoProgressBar';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
 
@@ -325,26 +326,30 @@ function VideoPoster({ width, height }: { width: number; height: number }) {
   );
 }
 
+/**
+ * C6b M3. L'echec n'est plus mémorisé ici.
+ *
+ * <p>`failed` etait un etat local de CETTE instance. Dans une liste recyclee,
+ * l'instance survit et recoit un AUTRE media : l'echec du precedent restait
+ * affiche pour le suivant, et aucune nouvelle tentative n'avait lieu. C'est la
+ * cause des miniatures absentes alors que le serveur repond 302 puis 200.
+ * {@link MediaImage} indexe son etat sur le media et repart de zero des qu'il
+ * change ; si l'original echoue, la vignette prend le relais.</p>
+ */
 function CarouselImagePage({ item, width, height }: { item: CarouselMediaItem; width: number; height: number }) {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) return <MediaUnavailable width={width} height={height} icon="image" label="Image indisponible" />;
-
   return (
-    <Image
-      source={{ uri: item.url }}
-      // The thumbnail is a ~36 kB JPEG: it shows while the full-size original
-      // is still downloading, instead of a black rectangle.
-      placeholder={item.thumbnailUrl ? { uri: item.thumbnailUrl } : undefined}
-      placeholderContentFit="cover"
-      recyclingKey={item.id}
-      cachePolicy="memory-disk"
+    <MediaImage
+      mediaId={String(item.id)}
+      uri={item.url}
+      fallbackUri={item.thumbnailUrl ?? null}
+      kind="content"
+      // La vignette (~36 kio) s'affiche pendant le telechargement de l'original,
+      // au lieu d'un rectangle noir.
+      placeholderUri={item.thumbnailUrl ?? null}
       style={{ width, height }}
       contentFit="cover"
-      onError={(event) => {
-        traceMediaRuntime('MEDIA_LOAD_ERROR', { mediaId: item.id, message: event?.error ?? 'unknown' });
-        setFailed(true);
-      }}
+      icon="image"
+      label="Image indisponible"
     />
   );
 }

@@ -47,7 +47,13 @@ export default function CreateLayout() {
   return <Stack screenOptions={{ ...headerOptions, headerShown: false }}>
     <Stack.Screen name="choice" options={{ headerShown: false, presentation: 'modal' }} />
     {Object.entries(titles).map(([name, title]) => <Stack.Screen key={name} name={name} options={{ ...headerOptions, title }} />)}
-    <Stack.Screen name="publication" options={{ ...headerOptions, title: 'Créer une publication' }} />
+    {/* C6b E2. La presentation est declaree explicitement. Sans elle,
+        expo-router avertissait « Route "publication" has no presentation
+        option, so it is shown as a modal because a modal screen is below
+        it » : le comportement etait deduit de la presence de `choice`
+        au-dessus. C'est le MEME comportement qu'avant -- une feuille
+        modale -- mais il ne depend plus de l'ordre des declarations. */}
+    <Stack.Screen name="publication" options={{ ...headerOptions, title: 'Créer une publication', presentation: 'modal' }} />
     <Stack.Screen name="story" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
   </Stack>;
 }

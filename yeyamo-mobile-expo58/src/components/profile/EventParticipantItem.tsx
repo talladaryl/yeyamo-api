@@ -1,5 +1,6 @@
 // Item d'événement auquel l'utilisateur participe
-import { View, Text, TouchableOpacity, Image } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { Avatar } from '@/components/ui/Avatar';
 import type { EventParticipation } from '@/features/profile/types';
 
 interface EventParticipantItemProps {
@@ -40,12 +41,13 @@ export function EventParticipantItem({ participation, onPress }: EventParticipan
           {/* Participants */}
           <View className="flex-row items-center">
             <View className="flex-row -space-x-2 mr-2">
+              {/* C6b A2. Le cercle vient du style, et plus aucune image de
+                  remplacement n'est appelee sur Internet : sans photo, <Avatar>
+                  affiche les initiales sur un fond plat. */}
               {participantsPreview.slice(0, 4).map((participant) => (
-                <Image
-                  key={participant.id}
-                  source={{ uri: participant.avatar_url || 'https://via.placeholder.com/32' }}
-                  className="w-6 h-6 rounded-full border-2 border-[#161616]"
-                />
+                <View key={participant.id} className="rounded-full border-2 border-[#161616]">
+                  <Avatar uri={participant.avatar_url} size="xs" />
+                </View>
               ))}
             </View>
             <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs">

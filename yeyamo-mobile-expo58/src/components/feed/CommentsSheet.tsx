@@ -15,7 +15,11 @@ import { CommentItem } from '@/components/comments/CommentItem';
 import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
+import { useRouter } from 'expo-router';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { useCurrentViewerContentIdentity } from '@/features/social/useSocial';
+import { commentAuthorDestination } from '@/features/comments/comment-navigation';
+import { profileHref } from '@/utils/profile-route';
 import type { Comment } from '@/features/comments/types';
 import { feedApi } from '@/features/feed/feed.api';
 import { incrementFeedCommentCount } from '@/features/feed/useFeed';
@@ -107,6 +111,10 @@ function CommentsSheetBody({
   const keyboardHeight = useSheetKeyboardHeight();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const router = useRouter();
+  // C6b C1. La meme identite que le fil : l'identifiant d'authentification ne
+  // suffit pas, un commentaire porte l'identifiant de PROFIL de son auteur.
+  const { data: viewerIdentity } = useCurrentViewerContentIdentity();
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
 
   const keyboardVisibleRef = useRef(false);
@@ -170,6 +178,30 @@ function CommentsSheetBody({
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
     await refetch();
   }, [postId, queryClient, refetch]);
+
+  /**
+   * C6b C1. L'appui sur l'auteur d'un commentaire ouvre son profil.
+   *
+   * <p>La feuille est fermee AVANT de naviguer : une feuille modale laissee
+   * ouverte recouvre l'ecran d'arrivee. Un auteur non resolu -- compte supprime,
+   * identifiant qui n'est pas un profil -- ne rend aucun gestionnaire, donc
+   * rien n'est cliquable et rien ne peut planter.</p>
+   */
+  const authorPressHandler = useCallback((comment: Comment) => {
+    const navigation = commentAuthorDestination(
+      { authUserId: user?.id == null ? null : String(user.id), profileId: viewerIdentity?.profileId ?? null },
+      comment,
+    );
+    if (navigation.destination === 'UNRESOLVED_AUTHOR') return undefined;
+    return () => {
+      sheetRef.current?.dismiss();
+      if (navigation.destination === 'OWN_PROFILE_TAB') {
+        router.push('/(tabs)/profile');
+        return;
+      }
+      router.push(profileHref({ id: navigation.profileId, username: String(navigation.profileId ?? '') }));
+    };
+  }, [router, sheetRef, user?.id, viewerIdentity?.profileId]);
 
   const renderBackdrop = useCallback((props: BottomSheetBackdropProps) => (
     <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" opacity={0.4} />
@@ -257,10 +289,10 @@ function CommentsSheetBody({
             keyExtractor={(item: Comment) => String(item.id)}
             renderItem={({ item }: { item: Comment }) => (
               <View>
-                <CommentItem comment={item} onReply={() => setReplyingTo(item)} onLike={() => void toggleCommentLike(item)} />
+                <CommentItem comment={item} onPressAuthor={authorPressHandler(item)} onReply={() => setReplyingTo(item)} onLike={() => void toggleCommentLike(item)} />
                 {(repliesByParent[String(item.id)] ?? []).map((reply) => (
                   <View key={String(reply.id)} className="ml-7 border-l" style={{ borderColor: colors.borderSoft }}>
-                    <CommentItem comment={reply} onReply={() => setReplyingTo(item)} onLike={() => void toggleCommentLike(reply)} />
+                    <CommentItem comment={reply} onPressAuthor={authorPressHandler(reply)} onReply={() => setReplyingTo(item)} onLike={() => void toggleCommentLike(reply)} />
                   </View>
                 ))}
               </View>

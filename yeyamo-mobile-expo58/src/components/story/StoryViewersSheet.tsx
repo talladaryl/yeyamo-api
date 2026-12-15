@@ -1,6 +1,6 @@
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
-import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
+import { Avatar } from '@/components/ui/Avatar';
 import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { YeyamoModal } from '@/components/ui/YeyamoModal';
 import { useStoryViewers } from '@/features/story/useStory';
@@ -63,13 +63,9 @@ export function StoryViewersSheet({ visible, storyId, onClose }: StoryViewersShe
 
       {rows.map((viewer) => (
         <View key={viewer.authUserId} className="flex-row items-center gap-3 py-3">
-          {viewer.avatarUrl ? (
-            <Image source={{ uri: viewer.avatarUrl }} style={{ width: 40, height: 40, borderRadius: 20 }} contentFit="cover" />
-          ) : (
-            <View className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
-              <Feather name="user" size={18} color={colors.textMuted} />
-            </View>
-          )}
+          {/* C6b A2. Le composant partage : cercle garanti, initiales sur fond
+              plat quand la photo manque. */}
+          <Avatar uri={viewer.avatarUrl} displayName={viewer.displayName} size="md" />
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
               <Text numberOfLines={1} className="text-sm font-semibold" style={{ color: colors.text }}>

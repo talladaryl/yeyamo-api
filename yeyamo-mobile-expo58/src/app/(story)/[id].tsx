@@ -2,11 +2,12 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Dimensions, Platform, Pressable, ScrollView, StatusBar, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
+import { MediaImage } from '@/components/media/MediaImage';
+import { Avatar } from '@/components/ui/Avatar';
 import { StoryViewersSheet } from '@/components/story/StoryViewersSheet';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useMarkStoryViewed, useStories, useStoryDetail } from '@/features/story/useStory';
@@ -192,7 +193,16 @@ export default function StoryViewerScreen() {
       <StatusBar hidden /><AndroidLightSystemBars />
       {currentStory.media.type === 'video'
         ? <StoryVideo uri={currentStory.media.url} paused={isPaused} />
-        : <Image source={{ uri: currentStory.media.url }} style={{ width, height }} contentFit="cover" />}
+        : <MediaImage
+            mediaId={String(currentStory.media.id)}
+            uri={currentStory.media.url}
+            fallbackUri={currentStory.media.thumbnail_url}
+            kind="content"
+            placeholderUri={currentStory.media.thumbnail_url}
+            style={{ width, height }}
+            contentFit="cover"
+            accessibilityLabel="Image de la story"
+          />}
 
       <LinearGradient colors={['rgba(0,0,0,0.65)', 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 170 }} pointerEvents="none" />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)']} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 230 }} pointerEvents="none" />
@@ -211,7 +221,10 @@ export default function StoryViewerScreen() {
 
       <View className="absolute left-4 right-4 top-16 flex-row items-center justify-between">
         <View className="flex-row items-center gap-3 flex-1">
-          <Image source={{ uri: currentStory.author.avatar_url || undefined }} style={{ width: 36, height: 36 }} className="rounded-full border-2 border-white" />
+          {/* C6b A2/S5. La photo de l'auteur est un CERCLE, pose par le style du
+              composant partage : `className="rounded-full"` n'etait pas applique
+              par `expo-image`. */}
+          <View className="rounded-full border-2 border-white"><Avatar uri={currentStory.author.avatar_url} displayName={currentStory.author.display_name} size={36} /></View>
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
               <Text className="text-base font-semibold text-white">{currentStory.author.display_name}</Text>

@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity } from 'react-native';
-import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface ParticipantItemProps {
   id: string;
@@ -20,11 +20,8 @@ export function ParticipantItem({
     <View className="flex-row items-center justify-between py-3">
       <View className="flex-row items-center flex-1">
         {avatar_url ? (
-          <Image
-            source={{ uri: avatar_url }}
-            style={{ width: 40, height: 40 }}
-            className="rounded-full mr-3"
-          />
+          // C6b A2. Un seul composant d'avatar : le cercle vient du style.
+          <View className="mr-3"><Avatar uri={avatar_url} displayName={name} size="md" /></View>
         ) : (
           <View className="w-10 h-10 rounded-full bg-[#F4F4F5] dark:bg-[#27272A] items-center justify-center mr-3">
             <Icon library="ionicons" name="person" size={20} color="#A1A1AA" />

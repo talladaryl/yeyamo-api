@@ -1,7 +1,8 @@
-import { memo, useCallback, useState } from 'react';
-import { View, Text, TouchableOpacity, Image, useWindowDimensions } from 'react-native';
+import { memo } from 'react';
+import { View, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Icon } from '@/components/ui/Icon';
+import { MediaImage } from '@/components/media/MediaImage';
 import { mediaContentUrl } from '@/services/api/contracts';
 import type { UserPublication } from '@/features/profile/types';
 
@@ -18,31 +19,20 @@ interface PublicationGridItemProps {
 
 const PublicationGridItem = memo(function PublicationGridItem({ publication, itemSize, onPressPublication }: PublicationGridItemProps) {
   /**
-   * C4 T3.1. Un seul repli, et jamais deux.
+   * C4 T3.1 : `media_url` est la MINIATURE quand elle existe ; une PHOTO retombe
+   * sur son original, une VIDEO non -- son original n'est pas une image.
    *
-   * <p>`media_url` est la MINIATURE quand elle existe. Si elle manque -- un 404
-   * `THUMBNAIL_NOT_READY` parce que la vignette n'est pas encore fabriquee --
-   * une PHOTO retombe sur son original, qui lui est deja la. Une VIDEO, non :
-   * son original n'est pas une image, et `<Image>` ne saurait pas le rendre.</p>
-   *
-   * <p>`fallback` passe de `null` a l'adresse de l'original puis a `'failed'`.
-   * Trois etats, donc au plus DEUX requetes par case : sans ce compteur, un
-   * `onError` qui rebascule sur la meme adresse boucle indefiniment et chauffe
-   * le reseau sur chaque case du profil.</p>
+   * <p>C6b M3. Le repli etait tenu par un etat local (`null` -> original ->
+   * `'failed'`) qui ne repartait JAMAIS : une fois `'failed'`, la case restait
+   * grise tant que la grille n'etait pas demontee, meme quand le serveur
+   * repondait de nouveau. {@link MediaImage} tient desormais ce repli, indexe
+   * sur le media : un echec dure le temps d'un affichage, pas celui d'une
+   * session.</p>
    */
-  const [fallback, setFallback] = useState<string | null | 'failed'>(null);
   const canRetryAsOriginal = publication.type !== 'video'
     && publication.type !== 'text'
     && Boolean(publication.media_id);
-
-  const onImageError = useCallback(() => {
-    setFallback((current) => {
-      if (current === null && canRetryAsOriginal) return mediaContentUrl(publication.media_id!);
-      return 'failed';
-    });
-  }, [canRetryAsOriginal, publication.media_id]);
-
-  const previewUrl = fallback === 'failed' ? null : fallback ?? publication.media_url;
+  const previewUrl = publication.media_url || null;
   const isTextTile = publication.type === 'text' || !previewUrl;
   return (
     <TouchableOpacity
@@ -65,7 +55,15 @@ const PublicationGridItem = memo(function PublicationGridItem({ publication, ite
           <Icon library="feather" name={publication.type === 'video' ? 'play' : 'image'} size={24} color="#9CA3AF" />
         </View>
       ) : (
-        <Image source={{ uri: previewUrl ?? undefined }} className="h-full w-full" resizeMode="cover" onError={onImageError} />
+        <MediaImage
+          mediaId={String(publication.media_id ?? publication.id)}
+          uri={previewUrl}
+          fallbackUri={canRetryAsOriginal ? mediaContentUrl(publication.media_id!) : null}
+          kind="thumbnail"
+          style={{ width: '100%', height: '100%' }}
+          icon={publication.type === 'video' ? 'play' : 'image'}
+          accessibilityLabel="Aperçu de la publication"
+        />
       )}
       {publication.type === 'video' ? <View className="absolute right-2 top-2"><Ionicons name="play-circle" size={21} color="#FFFFFF" /></View> : null}
       {/* Several media: the tile still shows the first one, with a marker.

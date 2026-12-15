@@ -1,6 +1,9 @@
-import { ActivityIndicator, Alert, View, Text, ScrollView, TouchableOpacity, TextInput, Dimensions, Platform, Share } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Image } from 'expo-image';
+import { Avatar } from '@/components/ui/Avatar';
+import { useCurrentViewerContentIdentity } from '@/features/social/useSocial';
+import { commentAuthorDestination } from '@/features/comments/comment-navigation';
+import { profileHref } from '@/utils/profile-route';
 import { formatPostDate } from '@/utils/datetime';
 import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +13,7 @@ import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaC
 import { useQueryClient } from '@tanstack/react-query';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePostDetail } from '@/features/post/usePost';
+import type { PostComment } from '@/features/feed/types';
 import { feedService } from '@/features/feed/feed.service';
 import { feedApi } from '@/features/feed/feed.api';
 import { incrementFeedCommentCount, setFeedPostLikeState, setFeedPostSavedState } from '@/features/feed/useFeed';
@@ -25,8 +29,30 @@ export default function PostDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
+
+  /**
+   * C6b C1. Le gestionnaire d'appui sur l'auteur d'un commentaire, ou `undefined`
+   * quand il n'y a nulle part ou aller (compte supprime, auteur non resolu).
+   */
+  const commentAuthorNavigator = (author: PostComment['author']) => {
+    const navigation = commentAuthorDestination(
+      { authUserId: viewerUserId == null ? null : String(viewerUserId), profileId: viewerIdentity?.profileId ?? null },
+      { user: author as never },
+    );
+    if (navigation.destination === 'UNRESOLVED_AUTHOR') return undefined;
+    return () => {
+      if (navigation.destination === 'OWN_PROFILE_TAB') {
+        router.push('/(tabs)/profile');
+        return;
+      }
+      router.push(profileHref({ id: navigation.profileId, username: String(navigation.profileId ?? '') }));
+    };
+  };
   const queryClient = useQueryClient();
   const viewerUserId = useAuthStore((state) => state.user?.id ?? null);
+  // C6b C1. Un commentaire porte l'identifiant de PROFIL de son auteur, pas son
+  // identifiant d'authentification : c'est celui-la qu'il faut comparer.
+  const { data: viewerIdentity } = useCurrentViewerContentIdentity();
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const recordedViewPostId = useRef<string | null>(null);
   const [interactionState, setInteractionState] = useState<{
@@ -153,11 +179,11 @@ export default function PostDetailScreen() {
         {/* Author Header */}
         <View className="flex-row items-center justify-between px-4 py-3">
           <View className="flex-row items-center gap-3">
-            <Image
-              source={{ uri: post.author.avatar_url || '' }}
-              style={{ width: 40, height: 40 }}
-              className="rounded-full"
-            />
+            {/* C6b A2/A3. `className="rounded-full"` n'est pas applique par
+                `expo-image` : ces photos etaient CARREES ici, alors qu'elles
+                etaient rondes dans la feuille du fil, qui passe par <Avatar>.
+                Un seul composant, un cercle garanti par le style. */}
+            <Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size="md" />
             <View>
               <View className="flex-row items-center gap-1">
                 <View className="flex-row items-center gap-1.5">
@@ -237,19 +263,26 @@ export default function PostDetailScreen() {
             Commentaires ({post.comments_count})
           </Text>
 
-          {post.comments?.map((commentItem) => (
+          {post.comments?.map((commentItem) => {
+            // C6b C1. La photo ET le nom ouvrent le profil ; un compte supprime
+            // ou non resolu ne rend aucun gestionnaire, donc rien n'est cliquable.
+            const openAuthor = commentAuthorNavigator(commentItem.author);
+            return (
             <View key={commentItem.id} className="flex-row items-start gap-3 mb-4">
-              <Image
-                source={{ uri: commentItem.author.avatar_url || '' }}
-                style={{ width: 32, height: 32 }}
-                className="rounded-full"
-              />
+              <Pressable onPress={openAuthor} disabled={!openAuthor} hitSlop={6}
+                accessibilityRole={openAuthor ? 'button' : undefined}
+                accessibilityLabel={openAuthor ? `Ouvrir le profil de ${commentItem.author.display_name}` : undefined}>
+                <Avatar uri={commentItem.author.avatar_url} displayName={commentItem.author.display_name} size="sm" />
+              </Pressable>
               <View className="flex-1">
                 <View className="rounded-2xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
                   <View className="flex-row items-center gap-1 mb-1">
-                    <Text className="font-semibold text-sm" style={{ color: colors.text }}>
-                      {commentItem.author.display_name}
-                    </Text>
+                    <Pressable onPress={openAuthor} disabled={!openAuthor} hitSlop={6}
+                      accessibilityRole={openAuthor ? 'button' : undefined}>
+                      <Text className="font-semibold text-sm" style={{ color: colors.text }}>
+                        {commentItem.author.display_name}
+                      </Text>
+                    </Pressable>
                     {commentItem.author.is_verified && (
                       <Ionicons name="checkmark-circle" size={12} color="#3B82F6" />
                     )}
@@ -261,7 +294,8 @@ export default function PostDetailScreen() {
                 </View>
               </View>
             </View>
-          ))}
+            );
+          })}
         </View>
 
         <View className="h-20" />
@@ -278,11 +312,7 @@ export default function PostDetailScreen() {
         ]}
       >
         <View className="flex-row items-center gap-3">
-          <Image
-            source={{ uri: post.author.avatar_url || '' }}
-            style={{ width: 32, height: 32 }}
-            className="rounded-full"
-          />
+          <Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size="sm" />
           <View className="flex-1 rounded-full px-4 py-2.5 flex-row items-center" style={{ backgroundColor: colors.elevated }}>
             <TextInput
               value={comment}

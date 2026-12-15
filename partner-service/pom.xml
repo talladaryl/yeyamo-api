@@ -36,7 +36,7 @@
 		<testcontainers.version>1.20.4</testcontainers.version>
 	</properties>
 	<dependencies>
-		<dependency><groupId>com.yeyamo</groupId><artifactId>shared-lib</artifactId><version>1.0.0-SNAPSHOT</version></dependency>
+		<dependency><groupId>com.yeyamo</groupId><artifactId>shaed-lib</artifactId><version>1.0.0-SNAPSHOT</version></dependency>
 		<dependency><groupId>com.yeyamo</groupId><artifactId>domain-foundation</artifactId><version>1.0.0-SNAPSHOT</version></dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
