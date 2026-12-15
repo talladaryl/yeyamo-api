@@ -1,9 +1,9 @@
-import { v4 as uuidv4 } from 'uuid';
 import * as Device from 'expo-device';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { secureStore } from '@/services/storage/secure-store';
+import { randomUuid } from '@/utils/id';
 import { notificationsApi } from './notifications.api';
 import { useAuthStore } from '@/features/auth/auth.store';
 
@@ -57,7 +57,7 @@ async function configureAndroidChannels(notifications: NotificationsModule) {
 export async function getStableDeviceId(): Promise<string> {
   const existing = await secureStore.get(secureStore.KEYS.DEVICE_ID);
   if (existing) return existing;
-  const deviceId = uuidv4();
+  const deviceId = randomUuid();
   await secureStore.set(secureStore.KEYS.DEVICE_ID, deviceId);
   return deviceId;
 }

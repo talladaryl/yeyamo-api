@@ -3,10 +3,10 @@ import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-na
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { v4 as uuidv4 } from 'uuid';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { randomUuid } from '@/utils/id';
 import { useScanTicket } from '@/features/ticketing/useTicketing';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { ScanResult } from '@/features/ticketing/types';
@@ -92,7 +92,7 @@ export default function TicketScansScreen() {
         eventId,
         gateId: gate,
         deviceId: 'expo-camera',
-        clientScanReference: uuidv4(),
+        clientScanReference: randomUuid(),
         scannedAtClient: new Date().toISOString(),
       });
       code = response.result;

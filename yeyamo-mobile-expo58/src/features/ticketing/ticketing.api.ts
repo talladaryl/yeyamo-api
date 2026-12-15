@@ -1,5 +1,5 @@
-import { v4 as uuidv4 } from 'uuid';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/services/api/client';
+import { randomUuid } from '@/utils/id';
 import type {
   CreateHoldRequest,
   CreateOrderRequest,
@@ -166,7 +166,7 @@ export const ticketingApi = {
     eventId: string,
     payload: CreateTicketOrderPayload,
   ): Promise<TicketOrderResponse> {
-    const idempotencyKey = payload.idempotencyKey ?? `ticket-hold-${uuidv4()}`;
+    const idempotencyKey = payload.idempotencyKey ?? `ticket-hold-${randomUuid()}`;
     const hold = await apiPost<HoldResponse>(
       '/tickets/hold',
       {

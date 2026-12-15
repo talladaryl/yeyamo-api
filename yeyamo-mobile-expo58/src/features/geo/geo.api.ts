@@ -1,5 +1,5 @@
-import { v4 as uuidv4 } from 'uuid';
 import { apiGet } from '@/services/api/client';
+import { randomUuid } from '@/utils/id';
 
 /**
  * Recherche d'adresse (C5 K3).
@@ -30,7 +30,7 @@ export interface ResolvedAddress {
 export const MIN_ADDRESS_QUERY_LENGTH = 3;
 
 export function createAddressSessionToken(): string {
-  return uuidv4();
+  return randomUuid();
 }
 
 function text(value: unknown): string {

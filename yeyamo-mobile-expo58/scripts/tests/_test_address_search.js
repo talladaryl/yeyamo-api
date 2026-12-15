@@ -31,8 +31,17 @@ registerStub('@/services/api/client', {
   },
 });
 
-let tokenCounter = 0;
-registerStub('uuid', { __esModule: true, v4: () => `session-${++tokenCounter}` });
+// ─── L'etat reel du telephone (C5b) ─────────────────────────────────────────
+// Hermes n'expose pas l'objet global `crypto`, et `expo-crypto` est un module
+// natif absent sous Node. Les jetons de session sortent donc du VRAI repli de
+// `utils/id.ts` : c'est exactement le chemin qui plantait en Expo Go.
+delete globalThis.crypto;
+registerStub('expo-crypto', {
+  __esModule: true,
+  randomUUID() { throw new Error('ExpoCrypto native module is not available'); },
+});
+
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const geo = require(PROJECT_ROOT + '/src/features/geo/geo.api.ts');
 const { createAddressSearch, ADDRESS_SEARCH_DEBOUNCE_MS } =
@@ -242,6 +251,36 @@ scenario('Une reponse incomplete du serveur ne casse pas l\'ecran', async (check
   let refused = false;
   try { await geo.resolveAddress('ChIJ1', 'session-x'); } catch { refused = true; }
   check('une adresse sans position est refusee', refused);
+});
+
+// ─── 10. Le jeton de session sous Hermes (C5b) ──────────────────────────────
+scenario('Le jeton de session est un UUID v4, meme sans `crypto` global', async (check) => {
+  calls.length = 0;
+  nextResponse = () => [];
+  check('l\'etat du test est bien celui de Hermes', typeof globalThis.crypto === 'undefined',
+    String(typeof globalThis.crypto));
+
+  // Le defaut constate : cet appel levait « Property 'crypto' doesn't exist »
+  // avant meme que l'ecran ne s'affiche.
+  let thrown = null;
+  let token = null;
+  try { token = geo.createAddressSessionToken(); } catch (error) { thrown = error; }
+  check('aucune exception a la creation du jeton', thrown === null, String(thrown && thrown.message));
+  check('le jeton est un UUID v4', UUID_V4.test(String(token)), String(token));
+
+  // Et le meme chemin, parcouru par le moteur comme a l'ouverture de l'ecran.
+  const first = engine();
+  first.search.setInput('Bastos');
+  await first.clock.tick();
+  const sent = calls[0].params.sessionToken;
+  check('le jeton envoye au serveur est un UUID v4', UUID_V4.test(String(sent)), String(sent));
+
+  calls.length = 0;
+  const second = engine();
+  second.search.setInput('Bastos');
+  await second.clock.tick();
+  check('deux recherches ouvrent deux sessions distinctes',
+    calls[0].params.sessionToken !== sent, `${calls[0].params.sessionToken} == ${sent}`);
 });
 
 runAll((check) => {
