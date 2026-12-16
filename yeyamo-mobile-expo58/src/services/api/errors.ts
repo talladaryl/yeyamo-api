@@ -526,6 +526,12 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   MAPS_UNAVAILABLE: 'Recherche d’adresse momentanément indisponible.',
   ADDRESS_NOT_FOUND: 'Cette adresse est introuvable.',
   INVALID_REQUEST: 'Cette recherche n’est pas valide.',
+  // C6 R1. L'ecran de trajet choisit son repli sur le CODE et affiche son propre
+  // encart ; ces trois phrases servent partout ailleurs -- un message d'erreur
+  // generique, un journal, une bannière.
+  ROUTE_LIMIT_REACHED: 'Trop d’itinéraires demandés. Patientez une minute avant de réessayer.',
+  ROUTE_NOT_FOUND: 'Aucun trajet n’a été trouvé entre ces deux points.',
+  ROUTE_UNAVAILABLE: 'Le calcul d’itinéraire est momentanément indisponible.',
   MAPS_PROVIDER_UNAVAILABLE: 'Le service de cartes est momentanément indisponible. Réessayez dans quelques instants.',
   MAPS_PROVIDER_FORBIDDEN: 'Le service de cartes est momentanément indisponible. Réessayez dans quelques instants.',
   MAPS_RATE_LIMITED: 'Trop de recherches d’adresse. Patientez un instant avant de réessayer.',

@@ -9,10 +9,13 @@ import { Avatar } from '@/components/ui/Avatar';
 import {
   useBlockedGroupMembers,
   useConversations,
+  useClearConversation,
   useGroupMemberActions,
   useLeaveConversation,
   useSetSendPolicy,
 } from '@/features/chat/useChat';
+import { FeedReportSheet } from '@/components/feed/FeedReportSheet';
+import { useSocialSafetyActions } from '@/features/social/useSocial';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useChatStore } from '@/features/chat/chat.store';
 import { GroupMemberActionsSheet } from '@/components/chat/GroupMemberActionsSheet';
@@ -83,6 +86,18 @@ export default function ChatInfoScreen() {
   const { mutate: leaveConversation, isPending: leaving } = useLeaveConversation();
   const { remove, block, unblock } = useGroupMemberActions(conversationId);
   const { mutate: setSendPolicy, isPending: savingPolicy } = useSetSendPolicy(conversationId);
+  /*
+   * C6 0.1. « Signaler le groupe » et « Supprimer la conversation » ouvraient une
+   * confirmation dont le gestionnaire n'était pas passé : confirmer ne faisait
+   * rien. Les deux sont maintenant branchées de bout en bout — le signalement
+   * sur la feuille existante et `POST /moderation/reports`, la suppression sur
+   * un retrait POUR SOI que le serveur applique au seul demandeur.
+   */
+  const { mutate: clearConversation, isPending: clearing } = useClearConversation();
+  const [reportOpen, setReportOpen] = useState(false);
+  // C6 0.1. Le blocage d'un contact existe déjà côté social-service : cette
+  // option ouvrait pourtant une confirmation sans effet.
+  const { block: blockAccount } = useSocialSafetyActions();
   const [memberUnderAction, setMemberUnderAction] = useState<UserSummary | null>(null);
   /*
    * Le rôle du porteur, tel que le serveur le donne. L'interface ne fait que le
@@ -129,13 +144,6 @@ export default function ChatInfoScreen() {
     : isPartner
       ? 'Partenaire · En ligne'
       : 'En ligne';
-
-  const confirmAction = (title: string, message: string, action: string, onConfirm?: () => void) => {
-    Alert.alert(title, message, [
-      { text: 'Annuler', style: 'cancel' },
-      { text: action, style: 'destructive', onPress: onConfirm },
-    ]);
-  };
 
   const openTool = (section: string) => router.push({ pathname: '/(chat)/tools/[section]', params: { section, id: String(conversationId) } });
 
@@ -316,7 +324,28 @@ export default function ChatInfoScreen() {
             destructive
             onPress={() => {
               if (!isGroup) {
-                confirmAction('Confirmer cette action', 'Vous pourrez modifier ce choix plus tard dans les paramètres.', 'Confirmer');
+                // Un compte sans profil résolu n'est pas blocable : social-service
+                // travaille sur l'identifiant de PROFIL, pas sur celui de connexion.
+                const target = conversation.participant?.profile_id;
+                if (!target) {
+                  Alert.alert('Blocage impossible', 'Ce compte n’est plus disponible.');
+                  return;
+                }
+                Alert.alert(
+                  isPartner ? 'Bloquer ce partenaire ?' : 'Bloquer ce contact ?',
+                  'Vous ne recevrez plus ses messages ni ses publications. Vous pourrez le débloquer depuis les paramètres du réseau social.',
+                  [
+                    { text: 'Annuler', style: 'cancel' },
+                    {
+                      text: 'Bloquer',
+                      style: 'destructive',
+                      onPress: () => blockAccount.mutate(target, {
+                        onSuccess: () => router.replace('/(tabs)/chats'),
+                        onError: (error: unknown) => Alert.alert('Blocage impossible', getUserMessage(error)),
+                      }),
+                    },
+                  ],
+                );
                 return;
               }
               Alert.alert('Quitter le groupe ?', 'Vous ne recevrez plus ses messages. Un membre pourra vous réinviter.', [
@@ -335,27 +364,64 @@ export default function ChatInfoScreen() {
             }}
           />
           <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} />
-          <SettingRow
-            icon="flag-outline"
-            iconColor={colors.primary}
-            title={isGroup ? 'Signaler le groupe' : 'Signaler ce contact'}
-            destructive
-            onPress={() => confirmAction('Signaler', 'Voulez-vous signaler un comportement inapproprié ?', 'Signaler')}
-          />
+          {/* C6 0.1. La feuille de signalement du produit, avec les mêmes motifs,
+              sur la cible CONVERSATION. Un contact se signale par son profil :
+              l'option ne s'affiche donc que pour un groupe. */}
+          {isGroup ? (
+            <SettingRow
+              icon="flag-outline"
+              iconColor={colors.primary}
+              title="Signaler le groupe"
+              destructive
+              onPress={() => setReportOpen(true)}
+            />
+          ) : null}
           <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} />
+          {/* C6 0.1. Suppression POUR SOI : la conversation quitte cette liste et
+              revient si un message arrive. Les autres membres ne voient rien.
+              Pour un groupe dont on est encore membre, « Quitter et supprimer »
+              enchaîne le départ de C6c puis ce retrait. */}
           <SettingRow
             icon="trash-outline"
             iconColor={colors.primary}
-            title="Supprimer la conversation"
+            title={isGroup ? 'Quitter et supprimer' : 'Supprimer la conversation'}
+            subtitle={clearing || leaving ? 'Suppression en cours…' : undefined}
             destructive
-            onPress={() => confirmAction(
-              'Supprimer la conversation',
-              'Cette action est irréversible.',
-              'Supprimer',
-              () => router.replace('/(tabs)/chats'),
+            onPress={() => Alert.alert(
+              isGroup ? 'Quitter et supprimer ?' : 'Supprimer la conversation ?',
+              isGroup
+                ? 'Vous quitterez le groupe et il disparaîtra de votre liste. Les autres membres le gardent.'
+                : 'Elle disparaîtra de votre liste. Elle réapparaîtra si un nouveau message arrive, et votre correspondant n’est pas affecté.',
+              [
+                { text: 'Annuler', style: 'cancel' },
+                {
+                  text: 'Supprimer',
+                  style: 'destructive',
+                  onPress: () => {
+                    const clearThenLeaveList = () => clearConversation(conversationId, {
+                      onSuccess: () => router.replace('/(tabs)/chats'),
+                      onError: (error: unknown) => Alert.alert('Suppression impossible', getUserMessage(error)),
+                    });
+                    if (!isGroup) { clearThenLeaveList(); return; }
+                    leaveConversation(conversationId, {
+                      // Le retrait de la liste suit le départ : les deux sont
+                      // distincts côté serveur, et c'est voulu.
+                      onSuccess: clearThenLeaveList,
+                      onError: (error: unknown) => Alert.alert('Sortie impossible', getUserMessage(error)),
+                    });
+                  },
+                },
+              ],
             )}
           />
         </View>
+
+        <FeedReportSheet
+          visible={reportOpen}
+          post={null}
+          target={{ type: 'CONVERSATION', id: conversationId, heading: 'Signaler ce groupe' }}
+          onClose={() => setReportOpen(false)}
+        />
 
         <GroupMemberActionsSheet
           visible={Boolean(memberUnderAction)}

@@ -37,6 +37,16 @@ public class ConversationMemberEntity {
     @Column(name = "last_read_at")
     private Instant lastReadAt;
 
+    /**
+     * « Supprimer la conversation », pour cette personne seule (C6 0.1,
+     * migration V7).
+     *
+     * <p>La conversation disparait de SA liste, et revient des qu'un message
+     * posterieur a ce repere arrive. Les autres membres ne voient rien.</p>
+     */
+    @Column(name = "cleared_at")
+    private Instant clearedAt;
+
     public ConversationMemberEntity() {}
 
     public static ConversationMemberEntity active(UUID conversation, String user, MemberRole role) {
@@ -71,4 +81,7 @@ public class ConversationMemberEntity {
     public Instant getLeftAt() { return leftAt; }
     public UUID getLastReadMessageId() { return lastReadMessageId; }
     public Instant getLastReadAt() { return lastReadAt; }
+    public Instant getClearedAt() { return clearedAt; }
+    /** Repose le repere : la conversation sort de la liste de cette personne. */
+    public void clear() { this.clearedAt = Instant.now(); }
 }

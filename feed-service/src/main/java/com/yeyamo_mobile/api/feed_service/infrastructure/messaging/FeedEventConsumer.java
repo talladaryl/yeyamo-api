@@ -85,7 +85,11 @@ public class FeedEventConsumer {
                 instant(event, "occurredAt"),
                 // Pose par PATCH /api/v1/posts/{postId} ; absent des evenements
                 // emis avant la migration V10 de content-service, donc nul.
-                instant(payload, "editedAt"));
+                instant(payload, "editedAt"),
+                // C6 0.3. Fige a l'ecriture par content-service, absent des
+                // evenements emis avant sa migration V16 : donc nul, et la
+                // carte se replie sur le libelle du type.
+                text(payload, "referenceTitle", null));
 
         commands.content(eventType, post, text(event, "correlationId", eventId.toString()));
         log.info("event=FEED_POST_PROJECTED postId={} authorId={} eventType={} correlationId={}", postId, post.authorId(), eventType, text(event, "correlationId", eventId.toString()));

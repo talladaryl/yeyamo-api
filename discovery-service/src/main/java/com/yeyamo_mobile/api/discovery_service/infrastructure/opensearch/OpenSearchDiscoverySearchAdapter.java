@@ -9,7 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.discovery_service.application.DiscoverySearch;
 import com.yeyamo_mobile.api.discovery_service.application.port.DiscoverySearchPort;
@@ -191,10 +191,10 @@ public class OpenSearchDiscoverySearchAdapter implements DiscoverySearchPort {
 
     private DiscoveryDocument toDomain(JsonNode n) {
         return new DiscoveryDocument(
-                UUID.fromString(n.path("id").asText()),
-                n.path("sourceId").asText(),
-                DiscoveryType.valueOf(n.path("type").asText()),
-                n.path("title").asText(),
+                UUID.fromString(n.path("id").asString()),
+                n.path("sourceId").asString(),
+                DiscoveryType.valueOf(n.path("type").asString()),
+                n.path("title").asString(),
                 str(n, "description"),
                 str(n, "categoryCode"),
                 str(n, "regionCode"),
@@ -239,7 +239,7 @@ public class OpenSearchDiscoverySearchAdapter implements DiscoverySearchPort {
                 d.priceMin(), d.priceMax(), d.popularitySignal(), d.launchVisibility(), d.aliases());
     }
 
-    private String str(JsonNode n, String f) { JsonNode v = n.get(f); return (v == null || v.isNull()) ? null : v.asText(); }
+    private String str(JsonNode n, String f) { JsonNode v = n.get(f); return (v == null || v.isNull()) ? null : v.asString(); }
     private Double dbl(JsonNode n, String f)  { JsonNode v = n.get(f); return (v == null || v.isNull()) ? null : v.asDouble(); }
     private BigDecimal bd(JsonNode n, String f) { JsonNode v = n.get(f); return (v == null || v.isNull()) ? null : v.decimalValue(); }
     private Instant instant(JsonNode n, String f) { String s = str(n, f); return s == null ? null : Instant.parse(s); }

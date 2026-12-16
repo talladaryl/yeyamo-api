@@ -32,14 +32,20 @@ public class RedisGeoRequestLimiter implements GeoRequestLimiterPort {
     private final StringRedisTemplate redis;
     private final long userRequestsPerMinute;
     private final long dailyRequestLimit;
+    private final long routeUserRequestsPerMinute;
+    private final long routeDailyRequestLimit;
     private final Map<String, LocalCounter> local = new ConcurrentHashMap<>();
 
     public RedisGeoRequestLimiter(StringRedisTemplate redis,
             @Value("${geo.user-requests-per-minute:60}") long userRequestsPerMinute,
-            @Value("${geo.daily-request-limit:5000}") long dailyRequestLimit) {
+            @Value("${geo.daily-request-limit:5000}") long dailyRequestLimit,
+            @Value("${routes.user-requests-per-minute:20}") long routeUserRequestsPerMinute,
+            @Value("${routes.daily-request-limit:300}") long routeDailyRequestLimit) {
         this.redis = redis;
         this.userRequestsPerMinute = positive(userRequestsPerMinute, 60, "geo.user-requests-per-minute");
         this.dailyRequestLimit = positive(dailyRequestLimit, 5000, "geo.daily-request-limit");
+        this.routeUserRequestsPerMinute = positive(routeUserRequestsPerMinute, 20, "routes.user-requests-per-minute");
+        this.routeDailyRequestLimit = positive(routeDailyRequestLimit, 300, "routes.daily-request-limit");
     }
 
     @Override
@@ -59,6 +65,31 @@ public class RedisGeoRequestLimiter implements GeoRequestLimiterPort {
         if (count > dailyRequestLimit) {
             log.warn("event=GEO_LIMIT_REACHED scope=daily limit={}", dailyRequestLimit);
             throw new GeoLimitReachedException("La recherche d'adresse est momentanément indisponible.");
+        }
+    }
+
+    /**
+     * C6 R1. Compteurs separes de ceux de la recherche d'adresse : les deux
+     * budgets doivent pouvoir s'epuiser independamment, sinon une journee de
+     * recherches d'adresse fermerait les itineraires, et l'inverse.
+     */
+    @Override
+    public void checkRouteUser(String userId) {
+        String caller = userId == null || userId.isBlank() ? "unknown" : userId;
+        long minute = Instant.now().getEpochSecond() / 60;
+        long count = increment("geo:rate:route:user:" + caller + ":" + minute, Duration.ofSeconds(120));
+        if (count > routeUserRequestsPerMinute) {
+            log.warn("event=ROUTE_LIMIT_REACHED scope=user limit={}", routeUserRequestsPerMinute);
+            throw new GeoLimitReachedException("Trop d’itinéraires demandés. Patientez une minute.");
+        }
+    }
+
+    @Override
+    public void checkRouteDailyBudget() {
+        long count = increment("geo:rate:route:day:" + DAY.format(Instant.now()), Duration.ofDays(2));
+        if (count > routeDailyRequestLimit) {
+            log.warn("event=ROUTE_LIMIT_REACHED scope=daily limit={}", routeDailyRequestLimit);
+            throw new GeoLimitReachedException("Les itinéraires sont momentanément indisponibles.");
         }
     }
 

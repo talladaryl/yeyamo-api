@@ -26,6 +26,12 @@ interface BackendFeedItem {
   shares: number | null;
   referenceType?: string | null;
   referenceId?: string | null;
+  /**
+   * C6 0.3. Le titre de l'élément associé, figé à l'écriture et projeté par
+   * feed-service. Absent des projections antérieures à sa migration V11 : la
+   * carte se replie alors sur le libellé du type.
+   */
+  referenceTitle?: string | null;
   linkedContent?: { type: 'PROVERB' | 'RECIPE'; id: string; title: string | null } | null;
   deliveryId?: string | null;
   campaignId?: string | null;
@@ -242,6 +248,7 @@ async function mapFeedItem(
     linkedContent: item.linkedContent ?? null,
     reference_type: item.referenceType ?? null,
     reference_id: item.referenceId ?? null,
+    reference_title: item.referenceTitle ?? null,
     media_metadata_complete: mediaById
       ? item.mediaIds.every((id) => mediaById.has(id))
       : (metadata as PromiseSettledResult<MediaAttachment>[]).every((result) => result.status === 'fulfilled'),
@@ -348,6 +355,7 @@ export const feedApi = {
       linkedContent: post.linkedContent ?? null,
       referenceType: post.referenceType ?? null,
       referenceId: post.referenceId ?? null,
+      referenceTitle: post.referenceTitle ?? null,
     }, identityByAuthUserId.get(post.authorId), summary);
     feedPost.comments = comments.map((comment) => mapComment(comment, identityByAuthUserId.get(comment.authorId)));
     // C6c P3 et X3. `GET /posts/{id}` porte l'état exact : l'écran de détail

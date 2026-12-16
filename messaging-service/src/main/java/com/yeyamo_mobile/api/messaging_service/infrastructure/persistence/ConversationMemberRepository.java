@@ -55,11 +55,21 @@ public interface ConversationMemberRepository extends JpaRepository<Conversation
             + " GROUP BY m.conversationId")
     List<Object[]> countActiveByConversationIds(@Param("ids") List<UUID> ids, @Param("status") MemberStatus status);
 
+    /**
+     * Les conversations de la boite de reception.
+     *
+     * <p>C6 0.1. Une conversation « supprimee pour soi » est exclue tant qu'aucun
+     * message posterieur au repere n'est arrive : c'est ce fragment, et lui seul,
+     * qui la fait revenir -- sans toucher a la conversation ni aux autres
+     * membres.</p>
+     */
+    String NOT_CLEARED = "and (m.clearedAt is null or (c.lastMessageAt is not null and c.lastMessageAt > m.clearedAt)) ";
+
     @Query("SELECT new com.yeyamo_mobile.api.messaging_service.application.MessagingDtos$InboxConversationRow(c.id, c.type, c.title, m.role, c.updatedAt, c.lastMessagePreview, c.lastMessageAt) " +
            "FROM ConversationMemberEntity m, ConversationEntity c " +
-           "WHERE m.conversationId = c.id AND m.userId = :userId AND m.status = :status " +
+           "WHERE m.conversationId = c.id AND m.userId = :userId AND m.status = :status " + NOT_CLEARED +
            "ORDER BY c.updatedAt DESC")
     List<InboxConversationRow> findUserConversationSummaries(@Param("userId") String userId, @Param("status") MemberStatus status);
-    @Query(value="SELECT new com.yeyamo_mobile.api.messaging_service.application.MessagingDtos$InboxConversationRow(c.id, c.type, c.title, m.role, c.updatedAt, c.lastMessagePreview, c.lastMessageAt) FROM ConversationMemberEntity m, ConversationEntity c WHERE m.conversationId = c.id AND m.userId = :userId AND m.status = :status ORDER BY c.updatedAt DESC",countQuery="SELECT count(m) FROM ConversationMemberEntity m WHERE m.userId = :userId AND m.status = :status")
+    @Query(value="SELECT new com.yeyamo_mobile.api.messaging_service.application.MessagingDtos$InboxConversationRow(c.id, c.type, c.title, m.role, c.updatedAt, c.lastMessagePreview, c.lastMessageAt) FROM ConversationMemberEntity m, ConversationEntity c WHERE m.conversationId = c.id AND m.userId = :userId AND m.status = :status " + NOT_CLEARED + "ORDER BY c.updatedAt DESC",countQuery="SELECT count(m) FROM ConversationMemberEntity m, ConversationEntity c WHERE m.conversationId = c.id AND m.userId = :userId AND m.status = :status " + NOT_CLEARED)
     Page<InboxConversationRow> findUserConversationSummaries(@Param("userId") String userId,@Param("status") MemberStatus status,Pageable pageable);
 }

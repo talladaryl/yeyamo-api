@@ -19,6 +19,13 @@ import static com.yeyamo_mobile.api.messaging_service.application.MessagingDtos.
  @PutMapping("/conversations/{id}/members/{userId}/block")@ResponseStatus(HttpStatus.NO_CONTENT)public void block(@PathVariable UUID id,@PathVariable String userId,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){service.blockMember(auth.getName(),id,userId,correlation);}
  @DeleteMapping("/conversations/{id}/members/{userId}/block")@ResponseStatus(HttpStatus.NO_CONTENT)public void unblock(@PathVariable UUID id,@PathVariable String userId,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){service.unblockMember(auth.getName(),id,userId,correlation);}
  @GetMapping("/conversations/{id}/blocks")public List<BlockedMemberView>blocks(@PathVariable UUID id,Authentication auth){return service.blockedMembers(auth.getName(),id);}
+ /**
+  * Retire la conversation de SA liste (C6 0.1), sans toucher aux autres membres.
+  *
+  * <p>Accepte meme apres un depart : quitter un groupe et le retirer de sa liste
+  * sont deux gestes, et l'interface les enchaine sous « Quitter et supprimer ».</p>
+  */
+ @PostMapping("/conversations/{id}/clear")@ResponseStatus(HttpStatus.NO_CONTENT)public void clear(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){service.clearForMe(auth.getName(),id,correlation);}
  @PostMapping("/conversations/{id}/leave")@ResponseStatus(HttpStatus.NO_CONTENT)public void leave(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){service.leave(auth.getName(),id,correlation);}
  @PostMapping("/conversations/{id}/messages")@ResponseStatus(HttpStatus.CREATED)public MessageView send(@PathVariable UUID id,@Valid@RequestBody SendMessageRequest request,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return service.send(auth.getName(),id,new SendMessage(request.clientMessageId(),request.type(),request.body(),request.attachmentIds(),request.replyToMessageId()),correlation);}
  @GetMapping("/conversations/{id}/messages")public MessageSlice messages(@PathVariable UUID id,@RequestParam(required=false)Instant before,@RequestParam(required=false)UUID beforeId,@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){return service.messages(auth.getName(),id,before,beforeId,limit);}

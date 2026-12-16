@@ -150,6 +150,17 @@ class GeoSearchServiceTests {
             dailyChecks++;
             if (refuse) throw new GeoLimitReachedException("limite atteinte");
         }
+
+        // C6 R1 : les itineraires ont leurs propres compteurs. Ce double ne les
+        // sert pas -- la recherche d'adresse ne doit JAMAIS les consommer, et
+        // c'est ce que ces deux echecs rendraient visible.
+        public void checkRouteUser(String userId) {
+            throw new AssertionError("la recherche d'adresse ne doit pas consommer le budget des itinéraires");
+        }
+
+        public void checkRouteDailyBudget() {
+            throw new AssertionError("la recherche d'adresse ne doit pas consommer le budget des itinéraires");
+        }
     }
 
     @Test

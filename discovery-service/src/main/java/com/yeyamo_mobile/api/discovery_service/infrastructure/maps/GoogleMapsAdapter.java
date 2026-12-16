@@ -53,6 +53,11 @@ public class GoogleMapsAdapter implements ExternalMapsPort {
         body.put("destination", waypoint(destination));
         body.put("travelMode", mode.name());
         body.put("polylineQuality", "OVERVIEW");
+        // C6 R1. Sans conscience du trafic, explicitement : c'est deja le defaut
+        // de l'API, mais l'ecrire garantit que le tarif reste celui de
+        // « Routes Essentials ». Le champ n'est valide que pour un trajet
+        // motorise -- pose sur WALK, l'API repond INVALID_ARGUMENT.
+        if (mode == TravelMode.DRIVE) body.put("routingPreference", "TRAFFIC_UNAWARE");
         URI uri = URI.create(properties.routesBaseUrl() + "/directions/v2:computeRoutes");
         JsonNode root = http.post(uri, Map.of(
                 "X-Goog-Api-Key", properties.apiKey(),

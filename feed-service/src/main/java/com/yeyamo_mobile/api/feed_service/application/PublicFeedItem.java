@@ -10,10 +10,12 @@ public record PublicFeedItem(UUID postId, String authorId, String caption, List<
         List<String> hashtags, Instant publishedAt, long likes, long comments, long shares,
         String referenceType, String referenceId,
         /** Non nul quand la legende a ete corrigee par son auteur. */
-        Instant editedAt) {
+        Instant editedAt,
+        /** Le titre de l'element associe, ou null (C6 0.3). */
+        String referenceTitle) {
     static PublicFeedItem from(FeedPost post, FeedMetric metric) {
         return new PublicFeedItem(post.postId(), post.authorId(), post.caption(), post.mediaIds(), post.hashtags(),
                 post.publishedAt(), metric.likes(), metric.comments(), metric.shares(), post.referenceType(),
-                post.referenceId(), post.editedAt());
+                post.referenceId(), post.editedAt(), post.referenceTitle());
     }
 }

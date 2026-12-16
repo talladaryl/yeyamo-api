@@ -111,4 +111,23 @@ scenario('Chaque type proposé à la création a un écran de détail', (check) 
   check('huit types proposés', ASSOCIABLE_KINDS.length === 8, String(ASSOCIABLE_KINDS.length));
 });
 
+scenario('C6 0.3 — la carte du fil reçoit le titre projeté par feed-service', (check) => {
+  // Le titre n'arrivait pas aux cartes du fil : `PostReferenceCard` lisait bien
+  // `post.reference_title`, mais `mapFeedItem` ne le remplissait que sur la page
+  // de détail, servie par content-service. Le fil, servi par feed-service,
+  // laissait le champ absent — d'où « Lieu » sans nom.
+  const source = require('fs').readFileSync(PROJECT_ROOT + '/src/features/feed/feed.api.ts', 'utf8');
+  check('l\'élément du fil déclare referenceTitle',
+    /interface BackendFeedItem[\s\S]*?referenceTitle\?: string \| null;[\s\S]*?^}/m.test(source));
+  check('et la carte du fil le reçoit',
+    source.includes('reference_title: item.referenceTitle ?? null,'));
+  check('la carte de l\'écran de détail le reçoit toujours',
+    source.includes('feedPost.reference_title = post.referenceTitle ?? null;'));
+
+  // Et la carte, elle, sait déjà quoi en faire : titre présent -> titre affiché.
+  const card = postReferenceCard({ referenceType: 'EVENT', referenceId: 'e-9', referenceTitle: 'Festival Ngondo' });
+  check('titre affiché tel quel', card.title === 'Festival Ngondo', String(card.title));
+  check('et le type reste dit', card.typeLabel === 'Événement', card.typeLabel);
+});
+
 runAll();

@@ -294,6 +294,33 @@ export function useLeaveConversation() {
 }
 
 /**
+ * Retire la conversation de sa propre liste (C6 0.1).
+ *
+ * <p>Même retrait local que le départ : le serveur ne la sert plus tant
+ * qu'aucun message nouveau n'arrive, donc la garder affichée mènerait à une
+ * ligne qui disparaîtrait au rechargement suivant.</p>
+ */
+export function useClearConversation() {
+  const queryClient = useQueryClient();
+  const { mode, viewerId } = useChatSession();
+  const isDemo = mode === 'demo';
+  return useMutation({
+    mutationFn: (conversationId: EntityId) =>
+      isDemo ? Promise.resolve() : chatApi.clearConversation(conversationId),
+    onSuccess: (_result, conversationId) => {
+      queryClient.setQueryData<PaginatedResponse<Conversation>>(
+        chatKeys.inbox(mode, viewerId),
+        (current) => current && {
+          ...current,
+          data: current.data.filter((conversation) => String(conversation.id) !== String(conversationId)),
+        },
+      );
+      void queryClient.invalidateQueries({ queryKey: chatKeys.inbox(mode, viewerId) });
+    },
+  });
+}
+
+/**
  * Les actions d'administration sur un membre (C6c G2).
  *
  * <p>Toutes les règles sont au serveur : le rôle requis, l'interdiction de

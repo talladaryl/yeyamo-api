@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yeyamo_mobile.api.partner_service.application.AdminPartnerService;
 import com.yeyamo_mobile.api.partner_service.domain.model.PartnerStatus;
 
@@ -64,6 +64,14 @@ public class AdminPartnerController {
         return service.validationHistory(id);
     }
 
+    /**
+     * Les etablissements d'un partenaire, relayes depuis place-service.
+     *
+     * <p>C6 0.2. Le corps est rendu tel quel, champ pour champ : ce n'est pas une
+     * reprojection, c'est le meme document. Seule la classe qui le porte change
+     * -- {@code tools.jackson.databind.JsonNode} au lieu de celle de Jackson 2,
+     * que le convertisseur HTTP de Spring Boot 4.1 ne sait pas serialiser.</p>
+     */
     @GetMapping("/{id}/establishments")
     @PreAuthorize("hasAnyRole('SUPPORT','ADMIN','SUPER_ADMIN')")
     public JsonNode establishments(@PathVariable UUID id,

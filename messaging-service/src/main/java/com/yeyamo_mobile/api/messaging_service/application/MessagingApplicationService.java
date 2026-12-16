@@ -529,6 +529,23 @@ public class MessagingApplicationService {
         events.publish("messaging.message.deleted", stored.getConversationId().toString(), actor, correlation, recipientIds(stored.getConversationId(), actor), Map.of("conversationId", stored.getConversationId(), "messageId", messageId, "senderId", actor), MessageView.from(stored));
     }
 
+    /**
+     * Retire la conversation de SA liste (C6 0.1).
+     *
+     * <p>Pour soi seul : rien n'est supprime, les autres membres ne voient rien,
+     * et la conversation revient des qu'un message posterieur arrive. C'est la
+     * difference avec « Quitter le groupe », qui met fin a l'appartenance.</p>
+     *
+     * <p>Rejouable : effacer deux fois ne fait que repousser le repere.</p>
+     */
+    public void clearForMe(String actor, UUID id, String correlation) {
+        ConversationMemberEntity member = members.findByConversationIdAndUserId(id, actor)
+                .orElseThrow(() -> error("FORBIDDEN", "Not a member of this conversation"));
+        member.clear();
+        members.save(member);
+        log.info("event=CONVERSATION_CLEARED_FOR_SELF actorId={} conversationId={} correlationId={}", actor, id, correlation);
+    }
+
     // ---- C6c G3 et G4 : restriction d'envoi, epingles, transfert ----------
 
     /**

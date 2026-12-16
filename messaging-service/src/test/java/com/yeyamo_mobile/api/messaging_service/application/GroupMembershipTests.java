@@ -300,6 +300,64 @@ class GroupMembershipTests {
         assertThat(blocks.findByConversationId(id)).isEmpty();
     }
 
+    // ---- C6 0.1 : supprimer la conversation, pour soi seul ----------------
+
+    @Test
+    @DisplayName("Supprimer la conversation : elle quitte MA liste, et personne d'autre ne bouge")
+    void clearingAConversationOnlyAffectsOneself() {
+        UUID id = group();
+        service.send(OWNER, id, new com.yeyamo_mobile.api.messaging_service.application.MessagingDtos.SendMessage(
+                UUID.randomUUID().toString(), com.yeyamo_mobile.api.messaging_service.domain.MessageType.TEXT,
+                "Bonjour", List.of(), null), "corr-2");
+
+        service.clearForMe(MEMBER, id, "corr-3");
+
+        assertThat(service.list(MEMBER)).extracting(summary -> summary.id()).doesNotContain(id);
+        // Les autres gardent la conversation, et l'appartenance est intacte.
+        assertThat(service.list(ADMIN)).extracting(summary -> summary.id()).contains(id);
+        assertThat(statusOf(id, MEMBER)).isEqualTo(MemberStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("Un nouveau message la fait revenir")
+    void aNewMessageBringsItBack() {
+        UUID id = group();
+        service.clearForMe(MEMBER, id, "corr-2");
+        assertThat(service.list(MEMBER)).isEmpty();
+
+        service.send(OWNER, id, new com.yeyamo_mobile.api.messaging_service.application.MessagingDtos.SendMessage(
+                UUID.randomUUID().toString(), com.yeyamo_mobile.api.messaging_service.domain.MessageType.TEXT,
+                "Toujours là ?", List.of(), null), "corr-3");
+
+        assertThat(service.list(MEMBER)).extracting(summary -> summary.id()).contains(id);
+    }
+
+    @Test
+    @DisplayName("Quitter puis supprimer : le groupe disparaît sans revenir")
+    void leavingThenClearingKeepsItAway() {
+        UUID id = group();
+
+        service.leave(MEMBER, id, "corr-2");
+        service.clearForMe(MEMBER, id, "corr-3");
+        // Un message de plus ne le ramène pas : l'appartenance n'est plus active.
+        service.send(OWNER, id, new com.yeyamo_mobile.api.messaging_service.application.MessagingDtos.SendMessage(
+                UUID.randomUUID().toString(), com.yeyamo_mobile.api.messaging_service.domain.MessageType.TEXT,
+                "Sans vous", List.of(), null), "corr-4");
+
+        assertThat(service.list(MEMBER)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Une personne étrangère à la conversation ne peut rien effacer")
+    void aStrangerCannotClear() {
+        UUID id = group();
+
+        assertThatThrownBy(() -> service.clearForMe("quelqu-un-dautre", id, "corr-2"))
+                .isInstanceOf(MessagingException.class)
+                .extracting(error -> ((MessagingException) error).getCode())
+                .isEqualTo("FORBIDDEN");
+    }
+
     // ---- G2 : plus aucun evenement apres le depart ------------------------
 
     @Test

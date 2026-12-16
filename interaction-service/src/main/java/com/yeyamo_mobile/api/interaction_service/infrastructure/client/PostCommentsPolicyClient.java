@@ -1,8 +1,10 @@
 package com.yeyamo_mobile.api.interaction_service.infrastructure.client;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -23,6 +25,18 @@ import com.yeyamo_mobile.api.interaction_service.application.InteractionExceptio
  * indisponible reviendrait a lui desobeir en silence. Le cout de ce choix est
  * faible : sans content-service, le mobile ne peut meme pas AFFICHER la
  * publication, donc personne n'est en train de la commenter.</p>
+ *
+ * <p>Pourquoi des delais courts (C6 0.4). Ce refus n'a de sens que s'il est
+ * RAPIDE. Avec les delais par defaut, une instance de content-service injoignable
+ * aurait bloque chaque envoi de commentaire le temps du delai du systeme --
+ * plusieurs dizaines de secondes -- en occupant un fil de requete a chaque fois :
+ * une panne chez le voisin serait devenue une panne ici. Une seconde pour la
+ * connexion, deux pour la reponse, et aucune relance : l'utilisateur recoit son
+ * 503 en moins de trois secondes, et le fil est rendu.</p>
+ *
+ * <p>Aucune relance n'est a desactiver : {@code RestClient} n'en fait pas, et la
+ * fabrique posee ici remplace celle du constructeur injecte, donc aucun
+ * intercepteur de relance ne subsiste.</p>
  */
 @Component
 public class PostCommentsPolicyClient {
@@ -31,8 +45,16 @@ public class PostCommentsPolicyClient {
 
     public PostCommentsPolicyClient(RestClient.Builder builder,
             @Value("${yeyamo.services.content.url:http://content-service:8090}") String contentUrl,
-            @Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String internalToken) {
-        this.content = builder.baseUrl(contentUrl).build();
+            @Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String internalToken,
+            @Value("${yeyamo.services.content.connect-timeout-ms:1000}") int connectTimeoutMs,
+            @Value("${yeyamo.services.content.read-timeout-ms:2000}") int readTimeoutMs) {
+        // Les planchers evitent qu'une valeur de configuration erronee -- zero,
+        // ou un nombre negatif -- rende le client inutilisable sans que personne
+        // ne comprenne pourquoi aucun commentaire ne passe plus.
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofMillis(Math.max(200, connectTimeoutMs)));
+        factory.setReadTimeout(Duration.ofMillis(Math.max(300, readTimeoutMs)));
+        this.content = builder.baseUrl(contentUrl).requestFactory(factory).build();
         this.internalToken = internalToken;
     }
 

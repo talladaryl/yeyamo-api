@@ -2,11 +2,23 @@ package com.yeyamo_mobile.api.feed_service.domain.model;
 import java.time.Instant;import java.util.*;
 public record FeedPost(UUID postId,String authorId,String caption,String visibility,String status,UUID catalogAssetId,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,String countryCode,String cityId,String languageCode,Double latitude,Double longitude,Instant publishedAt,Instant updatedAt,
  /** Non nul des que la legende a ete corrigee par son auteur. */
- Instant editedAt){
- public FeedPost{if(postId==null)throw new IllegalArgumentException("postId is required");if(authorId==null||authorId.isBlank())throw new IllegalArgumentException("authorId is required");if((latitude==null)!=(longitude==null))throw new IllegalArgumentException("coordinates must be supplied together");referenceType=referenceType==null?"NONE":referenceType;countryCode=countryCode==null?null:countryCode.trim().toUpperCase(Locale.ROOT);cityId=cityId==null?null:cityId.trim();languageCode=languageCode==null?null:languageCode.trim();mediaIds=mediaIds==null?List.of():List.copyOf(mediaIds);hashtags=hashtags==null?List.of():List.copyOf(hashtags);}
+ Instant editedAt,
+ /**
+  * Le titre de l'element associe, fige a l'ecriture par content-service (C6 0.3).
+  *
+  * <p>Nul pour toute publication projetee avant la migration V11, et pour toute
+  * publication sans association : la carte se replie alors sur le libelle du
+  * type. Le fil ne relit jamais le titre chez le proprietaire de l'element.</p>
+  */
+ String referenceTitle){
+ public FeedPost{if(postId==null)throw new IllegalArgumentException("postId is required");if(authorId==null||authorId.isBlank())throw new IllegalArgumentException("authorId is required");if((latitude==null)!=(longitude==null))throw new IllegalArgumentException("coordinates must be supplied together");referenceType=referenceType==null?"NONE":referenceType;countryCode=countryCode==null?null:countryCode.trim().toUpperCase(Locale.ROOT);cityId=cityId==null?null:cityId.trim();languageCode=languageCode==null?null:languageCode.trim();mediaIds=mediaIds==null?List.of():List.copyOf(mediaIds);hashtags=hashtags==null?List.of():List.copyOf(hashtags);referenceTitle=referenceTitle==null||referenceTitle.isBlank()?null:(referenceTitle.length()<=200?referenceTitle:referenceTitle.substring(0,200));}
+ /** La forme d'avant C6 0.3 : meme publication, sans titre d'association. */
+ public FeedPost(UUID postId,String authorId,String caption,String visibility,String status,UUID catalogAssetId,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,String countryCode,String cityId,String languageCode,Double latitude,Double longitude,Instant publishedAt,Instant updatedAt,Instant editedAt){this(postId,authorId,caption,visibility,status,catalogAssetId,referenceType,referenceId,mediaIds,hashtags,countryCode,cityId,languageCode,latitude,longitude,publishedAt,updatedAt,editedAt,null);}
  public FeedPost(UUID postId,String authorId,String caption,String visibility,String status,UUID catalogAssetId,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,String countryCode,String languageCode,Instant publishedAt,Instant updatedAt){this(postId,authorId,caption,visibility,status,catalogAssetId,referenceType,referenceId,mediaIds,hashtags,countryCode,null,languageCode,null,null,publishedAt,updatedAt,null);}
  /** Meme forme, avec la date de correction de la legende. */
  public FeedPost(UUID postId,String authorId,String caption,String visibility,String status,UUID catalogAssetId,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,String countryCode,String languageCode,Instant publishedAt,Instant updatedAt,Instant editedAt){this(postId,authorId,caption,visibility,status,catalogAssetId,referenceType,referenceId,mediaIds,hashtags,countryCode,null,languageCode,null,null,publishedAt,updatedAt,editedAt);}
+ /** La forme que consomme le projecteur d'evenements, titre d'association compris. */
+ public FeedPost(UUID postId,String authorId,String caption,String visibility,String status,UUID catalogAssetId,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,String countryCode,String languageCode,Instant publishedAt,Instant updatedAt,Instant editedAt,String referenceTitle){this(postId,authorId,caption,visibility,status,catalogAssetId,referenceType,referenceId,mediaIds,hashtags,countryCode,null,languageCode,null,null,publishedAt,updatedAt,editedAt,referenceTitle);}
  public FeedPost(UUID postId,String authorId,String caption,String visibility,String status,UUID catalogAssetId,List<UUID>mediaIds,List<String>hashtags,Instant publishedAt,Instant updatedAt){this(postId,authorId,caption,visibility,status,catalogAssetId,catalogAssetId==null?"NONE":"PLACE",catalogAssetId==null?null:catalogAssetId.toString(),mediaIds,hashtags,null,null,null,null,null,publishedAt,updatedAt,null);}
  public boolean available(){return "PUBLISHED".equals(status)&&"PUBLIC".equals(visibility)&&publishedAt!=null;}
 }

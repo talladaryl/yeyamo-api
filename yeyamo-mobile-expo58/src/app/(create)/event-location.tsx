@@ -14,6 +14,7 @@ import { useCreateStore } from '@/features/create/create.store';
 import { usePlaces } from '@/features/places/usePlaces';
 import type { ResolvedAddress } from '@/features/geo/geo.api';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { routeScreenHref } from '@/features/maps/directions';
 
 type LocationMode = 'YEYAMO_PLACE' | 'CUSTOM_LOCATION';
 
@@ -41,6 +42,10 @@ export default function EventLocationScreen() {
   const [selectedPlaceId, setSelectedPlaceId] = useState(initial.location_mode === 'YEYAMO_PLACE' ? initial.location ?? '' : '');
   const [selectedPlaceLabel, setSelectedPlaceLabel] = useState(initial.location_mode === 'YEYAMO_PLACE' ? initial.location_label ?? '' : '');
   const [selectedPlaceAddress, setSelectedPlaceAddress] = useState(initial.location_mode === 'YEYAMO_PLACE' ? initial.location_address ?? '' : '');
+  // C6 R2. La position du lieu choisi, gardee a la selection : elle sert au
+  // bouton « Voir le trajet », et uniquement a lui. Elle n'est pas envoyee avec
+  // le formulaire -- un lieu Yeyamo porte deja ses coordonnees cote serveur.
+  const [selectedPlacePoint, setSelectedPlacePoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locationName, setLocationName] = useState(initial.location_mode === 'CUSTOM_LOCATION' ? initial.location ?? '' : '');
   const [chosenAddress, setChosenAddress] = useState<ResolvedAddress | null>(
     initial.location_mode === 'CUSTOM_LOCATION' ? asChosenAddress(initial) : null,
@@ -59,8 +64,21 @@ export default function EventLocationScreen() {
     setSelectedPlaceId(item.id);
     setSelectedPlaceLabel(item.label);
     setSelectedPlaceAddress(item.description ?? '');
+    const chosen = (places.data?.pages.flatMap((page) => page.data) ?? []).find((place) => String(place.id) === item.id);
+    setSelectedPlacePoint(chosen && chosen.lat != null && chosen.lng != null
+      ? { latitude: Number(chosen.lat), longitude: Number(chosen.lng) }
+      : null);
     setQuery('');
   };
+
+  /**
+   * C6 R2. « Voir le trajet » depuis la creation : l'organisateur verifie la
+   * distance AVANT de publier, pendant qu'il peut encore changer de lieu. Le
+   * bouton n'apparait que si une position est connue -- aucun bouton mort.
+   */
+  const draftRouteHref = routeScreenHref(mode === 'YEYAMO_PLACE'
+    ? { latitude: selectedPlacePoint?.latitude ?? null, longitude: selectedPlacePoint?.longitude ?? null, label: selectedPlaceLabel || 'Lieu de la sortie' }
+    : { latitude: chosenAddress?.latitude ?? null, longitude: chosenAddress?.longitude ?? null, label: locationName.trim() || chosenAddress?.formattedAddress || 'Point de rendez-vous' });
 
   const continueToOrganisation = () => {
     if (mode === 'YEYAMO_PLACE' && !selectedPlaceId) {
@@ -110,6 +128,8 @@ export default function EventLocationScreen() {
           <AddressPicker label="Adresse *" address={chosenAddress} onChange={setChosenAddress} />
           <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>Cette localisation ne crée pas un lieu public Yeyamo. Pour proposer un lieu à la communauté, utilisez « Suggérer un lieu ».</Text>
         </View>}
+
+        {draftRouteHref ? <TouchableOpacity onPress={() => router.push(draftRouteHref)} className="min-h-12 flex-row items-center justify-center rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Voir le trajet vers ce lieu"><Text className="text-sm font-extrabold" style={{ color: colors.text }}>Voir le trajet</Text></TouchableOpacity> : null}
 
         <View className="border-t pt-5" style={{ borderColor: colors.border }}>
           <Text className="mb-4 text-base font-bold" style={{ color: colors.text }}>Horaire de la sortie</Text>

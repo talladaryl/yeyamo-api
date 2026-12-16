@@ -201,7 +201,10 @@ public class FeedQueryService {
             m.comments(),
             m.shares(),
             Math.round(score * 100d) / 100d,
-            p.editedAt()
+            p.editedAt(),
+            // C6 0.3. Fige a l'ecriture, recopie par la projection : la carte du
+            // fil nomme l'element associe sans declencher la moindre lecture.
+            p.referenceTitle()
         );
         if (!"CULTURE_CONTENT".equals(p.referenceType()) || p.referenceId() == null) return item;
         try {

@@ -396,6 +396,25 @@ export const chatApi = {
     }));
   },
 
+  /**
+   * Retire la conversation de SA liste (C6 0.1).
+   *
+   * <p>Pour soi seul : les autres membres ne voient rien, et la conversation
+   * revient dès qu'un nouveau message arrive. Quitter un groupe est une autre
+   * action, que l'écran enchaîne derrière celle-ci sous « Quitter et
+   * supprimer ».</p>
+   */
+  clearConversation: async (conversationId: EntityId): Promise<void> => {
+    const correlationId = createIdempotencyKey();
+    traceMessageRuntime('CONVERSATION_CLEAR_REQUEST', { conversationId: String(conversationId), correlationId });
+    await apiPost<void>(
+      `/messaging/conversations/${conversationId}/clear`,
+      undefined,
+      messagingRequestConfig(correlationId, 'CONVERSATION_CLEAR'),
+    );
+    traceMessageRuntime('CONVERSATION_CLEAR_RESPONSE', { conversationId: String(conversationId), correlationId });
+  },
+
   /** Qui peut écrire dans ce groupe (C6c G3). Créateur et administrateurs. */
   setSendPolicy: async (conversationId: EntityId, policy: 'ALL_MEMBERS' | 'ADMINS_ONLY'): Promise<void> => {
     await apiPatch<unknown>(`/messaging/conversations/${conversationId}/send-policy`, { policy });

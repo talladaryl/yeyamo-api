@@ -1,78 +1,62 @@
-import { Alert, Linking, Platform } from 'react-native';
+import type { Href } from 'expo-router';
 
 /**
- * Ouvrir un itineraire dans l'application de cartes du telephone.
+ * L'adresse de l'écran de trajet interne (C6 R2).
  *
- * <p>Remplace le calcul d'itineraire cote serveur, qui passait par une API
- * payante (`GET /places/directions` et `POST /maps/route`). Deleguer au
- * telephone coute zero appel facture, rend le trafic en temps reel, la voix,
- * les modes de transport et le recalcul en route — tout ce qu'une polyligne
- * tracee sur une carte immobile ne donnait pas.</p>
+ * <p>Ce module ouvrait l'application de cartes du téléphone — Apple Maps sur
+ * iOS, Google Maps sur Android — parce qu'aucun écran de trajet n'existait dans
+ * YeYamo. Décision de Daryl en C6 : l'itinéraire reste dans YeYamo. Partir vers
+ * une application tierce faisait perdre la sortie, le groupe, la conversation :
+ * la personne revenait par le bouton « retour » du système, parfois sur un écran
+ * rechargé.</p>
  *
- * <p>Apple Maps sur iOS, Google Maps sur Android, conformement a la decision
- * de X6. Chaque plateforme a un schema natif et un repli web, parce qu'un
- * schema natif echoue si l'application de cartes a ete desinstallee.</p>
+ * <p>Le calcul, lui, se fait côté serveur : {@code GET /api/v1/geo/route}. La clé
+ * Google ne quitte jamais le serveur, et rien de ce module n'y touche — il ne
+ * construit qu'une adresse d'écran.</p>
  */
 
 export type DirectionsTarget = {
-  latitude: number;
-  longitude: number;
-  /** Le nom du lieu, affiche comme libelle de la destination. */
-  label?: string;
+  latitude: number | null | undefined;
+  longitude: number | null | undefined;
+  /** Le nom du lieu, affiché comme libellé de la destination. */
+  label?: string | null;
+  /**
+   * Un point de départ imposé, au lieu de la position de la personne.
+   *
+   * <p>Sert à la création de sortie : l'organisateur compare un lieu envisagé à
+   * un point de départ qu'il choisit, et qui n'est pas forcément le sien.</p>
+   */
+  origin?: { latitude: number | null | undefined; longitude: number | null | undefined } | null;
 };
 
-/** Vrai quand la coordonnee est utilisable comme destination. */
-function isUsable({ latitude, longitude }: DirectionsTarget): boolean {
-  return Number.isFinite(latitude) && Number.isFinite(longitude)
+/** Vrai quand la coordonnée est utilisable comme destination. */
+export function isUsable(target: Pick<DirectionsTarget, 'latitude' | 'longitude'>): boolean {
+  const { latitude, longitude } = target;
+  return typeof latitude === 'number' && typeof longitude === 'number'
+    && Number.isFinite(latitude) && Number.isFinite(longitude)
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
 }
 
 /**
- * Les deux adresses a essayer, dans l'ordre : le schema natif, puis le web.
+ * L'adresse de l'écran de trajet, ou `null` quand la position est inconnue.
  *
- * <p>Le libelle est encode : un nom comme « Chez Mado, Douala » casserait
- * l'adresse sans cela.</p>
+ * <p>`null` et non une adresse qui mènerait à un écran vide : l'appelant masque
+ * alors son bouton, ce qui vaut mieux qu'un bouton qui ne donne rien. C'est la
+ * règle « aucune option de menu sans action implémentée de bout en bout ».</p>
  */
-function candidates(target: DirectionsTarget): string[] {
-  const { latitude, longitude, label } = target;
-  const point = `${latitude},${longitude}`;
-  const name = label?.trim() ? encodeURIComponent(label.trim()) : '';
+export function routeScreenHref(target: DirectionsTarget): Href | null {
+  if (!isUsable(target)) return null;
 
-  if (Platform.OS === 'ios') {
-    return [
-      `maps://?daddr=${point}${name ? `&q=${name}` : ''}`,
-      `https://maps.apple.com/?daddr=${point}${name ? `&q=${name}` : ''}`,
-    ];
-  }
-  return [
-    `google.navigation:q=${point}`,
-    `https://www.google.com/maps/dir/?api=1&destination=${point}`,
-  ];
-}
-
-/**
- * Ouvre l'itineraire, ou explique pourquoi ce n'est pas possible.
- *
- * @returns vrai si une application de cartes a bien ete ouverte
- */
-export async function openDirections(target: DirectionsTarget): Promise<boolean> {
-  if (!isUsable(target)) {
-    Alert.alert('Itinéraire indisponible', "La position de ce lieu n'est pas connue.");
-    return false;
+  const parameters = new URLSearchParams({
+    destinationLat: String(target.latitude),
+    destinationLng: String(target.longitude),
+  });
+  const label = target.label?.trim();
+  if (label) parameters.set('label', label);
+  if (target.origin && isUsable(target.origin)) {
+    parameters.set('originLat', String(target.origin.latitude));
+    parameters.set('originLng', String(target.origin.longitude));
   }
 
-  for (const url of candidates(target)) {
-    try {
-      // `canOpenURL` repond faux pour un schema non declare dans
-      // `LSApplicationQueriesSchemes` sur iOS : l'ouverture est donc tentee
-      // directement, et c'est son echec qui fait passer au repli.
-      await Linking.openURL(url);
-      return true;
-    } catch {
-      // Adresse suivante.
-    }
-  }
-
-  Alert.alert('Itinéraire indisponible', "Impossible d'ouvrir l'application de cartes.");
-  return false;
+  return `/(maps)/route?${parameters.toString()}` as Href;
 }

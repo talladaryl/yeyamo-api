@@ -1,5 +1,5 @@
 package com.yeyamo_mobile.api.discovery_service.infrastructure.searchadmin;
-import java.util.*;import com.fasterxml.jackson.databind.JsonNode;import org.springframework.beans.factory.annotation.Value;import org.springframework.http.MediaType;import org.springframework.stereotype.Component;import org.springframework.web.client.RestClient;
+import java.util.*;import tools.jackson.databind.JsonNode;import org.springframework.beans.factory.annotation.Value;import org.springframework.http.MediaType;import org.springframework.stereotype.Component;import org.springframework.web.client.RestClient;
 @Component public class OpenSearchAdminClient {
  private final RestClient client;private final String index;
  public OpenSearchAdminClient(@Value("${discovery.opensearch.base-url:http://localhost:9200}")String url,@Value("${discovery.opensearch.index:yeyamo-discovery-v1}")String index){client=RestClient.create(url);this.index=index;}

@@ -11,7 +11,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.client.RestClient;
-import com.fasterxml.jackson.databind.JsonNode;
+// C6 0.2. Jackson 3 (tools.jackson) est le serialiseur HTTP de Spring Boot 4.1.
+// Un JsonNode de Jackson 2 compile, puis echoue A L'EXECUTION : en corps de
+// reponse (InvalidDefinitionException, donc 500) comme en lecture d'une
+// reponse RestClient. C'est la cause de C7 E4, et celle du 500 de l'onglet
+// « Etablissements » d'une fiche partenaire.
+import tools.jackson.databind.JsonNode;
 import com.yeyamo_mobile.api.partner_service.application.port.DocumentStoragePort;
 import com.yeyamo_mobile.api.partner_service.domain.model.PartnerStatus;
 import com.yeyamo_mobile.api.partner_service.infrastructure.persistence.*;

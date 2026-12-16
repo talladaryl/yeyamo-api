@@ -190,6 +190,10 @@ export const SERVER_ERROR_CODES = [
   'MAPS_RATE_LIMITED',
   'MAPS_UNAVAILABLE',
   'REINDEX_ALREADY_RUNNING',
+  // C6 R1. Les trois refus de GET /api/v1/geo/route.
+  'ROUTE_LIMIT_REACHED',
+  'ROUTE_NOT_FOUND',
+  'ROUTE_UNAVAILABLE',
   // ---- event-service
   'ALREADY_REGISTERED',
   'CAPACITY_TOO_LOW',

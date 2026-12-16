@@ -630,6 +630,11 @@ function RootNavigator() {
         <Stack.Screen name="(explore)/places" />
         <Stack.Screen name="(explore)/search" />
         <Stack.Screen name="(explore)/map" />
+        {/* C6 R2. L'ecran de trajet, ouvert depuis la carte des lieux, la fiche
+            d'un lieu, la fiche d'une sortie et la creation de sortie. Il
+            remplace l'ouverture de Google Maps ou d'Apple Maps : l'itineraire
+            reste dans YeYamo. */}
+        <Stack.Screen name="(maps)/route" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="(explore)/preferences" />
         <Stack.Screen name="(explore)/adventure" />
         <Stack.Screen name="(explore)/adventure-plan" />

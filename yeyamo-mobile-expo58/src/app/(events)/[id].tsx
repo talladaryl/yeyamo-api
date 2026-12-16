@@ -9,6 +9,7 @@ import { useEventTickets } from '@/features/ticketing/useTicketing';
 import { usePlaceDetail } from '@/features/places/usePlaces';
 import { usePublicPartner } from '@/features/partner-events/public-partner';
 import { NativeMap, NativeMarker, PROVIDER_GOOGLE } from '@/components/maps/NativeMap';
+import { routeScreenHref } from '@/features/maps/directions';
 import { formatPrice } from '@/features/partner-shared/douala-time';
 import { useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
 import { useOutingGroup, useResolveOutingGroup } from '@/features/chat/useChat';
@@ -92,6 +93,14 @@ export default function EventDetailScreen() {
 
   const shareEvent = () => Share.share({ message: `${event.title}\n${new Date(event.start_date).toLocaleString('fr-FR')}` });
   const canRegister = event.status === 'PUBLISHED';
+  // C6 R2. Le trajet vers la sortie, dans YeYamo. La position vient du lieu
+  // quand la sortie en designe un -- c'est la source la plus sure -- et sinon du
+  // point signale par l'organisateur. Aucun bouton si aucune des deux n'existe.
+  const outingRouteHref = routeScreenHref({
+    latitude: eventPlace?.lat ?? event.latitude ?? null,
+    longitude: eventPlace?.lng ?? event.longitude ?? null,
+    label: eventPlace?.name ?? event.location ?? 'Lieu de la sortie',
+  });
   const locationLabel = eventPlace
     ? [eventPlace.name, eventPlace.address, eventPlace.city].filter(Boolean).join(' · ')
     : [event.location, event.address].filter(Boolean).join(' · ');
@@ -211,6 +220,7 @@ export default function EventDetailScreen() {
           {event.proposed_place_status === 'PENDING' ? <Text className="mb-3 text-xs" style={{ color: colors.textMuted }}>
             Ce lieu est en cours de verification par YeYamo.
           </Text> : null}
+          {outingRouteHref ? <TouchableOpacity onPress={() => router.push(outingRouteHref)} className="mb-4 min-h-12 flex-row items-center justify-center rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Voir le trajet vers cette sortie"><Ionicons name="navigate-outline" size={18} color={colors.text} /><Text className="ml-2 text-sm font-extrabold" style={{ color: colors.text }}>Voir le trajet</Text></TouchableOpacity> : null}
           {!eventPlace && event.latitude != null && event.longitude != null ? <View className="mb-4 overflow-hidden" style={{ height: 160, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
             <NativeMap
               provider={PROVIDER_GOOGLE}

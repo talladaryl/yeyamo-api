@@ -41,6 +41,13 @@ public record FeedItem(
     ,FeedLinkedContent linkedContent
     /** Non nul quand la legende a ete corrigee : le mobile affiche « Modifie ». */
     ,Instant editedAt
+    /**
+     * Le titre de l'element associe, ou null (C6 0.3).
+     *
+     * <p>Ajout de champ, jamais obligatoire : une carte qui le recoit nul
+     * affiche le libelle du type seul, comme avant.</p>
+     */
+    ,String referenceTitle
 ) {
     public record FeedLinkedContent(String type, UUID id, String title) { }
     
@@ -67,11 +74,16 @@ public record FeedItem(
     }
 
     public static FeedItem organic(UUID postId,String authorId,String caption,UUID catalogAssetId,String cardType,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,Instant publishedAt,long likes,long comments,long shares,double rankingScore,Instant editedAt) {
+        return organic(postId,authorId,caption,catalogAssetId,cardType,referenceType,referenceId,mediaIds,hashtags,publishedAt,likes,comments,shares,rankingScore,editedAt,null);
+    }
+
+    /** Meme element, avec le titre de l'association (C6 0.3). */
+    public static FeedItem organic(UUID postId,String authorId,String caption,UUID catalogAssetId,String cardType,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,Instant publishedAt,long likes,long comments,long shares,double rankingScore,Instant editedAt,String referenceTitle) {
         return new FeedItem(
             "ORGANIC",
             postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId, mediaIds, hashtags,
             publishedAt, likes, comments, shares, rankingScore,
-            null, null, null, null, null, null, null, null, null, null, null, editedAt
+            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle
         );
     }
     
@@ -119,7 +131,7 @@ public record FeedItem(
             "SPONSORED",
             null, null, null, null, null, null, null, null, null, null, 0, 0, 0, 0,
             deliveryId, campaignId, sponsorId, promotedEntityType, promotedEntityId,
-            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null, null
+            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null, null, null
         );
     }
 
@@ -127,7 +139,7 @@ public record FeedItem(
         return new FeedItem(itemType, postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId,
             mediaIds, hashtags, publishedAt, likes, comments, shares, rankingScore, deliveryId, campaignId, sponsorId,
             promotedEntityType, promotedEntityId, creative, bidAmount, trackingToken,
-            impressionTrackingToken, clickTrackingToken, content, editedAt);
+            impressionTrackingToken, clickTrackingToken, content, editedAt, referenceTitle);
     }
     
     public boolean isSponsored() {

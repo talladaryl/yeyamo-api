@@ -14,6 +14,9 @@ import com.yeyamo_mobile.api.discovery_service.application.geo.GeoSearchService;
 import com.yeyamo_mobile.api.discovery_service.application.geo.PlaceDetails;
 import com.yeyamo_mobile.api.discovery_service.application.geo.PlaceSuggestion;
 import com.yeyamo_mobile.api.discovery_service.application.maps.Coordinate;
+import com.yeyamo_mobile.api.discovery_service.application.maps.RouteResult;
+import com.yeyamo_mobile.api.discovery_service.application.maps.RouteService;
+import com.yeyamo_mobile.api.discovery_service.application.maps.TravelMode;
 
 /**
  * Address search for the mobile application. The provider key stays on the server; the client only
@@ -23,8 +26,12 @@ import com.yeyamo_mobile.api.discovery_service.application.maps.Coordinate;
 @RequestMapping("/api/v1/geo")
 public class GeoController {
     private final GeoSearchService geo;
+    private final RouteService routes;
 
-    public GeoController(GeoSearchService geo) { this.geo = geo; }
+    public GeoController(GeoSearchService geo, RouteService routes) {
+        this.geo = geo;
+        this.routes = routes;
+    }
 
     @GetMapping("/autocomplete")
     public List<PlaceSuggestion> autocomplete(@RequestParam String input, @RequestParam String sessionToken,
@@ -44,6 +51,41 @@ public class GeoController {
     public PlaceDetails reverse(@RequestParam double latitude, @RequestParam double longitude,
             Authentication authentication) {
         return geo.reverse(userId(authentication), latitude, longitude);
+    }
+
+    /**
+     * Le trajet entre deux points, en voiture ou a pied (C6 R1).
+     *
+     * <p>En GET et non en POST, contrairement a {@code /api/v1/maps/route} :
+     * l'application ouvre l'ecran de trajet, l'affiche, revient ; un GET est
+     * rejouable, lisible dans un journal d'acces et compatible avec tout ce qui
+     * met des reponses en cache sur le chemin. Le corps de la reponse est celui
+     * de {@code RouteResult} -- distance, duree, trace encodee, et les deux
+     * points tels qu'ils ont ete demandes.</p>
+     *
+     * <p>Les quatre coordonnees sont obligatoires ; {@code mode} vaut
+     * {@code DRIVE} par defaut. La cle Google ne figure ni dans la requete, ni
+     * dans la reponse, ni dans aucun journal.</p>
+     */
+    @GetMapping("/route")
+    public RouteResult route(@RequestParam(name = "originLat") Double originLatitude,
+            @RequestParam(name = "originLng") Double originLongitude,
+            @RequestParam(name = "destinationLat") Double destinationLatitude,
+            @RequestParam(name = "destinationLng") Double destinationLongitude,
+            @RequestParam(required = false) String mode,
+            Authentication authentication) {
+        return routes.route(userId(authentication), originLatitude, originLongitude,
+                destinationLatitude, destinationLongitude, travelMode(mode));
+    }
+
+    /** Un mode inconnu est un defaut de requete, pas une marche a pied silencieuse. */
+    private TravelMode travelMode(String mode) {
+        if (mode == null || mode.isBlank()) return TravelMode.DRIVE;
+        try {
+            return TravelMode.valueOf(mode.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            throw new IllegalArgumentException("Mode de déplacement inconnu : attendu DRIVE ou WALK");
+        }
     }
 
     private Coordinate bias(Double latitude, Double longitude) {

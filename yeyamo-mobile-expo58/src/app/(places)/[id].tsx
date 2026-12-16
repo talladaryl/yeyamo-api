@@ -10,7 +10,7 @@ import { useInteractionStatus, useToggleInteraction } from '@/features/interacti
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
 import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
 import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
-import { openDirections } from '@/features/maps/directions';
+import { routeScreenHref } from '@/features/maps/directions';
 
 const { width } = Dimensions.get('window');
 
@@ -39,12 +39,14 @@ export default function PlaceDetailScreen() {
     return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Lieu' }} /><ErrorState title="Lieu indisponible" message="Les informations de ce lieu n’ont pas pu être récupérées." retry={() => void refetchPlace()} /></View>;
   }
 
-  // L'itineraire part dans l'application de cartes du telephone : Apple Maps
-  // sur iOS, Google Maps sur Android. L'ecran interne qui tracait la
-  // polyligne reposait sur une API d'itineraire payante.
-  const openPlaceDirections = () => void openDirections({
-    latitude: Number(place.lat),
-    longitude: Number(place.lng),
+  // C6 R2. L'itineraire reste dans YeYamo : l'ecran de trajet trace la route
+  // calculee par le serveur, au lieu d'envoyer la personne dans Google Maps ou
+  // Apple Maps -- d'ou elle revenait par le bouton « retour » du systeme.
+  // `null` quand le lieu n'a pas de position : le bouton est alors masque,
+  // plutot que de mener a un ecran vide.
+  const placeRouteHref = routeScreenHref({
+    latitude: place.lat == null ? null : Number(place.lat),
+    longitude: place.lng == null ? null : Number(place.lng),
     label: place.name,
   });
   const availableActivities = activities.data?.content ?? [];
@@ -154,14 +156,16 @@ export default function PlaceDetailScreen() {
             <TouchableOpacity onPress={reserve} disabled={activities.isLoading || availableActivities.length === 0} className="flex-1 bg-[#EF4444] py-3.5 rounded-xl items-center" style={{ display: activities.isLoading || availableActivities.length === 0 ? 'none' : 'flex' }}>
               <Text className="text-base font-semibold text-white">Réserver</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={openPlaceDirections}
+            {placeRouteHref ? <TouchableOpacity
+              onPress={() => router.push(placeRouteHref)}
               className="border px-5 py-3.5 rounded-xl items-center justify-center"
               style={{ backgroundColor: colors.card, borderColor: colors.border }}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Voir le trajet"
             >
               <Ionicons name="navigate-outline" size={20} color={colors.text} />
-            </TouchableOpacity>
+            </TouchableOpacity> : null}
             <TouchableOpacity
               onPress={sharePlace}
               className="border px-5 py-3.5 rounded-xl items-center justify-center"
