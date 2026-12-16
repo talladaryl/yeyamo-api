@@ -25,6 +25,14 @@ export interface Story {
    */
   reference_type?: string;
   reference_id?: string | null;
+  /**
+   * La publication que cette story remet en avant (C6c P4).
+   *
+   * <p>La visionneuse affiche « Voir la publication » quand elle est encore
+   * lisible. Supprimée ou archivée, la story reste visible, sans l'étiquette :
+   * c'est la lecture de la publication qui tranche, pas ce champ.</p>
+   */
+  shared_post_id?: string | null;
   location_tag?: {
     id: EntityId;
     name: string;

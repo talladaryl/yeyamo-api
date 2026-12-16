@@ -76,6 +76,10 @@ export interface UserPublication {
   views_count: number;
   is_saved: boolean;
   created_at: string;
+  /** Épinglée sur le profil de son auteur (C6c P3). */
+  pinned?: boolean;
+  /** PUBLISHED, ARCHIVED, DRAFT… tel que servi par content-service (C6c X3). */
+  status?: string | null;
 }
 
 export type Publication = UserPublication;

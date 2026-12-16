@@ -136,6 +136,45 @@ public class MessagingApplicationService {
                 members.countByConversationIdAndStatus(id, MemberStatus.ACTIVE));
     }
 
+    /**
+     * Les comptes bloques dans une conversation (C6c G2).
+     *
+     * <p>Injecte par mutateur et {@code required = false} : deux constructeurs de
+     * cette classe existent deja et plusieurs tests les appellent
+     * positionnellement. Absent, le blocage par groupe est simplement inactif --
+     * jamais contourne : les trois operations qui en dependent refusent.</p>
+     */
+    private ConversationBlockRepository blocks;
+
+    @Autowired(required = false)
+    public void setBlocks(ConversationBlockRepository value) { this.blocks = value; }
+
+    /**
+     * Les messages caches par « Supprimer pour moi » (C6c G4).
+     *
+     * <p>Injecte par mutateur, comme {@code blocks} : deux constructeurs publics
+     * existent et des tests les appellent positionnellement. Absent, « supprimer
+     * pour moi » refuse -- jamais ne fait semblant.</p>
+     */
+    private MessageHiddenForRepository hidden;
+
+    @Autowired(required = false)
+    public void setHidden(MessageHiddenForRepository value) { this.hidden = value; }
+
+    /** La fenetre de modification et de suppression pour tous (C6c G4) : 60 secondes. */
+    @Value("${messaging.message.edit-window-seconds:60}")
+    private int editSeconds = 60;
+
+    /** Trois epingles par conversation (C6c G4). */
+    static final int MAX_PINNED_MESSAGES = 3;
+
+    /** Les libelles des messages systeme. {@code {member}} est remplace par le mobile. */
+    static final String MEMBER_LEFT = "{member} a quitté le groupe";
+    static final String MEMBER_REMOVED = "{member} a été retiré du groupe";
+    static final String MEMBER_BLOCKED = "{member} a été bloqué dans ce groupe";
+    static final String SEND_POLICY_ADMINS = "Seuls les administrateurs peuvent envoyer des messages";
+    static final String SEND_POLICY_ALL = "Tous les membres peuvent envoyer des messages";
+
     @Transactional(readOnly = true)
     public List<ConversationSummary> list(String actor) {
         return enrichInbox(actor, members.findUserConversationSummaries(actor, MemberStatus.ACTIVE));
@@ -167,6 +206,10 @@ public class MessagingApplicationService {
         if (admin.getRole() != MemberRole.OWNER && admin.getRole() != MemberRole.ADMIN) {
             throw error("FORBIDDEN", "Administrator role required");
         }
+        // C6c G2. Bloque dans CE groupe : ni retour, ni reajout par un tiers.
+        if (blocks != null && blocks.existsByConversationIdAndUserId(id, user)) {
+            throw error("MEMBER_BLOCKED_IN_CONVERSATION", "This account is blocked in this conversation");
+        }
         List<ConversationMemberEntity> current = members.findByConversationId(id);
         var existing = members.findByConversationIdAndUserId(id, user);
         if (existing.isPresent() && existing.get().getStatus() == MemberStatus.ACTIVE) {
@@ -182,31 +225,198 @@ public class MessagingApplicationService {
         return ConversationView.from(c, members.findByConversationId(id));
     }
 
+    /**
+     * Retire un membre du groupe (C6c G2).
+     *
+     * <p>Trois refus, tous cotes serveur : il faut etre proprietaire ou
+     * administrateur, le proprietaire ne peut etre retire par personne, et on ne
+     * se retire pas soi-meme -- pour cela, « Quitter le groupe » existe, et il
+     * transfere la propriete au passage. Sans ce dernier refus, un
+     * administrateur se retirant lui-meme contournait tout le chemin de depart.</p>
+     *
+     * <p>Une personne retiree peut etre reinvitee : son appartenance passe a
+     * REMOVED, aucun blocage n'est pose.</p>
+     */
     public void removeMember(String actor, UUID id, String user, String correlation) {
         ConversationEntity c = conversation(id);
         ensureGroup(c);
-        ConversationMemberEntity admin = activeMember(id, actor);
-        if (admin.getRole() != MemberRole.OWNER && admin.getRole() != MemberRole.ADMIN) {
-            throw error("FORBIDDEN", "Administrator role required");
-        }
+        requireGroupAdministration(id, actor, user);
         ConversationMemberEntity target = activeMember(id, user);
         if (target.getRole() == MemberRole.OWNER) {
             throw error("OWNER_CANNOT_BE_REMOVED", "Conversation owner cannot be removed");
         }
         target.leave(MemberStatus.REMOVED);
         members.save(target);
+        systemMessage(c, user, MEMBER_REMOVED, correlation);
         events.publish("messaging.member.removed", id.toString(), actor, correlation, List.of(user), Map.of("conversationId", id, "userId", user, "actorId", actor), Map.of("conversationId", id, "userId", user));
+        log.info("event=MEMBER_REMOVED actorId={} conversationId={} targetId={} correlationId={}", actor, id, user, correlation);
     }
 
+    /**
+     * Le droit d'agir sur un AUTRE membre du groupe (C6c G2).
+     *
+     * <p>Un seul endroit pour les deux actions -- retirer et bloquer -- afin
+     * qu'elles ne puissent pas diverger.</p>
+     */
+    private void requireGroupAdministration(UUID id, String actor, String target) {
+        ConversationMemberEntity admin = activeMember(id, actor);
+        if (admin.getRole() != MemberRole.OWNER && admin.getRole() != MemberRole.ADMIN) {
+            throw error("FORBIDDEN", "Administrator role required");
+        }
+        if (actor.equals(target)) {
+            throw error("FORBIDDEN", "Use leave to exit a conversation");
+        }
+    }
+
+    /**
+     * Bloque un compte DANS ce groupe : il en sort et ne peut plus y revenir
+     * (C6c G2).
+     *
+     * <p>Sans rapport avec le blocage entre comptes de user-service : celui-ci ne
+     * vaut que pour cette conversation, et l'autre ne vaut pas ici.</p>
+     *
+     * <p>Rejouable : bloquer deux fois laisse le meme etat et n'ecrit qu'un seul
+     * message systeme, parce que le second appel sort avant.</p>
+     */
+    public void blockMember(String actor, UUID id, String user, String correlation) {
+        ConversationEntity c = conversation(id);
+        ensureGroup(c);
+        requireGroupAdministration(id, actor, user);
+        ConversationBlockRepository store = requireBlockStore();
+        if (c.getOwnerId().equals(user)) {
+            throw error("OWNER_CANNOT_BE_REMOVED", "Conversation owner cannot be blocked");
+        }
+        if (store.existsByConversationIdAndUserId(id, user)) return;
+        members.findByConversationIdAndUserId(id, user)
+                .filter(member -> member.getStatus() == MemberStatus.ACTIVE)
+                .ifPresent(member -> { member.leave(MemberStatus.REMOVED); members.save(member); });
+        store.save(ConversationBlockEntity.of(id, user, actor));
+        systemMessage(c, user, MEMBER_BLOCKED, correlation);
+        events.publish("messaging.member.blocked", id.toString(), actor, correlation, List.of(user), Map.of("conversationId", id, "userId", user, "actorId", actor), Map.of("conversationId", id, "userId", user));
+        log.info("event=MEMBER_BLOCKED actorId={} conversationId={} targetId={} correlationId={}", actor, id, user, correlation);
+    }
+
+    /** Leve le blocage. La personne peut etre reinvitee, elle ne revient pas seule. */
+    public void unblockMember(String actor, UUID id, String user, String correlation) {
+        ConversationEntity c = conversation(id);
+        ensureGroup(c);
+        requireGroupAdministration(id, actor, user);
+        ConversationBlockRepository store = requireBlockStore();
+        if (!store.existsByConversationIdAndUserId(id, user)) return;
+        store.deleteByConversationIdAndUserId(id, user);
+        events.publish("messaging.member.unblocked", id.toString(), actor, correlation, List.of(user), Map.of("conversationId", id, "userId", user, "actorId", actor), Map.of("conversationId", id, "userId", user));
+        log.info("event=MEMBER_UNBLOCKED actorId={} conversationId={} targetId={} correlationId={}", actor, id, user, correlation);
+    }
+
+    /** La liste des comptes bloques, pour la section « Membres bloques ». */
+    @Transactional(readOnly = true)
+    public List<BlockedMemberView> blockedMembers(String actor, UUID id) {
+        ConversationEntity c = conversation(id);
+        ensureGroup(c);
+        ConversationMemberEntity admin = activeMember(id, actor);
+        if (admin.getRole() != MemberRole.OWNER && admin.getRole() != MemberRole.ADMIN) {
+            throw error("FORBIDDEN", "Administrator role required");
+        }
+        return requireBlockStore().findByConversationId(id).stream()
+                .map(BlockedMemberView::from)
+                .toList();
+    }
+
+    /**
+     * Le depot des blocages, ou un refus bruyant.
+     *
+     * <p>Jamais de repli silencieux : sans ce depot, « bloquer » semblerait
+     * reussir alors que la personne pourrait revenir.</p>
+     */
+    private ConversationBlockRepository requireBlockStore() {
+        if (blocks == null) throw error("BLOCKS_UNAVAILABLE", "Member blocking is unavailable");
+        return blocks;
+    }
+
+    /**
+     * Quitter une conversation (C6c G1).
+     *
+     * <p>Avant cette phase, le createur d'un groupe ne pouvait PAS partir :
+     * {@code OWNER_CANNOT_LEAVE} lui demandait de transferer la propriete, et
+     * aucun endpoint ne permettait de le faire. Le transfert est donc automatique
+     * et fait ici : au plus ancien administrateur, sinon au plus ancien membre.
+     * Quand il ne reste plus personne, le groupe est archive -- rien n'est
+     * supprime, mais plus aucune appartenance active ne donne acces a ses
+     * messages.</p>
+     *
+     * <p>Le message systeme part AVANT le transfert et apres le depart : ses
+     * destinataires sont donc exactement les membres restants, ce que « chez les
+     * autres » demande.</p>
+     */
     public void leave(String actor, UUID id, String correlation) {
         ConversationEntity c = conversation(id);
         ConversationMemberEntity member = activeMember(id, actor);
-        if (member.getRole() == MemberRole.OWNER && c.getType() == ConversationType.GROUP) {
-            throw error("OWNER_CANNOT_LEAVE", "Transfer ownership before leaving");
-        }
+        boolean wasOwner = member.getRole() == MemberRole.OWNER;
         member.leave(MemberStatus.LEFT);
         members.save(member);
+        if (c.getType() == ConversationType.GROUP) {
+            systemMessage(c, actor, MEMBER_LEFT, correlation);
+            handOverOrArchive(c, actor, wasOwner, correlation);
+        }
         events.publish("messaging.member.left", id.toString(), actor, correlation, recipientIds(id, actor), Map.of("conversationId", id, "userId", actor), Map.of("conversationId", id, "userId", actor));
+        log.info("event=MEMBER_LEFT actorId={} conversationId={} wasOwner={} correlationId={}", actor, id, wasOwner, correlation);
+    }
+
+    /**
+     * Ce qu'il advient du groupe apres un depart : un nouveau proprietaire, ou
+     * l'archivage.
+     *
+     * <p>L'ordre de succession est l'anciennete : le plus ancien administrateur
+     * d'abord, parce qu'il a deja le droit d'administrer, et a defaut le plus
+     * ancien membre. Jamais un tirage au sort, pour que le resultat soit le meme
+     * quel que soit l'ordre de lecture de la base.</p>
+     */
+    private void handOverOrArchive(ConversationEntity c, String leaver, boolean wasOwner, String correlation) {
+        List<ConversationMemberEntity> remaining = members.findByConversationId(c.getId()).stream()
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .filter(m -> !m.getUserId().equals(leaver))
+                .sorted(Comparator.comparing(ConversationMemberEntity::getJoinedAt)
+                        .thenComparing(ConversationMemberEntity::getUserId))
+                .toList();
+        if (remaining.isEmpty()) {
+            c.archive();
+            conversations.save(c);
+            log.info("event=CONVERSATION_ARCHIVED conversationId={} reason=NO_ACTIVE_MEMBER correlationId={}", c.getId(), correlation);
+            return;
+        }
+        if (!wasOwner) return;
+        ConversationMemberEntity heir = remaining.stream()
+                .filter(m -> m.getRole() == MemberRole.ADMIN)
+                .findFirst()
+                .orElse(remaining.get(0));
+        heir.promote(MemberRole.OWNER);
+        members.save(heir);
+        c.transferOwnership(heir.getUserId());
+        conversations.save(c);
+        events.publish("messaging.owner.transferred", c.getId().toString(), leaver, correlation,
+                recipientIds(c.getId(), leaver),
+                Map.of("conversationId", c.getId(), "userId", heir.getUserId(), "previousOwnerId", leaver),
+                Map.of("conversationId", c.getId(), "userId", heir.getUserId()));
+        log.info("event=CONVERSATION_OWNER_TRANSFERRED conversationId={} from={} to={} correlationId={}", c.getId(), leaver, heir.getUserId(), correlation);
+    }
+
+    /**
+     * Ecrit un message systeme dans la conversation (C6c G1 et G2).
+     *
+     * <p>Le corps porte le jeton {@code {member}} et non un nom : messaging-service
+     * ne connait que des identifiants d'authentification, les noms d'affichage
+     * vivant dans social-service. Le mobile remplace le jeton par le nom qu'il a
+     * deja resolu pour la liste des membres, et retombe sur « Un membre » sinon.
+     * Le concerne est porte par {@code senderId}, comme pour tout message.</p>
+     */
+    private void systemMessage(ConversationEntity c, String subject, String template, String correlation) {
+        MessageEntity saved = messages.save(MessageEntity.create(c.getId(), subject,
+                "system-" + UUID.randomUUID(), MessageType.SYSTEM, template, List.of(), null));
+        c.message(saved.getId(), preview(saved), saved.getSentAt());
+        conversations.save(c);
+        MessageView view = MessageView.from(saved);
+        events.publish("messaging.message.sent", c.getId().toString(), subject, correlation,
+                recipientIds(c.getId(), subject), messagePayload(view), view);
     }
 
     public MessageView send(String actor, UUID id, SendMessage command, String correlation) {
@@ -219,6 +429,13 @@ public class MessagingApplicationService {
             events.publish("messaging.message.sent", id.toString(), actor, correlation, recipientIds(id, actor), messagePayload(view), view);
             return view;
         }
+        /*
+         * C6c G3. Le controle de la restriction vient APRES le rejeu et AVANT
+         * toute ecriture : un message deja ecrit reste rendu tel quel, meme si le
+         * groupe a ete restreint entre-temps -- le resultat voulu est deja
+         * atteint -- et aucun message nouveau ne s'ecrit sans le droit d'ecrire.
+         */
+        requireSendAllowed(id, actor);
         validate(command);
         MessageEntity replyTarget = null;
         if (command.replyToMessageId() != null) {
@@ -253,9 +470,25 @@ public class MessagingApplicationService {
                 ? messages.findByConversationIdOrderBySentAtDescIdDesc(id, PageRequest.of(0, size))
                 : messages.findByConversationIdBeforeCursor(id, before, beforeId, PageRequest.of(0, size));
         Map<UUID, MessageEntity> replyTargets = messages.findAllById(slice.getContent().stream().map(MessageEntity::getReplyToMessageId).filter(Objects::nonNull).distinct().toList()).stream().collect(java.util.stream.Collectors.toMap(MessageEntity::getId, java.util.function.Function.identity()));
-        List<MessageView> items = slice.getContent().stream().map(message -> MessageView.from(message, ReplyPreview.from(replyTargets.get(message.getReplyToMessageId())))).toList();
-        Instant next = items.isEmpty() ? null : items.get(items.size() - 1).sentAt();
-        UUID nextId = items.isEmpty() ? null : items.get(items.size() - 1).id();
+        /*
+         * C6c G4. « Supprimer pour moi » : ces messages ne sont pas servis A CETTE
+         * personne, et restent intacts pour les autres. Le filtre est applique
+         * apres la requete : la fenetre de pagination garde sa taille, et le
+         * curseur reste celui du serveur -- deux lecteurs d'une meme conversation
+         * tournent donc les pages de la meme facon.
+         */
+        Set<UUID> hiddenIds = hidden == null || slice.getContent().isEmpty()
+                ? Set.of()
+                : Set.copyOf(hidden.hiddenAmong(actor, slice.getContent().stream().map(MessageEntity::getId).toList()));
+        List<MessageView> items = slice.getContent().stream()
+                .filter(message -> !hiddenIds.contains(message.getId()))
+                .map(message -> MessageView.from(message, ReplyPreview.from(replyTargets.get(message.getReplyToMessageId())))).toList();
+        // Le curseur vient de la TRANCHE et non des elements visibles : sinon, une
+        // page entierement cachee rendrait un curseur nul et arreterait la
+        // pagination avant la fin de l'historique.
+        List<MessageEntity> page = slice.getContent();
+        Instant next = page.isEmpty() ? null : page.get(page.size() - 1).getSentAt();
+        UUID nextId = page.isEmpty() ? null : page.get(page.size() - 1).getId();
         log.info("event=MESSAGE_HISTORY_RESOLVED actorId={} conversationId={} count={} hasNext={}", actor, id, items.size(), slice.hasNext());
         return new MessageSlice(items, next, nextId, slice.hasNext());
     }
@@ -269,9 +502,7 @@ public class MessagingApplicationService {
         if (stored.getDeletedAt() != null) {
             throw error("MESSAGE_DELETED", "Deleted message cannot be edited");
         }
-        if (stored.getSentAt().plus(Duration.ofMinutes(editMinutes)).isBefore(Instant.now())) {
-            throw error("EDIT_WINDOW_EXPIRED", "Message edit window expired");
-        }
+        requireWithinWindow(stored, "EDIT_WINDOW_EXPIRED", "Message edit window expired");
         String normalized = normalizeBody(body);
         if (normalized == null) {
             throw error("EMPTY_MESSAGE", "Message body is required");
@@ -292,9 +523,198 @@ public class MessagingApplicationService {
         if (stored.getDeletedAt() != null) {
             return;
         }
+        requireWithinWindow(stored, "DELETE_WINDOW_EXPIRED", "Message delete window expired");
         stored.delete();
         messages.save(stored);
         events.publish("messaging.message.deleted", stored.getConversationId().toString(), actor, correlation, recipientIds(stored.getConversationId(), actor), Map.of("conversationId", stored.getConversationId(), "messageId", messageId, "senderId", actor), MessageView.from(stored));
+    }
+
+    // ---- C6c G3 et G4 : restriction d'envoi, epingles, transfert ----------
+
+    /**
+     * Qui peut ecrire ici (C6c G3).
+     *
+     * <p>La regle est appliquee par le serveur, a l'ecriture, et pas seulement
+     * refletee par l'interface. Il n'y a qu'un chemin d'ecriture :
+     * {@code POST /conversations/{id}/messages}. Le WebSocket de ce service est
+     * en LECTURE seule -- aucun {@code @MessageMapping} n'existe, le courtier ne
+     * sert que {@code /queue} -- donc il n'offre aucun contournement.</p>
+     */
+    private ConversationMemberEntity requireSendAllowed(UUID id, String actor) {
+        ConversationMemberEntity member = activeMember(id, actor);
+        ConversationEntity c = conversation(id);
+        if (c.getType() == ConversationType.GROUP
+                && c.getSendPolicy() == SendPolicy.ADMINS_ONLY
+                && member.getRole() != MemberRole.OWNER
+                && member.getRole() != MemberRole.ADMIN) {
+            throw error("SEND_RESTRICTED", "Only administrators can send messages in this conversation");
+        }
+        return member;
+    }
+
+    /**
+     * Change qui peut ecrire (C6c G3). Createur et administrateurs seulement.
+     *
+     * <p>Un message systeme marque chaque changement : la restriction se voit
+     * dans le fil de la conversation, pas seulement dans un reglage.</p>
+     */
+    public ConversationView setSendPolicy(String actor, UUID id, SendPolicy policy, String correlation) {
+        ConversationEntity c = conversation(id);
+        ensureGroup(c);
+        ConversationMemberEntity admin = activeMember(id, actor);
+        if (admin.getRole() != MemberRole.OWNER && admin.getRole() != MemberRole.ADMIN) {
+            throw error("FORBIDDEN", "Administrator role required");
+        }
+        SendPolicy next = policy == null ? SendPolicy.ALL_MEMBERS : policy;
+        if (c.getSendPolicy() == next) return ConversationView.from(c, members.findByConversationId(id));
+        c.sendPolicy(next);
+        conversations.save(c);
+        systemMessage(c, actor, next == SendPolicy.ADMINS_ONLY ? SEND_POLICY_ADMINS : SEND_POLICY_ALL, correlation);
+        events.publish("messaging.conversation.send_policy_changed", id.toString(), actor, correlation,
+                recipientIds(id, actor),
+                Map.of("conversationId", id, "sendPolicy", next.name(), "actorId", actor),
+                Map.of("conversationId", id, "sendPolicy", next.name()));
+        log.info("event=SEND_POLICY_CHANGED actorId={} conversationId={} policy={} correlationId={}", actor, id, next, correlation);
+        return ConversationView.from(c, members.findByConversationId(id));
+    }
+
+    /**
+     * La fenetre de soixante secondes, mesuree par l'horloge du SERVEUR (C6c G4).
+     *
+     * <p>A partir de {@code sentAt}, jamais d'une date envoyee par le client :
+     * l'horloge d'un telephone peut etre fausse de plusieurs minutes, et c'est
+     * exactement ce que cette regle ne doit pas suivre.</p>
+     */
+    private void requireWithinWindow(MessageEntity message, String code, String reason) {
+        if (message.getSentAt().plusSeconds(editSeconds).isBefore(Instant.now())) {
+            throw error(code, reason);
+        }
+    }
+
+    /**
+     * Supprime un message POUR SOI (C6c G4).
+     *
+     * <p>Toujours disponible, sans delai et sans condition d'auteur : rien n'est
+     * retire aux autres, le message reste intact. C'est l'inverse de
+     * {@code delete}, qui efface le contenu pour tout le monde.</p>
+     */
+    public void hideForMe(String actor, UUID messageId, String correlation) {
+        MessageEntity stored = message(messageId);
+        activeMember(stored.getConversationId(), actor);
+        if (hidden == null) throw error("HIDE_UNAVAILABLE", "Hiding a message is unavailable");
+        if (hidden.existsByMessageIdAndUserId(messageId, actor)) return;
+        hidden.save(MessageHiddenForEntity.of(messageId, actor));
+        log.info("event=MESSAGE_HIDDEN_FOR_SELF actorId={} messageId={} correlationId={}", actor, messageId, correlation);
+    }
+
+    /**
+     * Epingle un message (C6c G4).
+     *
+     * <p>Dans un groupe : le createur et les administrateurs. Dans une
+     * conversation directe : les deux personnes -- il n'y a pas
+     * d'administrateur, et la conversation leur appartient autant.</p>
+     *
+     * <p>Trois au plus. La quatrieme est refusee par {@code PIN_LIMIT_REACHED},
+     * sauf si l'appelant demande explicitement le remplacement du plus ancien :
+     * la confirmation appartient a l'interface, la decision au serveur.</p>
+     */
+    public MessageView pin(String actor, UUID messageId, boolean replaceOldest, String correlation) {
+        MessageEntity stored = message(messageId);
+        UUID id = stored.getConversationId();
+        requirePinRights(id, actor);
+        if (stored.getPinnedAt() != null) return MessageView.from(stored);
+        List<MessageEntity> pinned = messages.findPinned(id);
+        if (pinned.size() >= MAX_PINNED_MESSAGES) {
+            if (!replaceOldest) {
+                throw error("PIN_LIMIT_REACHED", "Vous pouvez épingler 3 messages au maximum.");
+            }
+            MessageEntity oldest = pinned.get(pinned.size() - 1);
+            oldest.unpin();
+            messages.save(oldest);
+            events.publish("messaging.message.unpinned", id.toString(), actor, correlation, recipientIds(id, actor),
+                    Map.of("conversationId", id, "messageId", oldest.getId()),
+                    Map.of("conversationId", id, "messageId", oldest.getId()));
+        }
+        stored.pin(actor);
+        messages.save(stored);
+        MessageView view = MessageView.from(stored);
+        events.publish("messaging.message.pinned", id.toString(), actor, correlation, recipientIds(id, actor),
+                messagePayload(view), view);
+        log.info("event=MESSAGE_PINNED actorId={} conversationId={} messageId={} correlationId={}", actor, id, messageId, correlation);
+        return view;
+    }
+
+    /** Retire l'epingle. Rejouable : un message non epingle est rendu tel quel. */
+    public MessageView unpin(String actor, UUID messageId, String correlation) {
+        MessageEntity stored = message(messageId);
+        UUID id = stored.getConversationId();
+        requirePinRights(id, actor);
+        if (stored.getPinnedAt() == null) return MessageView.from(stored);
+        stored.unpin();
+        messages.save(stored);
+        MessageView view = MessageView.from(stored);
+        events.publish("messaging.message.unpinned", id.toString(), actor, correlation, recipientIds(id, actor),
+                Map.of("conversationId", id, "messageId", messageId),
+                Map.of("conversationId", id, "messageId", messageId));
+        return view;
+    }
+
+    /** Les messages epingles, pour le bandeau en haut de la conversation. */
+    @Transactional(readOnly = true)
+    public List<MessageView> pinnedMessages(String actor, UUID id) {
+        activeMember(id, actor);
+        return messages.findPinned(id).stream().map(MessageView::from).toList();
+    }
+
+    private void requirePinRights(UUID id, String actor) {
+        ConversationEntity c = conversation(id);
+        ConversationMemberEntity member = activeMember(id, actor);
+        if (c.getType() == ConversationType.GROUP
+                && member.getRole() != MemberRole.OWNER
+                && member.getRole() != MemberRole.ADMIN) {
+            throw error("FORBIDDEN", "Administrator role required");
+        }
+    }
+
+    /**
+     * Transfere un message vers une ou plusieurs conversations (C6c G4).
+     *
+     * <p>Le texte et les MEMES identifiants de media sont recopies : aucun
+     * fichier n'est renvoye. La copie porte {@code forwardedFromMessageId}, d'ou
+     * la mention « Transfere ».</p>
+     *
+     * <p>Chaque destination est verifiee : il faut y etre membre actif et avoir
+     * le droit d'y ecrire. Une destination restreinte refuse avec
+     * {@code SEND_RESTRICTED}, comme un envoi ordinaire -- rien n'est transfere
+     * nulle part dans ce cas, la transaction etant commune.</p>
+     */
+    public List<MessageView> forward(String actor, UUID messageId, List<UUID> targets, String correlation) {
+        MessageEntity source = message(messageId);
+        activeMember(source.getConversationId(), actor);
+        if (source.getDeletedAt() != null) {
+            throw error("MESSAGE_DELETED", "A deleted message cannot be forwarded");
+        }
+        if (targets == null || targets.isEmpty()) {
+            throw error("INVALID_TARGETS", "At least one destination is required");
+        }
+        List<MessageView> created = new ArrayList<>();
+        for (UUID target : targets.stream().filter(Objects::nonNull).distinct().toList()) {
+            requireSendAllowed(target, actor);
+            MessageEntity copy = messages.save(MessageEntity.create(target, actor,
+                    "forward-" + UUID.randomUUID(), source.getMessageType(), source.getBody(),
+                    List.copyOf(source.getAttachmentIds() == null ? List.of() : source.getAttachmentIds()), null));
+            copy.forwardedFrom(source.getId());
+            messages.save(copy);
+            ConversationEntity targetConversation = conversation(target);
+            targetConversation.message(copy.getId(), preview(copy), copy.getSentAt());
+            conversations.save(targetConversation);
+            MessageView view = MessageView.from(copy);
+            created.add(view);
+            events.publish("messaging.message.sent", target.toString(), actor, correlation,
+                    recipientIds(target, actor), messagePayload(view), view);
+        }
+        log.info("event=MESSAGE_FORWARDED actorId={} messageId={} targets={} correlationId={}", actor, messageId, created.size(), correlation);
+        return created;
     }
 
     public void read(String actor, UUID id, UUID messageId, String correlation) {

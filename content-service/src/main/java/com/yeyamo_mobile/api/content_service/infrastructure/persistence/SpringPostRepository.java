@@ -13,7 +13,24 @@ import com.yeyamo_mobile.api.content_service.domain.model.*;
  * reactivation comprehensible.</p>
  */
 public interface SpringPostRepository extends JpaRepository<PostEntity,UUID>{
- List<PostEntity> findByAuthorIdAndStatusNotOrderByUpdatedAtDesc(String authorId,PostStatus status,Pageable page);
+/**
+  * Les publications de l'auteur pour lui-meme, epinglees d'abord (C6c P3).
+  *
+  * <p>L'ordre a trois niveaux : les epinglees avant les autres, puis de la plus
+  * recemment epinglee a la plus ancienne, puis l'ordre d'avant -- la derniere
+  * touchee en premier. Le {@code case when} porte sur une COLONNE et non sur un
+  * parametre : c'est la forme que PostgreSQL type sans difficulte, contrairement
+  * a un parametre nul sans type.</p>
+  */
+ @Query("""
+         select p from PostEntity p
+         where p.authorId = :authorId and p.status <> :excluded
+         order by case when p.pinnedAt is null then 1 else 0 end, p.pinnedAt desc, p.updatedAt desc
+         """)
+ List<PostEntity> findByAuthorPinnedFirst(@Param("authorId")String authorId,@Param("excluded")PostStatus excluded,Pageable page);
+
+ /** Le nombre d'epingles deja posees par cet auteur : la limite est de trois. */
+ long countByAuthorIdAndPinnedAtIsNotNull(String authorId);
 
  /** Toutes les publications d'un auteur, quel que soit leur statut : sert a l'effacement. */
  List<PostEntity> findByAuthorId(String authorId);
@@ -29,7 +46,7 @@ public interface SpringPostRepository extends JpaRepository<PostEntity,UUID>{
          select p from PostEntity p
          where p.authorId = :authorId and p.status = :status and p.visibility = :visibility
            and not exists (select 1 from DeactivatedAuthorEntity d where d.authorId = p.authorId and d.masked = true)
-         order by p.publishedAt desc
+         order by case when p.pinnedAt is null then 1 else 0 end, p.pinnedAt desc, p.publishedAt desc
          """)
  List<PostEntity> findByAuthorIdAndStatusAndVisibilityOrderByPublishedAtDesc(@Param("authorId")String authorId,@Param("status")PostStatus status,@Param("visibility")PostVisibility visibility,Pageable page);
 

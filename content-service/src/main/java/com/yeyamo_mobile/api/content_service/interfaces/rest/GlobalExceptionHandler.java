@@ -10,8 +10,11 @@ public class GlobalExceptionHandler{
   * `PARTNER_NOT_APPROVED` se termine par « APPROVED » : il tombait donc en 400,
   * alors qu'un refus de droit est un 403. Un cas nomme plutot qu'un suffixe de
   * plus : la regle par suffixe est deja assez implicite.</p>
+  *
+  * <p>C6c P3. `PIN_LIMIT_REACHED` est nomme pour la meme raison : trois
+  * epingles deja posees, c'est l'etat courant qui refuse l'operation, donc 409.</p>
   */
- @ExceptionHandler(ContentException.class)ResponseEntity<Map<String,Object>> content(ContentException e){HttpStatus s="PARTNER_NOT_APPROVED".equals(e.getCode())?HttpStatus.FORBIDDEN:e.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:e.getCode().endsWith("FORBIDDEN")?HttpStatus.FORBIDDEN:e.getCode().endsWith("TARGET_INVALID")?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.BAD_REQUEST;return body(s,e.getCode(),e.getMessage());}
+ @ExceptionHandler(ContentException.class)ResponseEntity<Map<String,Object>> content(ContentException e){HttpStatus s="PARTNER_NOT_APPROVED".equals(e.getCode())?HttpStatus.FORBIDDEN:"PIN_LIMIT_REACHED".equals(e.getCode())?HttpStatus.CONFLICT:e.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:e.getCode().endsWith("FORBIDDEN")?HttpStatus.FORBIDDEN:e.getCode().endsWith("TARGET_INVALID")?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.BAD_REQUEST;return body(s,e.getCode(),e.getMessage());}
  @ExceptionHandler({IllegalArgumentException.class,IllegalStateException.class})ResponseEntity<Map<String,Object>> domain(RuntimeException e){return body(HttpStatus.BAD_REQUEST,"INVALID_POST_OPERATION",e.getMessage());}
  @ExceptionHandler({MethodArgumentNotValidException.class,ConstraintViolationException.class})ResponseEntity<Map<String,Object>> validation(Exception e){return body(HttpStatus.BAD_REQUEST,"VALIDATION_ERROR","Request validation failed");}
  /**
@@ -30,6 +33,21 @@ public class GlobalExceptionHandler{
   */
  @ExceptionHandler({MissingServletRequestParameterException.class,MethodArgumentTypeMismatchException.class})ResponseEntity<Map<String,Object>> parameter(Exception e){String name=e instanceof MissingServletRequestParameterException m?m.getParameterName():((MethodArgumentTypeMismatchException)e).getName();return body(HttpStatus.BAD_REQUEST,"INVALID_PARAMETER","Invalid request parameter: "+name);}
  @ExceptionHandler(MissingRequestHeaderException.class)ResponseEntity<Map<String,Object>> header(MissingRequestHeaderException e){return body(HttpStatus.BAD_REQUEST,"MISSING_HEADER","Missing request header: "+e.getHeaderName());}
+ /**
+  * Un corps de requete illisible : JSON malforme, ou valeur hors enumeration.
+  *
+  * <p>C6c L2. Un {@code referenceType} inconnu -- « BANANE » -- tombait sur la
+  * gestion par defaut de Spring Boot, dont le corps RFC 7807 ne porte que
+  * {@code "title": "Bad Request"} : le statut etait bon, mais le mobile n'avait
+  * aucun code a traduire. {@code INVALID_REQUEST_BODY} le nomme.</p>
+  *
+  * <p>Aucune valeur du corps n'est rendue, seulement le fait qu'il est invalide :
+  * un corps de publication porte une legende, donc du texte de la personne.</p>
+  */
+ @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+ ResponseEntity<Map<String,Object>> unreadable(org.springframework.http.converter.HttpMessageNotReadableException e){
+  LOG.warn("event=CONTENT_REQUEST_BODY_UNREADABLE");
+  return body(HttpStatus.BAD_REQUEST,"INVALID_REQUEST_BODY","Request body is invalid or contains an unsupported value");}
  /**
   * Un service en aval injoignable ou trop lent (C3 M5).
   *

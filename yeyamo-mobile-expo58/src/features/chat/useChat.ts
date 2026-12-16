@@ -23,6 +23,12 @@ export const chatKeys = {
     ['messaging', mode, viewerId, 'outing', String(outingId), 'group'] as const,
   messages: (mode: ChatMode, viewerId: string, conversationId: EntityId) =>
     ['messaging', mode, viewerId, 'conversation', String(conversationId), 'messages'] as const,
+  /** Les comptes bloqués dans un groupe (C6c G2). */
+  blocks: (mode: ChatMode, viewerId: string, conversationId: EntityId) =>
+    ['messaging', mode, viewerId, 'conversation', String(conversationId), 'blocks'] as const,
+  /** Les messages épinglés d'une conversation (C6c G4). */
+  pins: (mode: ChatMode, viewerId: string, conversationId: EntityId) =>
+    ['messaging', mode, viewerId, 'conversation', String(conversationId), 'pins'] as const,
 };
 
 function useChatSession() {
@@ -110,9 +116,18 @@ export function useChatMessages(conversationId: EntityId) {
   const queryKey = chatKeys.messages(mode, viewerId, conversationId);
 
   useEffect(() => {
-    const unsubscribe = chatSocket.subscribeToConversation(conversationId);
+    /*
+     * C6c G4. Ce qui touche la conversation elle-même — restriction d'envoi,
+     * arrivée, départ, retrait, blocage, changement de propriétaire — ne peut pas
+     * être recousu depuis le seul message : la boîte de réception est relue, et
+     * l'écran suit sans rechargement visible.
+     */
+    const unsubscribe = chatSocket.subscribeToConversation(conversationId, () => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.inbox(mode, viewerId) });
+      void queryClient.invalidateQueries({ queryKey: chatKeys.pins(mode, viewerId, conversationId) });
+    });
     return unsubscribe;
-  }, [conversationId]);
+  }, [conversationId, mode, queryClient, viewerId]);
 
   // Socket payloads intentionally carry only messaging data. Re-fetching the
   // active history resolves sender profiles in one batch and reconciles edits.
@@ -246,6 +261,167 @@ export function useMarkConversationRead() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: inboxKey });
+    },
+  });
+}
+
+/**
+ * Quitter une conversation (C6c G1).
+ *
+ * <p>Au retour, la conversation est retirée de la boîte de réception
+ * localement : le serveur ne la sert plus (l'appartenance n'est plus ACTIVE),
+ * donc la garder affichée mènerait à un écran vide. Les messages, eux, ne sont
+ * pas supprimés côté serveur.</p>
+ */
+export function useLeaveConversation() {
+  const queryClient = useQueryClient();
+  const { mode, viewerId } = useChatSession();
+  const isDemo = mode === 'demo';
+  return useMutation({
+    mutationFn: (conversationId: EntityId) =>
+      isDemo ? Promise.resolve() : chatApi.leaveConversation(conversationId),
+    onSuccess: (_result, conversationId) => {
+      queryClient.setQueryData<PaginatedResponse<Conversation>>(
+        chatKeys.inbox(mode, viewerId),
+        (current) => current && {
+          ...current,
+          data: current.data.filter((conversation) => String(conversation.id) !== String(conversationId)),
+        },
+      );
+      void queryClient.invalidateQueries({ queryKey: chatKeys.inbox(mode, viewerId) });
+    },
+  });
+}
+
+/**
+ * Les actions d'administration sur un membre (C6c G2).
+ *
+ * <p>Toutes les règles sont au serveur : le rôle requis, l'interdiction de
+ * toucher au créateur et à soi-même, et le blocage par groupe. Ces mutations ne
+ * font que les appeler, puis rafraîchir ce que l'écran montre.</p>
+ */
+export function useGroupMemberActions(conversationId: EntityId) {
+  const queryClient = useQueryClient();
+  const { mode, viewerId } = useChatSession();
+  const isDemo = mode === 'demo';
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: chatKeys.inbox(mode, viewerId) });
+    void queryClient.invalidateQueries({ queryKey: chatKeys.blocks(mode, viewerId, conversationId) });
+  };
+
+  const remove = useMutation({
+    mutationFn: (userAuthId: string) =>
+      isDemo ? Promise.resolve() : chatApi.removeMember(conversationId, userAuthId),
+    onSuccess: refresh,
+  });
+
+  const block = useMutation({
+    mutationFn: (userAuthId: string) =>
+      isDemo ? Promise.resolve() : chatApi.blockMember(conversationId, userAuthId),
+    onSuccess: refresh,
+  });
+
+  const unblock = useMutation({
+    mutationFn: (userAuthId: string) =>
+      isDemo ? Promise.resolve() : chatApi.unblockMember(conversationId, userAuthId),
+    onSuccess: refresh,
+  });
+
+  return { remove, block, unblock };
+}
+
+/** Les comptes bloqués dans ce groupe. Lisible par l'administration seule (C6c G2). */
+export function useBlockedGroupMembers(conversationId: EntityId, enabled: boolean) {
+  const { mode, viewerId } = useChatSession();
+  const isDemo = mode === 'demo';
+  return useQuery({
+    queryKey: chatKeys.blocks(mode, viewerId, conversationId),
+    enabled: enabled && !isDemo && Boolean(viewerId) && Boolean(conversationId),
+    queryFn: () => chatApi.blockedMembers(conversationId),
+    // Un 403 est une réponse, pas une panne : l'écran n'affiche simplement
+    // aucune section « Membres bloqués ».
+    retry: false,
+  });
+}
+
+/** Les messages épinglés d'une conversation, pour le bandeau (C6c G4). */
+export function usePinnedMessages(conversationId: EntityId) {
+  const { mode, viewerId } = useChatSession();
+  const isDemo = mode === 'demo';
+  return useQuery({
+    queryKey: chatKeys.pins(mode, viewerId, conversationId),
+    enabled: !isDemo && Boolean(viewerId) && Boolean(conversationId),
+    queryFn: () => chatApi.pinnedMessages(conversationId),
+    retry: false,
+  });
+}
+
+/**
+ * Les actions sur un message (C6c G4).
+ *
+ * <p>Chaque règle est au serveur : la fenêtre de soixante secondes mesurée sur
+ * son horloge, la propriété du message, le droit d'épingler, la restriction
+ * d'envoi d'une destination de transfert. Ces mutations ne font que l'appeler.</p>
+ */
+export function useMessageActions(conversationId: EntityId) {
+  const queryClient = useQueryClient();
+  const { mode, viewerId } = useChatSession();
+  const isDemo = mode === 'demo';
+
+  const refreshPins = () => {
+    void queryClient.invalidateQueries({ queryKey: chatKeys.pins(mode, viewerId, conversationId) });
+  };
+  const refreshMessages = () => {
+    void queryClient.invalidateQueries({ queryKey: chatKeys.messages(mode, viewerId, conversationId) });
+  };
+
+  const pin = useMutation({
+    mutationFn: ({ messageId, pinned, replaceOldest }: { messageId: EntityId; pinned: boolean; replaceOldest?: boolean }) =>
+      isDemo
+        ? Promise.resolve()
+        : (pinned ? chatApi.pinMessage(messageId, replaceOldest ?? false) : chatApi.unpinMessage(messageId)),
+    onSuccess: () => { refreshPins(); refreshMessages(); },
+  });
+
+  const hide = useMutation({
+    mutationFn: (messageId: EntityId) => isDemo ? Promise.resolve() : chatApi.hideMessage(messageId),
+    onSuccess: refreshMessages,
+  });
+
+  const edit = useMutation({
+    mutationFn: ({ messageId, body }: { messageId: EntityId; body: string }) =>
+      isDemo ? Promise.resolve(null) : chatApi.editMessage(messageId, body),
+    onSuccess: refreshMessages,
+  });
+
+  const deleteForEveryone = useMutation({
+    mutationFn: (messageId: EntityId) => isDemo ? Promise.resolve() : chatApi.deleteMessageForEveryone(messageId),
+    onSuccess: () => { refreshPins(); refreshMessages(); },
+  });
+
+  const forward = useMutation({
+    mutationFn: ({ messageId, targets }: { messageId: EntityId; targets: EntityId[] }) =>
+      isDemo ? Promise.resolve([]) : chatApi.forwardMessage(messageId, targets),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.inbox(mode, viewerId) });
+    },
+  });
+
+  return { pin, hide, edit, deleteForEveryone, forward };
+}
+
+/** Qui peut écrire dans ce groupe (C6c G3). Créateur et administrateurs. */
+export function useSetSendPolicy(conversationId: EntityId) {
+  const queryClient = useQueryClient();
+  const { mode, viewerId } = useChatSession();
+  const isDemo = mode === 'demo';
+  return useMutation({
+    mutationFn: (policy: 'ALL_MEMBERS' | 'ADMINS_ONLY') =>
+      isDemo ? Promise.resolve() : chatApi.setSendPolicy(conversationId, policy),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.inbox(mode, viewerId) });
+      void queryClient.invalidateQueries({ queryKey: chatKeys.messages(mode, viewerId, conversationId) });
     },
   });
 }

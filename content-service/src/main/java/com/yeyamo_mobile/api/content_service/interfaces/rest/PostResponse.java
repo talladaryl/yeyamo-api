@@ -9,7 +9,15 @@ public record PostResponse(UUID id,String authorId,String caption,PostStatus sta
  boolean pinned,
  /** Faux quand l'auteur a ferme les commentaires (C6c X3). */
  boolean commentsEnabled,
+ /**
+  * Le titre de l'element associe, tel qu'il etait a l'ecriture (C6c L2).
+  *
+  * <p>Nul pour une publication sans association et pour toutes celles
+  * d'avant la migration V16 : le mobile affiche alors le libelle du type
+  * seul, jamais une carte vide.</p>
+  */
+ String referenceTitle,
  long version){
  public static PostResponse from(Post p){return new PostResponse(p.getId(),p.getAuthorId(),p.getCaption(),p.getStatus(),p.getVisibility(),p.getCatalogAssetId(),p.getReferenceType(),p.getReferenceId(),p.getMediaIds(),p.getHashtags(),
-  p.getGeography()==null?null:p.getGeography().getCountryCode(),p.getGeography()==null?null:p.getGeography().getAdminLevel1Id(),p.getGeography()==null?null:p.getGeography().getAdminLevel2Id(),p.getGeography()==null?null:p.getGeography().getCityId(),p.getGeography()==null?null:p.getGeography().getLocalityId(),p.getGeography()==null?null:p.getGeography().getLatitude(),p.getGeography()==null?null:p.getGeography().getLongitude(),p.getGeography()==null?null:p.getGeography().getLanguageCode(),p.getTargetType(),p.getTargetId(),p.getCreatedAt(),p.getUpdatedAt(),p.getPublishedAt(),p.getArchivedAt(),p.getEditedAt(),p.pinned(),p.isCommentsEnabled(),p.getVersion());}
+  p.getGeography()==null?null:p.getGeography().getCountryCode(),p.getGeography()==null?null:p.getGeography().getAdminLevel1Id(),p.getGeography()==null?null:p.getGeography().getAdminLevel2Id(),p.getGeography()==null?null:p.getGeography().getCityId(),p.getGeography()==null?null:p.getGeography().getLocalityId(),p.getGeography()==null?null:p.getGeography().getLatitude(),p.getGeography()==null?null:p.getGeography().getLongitude(),p.getGeography()==null?null:p.getGeography().getLanguageCode(),p.getTargetType(),p.getTargetId(),p.getCreatedAt(),p.getUpdatedAt(),p.getPublishedAt(),p.getArchivedAt(),p.getEditedAt(),p.pinned(),p.isCommentsEnabled(),p.getReferenceTitle(),p.getVersion());}
 }

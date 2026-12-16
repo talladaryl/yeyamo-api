@@ -25,6 +25,8 @@ interface BackendStory {
   durationSeconds: number;
   referenceType?: string | null;
   referenceId?: string | null;
+  /** La publication remise en avant par cette story (C6c P4). */
+  sharedPostId?: string | null;
 }
 
 /** Une vue d'une story, telle que son auteur la voit (C5 K4). */
@@ -57,6 +59,13 @@ export interface CreateStoryPayload {
   /** Stable for a retry of one editor submission, never derived from media. */
   captionStyle?: StoryCaptionStyle;
   idempotencyKey?: string;
+  /**
+   * La publication partagée en story (C6c P4).
+   *
+   * <p>`mediaId` doit être l'un de ses médias : aucun fichier n'est renvoyé, la
+   * story réutilise celui de la publication. Le serveur le vérifie.</p>
+   */
+  sharedPostId?: EntityId;
 }
 
 function mapAuthor(story: BackendStory, identity?: ContentAuthorIdentity) {
@@ -102,6 +111,7 @@ async function mapStory(story: BackendStory, identity?: ContentAuthorIdentity): 
       strikethrough: story.captionStyle.strikethrough,
     } : undefined,
     reference_id: story.referenceId ?? null,
+    shared_post_id: story.sharedPostId ?? null,
     views_count: story.viewCount,
     viewed: story.viewedByMe,
     duration_seconds: story.durationSeconds,

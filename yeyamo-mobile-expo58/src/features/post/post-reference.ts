@@ -1,0 +1,132 @@
+import { resolveResourceRoute } from '@/utils/resource-route';
+
+/**
+ * La carte « Associé à » d'une publication (C6c L1 et L3).
+ *
+ * <p>Un seul endroit décide de l'icône, du libellé et de la destination de
+ * chaque type : la carte du fil et la page de détail affichent la même chose, et
+ * l'écran de création n'offre que des types qui ont une destination. Aucun type
+ * n'est proposé sans écran de détail — c'était la condition de L1.</p>
+ *
+ * <p>Fonction pure, sans appel réseau : le titre vient du serveur, figé à
+ * l'écriture (`referenceTitle`), et jamais d'une lecture par carte.</p>
+ */
+
+/** Les types d'association que le produit sait ouvrir. */
+export type PostReferenceKind =
+  | 'PLACE'
+  | 'EVENT'
+  | 'ARTWORK'
+  | 'ARTISAN'
+  | 'CULTURE_CHALLENGE'
+  | 'LANGUAGE_LESSON'
+  | 'CULTURE_CONTENT';
+
+/** Les cibles culturelles, qui précisent un CULTURE_CONTENT. */
+export type PostCulturalTarget = 'PROVERB' | 'RECIPE';
+
+export interface PostReferenceInput {
+  referenceType?: string | null;
+  referenceId?: string | null;
+  /** Figé à l'écriture par content-service ; absent des cartes du fil. */
+  referenceTitle?: string | null;
+  targetType?: string | null;
+  targetId?: string | null;
+}
+
+export interface PostReferenceCardModel {
+  /** Le type retenu, après prise en compte de la cible culturelle. */
+  kind: PostReferenceKind;
+  /** Nom d'icône Feather. */
+  icon: string;
+  /** « Voir la recette », « Voir le lieu »… */
+  action: string;
+  /** Le titre figé, ou null : la carte montre alors le libellé du type seul. */
+  title: string | null;
+  /** Le libellé du type, toujours présent : « Recette », « Lieu »… */
+  typeLabel: string;
+  /** La destination, ou null quand l'élément n'est pas joignable. */
+  href: string | null;
+  /** Vrai quand rien ne peut être ouvert : carte sans action. */
+  unavailable: boolean;
+  /** Ce que la carte dit à la place du titre quand l'élément est introuvable. */
+  unavailableLabel: string;
+}
+
+const UNAVAILABLE_LABEL = 'Contenu indisponible';
+
+/** Icône, libellé du type, libellé d'action et type de route, par type. */
+const KINDS: Record<PostReferenceKind, { icon: string; typeLabel: string; action: string; route: string }> = {
+  PLACE: { icon: 'map-pin', typeLabel: 'Lieu', action: 'Voir le lieu', route: 'place' },
+  EVENT: { icon: 'calendar', typeLabel: 'Événement', action: 'Voir l’événement', route: 'event' },
+  ARTWORK: { icon: 'image', typeLabel: 'Œuvre', action: 'Voir l’œuvre', route: 'artwork' },
+  ARTISAN: { icon: 'tool', typeLabel: 'Artisan', action: 'Voir l’artisan', route: 'artisan' },
+  CULTURE_CHALLENGE: { icon: 'award', typeLabel: 'Défi culturel', action: 'Voir le défi', route: 'challenge' },
+  LANGUAGE_LESSON: { icon: 'book-open', typeLabel: 'Leçon de langue', action: 'Voir la leçon', route: 'language_lesson' },
+  CULTURE_CONTENT: { icon: 'book', typeLabel: 'Contenu culturel', action: 'Voir le contenu', route: 'culture' },
+};
+
+/** Un contenu culturel précisé par sa cible : un proverbe, une recette. */
+const TARGETS: Record<PostCulturalTarget, { icon: string; typeLabel: string; action: string; route: string }> = {
+  PROVERB: { icon: 'message-square', typeLabel: 'Proverbe', action: 'Voir le proverbe', route: 'proverb' },
+  RECIPE: { icon: 'coffee', typeLabel: 'Recette', action: 'Voir la recette', route: 'recipe' },
+};
+
+function normalize(value?: string | null): string | null {
+  const text = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return text ? text : null;
+}
+
+/** Les types proposés par l'étape « Associer à », dans l'ordre d'affichage. */
+export const ASSOCIABLE_KINDS: readonly { key: string; typeLabel: string; icon: string }[] = [
+  { key: 'PLACE', typeLabel: KINDS.PLACE.typeLabel, icon: KINDS.PLACE.icon },
+  { key: 'EVENT', typeLabel: KINDS.EVENT.typeLabel, icon: KINDS.EVENT.icon },
+  { key: 'RECIPE', typeLabel: TARGETS.RECIPE.typeLabel, icon: TARGETS.RECIPE.icon },
+  { key: 'PROVERB', typeLabel: TARGETS.PROVERB.typeLabel, icon: TARGETS.PROVERB.icon },
+  { key: 'ARTWORK', typeLabel: KINDS.ARTWORK.typeLabel, icon: KINDS.ARTWORK.icon },
+  { key: 'ARTISAN', typeLabel: KINDS.ARTISAN.typeLabel, icon: KINDS.ARTISAN.icon },
+  { key: 'CULTURE_CHALLENGE', typeLabel: KINDS.CULTURE_CHALLENGE.typeLabel, icon: KINDS.CULTURE_CHALLENGE.icon },
+  { key: 'LANGUAGE_LESSON', typeLabel: KINDS.LANGUAGE_LESSON.typeLabel, icon: KINDS.LANGUAGE_LESSON.icon },
+];
+
+/**
+ * Ce que la carte doit montrer, ou `null` quand il n'y a rien à montrer.
+ *
+ * <p>`null` pour une publication sans association (`NONE`, type absent) : aucune
+ * carte n'est dessinée. Une association dont l'identifiant manque, ou dont le
+ * type n'a pas de destination, rend une carte `unavailable` — visible, sans
+ * action, parce que la publication, elle, annonce bien un lien.</p>
+ */
+export function postReferenceCard(input: PostReferenceInput): PostReferenceCardModel | null {
+  const rawType = normalize(input.referenceType);
+  if (!rawType || rawType === 'NONE') return null;
+  if (!(rawType in KINDS)) return null;
+  const kind = rawType as PostReferenceKind;
+
+  // Une cible culturelle précise le contenu : un proverbe et une recette ont
+  // chacun leur écran, et leur propre libellé.
+  const target = normalize(input.targetType);
+  const refined = kind === 'CULTURE_CONTENT' && target && target in TARGETS
+    ? TARGETS[target as PostCulturalTarget]
+    : KINDS[kind];
+
+  const id = typeof input.referenceId === 'string' && input.referenceId.trim()
+    ? input.referenceId.trim()
+    : (typeof input.targetId === 'string' && input.targetId.trim() ? input.targetId.trim() : null);
+
+  const route = id ? resolveResourceRoute({ type: refined.route, id }) : { href: null };
+  const title = typeof input.referenceTitle === 'string' && input.referenceTitle.trim()
+    ? input.referenceTitle.trim()
+    : null;
+
+  return {
+    kind,
+    icon: refined.icon,
+    action: refined.action,
+    typeLabel: refined.typeLabel,
+    title,
+    href: route.href,
+    unavailable: !route.href,
+    unavailableLabel: UNAVAILABLE_LABEL,
+  };
+}

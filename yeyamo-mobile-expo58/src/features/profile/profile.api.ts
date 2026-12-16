@@ -22,6 +22,8 @@ interface BackendPost {
   caption?: string | null;
   content?: string | null;
   status?: string | null;
+  /** C6c P3 : ajout de champ de content-service, absent des serveurs antérieurs. */
+  pinned?: boolean;
 }
 
 interface BackendLikedPost {
@@ -385,6 +387,10 @@ export async function mapProfilePosts(posts: BackendPost[], savedPostIds: Readon
       views_count: interaction?.views ?? 0,
       is_saved: savedPostIds.has(String(post.id)) || interaction?.favoriteByViewer === true,
       created_at: post.createdAt,
+      // C6c P3 et X3. Le statut était déjà lu par le serveur mais jamais porté
+      // jusqu'à la grille : c'est lui qui en écarte les publications archivées.
+      pinned: post.pinned === true,
+      status: post.status ?? null,
     };
   });
 }

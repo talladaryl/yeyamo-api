@@ -77,11 +77,11 @@ public class PostApplicationService{
     log.info("event=POST_CREATE_IDEMPOTENT_REPLAY postId={} authorId={} correlationId={}",
       existing.getId(),authorId,correlationId);
     return existing;}}
-  validateTarget(c);validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setGeography(geography(c));
+  validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.created",p,correlationId,authorId);
   if(keyed)idempotencyRecords.save(PostCreateIdempotencyEntity.of(authorId,normalizedKey,p.getId()));
   return p;}
- @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setGeography(geography(c));
+ @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.updated",p,correlationId,actorId);return p;}
  /**
   * Publie un brouillon, de facon idempotente (R1).
@@ -106,6 +106,54 @@ public class PostApplicationService{
  @Transactional public Post changeVisibility(UUID id,String actorId,boolean admin,PostVisibility visibility,String correlationId){Post p=owned(id,actorId,admin);p.changeVisibility(visibility);p=repository.save(p);
   outbox.append("content.post.visibility_changed",p,correlationId,actorId);return p;}
  @Transactional public Post archive(UUID id,String actorId,boolean admin,String correlationId){Post p=owned(id,actorId,admin);p.archive();p=repository.save(p);outbox.append("content.post.archived",p,correlationId,actorId);return p;}
+ /** Le nombre d'epingles qu'un auteur peut poser sur son profil (C6c P3). */
+ public static final int MAX_PINNED_POSTS=3;
+ /**
+  * Sort une publication des archives (C6c X3).
+  *
+  * <p>Emet {@code content.post.published}, et non un type nouveau : la
+  * publication redevient exactement ce qu'elle etait avant l'archivage, et c'est
+  * l'evenement que le Feed, les notifications et la recherche savent deja lire.
+  * Leur projection recalcule la visibilite a partir du statut porte par le
+  * message, donc la carte reapparait sans qu'aucun consommateur ne change. Un
+  * type inconnu, lui, serait acquitte puis ignore, et la publication resterait
+  * invisible dans le Feed.</p>
+  */
+ @Transactional public Post unarchive(UUID id,String actorId,boolean admin,String correlationId){Post p=owned(id,actorId,admin);
+  if(p.getStatus()==PostStatus.PUBLISHED){
+   log.info("event=POST_UNARCHIVE_IDEMPOTENT_REPLAY postId={} actorId={} correlationId={}",id,actorId,correlationId);
+   return p;}
+  p.unarchive();p=repository.save(p);outbox.append("content.post.published",p,correlationId,actorId);return p;}
+ /**
+  * Epingle une publication sur le profil de son auteur (C6c P3).
+  *
+  * <p>La limite de trois est comptee <strong>dans la transaction</strong>, sur
+  * l'auteur de la publication et non sur l'appelant : un moderateur qui agirait
+  * sur la publication d'autrui ne doit pas consommer ses propres epingles.</p>
+  *
+  * <p>Epingler une publication deja epinglee rend la publication telle quelle,
+  * sans toucher a {@code pinnedAt} ni consommer une place : c'est un nouvel essai,
+  * pas une seconde epingle.</p>
+  */
+ @Transactional public Post pin(UUID id,String actorId,boolean admin,String correlationId){Post p=owned(id,actorId,admin);
+  if(p.pinned())return p;
+  if(repository.countPinnedByAuthor(p.getAuthorId())>=MAX_PINNED_POSTS)
+   throw new ContentException("PIN_LIMIT_REACHED","Vous pouvez épingler 3 publications au maximum.");
+  p.pin();p=repository.save(p);outbox.append("content.post.updated",p,correlationId,actorId);return p;}
+ /** Retire l'epingle. Rejouable : une publication non epinglee est rendue telle quelle. */
+ @Transactional public Post unpin(UUID id,String actorId,boolean admin,String correlationId){Post p=owned(id,actorId,admin);
+  if(!p.pinned())return p;
+  p.unpin();p=repository.save(p);outbox.append("content.post.updated",p,correlationId,actorId);return p;}
+ /**
+  * Ouvre ou ferme les commentaires d'une publication (C6c X3).
+  *
+  * <p>Les commentaires deja ecrits ne sont pas touches : ils restent lisibles.
+  * Seul l'ajout est refuse, et il l'est par interaction-service, qui lit cet
+  * etat avant d'ecrire.</p>
+  */
+ @Transactional public Post setCommentsEnabled(UUID id,String actorId,boolean admin,boolean enabled,String correlationId){Post p=owned(id,actorId,admin);
+  if(p.isCommentsEnabled()==enabled)return p;
+  p.setCommentsOpen(enabled);p=repository.save(p);outbox.append("content.post.updated",p,correlationId,actorId);return p;}
  /**
   * Corrige la legende d'une publication. Seul l'auteur (ou un moderateur) le
   * peut : {@code owned} repond POST_NOT_FOUND (404) sur une publication
@@ -220,7 +268,20 @@ public class PostApplicationService{
 
  private Post owned(UUID id,String actor,boolean admin){Post p=required(id);if(!admin&&!p.getAuthorId().equals(actor))throw new ContentException("POST_FORBIDDEN","Only the author can modify this post");return p;}
  private void validateTarget(PostCommand command){if((command.targetType()==null)!=(command.targetId()==null))throw new ContentException("CULTURE_TARGET_INVALID","targetType and targetId must be supplied together");if(command.targetType()!=null&&command.referenceType()!=PostReferenceType.CULTURE_CONTENT&&command.referenceType()!=PostReferenceType.NONE)throw new ContentException("CULTURE_TARGET_INVALID","A cultural target requires a CULTURE_CONTENT reference");}
- private void validateReference(PostCommand command){if(command.targetType()!=null)references.requireCultureTarget(command.targetType(),command.targetId());else references.requirePublic(command.referenceType(),command.referenceId());}
+ /**
+  * Verifie l'element associe et rend son titre (C6c L2).
+  *
+  * <p>Le titre vient de la reponse que cette verification lit deja : il est
+  * copie une fois, a l'ecriture, et le fil n'a donc aucun appel a faire pour
+  * afficher « Voir la recette -- Ndole ». Un brouillon modifie reprend le titre
+  * de sa nouvelle reference ; une publication publiee n'a aucun endpoint qui
+  * change sa reference, donc son titre est fige.</p>
+  *
+  * @return le titre, ou null quand il n'y a pas d'association ou pas de titre
+  */
+ private String validateReference(PostCommand command){
+  if(command.targetType()!=null)return references.resolveCultureTargetTitle(command.targetType(),command.targetId());
+  return references.resolveTitle(command.referenceType(),command.referenceId());}
  private void validateGeography(PostCommand c){if(c.countryCode()==null||c.countryCode().isBlank())return;if(countries==null)throw new ContentException("COUNTRY_CONFIGURATION_UNAVAILABLE","Country validation is required for geolocated content");try{countries.validateFeature(c.countryCode(),CountryFeature.CONTENT_PUBLISHING);countries.validateCity(c.countryCode(),c.cityId());}catch(CountryConfigClient.CountryConfigException e){throw new ContentException("COUNTRY_CONFIGURATION_REJECTED",e.getMessage());}}
  private GeographicFields geography(PostCommand c){if(c.countryCode()==null||c.countryCode().isBlank())return null;GeographicFields g=new GeographicFields(c.countryCode());g.setLocation(c.adminLevel1Id(),c.adminLevel2Id(),c.cityId(),c.localityId());g.setCoordinates(c.latitude(),c.longitude());g.setLanguageCode(c.languageCode());return g;}
  private Post required(UUID id){return repository.findById(id).filter(p->p.getStatus()!=PostStatus.DELETED).orElseThrow(()->new ContentException("POST_NOT_FOUND","Post not found"));}

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 import jakarta.persistence.*;
 import com.yeyamo_mobile.api.messaging_service.domain.ConversationType;
+import com.yeyamo_mobile.api.messaging_service.domain.SendPolicy;
 
 @Entity
 @Table(name = "conversations")
@@ -37,6 +38,26 @@ public class ConversationEntity {
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
 
+    /**
+     * Le groupe que tout le monde a quitte (C6c G1, migration V5).
+     *
+     * <p>Nul tant qu'il reste au moins un membre actif. Rien n'est supprime : les
+     * messages restent, mais plus personne n'etant membre, plus personne ne les
+     * lit -- toutes les lectures passent par une appartenance ACTIVE.</p>
+     */
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
+    /**
+     * Qui peut ecrire ici (C6c G3, migration V6).
+     *
+     * <p>{@code ALL_MEMBERS} par defaut : aucune conversation existante ne change
+     * de comportement.</p>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "send_policy", nullable = false, length = 20)
+    private SendPolicy sendPolicy = SendPolicy.ALL_MEMBERS;
+
     public ConversationEntity() {}
 
     public static ConversationEntity create(ConversationType type, String title, String owner) {
@@ -57,6 +78,24 @@ public class ConversationEntity {
         this.updatedAt = at;
     }
 
+    /** Change qui peut ecrire (C6c G3). */
+    public void sendPolicy(SendPolicy policy) {
+        this.sendPolicy = policy == null ? SendPolicy.ALL_MEMBERS : policy;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Transfere la propriete du groupe (C6c G1 : le createur qui part). */
+    public void transferOwnership(String newOwnerId) {
+        this.ownerId = newOwnerId;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Archive le groupe : plus aucun membre actif. Rejouable. */
+    public void archive() {
+        if (this.archivedAt == null) this.archivedAt = Instant.now();
+        this.updatedAt = Instant.now();
+    }
+
     public void rename(String title) {
         this.title = title;
         this.updatedAt = Instant.now();
@@ -71,4 +110,6 @@ public class ConversationEntity {
     public UUID getLastMessageId() { return lastMessageId; }
     public String getLastMessagePreview() { return lastMessagePreview; }
     public Instant getLastMessageAt() { return lastMessageAt; }
+    public Instant getArchivedAt() { return archivedAt; }
+    public SendPolicy getSendPolicy() { return sendPolicy == null ? SendPolicy.ALL_MEMBERS : sendPolicy; }
 }

@@ -42,6 +42,11 @@ public interface MessageRepository extends JpaRepository<MessageEntity, UUID> {
             + "and (m.sentAt < :before or (:beforeId is not null and m.sentAt = :before and m.id < :beforeId)) "
             + MASKED_SENDER + " order by m.sentAt desc, m.id desc")
     Slice<MessageEntity> findByConversationIdBeforeCursor(@Param("conversationId") UUID conversationId, @Param("before") Instant before, @Param("beforeId") UUID beforeId, Pageable pageable);
+    /** Les messages epingles d'une conversation, du plus recemment epingle au plus ancien (C6c G4). */
+    @Query("select m from MessageEntity m where m.conversationId = :conversationId and m.pinnedAt is not null "
+            + MASKED_SENDER + " order by m.pinnedAt desc")
+    List<MessageEntity> findPinned(@Param("conversationId") UUID conversationId);
+
     /** Un message cache ne doit pas compter comme non lu. */
     @Query("select m.conversationId, count(m) from MessageEntity m, ConversationMemberEntity member "
             + "where member.conversationId = m.conversationId and member.userId = :viewerId "

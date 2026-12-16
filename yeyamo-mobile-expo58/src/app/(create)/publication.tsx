@@ -8,6 +8,7 @@ import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
 import { YeyamoImageFilterEditor } from '@/components/media/YeyamoImageFilterEditor';
+import { AssociatePicker } from '@/components/post/AssociatePicker';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
@@ -30,7 +31,7 @@ import { useCreateDraft, usePublishDraft, useUploadMedia } from '@/features/post
 import { PostPublicationError } from '@/features/post/post.api';
 import { createIdempotencyKey } from '@/services/api/contracts';
 
-import { useCultureContents, useSubmitChallenge } from '@/features/culture/culture.hooks';
+import { useSubmitChallenge } from '@/features/culture/culture.hooks';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
@@ -63,6 +64,8 @@ function failureTitle(phase: NonNullable<Failure>['phase']): string {
   }
 }
 type LinkedTarget = { id: string; type: 'PROVERB' | 'RECIPE'; title: string };
+/** C6c L1. Les types d'association que l'étape « Associer à » propose. */
+type ReferenceSelection = { id: string; type: 'PLACE' | 'EVENT' | 'ARTWORK' | 'ARTISAN' | 'CULTURE_CHALLENGE'; title: string };
 
 function toPublicationMedia(asset: PickedMediaAsset): PublicationMediaDraft {
   return {
@@ -91,15 +94,14 @@ export default function CreatePublicationScreen() {
   const createDraft = useCreateDraft();
   const publishDraft = usePublishDraft();
   const submitChallenge = useSubmitChallenge();
-  const proverbs = useCultureContents({ type: 'PROVERB', size: 20 });
-  const recipes = useCultureContents({ type: 'RECIPE', size: 20 });
   const colors = useThemeStore((state) => state.colors);
   const { pickFromLibrary, captureFromCamera } = useYeyamoMediaPicker();
   const [media, setMedia] = useState<PublicationMediaDraft[]>(() => initial.media_assets ?? restoreMedia(initial.media_urls ?? [], initial.media_type ?? 'image'));
   const [editingAsset, setEditingAsset] = useState<PickedMediaAsset | null>(null);
   const [caption, setCaption] = useState(initial.caption ?? '');
   const [linkedTarget, setLinkedTarget] = useState<LinkedTarget | null>(null);
-  const [culturePickerVisible, setCulturePickerVisible] = useState(false);
+  /** C6c L1. L'élément associé qui n'est pas une cible culturelle. */
+  const [reference, setReference] = useState<ReferenceSelection | null>(null);
   const [uploadedIds, setUploadedIds] = useState<Record<string, string>>(initial.uploaded_media_ids ?? {});
   const [failure, setFailure] = useState<Failure>(null);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -354,6 +356,7 @@ export default function CreatePublicationScreen() {
             caption: trimmedCaption || undefined,
             media_ids: media.map((asset) => resolvedIds[asset.uri]),
             ...(linkedTarget ? { target_type: linkedTarget.type, target_id: linkedTarget.id } : {}),
+            ...(reference ? { reference_type: reference.type, reference_id: reference.id } : {}),
           },
           idempotencyKey: key,
         });
@@ -439,13 +442,28 @@ export default function CreatePublicationScreen() {
 
       <View className="mt-6"><Input label="Légende" value={caption} onChangeText={setCaption} placeholder="Qu’avez-vous envie de partager ?" multiline maxLength={5000} blurOnSubmit={false} returnKeyType="default" helperText="Une publication nécessite un texte ou au moins un média." /></View>
 
-      <View className="mt-5"><TouchableOpacity onPress={() => setCulturePickerVisible((visible) => !visible)} className="flex-row items-center justify-between rounded-xl border px-4 py-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }} accessibilityRole="button" accessibilityLabel="Associer un contenu culturel"><View className="flex-1"><Text className="text-sm font-semibold" style={{ color: colors.text }}>Contenu culturel (facultatif)</Text><Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{linkedTarget ? linkedTarget.title : 'Associer un proverbe ou une recette réelle'}</Text></View><Icon name={culturePickerVisible ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textSecondary} /></TouchableOpacity>{culturePickerVisible ? <View className="mt-2 rounded-xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.elevated }}><CultureOptions title="Proverbes" items={proverbs.data?.content ?? []} type="PROVERB" selected={linkedTarget?.id} onSelect={(target) => { setLinkedTarget(target); setCulturePickerVisible(false); }} />
-{/* C6b E1. Un ESPACE separait ces deux elements sur la meme ligne. JSX ne
-    supprime un blanc que s'il contient un retour a la ligne : celui-ci
-    restait un enfant texte " " dans une <View>, et React Native levait
-    « Text strings must be rendered within a <Text> component » des
-    l'ouverture du selecteur culturel. */}
-<CultureOptions title="Recettes" items={recipes.data?.content ?? []} type="RECIPE" selected={linkedTarget?.id} onSelect={(target) => { setLinkedTarget(target); setCulturePickerVisible(false); }} />{proverbs.isLoading || recipes.isLoading ? <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>Chargement des contenus culturels…</Text> : null}{linkedTarget ? <TouchableOpacity onPress={() => setLinkedTarget(null)} className="mt-3 self-start"><Text className="text-sm font-semibold" style={{ color: colors.primary }}>Retirer l’association</Text></TouchableOpacity> : null}</View> : null}</View>
+      {/* C6c L1. L'étape « Associer à », qui remplace le sélecteur culturel :
+          elle propose les mêmes proverbes et recettes, et y ajoute les types que
+          le produit sait ouvrir — lieu, événement, œuvre, artisan, défi. Un
+          proverbe et une recette restent envoyés comme CIBLE culturelle
+          (`target_type`/`target_id`), les autres comme RÉFÉRENCE. */}
+      <AssociatePicker
+        selection={linkedTarget
+          ? { kind: linkedTarget.type, id: linkedTarget.id, title: linkedTarget.title }
+          : reference
+          ? { kind: reference.type, id: reference.id, title: reference.title }
+          : null}
+        onChange={(selection) => {
+          if (!selection) { setLinkedTarget(null); setReference(null); return; }
+          if (selection.kind === 'PROVERB' || selection.kind === 'RECIPE') {
+            setLinkedTarget({ id: selection.id, type: selection.kind, title: selection.title });
+            setReference(null);
+            return;
+          }
+          setReference({ id: selection.id, type: selection.kind as ReferenceSelection['type'], title: selection.title });
+          setLinkedTarget(null);
+        }}
+      />
     </View>
     {editingAsset ? <YeyamoImageFilterEditor asset={editingAsset} onCancel={() => setEditingAsset(null)} onConfirm={(filtered) => { addAssets([filtered]); setEditingAsset(null); }} /> : null}
   </YeyamoFormScreen>;
@@ -485,8 +503,3 @@ function MediaTile({ asset, progress, phase, sent, onRemove }: {
   </View>{sent ? null : <TouchableOpacity onPress={onRemove} className="absolute -right-2 -top-2 h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: colors.primary }} accessibilityLabel="Retirer ce média"><Icon name="close" size={16} color="#FFFFFF" /></TouchableOpacity>}</View>;
 }
 
-function CultureOptions({ title, items, type, selected, onSelect }: { title: string; items: { id: string; slug: string }[]; type: LinkedTarget['type']; selected?: string; onSelect: (target: LinkedTarget) => void }) {
-  const colors = useThemeStore((state) => state.colors);
-  if (!items.length) return null;
-  return <View className="mt-3"><Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>{title.toUpperCase()}</Text>{items.map((item) => <TouchableOpacity key={item.id} onPress={() => onSelect({ id: item.id, type, title: item.slug })} className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: selected === item.id ? colors.primary : colors.surface }}><Text numberOfLines={1} style={{ color: selected === item.id ? '#FFFFFF' : colors.text }}>{item.slug}</Text></TouchableOpacity>)}</View>;
-}

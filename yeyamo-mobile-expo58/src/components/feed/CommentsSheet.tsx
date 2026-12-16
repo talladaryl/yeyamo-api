@@ -228,6 +228,10 @@ function CommentsSheetBody({
       {postId ? (
         <CommentComposer
           postId={postId}
+          // C6c X3. L'auteur a fermé les commentaires : la saisie est remplacée
+          // par une phrase, les commentaires déjà écrits restent lisibles. Le
+          // refus réel vient du serveur (403 COMMENTS_DISABLED).
+          commentsEnabled={post?.comments_enabled !== false}
           isDemo={isDemo}
           viewer={user}
           replyingTo={replyingTo}
@@ -239,7 +243,7 @@ function CommentsSheetBody({
         />
       ) : null}
     </BottomSheetFooter>
-  ), [handleSubmitted, insets.bottom, isDemo, keyboardHeight, postId, replyingTo, user]);
+  ), [handleSubmitted, insets.bottom, isDemo, keyboardHeight, post?.comments_enabled, postId, replyingTo, user]);
 
   // The footer is absolutely positioned and lifted with the keyboard, so the
   // list reserves both heights to keep the last comment reachable.
@@ -323,6 +327,7 @@ function CommentsSheetBody({
 
 function CommentComposer({
   postId,
+  commentsEnabled = true,
   isDemo,
   viewer,
   replyingTo,
@@ -333,6 +338,8 @@ function CommentComposer({
   onSubmitted,
 }: {
   postId: string;
+  /** Faux quand l'auteur a fermé les commentaires (C6c X3). */
+  commentsEnabled?: boolean;
   isDemo: boolean;
   viewer: ReturnType<typeof useAuth>['user'];
   replyingTo: Comment | null;
@@ -395,6 +402,23 @@ function CommentComposer({
   };
 
   const canSend = text.trim().length > 0 && !isSubmitting;
+
+  if (!commentsEnabled) {
+    return (
+      <Animated.View style={lift}>
+        <View
+          className="border-t px-3 py-4"
+          style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.borderSoft, paddingBottom: Math.max(bottomSafeInset, 12) }}
+        >
+          <View className="min-h-12 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
+            <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
+              Les commentaires sont désactivés
+            </Text>
+          </View>
+        </View>
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View style={lift}>

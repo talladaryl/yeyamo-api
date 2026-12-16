@@ -46,6 +46,21 @@ public class MessageEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** Epingle dans la conversation depuis cet instant, ou jamais (C6c G4). */
+    @Column(name = "pinned_at")
+    private Instant pinnedAt;
+
+    @Column(name = "pinned_by", length = 120)
+    private String pinnedBy;
+
+    /**
+     * Le message d'origine d'un transfert (C6c G4), pour la mention
+     * « Transfere ». Sans cle etrangere : la source peut etre supprimee sans que
+     * la lecture du transfert echoue.
+     */
+    @Column(name = "forwarded_from_message_id")
+    private UUID forwardedFromMessageId;
+
     public MessageEntity() {}
 
     public static MessageEntity create(UUID conversation, String sender, String client, MessageType type, String body, List<UUID> attachments, UUID reply) {
@@ -75,6 +90,19 @@ public class MessageEntity {
         this.deletedAt = Instant.now();
     }
 
+    /** Epingle dans la conversation (C6c G4, migration V6). */
+    public void pin(String by) {
+        if (this.pinnedAt == null) {
+            this.pinnedAt = Instant.now();
+            this.pinnedBy = by;
+        }
+    }
+
+    public void unpin() {
+        this.pinnedAt = null;
+        this.pinnedBy = null;
+    }
+
     public UUID getId() { return id; }
     public UUID getMessageId() { return id; }
     public UUID getConversationId() { return conversationId; }
@@ -87,4 +115,8 @@ public class MessageEntity {
     public Instant getSentAt() { return sentAt; }
     public Instant getEditedAt() { return editedAt; }
     public Instant getDeletedAt() { return deletedAt; }
+    public Instant getPinnedAt() { return pinnedAt; }
+    public String getPinnedBy() { return pinnedBy; }
+    public UUID getForwardedFromMessageId() { return forwardedFromMessageId; }
+    public void forwardedFrom(UUID messageId) { this.forwardedFromMessageId = messageId; }
 }

@@ -220,8 +220,11 @@ class OutingGroupBackfillTest {
         List<MemberView> members = memberCount >= 2
                 ? List.of(member(OWNER, MemberRole.OWNER), member(PARTICIPANT, MemberRole.MEMBER))
                 : List.of(member(OWNER, MemberRole.OWNER));
+        // C6c G3 : sendPolicy et archivedAt sont deux AJOUTS de la reponse. Un
+        // groupe de sortie est ouvert a tous et actif.
         return new ConversationView(groupId, ConversationType.GROUP, "Sortie", OWNER,
-                Instant.now(), Instant.now(), null, null, null, members, memberCount);
+                Instant.now(), Instant.now(), null, null, null, members, memberCount,
+                com.yeyamo_mobile.api.messaging_service.domain.SendPolicy.ALL_MEMBERS, null);
     }
 
     private MemberView member(String userId, MemberRole role) {

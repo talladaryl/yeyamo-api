@@ -65,6 +65,14 @@ const PublicationGridItem = memo(function PublicationGridItem({ publication, ite
           accessibilityLabel="Aperçu de la publication"
         />
       )}
+      {/* C6c P3. L'épingle, en haut à GAUCHE : le coin droit porte déjà le
+          marqueur vidéo et celui du carrousel. Même pastille plate que ces
+          deux-là, rayon 12, aucun dégradé. */}
+      {publication.pinned ? (
+        <View className="absolute left-2 top-2 rounded-xl p-1" style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }} accessibilityLabel="Publication épinglée">
+          <Icon library="feather" name="paperclip" size={16} color="#FFFFFF" />
+        </View>
+      ) : null}
       {publication.type === 'video' ? <View className="absolute right-2 top-2"><Ionicons name="play-circle" size={21} color="#FFFFFF" /></View> : null}
       {/* Several media: the tile still shows the first one, with a marker.
           Feather's "layers" is the glyph Lucide's <Layers /> is derived from,

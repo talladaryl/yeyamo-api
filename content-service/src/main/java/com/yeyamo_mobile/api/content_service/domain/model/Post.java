@@ -8,6 +8,14 @@ public class Post{
  private Instant createdAt;private Instant updatedAt;private Instant publishedAt;private Instant archivedAt;private Instant deletedAt;private Instant editedAt;private long version;
  /** Epinglee sur le profil de son auteur depuis cet instant, ou jamais (C6c P3). */
  private Instant pinnedAt;
+ /**
+  * Le titre de l'element associe, copie a l'ecriture (C6c L2).
+  *
+  * <p>Nul quand la publication n'a pas d'association, ou quand elle date
+  * d'avant la migration V16. Fige : un renommage ulterieur de l'element ne
+  * reecrit pas ce que la publication annoncait.</p>
+  */
+ private String referenceTitle;
  /** Les commentaires sont ouverts, sauf si l'auteur les a fermes (C6c X3). */
  private boolean commentsEnabled=true;
  public static Post draft(String authorId,String caption,PostVisibility visibility,UUID catalogAssetId,Collection<UUID> mediaIds,Collection<String> hashtags){
@@ -102,5 +110,8 @@ public class Post{
  public Instant getEditedAt(){return editedAt;}public void setEditedAt(Instant v){editedAt=v;}
  public long getVersion(){return version;}public void setVersion(long v){version=v;}
  public Instant getPinnedAt(){return pinnedAt;}public void setPinnedAt(Instant v){pinnedAt=v;}
+ public String getReferenceTitle(){return referenceTitle;}
+ /** Tronque a la longueur de la colonne : un titre trop long ne doit pas faire echouer l'ecriture. */
+ public void setReferenceTitle(String v){String t=trim(v);referenceTitle=t==null||t.length()<=200?t:t.substring(0,200);}
  public boolean isCommentsEnabled(){return commentsEnabled;}public void setCommentsEnabled(boolean v){commentsEnabled=v;}
 }

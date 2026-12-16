@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { MOCK_FEED_POSTS } from '@/features/mock/mockData';
 import { feedApi } from '../feed/feed.api';
-import { postApi } from './post.api';
+import { postApi, type OwnPostState } from './post.api';
 import type { CreatePostPayload } from './types';
 import { FEED_QUERY_KEY, removeFeedPost } from '../feed/useFeed';
 import type { EntityId } from '@/types/api.types';
@@ -89,6 +89,100 @@ export function useUploadMedia() {
   });
 }
 
+/**
+ * La publication qu'une story remet en avant, si elle est encore lisible
+ * (C6c P4).
+ *
+ * <p>`retry: false` : un 404 est une réponse, pas une panne. La visionneuse
+ * n'affiche « Voir la publication » que lorsque cette lecture a réussi, donc une
+ * publication supprimée ou archivée laisse la story visible sans étiquette.</p>
+ */
+export function useSharedPost(postId: EntityId | null | undefined) {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  return useQuery({
+    queryKey: ['shared-post', String(postId ?? '')],
+    queryFn: () => postApi.publicPost(postId!),
+    enabled: !isDemo && Boolean(postId) && String(postId).length > 0,
+    staleTime: 1000 * 60,
+    retry: false,
+  });
+}
+
+/** Clé de cache de l'état d'une de ses publications (C6c P1). */
+export function ownPostStateKey(postId: EntityId | null | undefined) {
+  return ['own-post-state', String(postId ?? '')] as const;
+}
+
+/**
+ * L'état exact d'une de ses propres publications (C6c P1).
+ *
+ * <p>Lu seulement quand le menu « ⋯ » s'ouvre : la carte du fil ne porte ni
+ * l'épingle ni l'état des commentaires, feed-service servant sa propre
+ * projection. Tant que la réponse n'est pas là, les deux options concernées
+ * restent inactives plutôt que de montrer un libellé deviné.</p>
+ */
+export function useOwnPostState(postId: EntityId | null) {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  return useQuery({
+    queryKey: ownPostStateKey(postId),
+    queryFn: () => postApi.myPost(postId!),
+    enabled: !isDemo && Boolean(postId) && String(postId).length > 0,
+    staleTime: 1000 * 30,
+    retry: false,
+  });
+}
+
+/**
+ * Les actions de l'auteur sur sa publication (C6c P1, P3, P4 et X3).
+ *
+ * <p>Toutes les règles sont au serveur : la limite de trois épingles, la
+ * propriété, l'état des commentaires. Ces mutations ne font que l'appeler et
+ * rafraîchir ce que l'écran montre.</p>
+ */
+export function useOwnPostActions() {
+  const queryClient = useQueryClient();
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+
+  /** Réécrit l'état connu et réinvalide ce qui l'affiche. */
+  const settle = (state: OwnPostState) => {
+    queryClient.setQueryData(ownPostStateKey(state.id), state);
+    void queryClient.invalidateQueries({ queryKey: ['post'] });
+    void queryClient.invalidateQueries({ queryKey: ['profile'] });
+  };
+
+  const pin = useMutation({
+    mutationFn: ({ postId, pinned }: { postId: EntityId; pinned: boolean }) =>
+      isDemo
+        ? Promise.resolve({ id: String(postId), status: 'PUBLISHED', pinned, mediaIds: [], caption: null } satisfies OwnPostState)
+        : (pinned ? postApi.pin(postId) : postApi.unpin(postId)),
+    onSuccess: settle,
+  });
+
+  const setComments = useMutation({
+    mutationFn: ({ postId, enabled }: { postId: EntityId; enabled: boolean }) =>
+      isDemo
+        ? Promise.resolve({ id: String(postId), status: 'PUBLISHED', commentsEnabled: enabled, mediaIds: [], caption: null } satisfies OwnPostState)
+        : postApi.setCommentsEnabled(postId, enabled),
+    onSuccess: settle,
+  });
+
+  const archive = useMutation({
+    mutationFn: ({ postId, archived }: { postId: EntityId; archived: boolean }) =>
+      isDemo
+        ? Promise.resolve({ id: String(postId), status: archived ? 'ARCHIVED' : 'PUBLISHED', mediaIds: [], caption: null } satisfies OwnPostState)
+        : (archived ? postApi.archive(postId) : postApi.unarchive(postId)),
+    onSuccess: (state, variables) => {
+      settle(state);
+      // Archiver retire la carte du fil tout de suite ; désarchiver la laisse
+      // revenir par la projection, donc on recharge le fil.
+      if (variables.archived) removeFeedPost(queryClient, variables.postId);
+      else void queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY });
+    },
+  });
+
+  return { pin, setComments, archive };
+}
+
 export function useDeletePost() {
   const queryClient = useQueryClient();
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
@@ -101,6 +195,14 @@ export function useDeletePost() {
     // (contrat X1).
     onSuccess: (_result, postId) => {
       removeFeedPost(queryClient, postId);
+      /*
+       * C6c P2. La grille du profil lisait encore la publication supprimée : le
+       * retrait ciblé ne couvrait que le cache du fil. Les deux caches du profil
+       * — ses publications et celles vues depuis un profil public — sont donc
+       * réinvalidés, et la page de détail avec eux.
+       */
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      void queryClient.invalidateQueries({ queryKey: ['post'] });
     },
   });
 }

@@ -38,7 +38,8 @@ class OutingGroupConsumerTest {
     void createsExactlyOneOwnerGroupForARepeatedPublicOutingEvent() throws Exception {
         UUID outingId = UUID.randomUUID();
         UUID groupId = UUID.randomUUID();
-        var group = new ConversationView(groupId, ConversationType.GROUP, "Sortie", "owner-1", Instant.now(), Instant.now(), null, null, null, List.of(), 1);
+        var group = new ConversationView(groupId, ConversationType.GROUP, "Sortie", "owner-1", Instant.now(), Instant.now(), null, null, null, List.of(), 1,
+            com.yeyamo_mobile.api.messaging_service.domain.SendPolicy.ALL_MEMBERS, null);
         OutingGroupLinkEntity existing = OutingGroupLinkEntity.create(outingId, groupId, "owner-1");
         when(links.findById(outingId)).thenReturn(Optional.empty(), Optional.of(existing));
         when(conversations.create(eq("owner-1"), any(), eq("corr-1"))).thenReturn(group);

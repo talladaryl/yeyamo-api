@@ -1,5 +1,17 @@
 import type { EntityId, UserSummary } from '@/types/api.types';
 
+/**
+ * Un compte bloqué dans un groupe (C6c G2).
+ *
+ * <p>Sans rapport avec le blocage entre comptes de user-service : celui-ci ne
+ * vaut que pour cette conversation.</p>
+ */
+export interface BlockedGroupMember {
+  auth_user_id: string;
+  blocked_at: string;
+  user: UserSummary;
+}
+
 export interface Conversation {
   id: EntityId;
   type: 'user' | 'partner' | 'group';
@@ -16,6 +28,8 @@ export interface Conversation {
   owner_id?: string;
   /** Role per auth id, in the order the server returned members. */
   member_roles?: Record<string, 'OWNER' | 'ADMIN' | 'MEMBER'>;
+  /** Qui peut écrire ici (C6c G3). Absent vaut « tous les membres ». */
+  send_policy?: 'ALL_MEMBERS' | 'ADMINS_ONLY';
   /**
    * Every active member including the viewer, in the server's order
    * (OWNER first, then by arrival). `participants` excludes the viewer and is
@@ -30,6 +44,14 @@ export interface ChatMessage {
   sender: UserSummary;
   body: string;
   message_type: 'text' | 'system' | 'event';
+  /** Épinglé dans la conversation depuis cet instant, ou jamais (C6c G4). */
+  pinned_at?: string | null;
+  /** Non nul quand ce message est le transfert d'un autre : mention « Transféré ». */
+  forwarded_from_message_id?: string | null;
+  /** Non nul quand l'auteur a corrigé son texte : mention « modifié ». */
+  edited_at?: string | null;
+  /** Vrai quand le message a été supprimé pour tous. */
+  deleted?: boolean;
   type: 'text' | 'image' | 'video' | 'file';
   media_url: string | null;
   attachments: Attachment[];

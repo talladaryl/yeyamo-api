@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.util.List;
 
@@ -80,6 +81,53 @@ class PostControllerRequestBindingTests {
 
     assertEquals(200, response.getStatus(), response.getContentAsString());
     verify(service).myPosts("author-1", 10);
+  }
+
+  /**
+   * C6c L2. Un type d'association inconnu doit repondre 400 avec un code, et non
+   * le seul {@code "title": "Bad Request"} du corps RFC 7807 par defaut.
+   */
+  @Test
+  void anUnknownReferenceTypeAnswersFourHundredWithACode() throws Exception {
+    MockHttpServletResponse response = mvc.perform(post("/api/v1/posts")
+            .principal(AUTHOR)
+            .contentType("application/json")
+            .content("{\"caption\":\"Bonjour\",\"referenceType\":\"BANANE\",\"referenceId\":\"42\"}"))
+        .andReturn().getResponse();
+
+    String body = response.getContentAsString();
+    assertEquals(400, response.getStatus(), body);
+    assertTrue(body.contains("\"code\":\"INVALID_REQUEST_BODY\""), body);
+    assertFalse(body.contains("Bad Request"), body);
+    // Ni la valeur refusee, ni la legende : un corps de publication porte du texte
+    // ecrit par la personne.
+    assertFalse(body.contains("BANANE"), body);
+    assertFalse(body.contains("Bonjour"), body);
+  }
+
+  /** Les types connus, eux, passent la liaison : la liste de L1 vient de la. */
+  @Test
+  void everySupportedReferenceTypeBinds() throws Exception {
+    // Le service est une doublure : il doit rendre une publication, sinon c'est
+    // la SERIALISATION qui echoue et non la liaison, qui est l'objet du test.
+    com.yeyamo_mobile.api.content_service.domain.model.Post draft =
+        com.yeyamo_mobile.api.content_service.domain.model.Post.draft("author-1", "Bonjour",
+            com.yeyamo_mobile.api.content_service.domain.model.PostVisibility.PUBLIC, null, List.of(), java.util.Set.of());
+    when(service.createDraft(org.mockito.ArgumentMatchers.anyString(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any())).thenReturn(draft);
+
+    for (String type : List.of("PLACE", "EVENT", "ARTWORK", "CULTURE_CONTENT",
+        "LANGUAGE_LESSON", "CULTURE_CHALLENGE", "ARTISAN", "NONE")) {
+      MockHttpServletResponse response = mvc.perform(post("/api/v1/posts")
+              .principal(AUTHOR)
+              .contentType("application/json")
+              .content("{\"referenceType\":\"" + type + "\"}"))
+          .andReturn().getResponse();
+      // Le service est une doublure : seule la LIAISON est verifiee ici, donc
+      // tout sauf 400 prouve que le type est reconnu.
+      assertEquals(201, response.getStatus(), type + " -> " + response.getContentAsString());
+    }
   }
 
   @Test

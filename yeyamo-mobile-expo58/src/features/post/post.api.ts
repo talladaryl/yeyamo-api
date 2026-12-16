@@ -1,4 +1,4 @@
-import { apiPost, apiDelete } from '@/services/api/client';
+import { apiPost, apiDelete, apiGet, apiPatch, apiPut } from '@/services/api/client';
 import { absoluteApiUrl } from '@/services/api/contracts';
 import type { EntityId } from '@/types/api.types';
 import type { CreatePostPayload, UploadedMedia } from './types';
@@ -13,6 +13,23 @@ interface BackendMedia {
 
 interface BackendPost {
   id: string;
+}
+
+/**
+ * Ce que content-service dit d'une publication dont on est l'auteur (C6c P1).
+ *
+ * <p>Seuls les champs dont le menu « ⋯ » a besoin sont déclarés. Les deux
+ * booléens sont des AJOUTS de la phase 1 : sur un serveur plus ancien ils
+ * arrivent `undefined`, et l'appelant doit le traiter comme « inconnu ».</p>
+ */
+export interface OwnPostState {
+  id: string;
+  status: string;
+  pinned?: boolean;
+  commentsEnabled?: boolean;
+  mediaIds: string[];
+  caption: string | null;
+  editedAt?: string | null;
 }
 
 /** Combien de temps le client attend la création puis la publication d'un brouillon. */
@@ -59,6 +76,10 @@ export const postApi = {
         mediaIds: payload.media_ids,
         hashtags: [],
         ...(payload.target_type && payload.target_id ? { targetType: payload.target_type, targetId: payload.target_id } : {}),
+        // C6c L1. L'association canonique, quand ce n'est pas une cible culturelle.
+        ...(payload.reference_type && payload.reference_id
+          ? { referenceType: payload.reference_type, referenceId: payload.reference_id }
+          : {}),
       }, {
         headers: { 'Idempotency-Key': idempotencyKey },
         timeout: POST_REQUEST_TIMEOUT_MS,
@@ -107,4 +128,42 @@ export const postApi = {
 
   deletePost: (postId: EntityId) =>
     apiDelete<void>(`/posts/${postId}`),
+
+  /**
+   * Une publication publique, par son identifiant (C6c P4).
+   *
+   * <p>Sert à savoir si la publication partagée par une story est encore
+   * lisible : supprimée, archivée ou privée, le serveur répond 404 et la story
+   * reste visible, simplement sans étiquette.</p>
+   */
+  publicPost: (postId: EntityId) => apiGet<OwnPostState>(`/posts/${postId}`),
+
+  /**
+   * L'état exact d'une de ses propres publications (C6c P1).
+   *
+   * <p>`/posts/me/{id}` et non `/posts/{id}` : la route privée répond aussi pour
+   * une publication archivée, que la route publique cache.</p>
+   */
+  myPost: (postId: EntityId) => apiGet<OwnPostState>(`/posts/me/${postId}`),
+
+  /** Ses propres publications, archives comprises (C6c X3). */
+  myPosts: (limit = 50) => apiGet<OwnPostState[]>(`/posts/me?limit=${limit}`),
+
+  /**
+   * Épingle la publication sur son profil (C6c P3).
+   *
+   * <p>Le serveur refuse la quatrième avec 409 `PIN_LIMIT_REACHED` : la limite
+   * est la sienne, l'interface ne fait que montrer son refus.</p>
+   */
+  pin: (postId: EntityId) => apiPut<OwnPostState>(`/posts/${postId}/pin`),
+
+  unpin: (postId: EntityId) => apiDelete<OwnPostState>(`/posts/${postId}/pin`),
+
+  /** Ouvre ou ferme les commentaires. État demandé, jamais bascule (C6c X3). */
+  setCommentsEnabled: (postId: EntityId, enabled: boolean) =>
+    apiPatch<OwnPostState>(`/posts/${postId}/comments`, { enabled }),
+
+  archive: (postId: EntityId) => apiPost<OwnPostState>(`/posts/${postId}/archive`),
+
+  unarchive: (postId: EntityId) => apiPost<OwnPostState>(`/posts/${postId}/unarchive`),
 };

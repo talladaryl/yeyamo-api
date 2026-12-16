@@ -9,8 +9,19 @@ function profileKey(mode: 'demo' | 'backend', viewerId: string | number | null |
   return ['profile', mode, String(viewerId ?? 'anonymous'), resource] as const;
 }
 
+/** Vrai pour une publication rangée dans les archives (C6c X3). */
+export function isArchivedPublication(publication: { status?: string | null }): boolean {
+  return publication.status === 'ARCHIVED';
+}
+
 /**
- * Hook pour récupérer les publications de l'utilisateur
+ * Les publications du profil : tout sauf les archives (C6c X3).
+ *
+ * <p>`GET /posts/me` rend aussi les publications archivées — c'est voulu, leur
+ * auteur doit pouvoir les retrouver. La grille du profil, elle, ne doit pas les
+ * montrer : une publication archivée a quitté le profil public et le fil. Elles
+ * sont donc écartées ici, et `useUserArchivedPublications` les sert à l'écran
+ * « Archives », à partir de la MÊME requête — une seule lecture réseau.</p>
  */
 export function useUserPublications() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
@@ -19,8 +30,22 @@ export function useUserPublications() {
     queryKey: profileKey(isDemo ? 'demo' : 'backend', userId, 'posts'),
     queryFn: () =>
       isDemo ? Promise.resolve(MOCK_USER_PUBLICATIONS) : profileApi.getUserPublications(),
+    select: (publications) => publications.filter((publication) => !isArchivedPublication(publication)),
     staleTime: 1000 * 60 * 5,
     placeholderData: isDemo ? MOCK_USER_PUBLICATIONS : undefined,
+  });
+}
+
+/** Les archives de son propre profil (C6c X3), depuis la même requête. */
+export function useUserArchivedPublications() {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  const userId = useAuthStore((state) => state.user?.id);
+  return useQuery({
+    queryKey: profileKey(isDemo ? 'demo' : 'backend', userId, 'posts'),
+    queryFn: () =>
+      isDemo ? Promise.resolve(MOCK_USER_PUBLICATIONS) : profileApi.getUserPublications(),
+    select: (publications) => publications.filter(isArchivedPublication),
+    staleTime: 1000 * 60 * 5,
   });
 }
 

@@ -26,6 +26,10 @@ import { feedApi } from '@/features/feed/feed.api';
 import { feedService } from '@/features/feed/feed.service';
 import { postShareUrl } from '@/features/feed/feed.share';
 import { isSponsoredFeedItem, type FeedItem, type FeedPost } from '@/features/feed/types';
+import { ownPostActions } from '@/features/post/own-post-actions';
+import { useOwnPostActions, useOwnPostState } from '@/features/post/usePost';
+import { useCreateStory } from '@/features/story/useStory';
+import { randomUuid } from '@/utils/id';
 import { useCurrentViewerContentIdentity, useFollowActions } from '@/features/social/useSocial';
 import { traceFeedRuntime, traceInteractionRuntime, traceMessageRuntime, traceSocialRuntime } from '@/features/social/social.runtime-trace';
 import { resolveFeedAuthorNavigation } from '@/features/feed/feed.identity';
@@ -95,6 +99,16 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const captionSheetRef = useRef<CaptionEditSheetHandle>(null);
   const confirmDeleteSheetRef = useRef<ConfirmDeleteSheetHandle>(null);
   const [ephemeralMessage, setEphemeralMessage] = useState<string | null>(null);
+  /**
+   * La publication dont le menu « ⋯ » est ouvert (C6c P1).
+   *
+   * <p>Sert à lire son état réel — épinglée, commentaires ouverts — que la carte
+   * du fil ne porte pas. La lecture n'a lieu que pendant l'ouverture du menu.</p>
+   */
+  const [menuPostId, setMenuPostId] = useState<string | null>(null);
+  const ownPostState = useOwnPostState(menuPostId);
+  const { pin: pinPost, setComments: setPostComments, archive: archivePost } = useOwnPostActions();
+  const { mutateAsync: createStory } = useCreateStory();
   const { mutate: toggleLike } = useLikePost();
   const { follow, unfollow } = useFollowActions();
   const { data: conversations = [] } = useConversations();
@@ -398,7 +412,9 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
 
   const handleLongPress = useCallback((postId: string) => {
     const post = findPost(postId);
-    if (post) actionsSheetRef.current?.present(post);
+    if (!post) return;
+    setMenuPostId(postId);
+    actionsSheetRef.current?.present(post);
   }, [findPost]);
 
   const handleChangePlaybackRate = useCallback((postId: string, rate: number) => {
@@ -484,22 +500,94 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     setEphemeralMessage('Légende modifiée.');
   }, [queryClient]);
 
+  /** Épingle ou désépingle, selon l'état lu par le serveur (C6c P3). */
+  const handleTogglePin = useCallback((postId: string) => {
+    const pinned = ownPostState.data?.pinned === true;
+    actionsSheetRef.current?.dismiss();
+    pinPost.mutate({ postId, pinned: !pinned }, {
+      onSuccess: () => setEphemeralMessage(pinned ? 'Publication désépinglée.' : 'Publication épinglée sur votre profil.'),
+      // Le serveur refuse la quatrième avec 409 PIN_LIMIT_REACHED et sa propre
+      // phrase : l'interface la montre telle quelle.
+      onError: (error: unknown) => setEphemeralMessage(getUserMessage(error)),
+    });
+  }, [ownPostState.data?.pinned, pinPost]);
+
+  /** Ouvre ou ferme les commentaires (C6c X3). */
+  const handleToggleComments = useCallback((postId: string) => {
+    const enabled = ownPostState.data?.commentsEnabled !== false;
+    actionsSheetRef.current?.dismiss();
+    setPostComments.mutate({ postId, enabled: !enabled }, {
+      onSuccess: () => setEphemeralMessage(enabled ? 'Commentaires désactivés.' : 'Commentaires activés.'),
+      onError: (error: unknown) => setEphemeralMessage(getUserMessage(error)),
+    });
+  }, [ownPostState.data?.commentsEnabled, setPostComments]);
+
+  /**
+   * Partage la publication en story (C6c P4).
+   *
+   * <p>Le PREMIER média, par son identifiant : aucun fichier n'est renvoyé, la
+   * story porte le même `mediaId`. Le serveur vérifie que ce média appartient
+   * bien à la publication.</p>
+   */
+  const handleShareToStory = useCallback((postId: string) => {
+    const post = findPost(postId);
+    const mediaId = post?.media?.[0]?.id;
+    actionsSheetRef.current?.dismiss();
+    if (!mediaId) return;
+    void createStory({
+      mediaId,
+      durationSeconds: 15,
+      sharedPostId: postId,
+      idempotencyKey: randomUuid(),
+    })
+      .then(() => setEphemeralMessage('Partagée en story.'))
+      .catch((error: unknown) => setEphemeralMessage(getUserMessage(error)));
+  }, [createStory, findPost]);
+
+  /** Archive la publication : elle quitte le profil public et le fil (C6c X3). */
+  const handleArchive = useCallback((postId: string) => {
+    const archived = ownPostState.data?.status === 'ARCHIVED';
+    actionsSheetRef.current?.dismiss();
+    archivePost.mutate({ postId, archived: !archived }, {
+      onSuccess: () => setEphemeralMessage(archived ? 'Publication désarchivée.' : 'Publication archivée.'),
+      onError: (error: unknown) => setEphemeralMessage(getUserMessage(error)),
+    });
+  }, [archivePost, ownPostState.data?.status]);
+
   /**
    * Les actions propres a une publication.
    *
    * <p>Demandees par le menu au moment de l'ouverture : les actions de
    * l'auteur ne doivent apparaitre que sur ses publications, et « Interesse »
    * change de libelle selon l'avis deja donne.</p>
+   *
+   * <p>C6c P1. Sur ses propres publications, les six options et leur ordre
+   * viennent de `ownPostActions`, partagé avec la page de détail : un seul
+   * endroit décide de ce menu.</p>
    */
   const extraActionsFor = useCallback((post: FeedPost): PostAction[] => {
     const isOwnPost = resolveFeedAuthorNavigation(latest.current.viewer, {
       authUserId: post.author_auth_user_id,
       profileId: post.author_profile_id,
     }).isOwnPost;
-    if (isOwnPost) return [
-      { key: 'edit-caption', label: 'Modifier la légende', icon: 'edit-2', onPress: handleEditCaption },
-      { key: 'delete', label: 'Supprimer', icon: 'trash-2', tone: 'destructive', onPress: handleRequestDelete },
-    ];
+    if (isOwnPost) {
+      const state = String(post.id) === menuPostId ? ownPostState.data : undefined;
+      const press: Record<string, (postId: string) => void> = {
+        pin: handleTogglePin,
+        'edit-caption': handleEditCaption,
+        comments: handleToggleComments,
+        'share-story': handleShareToStory,
+        archive: handleArchive,
+        delete: handleRequestDelete,
+      };
+      return ownPostActions({
+        pinned: state?.pinned,
+        commentsEnabled: state?.commentsEnabled,
+        hasMedia: post.media.length > 0,
+        // Une publication archivée n'est pas servie par le fil.
+        archived: false,
+      }).map((action) => ({ ...action, onPress: press[action.key] }));
+    }
     return [
       {
         key: 'interested',
@@ -509,7 +597,8 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       },
       { key: 'not-interested', label: 'Pas intéressé', icon: 'eye-off', onPress: handleNotInterested },
     ];
-  }, [handleEditCaption, handleInterested, handleNotInterested, handleRequestDelete]);
+  }, [handleArchive, handleEditCaption, handleInterested, handleNotInterested, handleRequestDelete,
+      handleShareToStory, handleToggleComments, handleTogglePin, menuPostId, ownPostState.data]);
 
   const handleSave = useCallback((postId: string) => {
     const post = findPost(postId);

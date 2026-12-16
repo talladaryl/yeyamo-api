@@ -28,6 +28,14 @@ public class StoryEntity {
     private PostReferenceType referenceType = PostReferenceType.NONE;
     @Column(name = "reference_id", length = 100)
     private String referenceId;
+    /**
+     * La publication que cette story remet en avant (C6c P4, migration V15).
+     *
+     * <p>Nulle pour toutes les stories existantes. Distincte de
+     * {@code referenceId}, qui designe un lieu, un evenement ou une oeuvre.</p>
+     */
+    @Column(name = "shared_post_id")
+    private UUID sharedPostId;
     @Embedded private GeographicFields geography;
 
     public UUID getId() { return id; }
@@ -60,6 +68,8 @@ public class StoryEntity {
     public void setReferenceType(PostReferenceType referenceType) { this.referenceType = referenceType == null ? PostReferenceType.NONE : referenceType; }
     public String getReferenceId() { return referenceId; }
     public void setReferenceId(String referenceId) { this.referenceId = referenceId; }
+    public UUID getSharedPostId() { return sharedPostId; }
+    public void setSharedPostId(UUID sharedPostId) { this.sharedPostId = sharedPostId; }
     public GeographicFields getGeography() { return geography; }
     public void setGeography(GeographicFields geography) { this.geography = geography; }
 }

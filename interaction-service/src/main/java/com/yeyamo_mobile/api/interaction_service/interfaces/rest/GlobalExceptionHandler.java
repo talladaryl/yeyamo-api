@@ -19,7 +19,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InteractionException.class)
     ResponseEntity<Map<String, Object>> interaction(InteractionException exception) {
-        HttpStatus status = exception.getCode().endsWith("NOT_FOUND")
+        /*
+         * C6c X3. Deux codes nommes, parce que la regle par suffixe ne les classe pas :
+         * COMMENTS_DISABLED est un refus de droit (403), et non une requete mal formee ;
+         * un etat que le serveur n'a pas pu lire est une indisponibilite (503), et non
+         * une faute du client -- le mobile doit pouvoir proposer de reessayer. Les deux
+         * sont nommes un par un, et non par un suffixe : REVIEW_ELIGIBILITY_UNAVAILABLE
+         * repond 400 depuis toujours, et changer son statut modifierait le comportement
+         * d'une fonction que cette phase ne touche pas.
+         */
+        HttpStatus status = "COMMENTS_DISABLED".equals(exception.getCode())
+                ? HttpStatus.FORBIDDEN
+                : "COMMENTS_STATE_UNAVAILABLE".equals(exception.getCode())
+                ? HttpStatus.SERVICE_UNAVAILABLE
+                : exception.getCode().endsWith("NOT_FOUND")
                 ? HttpStatus.NOT_FOUND
                 : exception.getCode().endsWith("FORBIDDEN") ? HttpStatus.FORBIDDEN : HttpStatus.BAD_REQUEST;
         return body(status, exception.getCode(), exception.getMessage());

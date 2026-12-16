@@ -16,6 +16,9 @@ export type ResourceType =
   | 'profile'
   | 'collection'
   | 'culture'
+  | 'proverb'
+  | 'recipe'
+  | 'language_lesson'
   | 'challenge'
   | 'artwork'
   | 'artisan'
@@ -44,6 +47,11 @@ const aliases: Record<string, ResourceType> = {
   collection: 'collection',
   culture: 'culture',
   culture_content: 'culture',
+  // C6c L1/L3. Un proverbe et une recette sont des contenus culturels, mais ils
+  // ont chacun leur propre écran de détail : les y envoyer évite un détour.
+  proverb: 'proverb',
+  recipe: 'recipe',
+  language_lesson: 'language_lesson',
   challenge: 'challenge',
   culture_challenge: 'challenge',
   artwork: 'artwork',
@@ -91,6 +99,9 @@ export function resolveResourceRoute({ type, id, metadata }: ResourceRouteInput)
     story: `/(story)/${encodedId}`,
     collection: `/(collections)/${encodedId}`,
     culture: `/(explore)/culture/${encodedId}`,
+    proverb: `/(explore)/proverbs/${encodedId}`,
+    recipe: `/(explore)/recipes/${encodedId}`,
+    language_lesson: `/(explore)/language-lessons/${encodedId}`,
     challenge: `/(explore)/challenges/${encodedId}`,
     artwork: `/(explore)/artworks/${encodedId}`,
     artisan: `/(explore)/artisans/${encodedId}`,

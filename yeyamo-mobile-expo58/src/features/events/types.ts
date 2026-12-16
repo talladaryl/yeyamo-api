@@ -29,6 +29,14 @@ export interface Event {
   /** `ProposedPlaceStatus` : `PENDING` tant que le lieu signale attend. */
   proposed_place_status?: 'PENDING' | 'MATCHED' | 'VALIDATED' | 'REJECTED' | null;
   organizer?: UserSummary | null;
+  /**
+   * L'identifiant d'AUTHENTIFICATION de l'organisateur (C6c X1).
+   *
+   * <p>`EventResponse.ownerUserId` était reçu mais jamais transmis : la page
+   * d'une sortie ne montrait donc personne. Le nom et la photo se résolvent
+   * ensuite par le même lot d'identités que le fil et les stories.</p>
+   */
+  organizer_auth_user_id?: string | null;
   participants_count: number;
   max_participants?: number;
   /** Derived from the server's capacity and confirmed registrations only. */

@@ -160,7 +160,7 @@ class AuthorFilteringJpaTest {
 
         // La lecture privée ne porte aucun NOT EXISTS : c'est voulu, la
         // personne doit voir que rien n'a été détruit.
-        assertThat(ids(posts.findByAuthorIdAndStatusNotOrderByUpdatedAtDesc(
+        assertThat(ids(posts.findByAuthorPinnedFirst(
                 MASKED_AUTHOR, PostStatus.DELETED, PageRequest.of(0, 50)))).containsExactly(maskedPostId);
     }
 

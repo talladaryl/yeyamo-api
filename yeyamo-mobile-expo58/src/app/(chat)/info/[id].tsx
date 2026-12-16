@@ -6,9 +6,19 @@ import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { ConversationAvatar } from '@/components/chat/ConversationAvatar';
 import { Avatar } from '@/components/ui/Avatar';
-import { useConversations } from '@/features/chat/useChat';
+import {
+  useBlockedGroupMembers,
+  useConversations,
+  useGroupMemberActions,
+  useLeaveConversation,
+  useSetSendPolicy,
+} from '@/features/chat/useChat';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useChatStore } from '@/features/chat/chat.store';
+import { GroupMemberActionsSheet } from '@/components/chat/GroupMemberActionsSheet';
+import { useAuthStore } from '@/features/auth/auth.store';
+import { getUserMessage } from '@/services/api/errors';
+import type { UserSummary } from '@/types/api.types';
 
 type ActionButtonProps = {
   icon: string;
@@ -62,6 +72,32 @@ export default function ChatInfoScreen() {
   const [isMoreOpen, setMoreOpen] = useState(false);
   const preferences = useChatStore((state) => state.preferences[conversationId]);
   const conversation = conversations.find((item) => String(item.id) === conversationId);
+  /*
+   * C6c G1 et G2. « Quitter le groupe » ouvrait une confirmation générique dont
+   * l'action était `undefined` : confirmer ne faisait RIEN. L'endpoint
+   * `POST /messaging/conversations/{id}/leave` existait pourtant depuis le
+   * début, et la passerelle le routait. Les actions sur un membre, elles,
+   * n'existaient nulle part côté mobile.
+   */
+  const viewerAuthUserId = useAuthStore((state) => state.user?.id ?? null);
+  const { mutate: leaveConversation, isPending: leaving } = useLeaveConversation();
+  const { remove, block, unblock } = useGroupMemberActions(conversationId);
+  const { mutate: setSendPolicy, isPending: savingPolicy } = useSetSendPolicy(conversationId);
+  const [memberUnderAction, setMemberUnderAction] = useState<UserSummary | null>(null);
+  /*
+   * Le rôle du porteur, tel que le serveur le donne. L'interface ne fait que le
+   * refléter : chaque action est de toute façon revérifiée côté serveur, qui
+   * répond 403 à une action non autorisée.
+   *
+   * <p>Calculé AVANT le retour anticipé « Conversation introuvable » :
+   * `useBlockedGroupMembers` est un hook, et un hook ne se saute pas.</p>
+   */
+  const viewerRole = viewerAuthUserId == null
+    ? 'MEMBER'
+    : conversation?.member_roles?.[String(viewerAuthUserId)]
+      ?? (String(viewerAuthUserId) === String(conversation?.owner_id) ? 'OWNER' : 'MEMBER');
+  const canAdminister = conversation?.type === 'group' && (viewerRole === 'OWNER' || viewerRole === 'ADMIN');
+  const blockedMembers = useBlockedGroupMembers(conversationId, canAdminister);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -137,6 +173,31 @@ export default function ChatInfoScreen() {
           <SettingRow icon="color-palette-outline" iconColor="#A78BFA" title="Fond d’écran" subtitle="Fonds système Yeyamo" onPress={() => openTool('wallpaper')} />
         </View>
 
+        {/* C6c G3. Qui peut écrire : modifiable par le créateur et les
+            administrateurs, appliqué par le serveur (403 SEND_RESTRICTED), et
+            marqué par un message système dans la conversation. */}
+        {canAdminister ? (
+          <View className="mx-4 mt-5 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+            <SettingRow
+              icon="chatbubble-ellipses-outline"
+              iconColor="#38BDF8"
+              title="Qui peut envoyer des messages"
+              subtitle={savingPolicy
+                ? 'Enregistrement…'
+                : conversation.send_policy === 'ADMINS_ONLY' ? 'Administrateurs uniquement' : 'Tous les membres'}
+              onPress={() => Alert.alert('Qui peut envoyer des messages', undefined, [
+                { text: 'Tous les membres', onPress: () => setSendPolicy('ALL_MEMBERS', {
+                  onError: (error: unknown) => Alert.alert('Modification impossible', getUserMessage(error)),
+                }) },
+                { text: 'Administrateurs uniquement', onPress: () => setSendPolicy('ADMINS_ONLY', {
+                  onError: (error: unknown) => Alert.alert('Modification impossible', getUserMessage(error)),
+                }) },
+                { text: 'Annuler', style: 'cancel' },
+              ])}
+            />
+          </View>
+        ) : null}
+
         {isGroup ? (
           <View className="mx-4 mt-5 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
             <View className="flex-row items-center justify-between px-4 py-4">
@@ -150,10 +211,30 @@ export default function ChatInfoScreen() {
             {(conversation.members?.length ? conversation.members : conversation.participants).map((participant, index) => {
               const role = conversation.member_roles?.[String(participant.id)]
                 ?? (String(participant.id) === String(conversation.owner_id) ? 'OWNER' : 'MEMBER');
+              // C6c G2. Toucher une personne ouvre son profil ; un appui long
+              // ouvre les actions. Un compte supprimé ou sans profil résolu n'est
+              // pas cliquable, plutôt que de mener à « profil introuvable ».
+              const reachable = (participant.account_state ?? 'ACTIVE') === 'ACTIVE'
+                && Boolean(participant.profile_id);
+              const openProfile = () => {
+                if (!reachable) return;
+                router.push(profileHref({ id: participant.profile_id, username: participant.username }));
+              };
               return (
                 <View key={participant.id}>
                   {index ? <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} /> : null}
-                  <View className="flex-row items-center px-4 py-3">
+                  <TouchableOpacity
+                    onPress={openProfile}
+                    onLongPress={() => setMemberUnderAction(participant)}
+                    delayLongPress={300}
+                    activeOpacity={reachable ? 0.7 : 1}
+                    className="min-h-14 flex-row items-center px-4 py-3"
+                    accessibilityRole="button"
+                    accessibilityLabel={reachable
+                      ? `Ouvrir le profil de ${participant.display_name}`
+                      : `${participant.display_name}, profil indisponible`}
+                    accessibilityHint="Appui long pour les actions sur ce membre"
+                  >
                     <Avatar uri={participant.avatar_url} displayName={participant.display_name} size={38} />
                     <View className="ml-3 flex-1">
                       <Text className="text-sm font-semibold" style={{ color: colors.text }}>{participant.display_name}</Text>
@@ -163,10 +244,47 @@ export default function ChatInfoScreen() {
                         <Text className="text-xs font-bold" style={{ color: '#3730A3' }}>Administrateur</Text>
                       </View>
                     ) : null}
-                  </View>
+                  </TouchableOpacity>
                 </View>
               );
             })}
+          </View>
+        ) : null}
+
+        {/* C6c G2. Les comptes bloqués DANS ce groupe, et rien d'autre : ce
+            blocage est indépendant de celui entre comptes de user-service. La
+            section n'apparaît que pour l'administration du groupe, et seulement
+            s'il y a quelqu'un à débloquer. */}
+        {canAdminister && blockedMembers.data?.length ? (
+          <View className="mx-4 mt-5 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+            <View className="flex-row items-center justify-between px-4 py-4">
+              <Text className="text-sm font-bold" style={{ color: colors.text }}>Membres bloqués</Text>
+              <Text className="text-xs" style={{ color: colors.textSecondary }}>{blockedMembers.data.length}</Text>
+            </View>
+            {blockedMembers.data.map((blocked, index) => (
+              <View key={blocked.auth_user_id}>
+                {index ? <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} /> : null}
+                <View className="min-h-14 flex-row items-center px-4 py-3">
+                  <Avatar uri={blocked.user.avatar_url} displayName={blocked.user.display_name} size={38} />
+                  <View className="ml-3 flex-1">
+                    <Text className="text-sm font-semibold" style={{ color: colors.text }}>{blocked.user.display_name}</Text>
+                    <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Ne peut pas revenir dans ce groupe</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => unblock.mutate(blocked.auth_user_id, {
+                      onError: (error: unknown) => Alert.alert('Déblocage impossible', getUserMessage(error)),
+                    })}
+                    disabled={unblock.isPending}
+                    className="min-h-12 justify-center rounded-xl px-3 py-2"
+                    style={{ backgroundColor: colors.elevated, opacity: unblock.isPending ? 0.5 : 1 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Débloquer ${blocked.user.display_name}`}
+                  >
+                    <Text className="text-sm font-semibold" style={{ color: colors.text }}>Débloquer</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
           </View>
         ) : null}
 
@@ -186,12 +304,35 @@ export default function ChatInfoScreen() {
         ) : null}
 
         <View className="mx-4 mt-5 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+          {/* C6c G1. La confirmation nommait l'action « Confirmer » et son
+              gestionnaire était `undefined` : confirmer ne faisait rien. Elle
+              demande maintenant « Quitter le groupe ? », l'action est « Quitter »
+              en rouge, et elle appelle vraiment le serveur. */}
           <SettingRow
-            icon="ban-outline"
+            icon={isGroup ? 'exit-outline' : 'ban-outline'}
             iconColor={colors.primary}
             title={isGroup ? 'Quitter le groupe' : isPartner ? 'Bloquer le partenaire' : 'Bloquer ce contact'}
+            subtitle={isGroup && leaving ? 'Sortie en cours…' : undefined}
             destructive
-            onPress={() => confirmAction('Confirmer cette action', 'Vous pourrez modifier ce choix plus tard dans les paramètres.', 'Confirmer')}
+            onPress={() => {
+              if (!isGroup) {
+                confirmAction('Confirmer cette action', 'Vous pourrez modifier ce choix plus tard dans les paramètres.', 'Confirmer');
+                return;
+              }
+              Alert.alert('Quitter le groupe ?', 'Vous ne recevrez plus ses messages. Un membre pourra vous réinviter.', [
+                { text: 'Annuler', style: 'cancel' },
+                {
+                  text: 'Quitter',
+                  style: 'destructive',
+                  onPress: () => leaveConversation(conversationId, {
+                    // La conversation est retirée de la liste par la mutation :
+                    // le serveur ne la sert plus, l'appartenance n'étant plus active.
+                    onSuccess: () => router.replace('/(tabs)/chats'),
+                    onError: (error: unknown) => Alert.alert('Sortie impossible', getUserMessage(error)),
+                  }),
+                },
+              ]);
+            }}
           />
           <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} />
           <SettingRow
@@ -215,6 +356,53 @@ export default function ChatInfoScreen() {
             )}
           />
         </View>
+
+        <GroupMemberActionsSheet
+          visible={Boolean(memberUnderAction)}
+          memberName={memberUnderAction?.display_name ?? ''}
+          canAdminister={canAdminister}
+          isOwner={String(memberUnderAction?.id ?? '') === String(conversation.owner_id ?? '')}
+          isSelf={String(memberUnderAction?.id ?? '') === String(viewerAuthUserId ?? '')}
+          canOpenProfile={Boolean(memberUnderAction?.profile_id)
+            && (memberUnderAction?.account_state ?? 'ACTIVE') === 'ACTIVE'}
+          busy={remove.isPending || block.isPending}
+          onClose={() => setMemberUnderAction(null)}
+          onOpenProfile={() => {
+            const target = memberUnderAction;
+            setMemberUnderAction(null);
+            if (target?.profile_id) router.push(profileHref({ id: target.profile_id, username: target.username }));
+          }}
+          onRemove={() => {
+            const target = memberUnderAction;
+            if (!target) return;
+            setMemberUnderAction(null);
+            Alert.alert('Retirer du groupe ?', `${target.display_name} ne recevra plus les messages. Vous pourrez le réinviter.`, [
+              { text: 'Annuler', style: 'cancel' },
+              {
+                text: 'Retirer',
+                style: 'destructive',
+                onPress: () => remove.mutate(String(target.id), {
+                  onError: (error: unknown) => Alert.alert('Retrait impossible', getUserMessage(error)),
+                }),
+              },
+            ]);
+          }}
+          onBlock={() => {
+            const target = memberUnderAction;
+            if (!target) return;
+            setMemberUnderAction(null);
+            Alert.alert('Bloquer dans ce groupe ?', `${target.display_name} en sortira et ne pourra plus y revenir, même invité. Ce blocage ne concerne que ce groupe.`, [
+              { text: 'Annuler', style: 'cancel' },
+              {
+                text: 'Bloquer',
+                style: 'destructive',
+                onPress: () => block.mutate(String(target.id), {
+                  onError: (error: unknown) => Alert.alert('Blocage impossible', getUserMessage(error)),
+                }),
+              },
+            ]);
+          }}
+        />
 
         <Modal visible={isMoreOpen} transparent animationType="fade" onRequestClose={() => setMoreOpen(false)}>
           <Pressable className="flex-1 justify-end bg-black/45" onPress={() => setMoreOpen(false)}>

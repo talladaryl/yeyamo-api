@@ -114,6 +114,11 @@ interface BackendPost {
   linkedContent?: { type: 'PROVERB' | 'RECIPE'; id: string; title: string | null } | null;
   referenceType?: string | null;
   referenceId?: string | null;
+  /** C6c P3, X3 et L2 : ajouts de champs de content-service, jamais obligatoires. */
+  referenceTitle?: string | null;
+  pinned?: boolean;
+  commentsEnabled?: boolean;
+  status?: string | null;
 }
 
 interface InteractionSummary {
@@ -345,6 +350,13 @@ export const feedApi = {
       referenceId: post.referenceId ?? null,
     }, identityByAuthUserId.get(post.authorId), summary);
     feedPost.comments = comments.map((comment) => mapComment(comment, identityByAuthUserId.get(comment.authorId)));
+    // C6c P3 et X3. `GET /posts/{id}` porte l'état exact : l'écran de détail
+    // n'a donc rien à deviner. Les cartes du fil, servies par feed-service,
+    // laissent ces champs indéfinis — « pas encore lu », pas « faux ».
+    feedPost.reference_title = post.referenceTitle ?? null;
+    feedPost.pinned = post.pinned;
+    feedPost.comments_enabled = post.commentsEnabled;
+    feedPost.status = post.status ?? null;
     return { data: feedPost };
   },
 

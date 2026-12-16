@@ -90,6 +90,7 @@ function mapEvent(event: BackendEvent): Event {
     latitude: event.locationLatitude ?? null,
     longitude: event.locationLongitude ?? null,
     organizer_type: event.organizerType,
+    organizer_auth_user_id: event.ownerUserId ?? null,
     partner_id: event.partnerId ?? null,
     proposed_place_status: event.proposedPlaceStatus ?? null,
     created_at: event.createdAt ?? event.startAt,

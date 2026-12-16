@@ -56,6 +56,20 @@ public class StoryService {
         this.idempotencyRecords = idempotencyRecords;
     }
 
+    /**
+     * Les publications, pour verifier une story partagee (C6c P4).
+     *
+     * <p>Injecte par mutateur et {@code required = false}, comme
+     * {@code PostApplicationService.idempotencyRecords} : plusieurs tests
+     * construisent ce service positionnellement, et un parametre de plus les
+     * casserait. Absent, seules les stories AVEC {@code sharedPostId} sont
+     * refusees -- jamais acceptees sans verification.</p>
+     */
+    private com.yeyamo_mobile.api.content_service.domain.port.PostRepository posts;
+
+    @Autowired(required = false)
+    public void setPosts(com.yeyamo_mobile.api.content_service.domain.port.PostRepository value) { this.posts = value; }
+
     // ─── CRÉATION ───────────────────────────────────────────────────────────────
 
     @Transactional
@@ -98,6 +112,25 @@ public class StoryService {
     public StoryEntity create(String authorId, UUID mediaId, String caption, int durationSeconds,
             GeographicFields geography, PostReferenceType referenceType, String referenceId, String correlationId,
             String idempotencyKey, StoryCaptionStyleRequest captionStyle) {
+        return create(authorId, mediaId, caption, durationSeconds, geography, referenceType, referenceId,
+                correlationId, idempotencyKey, captionStyle, null);
+    }
+
+    /**
+     * Cree une story, eventuellement a partir d'une publication (C6c P4).
+     *
+     * <p>Quand {@code sharedPostId} est fourni, la publication doit exister et
+     * {@code mediaId} doit etre l'un de ses medias. Ce controle est ici, et non
+     * dans l'interface : sans lui, une story pourrait annoncer « Voir la
+     * publication » en montrant une image qui n'en vient pas.</p>
+     *
+     * <p>Aucun media n'est envoye a nouveau : la story porte le meme
+     * {@code media_id} que la publication, donc le meme fichier.</p>
+     */
+    @Transactional
+    public StoryEntity create(String authorId, UUID mediaId, String caption, int durationSeconds,
+            GeographicFields geography, PostReferenceType referenceType, String referenceId, String correlationId,
+            String idempotencyKey, StoryCaptionStyleRequest captionStyle, UUID sharedPostId) {
         String normalizedKey = idempotencyKey == null ? null : idempotencyKey.trim();
         if (idempotencyRecords != null && normalizedKey != null && !normalizedKey.isEmpty()) {
             StoryEntity existing = idempotencyRecords.findByAuthorIdAndIdempotencyKey(authorId, normalizedKey)
@@ -109,6 +142,7 @@ public class StoryService {
             }
         }
         validateGeography(geography);
+        validateSharedPost(sharedPostId, mediaId);
         Instant now = Instant.now();
         Instant expiresAt = now.plus(24, ChronoUnit.HOURS); // Stories expirent après 24h
 
@@ -124,6 +158,7 @@ public class StoryService {
         story.setGeography(geography);
         story.setReferenceType(referenceType);
         story.setReferenceId(referenceId);
+        story.setSharedPostId(sharedPostId);
 
         StoryEntity saved = storyRepository.save(story);
         if (idempotencyRecords != null && normalizedKey != null && !normalizedKey.isEmpty()) {
@@ -137,6 +172,7 @@ public class StoryService {
         eventPayload.put("languageCode", geography == null ? null : geography.getLanguageCode());
         eventPayload.put("referenceType", story.getReferenceType().name());
         eventPayload.put("referenceId", story.getReferenceId());
+        eventPayload.put("sharedPostId", sharedPostId == null ? null : sharedPostId.toString());
         outbox.append("content.story.created", saved.getId().toString(), authorId, correlationId, eventPayload);
         log.info("event=STORY_CREATED storyId={} authorId={} mediaId={} correlationId={}", saved.getId(), authorId, mediaId, correlationId);
 
@@ -374,6 +410,25 @@ public class StoryService {
         }
         
         return expiredStories.size();
+    }
+
+    /**
+     * Verifie qu'une story partagee renvoie bien a une publication reelle et
+     * montre bien l'un de ses medias (C6c P4).
+     */
+    private void validateSharedPost(UUID sharedPostId, UUID mediaId) {
+        if (sharedPostId == null) return;
+        if (posts == null) {
+            throw new ContentException("SHARED_POST_UNAVAILABLE",
+                    "Le partage en story est momentanément indisponible");
+        }
+        var post = posts.findById(sharedPostId)
+                .filter(candidate -> candidate.getStatus() != com.yeyamo_mobile.api.content_service.domain.model.PostStatus.DELETED)
+                .orElseThrow(() -> new ContentException("POST_NOT_FOUND", "Post not found"));
+        if (!post.getMediaIds().contains(mediaId)) {
+            throw new ContentException("SHARED_POST_MEDIA_MISMATCH",
+                    "Ce média n'appartient pas à la publication partagée");
+        }
     }
 
     private void validateGeography(GeographicFields geography) {

@@ -1,9 +1,9 @@
-import { apiGet, apiPost, type YeyamoApiRequestConfig } from '@/services/api/client';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, type YeyamoApiRequestConfig } from '@/services/api/client';
 import { createIdempotencyKey, fallbackUser, mediaContentUrl, toPaginatedResponse } from '@/services/api/contracts';
 import type { EntityId, PaginatedResponse, UserSummary } from '@/types/api.types';
 import { socialApi, type ContentAuthorIdentity } from '@/features/social/social.api';
 import { traceMessageRuntime } from '@/features/social/social.runtime-trace';
-import type { ChatMessage, Conversation, MessageReply, SendMessagePayload } from './types';
+import type { BlockedGroupMember, ChatMessage, Conversation, MessageReply, SendMessagePayload } from './types';
 
 interface BackendConversation {
   id: string;
@@ -25,6 +25,8 @@ interface BackendConversationView extends BackendConversation {
 type BackendConversationPayload = BackendConversation & {
   members?: { userId: string; role?: 'OWNER' | 'ADMIN' | 'MEMBER' }[];
   ownerId?: string | null;
+  /** C6c G3 : ajout de champ, absent d'un serveur antérieur. */
+  sendPolicy?: 'ALL_MEMBERS' | 'ADMINS_ONLY';
 };
 
 interface BackendReplyPreview {
@@ -47,6 +49,11 @@ export interface BackendMessage {
   replyTo?: BackendReplyPreview | null;
   sentAt: string;
   deletedAt: string | null;
+  /** C6c G4 : ajouts de champs de messaging-service, jamais obligatoires. */
+  editedAt?: string | null;
+  pinnedAt?: string | null;
+  pinnedBy?: string | null;
+  forwardedFromMessageId?: string | null;
 }
 
 interface BackendMessageSlice {
@@ -101,12 +108,36 @@ function mapReply(reply: BackendReplyPreview | null | undefined, identities: Ide
   };
 }
 
+/**
+ * Le nom dans un message système (C6c G1).
+ *
+ * <p>messaging-service ne connaît que des identifiants d'authentification : les
+ * noms d'affichage vivent dans social-service. Ses messages système portent donc
+ * le jeton `{member}`, et le concerné est l'expéditeur du message. Le nom est
+ * remplacé ici, où les identités sont déjà résolues ; faute de nom, « Un
+ * membre » — jamais le jeton brut, jamais un identifiant technique.</p>
+ */
+function fillSystemMessage(body: string, sender: UserSummary): string {
+  if (!body.includes('{member}')) return body;
+  // Le nom n'est utilisé que si le compte est VRAIMENT résolu : sinon
+  // `userForAuthId` rend « Compte indisponible » ou « Compte supprimé », et
+  // « Compte indisponible a quitté le groupe » ne veut rien dire.
+  const state = sender.account_state ?? 'ACTIVE';
+  const name = state === 'ACTIVE' ? sender.display_name?.trim() : null;
+  return body.replace('{member}', name ? name : 'Un membre');
+}
+
 export function mapBackendMessage(message: BackendMessage, identities: IdentityByAuthId = new Map()): ChatMessage {
+  const sender = userForAuthId(message.senderId, identities);
   return {
     id: message.id,
     conversation_id: message.conversationId,
-    sender: userForAuthId(message.senderId, identities),
-    body: message.deletedAt ? 'Message supprimé' : message.body ?? '',
+    sender,
+    body: message.deletedAt
+      ? 'Message supprimé'
+      : message.type === 'SYSTEM'
+        ? fillSystemMessage(message.body ?? '', sender)
+        : message.body ?? '',
     message_type: message.type === 'SYSTEM' ? 'system' : 'text',
     type: messageType(message.type),
     media_url: null,
@@ -120,6 +151,11 @@ export function mapBackendMessage(message: BackendMessage, identities: IdentityB
     reply_to: mapReply(message.replyTo, identities),
     read_at: null,
     created_at: message.sentAt,
+    // C6c G4 : épingle, transfert, correction et suppression pour tous.
+    pinned_at: message.pinnedAt ?? null,
+    forwarded_from_message_id: message.forwardedFromMessageId ?? null,
+    edited_at: message.editedAt ?? null,
+    deleted: Boolean(message.deletedAt),
   };
 }
 
@@ -166,6 +202,9 @@ function mapConversation(
     // viewer, so its length is always one short for a group.
     member_count: conversation.memberCount,
     owner_id: conversation.ownerId ?? undefined,
+    // C6c G3. Absent vaut « tous les membres » : un serveur antérieur à cette
+    // phase ne restreint rien, et l'interface ne doit rien inventer.
+    send_policy: conversation.sendPolicy ?? 'ALL_MEMBERS',
     member_roles: conversation.members
       ? Object.fromEntries(conversation.members.map((member) => [member.userId, member.role ?? 'MEMBER']))
       : undefined,
@@ -308,6 +347,113 @@ export const chatApi = {
     const mapped = mapConversation(conversation, viewerAuthUserId, identities);
     traceMessageRuntime('MESSAGE_DIRECT_RESOLVE_RESPONSE', { conversationId: String(mapped.id), recipientAuthUserId });
     return { data: mapped };
+  },
+
+  /**
+   * Quitter une conversation (C6c G1).
+   *
+   * <p>L'endpoint existait depuis le début (`POST /conversations/{id}/leave`) ;
+   * c'est le mobile qui ne l'appelait jamais. Le serveur transfère la propriété
+   * d'un groupe quand son créateur part, et archive le groupe quand il ne reste
+   * plus personne.</p>
+   */
+  leaveConversation: async (conversationId: EntityId): Promise<void> => {
+    const correlationId = createIdempotencyKey();
+    traceMessageRuntime('CONVERSATION_LEAVE_REQUEST', { conversationId: String(conversationId), correlationId });
+    await apiPost<void>(
+      `/messaging/conversations/${conversationId}/leave`,
+      undefined,
+      messagingRequestConfig(correlationId, 'CONVERSATION_LEAVE'),
+    );
+    traceMessageRuntime('CONVERSATION_LEAVE_RESPONSE', { conversationId: String(conversationId), correlationId });
+  },
+
+  /** Retire un membre du groupe. Réinvitation possible (C6c G2). */
+  removeMember: async (conversationId: EntityId, userAuthId: string): Promise<void> => {
+    await apiDelete<void>(`/messaging/conversations/${conversationId}/members/${encodeURIComponent(userAuthId)}`);
+  },
+
+  /** Bloque un compte DANS ce groupe : il en sort et ne peut plus y revenir (C6c G2). */
+  blockMember: async (conversationId: EntityId, userAuthId: string): Promise<void> => {
+    await apiPut<void>(`/messaging/conversations/${conversationId}/members/${encodeURIComponent(userAuthId)}/block`);
+  },
+
+  unblockMember: async (conversationId: EntityId, userAuthId: string): Promise<void> => {
+    await apiDelete<void>(`/messaging/conversations/${conversationId}/members/${encodeURIComponent(userAuthId)}/block`);
+  },
+
+  /** Les comptes bloqués dans ce groupe, avec leur identité résolue (C6c G2). */
+  blockedMembers: async (conversationId: EntityId): Promise<BlockedGroupMember[]> => {
+    const rows = await apiGet<{ userId: string; blockedBy: string; blockedAt: string }[]>(
+      `/messaging/conversations/${conversationId}/blocks`,
+    );
+    if (!rows.length) return [];
+    const identities = await resolveIdentities(rows.map((row) => row.userId), 'group-blocks');
+    return rows.map((row) => ({
+      auth_user_id: row.userId,
+      blocked_at: row.blockedAt,
+      user: userForAuthId(row.userId, identities),
+    }));
+  },
+
+  /** Qui peut écrire dans ce groupe (C6c G3). Créateur et administrateurs. */
+  setSendPolicy: async (conversationId: EntityId, policy: 'ALL_MEMBERS' | 'ADMINS_ONLY'): Promise<void> => {
+    await apiPatch<unknown>(`/messaging/conversations/${conversationId}/send-policy`, { policy });
+  },
+
+  /** Les messages épinglés, pour le bandeau en haut de la conversation (C6c G4). */
+  pinnedMessages: async (conversationId: EntityId): Promise<ChatMessage[]> => {
+    const rows = await apiGet<BackendMessage[]>(`/messaging/conversations/${conversationId}/pins`);
+    if (!rows.length) return [];
+    const identities = await resolveIdentities(rows.map((row) => row.senderId), 'conversation-pins');
+    return rows.map((row) => mapBackendMessage(row, identities));
+  },
+
+  /**
+   * Épingle un message (C6c G4).
+   *
+   * <p>`replaceOldest` n'est envoyé qu'après confirmation : sans lui, le serveur
+   * refuse la quatrième avec 409 `PIN_LIMIT_REACHED`, et c'est voulu — la
+   * décision de remplacer appartient à la personne.</p>
+   */
+  pinMessage: async (messageId: EntityId, replaceOldest = false): Promise<void> => {
+    await apiPut<unknown>(`/messaging/messages/${messageId}/pin?replaceOldest=${replaceOldest ? 'true' : 'false'}`);
+  },
+
+  unpinMessage: async (messageId: EntityId): Promise<void> => {
+    await apiDelete<unknown>(`/messaging/messages/${messageId}/pin`);
+  },
+
+  /** Supprime un message pour soi seul (C6c G4). Toujours possible. */
+  hideMessage: async (messageId: EntityId): Promise<void> => {
+    await apiPost<void>(`/messaging/messages/${messageId}/hide`);
+  },
+
+  /** Modifie son propre message, dans les 60 secondes (C6c G4). */
+  editMessage: async (messageId: EntityId, body: string): Promise<ChatMessage> => {
+    const updated = await apiPatch<BackendMessage>(`/messaging/messages/${messageId}`, { body });
+    const identities = await resolveIdentities([updated.senderId], 'message-edit');
+    return mapBackendMessage(updated, identities);
+  },
+
+  /** Supprime son propre message pour tous, dans les 60 secondes (C6c G4). */
+  deleteMessageForEveryone: async (messageId: EntityId): Promise<void> => {
+    await apiDelete<void>(`/messaging/messages/${messageId}`);
+  },
+
+  /**
+   * Transfère un message vers une ou plusieurs conversations (C6c G4).
+   *
+   * <p>Le serveur recopie le texte et les MÊMES identifiants de média : aucun
+   * fichier n'est renvoyé. Une destination où l'envoi est restreint fait échouer
+   * tout le transfert, avec `SEND_RESTRICTED`.</p>
+   */
+  forwardMessage: async (messageId: EntityId, conversationIds: EntityId[]): Promise<ChatMessage[]> => {
+    const copies = await apiPost<BackendMessage[]>(
+      `/messaging/messages/${messageId}/forward`,
+      { conversationIds: conversationIds.map(String) },
+    );
+    return copies.map((copy) => mapBackendMessage(copy));
   },
 
   contactPartner: async (partnerId: EntityId, viewerAuthUserId: string): Promise<{ data: Conversation }> => {

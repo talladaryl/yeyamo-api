@@ -7,6 +7,13 @@ interface ChatState {
   messages: Record<string, ChatMessage[]>;
   appendMessage: (conversationId: EntityId, message: ChatMessage) => void;
   prependMessages: (conversationId: EntityId, messages: ChatMessage[]) => void;
+  /**
+   * Applique une modification reçue en temps réel (C6c G4).
+   *
+   * <p>Ne touche qu'au message concerné, et seulement s'il est déjà dans le
+   * tampon : rien n'est inventé, et aucune page n'est rechargée.</p>
+   */
+  applyMessagePatch: (conversationId: EntityId, messageId: EntityId, patch: Partial<ChatMessage>) => void;
   clearConversation: (conversationId: EntityId) => void;
   reset: () => void;
   preferences: Record<string, ConversationPreferences>;
@@ -46,6 +53,21 @@ export const useChatStore = create<ChatState>((set) => ({
         ],
       },
     })),
+
+  applyMessagePatch: (conversationId, messageId, patch) =>
+    set((state) => {
+      const key = String(conversationId);
+      const current = state.messages[key];
+      if (!current?.some((message) => String(message.id) === String(messageId))) return state;
+      return {
+        messages: {
+          ...state.messages,
+          [key]: current.map((message) => String(message.id) === String(messageId)
+            ? { ...message, ...patch }
+            : message),
+        },
+      };
+    }),
 
   clearConversation: (conversationId) =>
     set((state) => {

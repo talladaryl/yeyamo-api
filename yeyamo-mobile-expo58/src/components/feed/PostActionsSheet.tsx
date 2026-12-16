@@ -14,6 +14,8 @@ import type { FeedPost } from '@/features/feed/types';
 const SHEET_RADIUS = 16;
 const PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
 const COPIED_MESSAGE_MS = 2000;
+/** Rouge des actions destructrices, commun au produit. */
+const DESTRUCTIVE = '#EF4444';
 
 /**
  * Une action supplémentaire du menu, rendue entre « Copier le lien » et
@@ -30,6 +32,14 @@ export interface PostAction {
   /** Feather icon name. */
   icon: string;
   tone?: 'default' | 'destructive';
+  /**
+   * Ligne visible mais inactive (C6c P1).
+   *
+   * <p>Sert aux deux options dont l'état n'est pas encore lu : « Épingler » et
+   * « Désactiver les commentaires ». La ligne garde sa place pour que le menu ne
+   * saute pas, et l'appui ne fait rien tant que l'état est inconnu.</p>
+   */
+  disabled?: boolean;
   onPress: (postId: string) => void;
 }
 
@@ -173,6 +183,7 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
                   icon={action.icon}
                   label={action.label}
                   tone={action.tone}
+                  disabled={action.disabled}
                   onPress={() => action.onPress(postId)}
                 />
               ))}
@@ -196,16 +207,19 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
   },
 );
 
-function ActionRow({ icon, label, tone = 'default', onPress }: { icon: string; label: string; tone?: 'default' | 'destructive'; onPress: () => void }) {
+function ActionRow({ icon, label, tone = 'default', disabled = false, onPress }: { icon: string; label: string; tone?: 'default' | 'destructive'; disabled?: boolean; onPress: () => void }) {
   const colors = useThemeStore((state) => state.colors);
-  const foreground = tone === 'destructive' ? colors.primary : colors.text;
+  const base = tone === 'destructive' ? DESTRUCTIVE : colors.text;
+  const foreground = disabled ? colors.textMuted : base;
   return (
     <TouchableOpacity
       onPress={onPress}
+      disabled={disabled}
       className="mb-2 min-h-12 flex-row items-center rounded-xl px-4 py-3"
-      style={{ backgroundColor: colors.elevated }}
+      style={{ backgroundColor: colors.elevated, opacity: disabled ? 0.5 : 1 }}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
     >
       <Icon library="feather" name={icon} size={19} color={foreground} />
       <Text className="ml-3 flex-1 text-sm font-semibold" style={{ color: foreground }}>{label}</Text>

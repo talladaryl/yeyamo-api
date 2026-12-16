@@ -8,6 +8,8 @@ import { Icon } from '@/components/ui/Icon';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
 import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { PostReferenceCard } from '@/components/post/PostReferenceCard';
+import { postReferenceCard } from '@/features/post/post-reference';
 import { DoubleTapHeart, type DoubleTapHeartHandle } from './DoubleTapHeart';
 import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
@@ -164,7 +166,21 @@ function VerticalFeedItemComponent({
   const description = post.caption?.trim() ?? '';
   const descriptionExpandable = description.length > 200 || description.split(/\r?\n/).length > COLLAPSED_DESCRIPTION_LINES;
   const isOuting = post.reference_type === 'EVENT' && Boolean(post.reference_id);
-  const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isOuting);
+  /*
+   * C6c L3. La carte « Associé à », sous le média, pour les types qui n'ont pas
+   * déjà leur propre affichage ici :
+   *   - EVENT garde son bouton « Accéder au groupe », qui fait plus qu'ouvrir un
+   *     écran : il rejoint la conversation de la sortie. Une carte « Voir
+   *     l'événement » juste au-dessus serait le même lien deux fois, à deux
+   *     centimètres d'écart ;
+   *   - un proverbe ou une recette a déjà sa puce (`linkedContent`), posée avant
+   *     cette phase : la carte ferait doublon.
+   * Les autres types — lieu, œuvre, artisan, défi, leçon — n'affichaient RIEN.
+   */
+  const hasLinkedChip = Boolean(linkedRoute && linkedId && linkedLabel);
+  const showReferenceCard = !isOuting && !hasLinkedChip;
+  const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isOuting
+    || (showReferenceCard && postReferenceCard({ referenceType: post.reference_type, referenceId: post.reference_id })));
   // Compte supprime ou indisponible (X5) : il n'y a plus de profil a ouvrir ni
   // personne a suivre. L'avatar passe en silhouette grise et le nom cesse
   // d'etre un lien, plutot que de mener a un ecran « profil introuvable ».
@@ -225,6 +241,18 @@ function VerticalFeedItemComponent({
         {linkedRoute && linkedId && linkedLabel ? <TouchableOpacity onPress={() => router.push(`${linkedRoute}${linkedId}` as never)} className="mb-2 mt-2 self-start flex-row items-center rounded-full bg-white/15 px-3 py-2" accessibilityRole="button" accessibilityLabel={linkedLabel}><Icon name="book-outline" size={15} color="#FFFFFF" /><Text className="ml-2 text-xs font-bold text-white">{linkedLabel}</Text><Icon name="chevron-forward" size={14} color="#FFFFFF" /></TouchableOpacity> : null}
 
         {post.place_tag ? <View className="mb-2 flex-row items-center gap-1"><Icon library="ionicons" name="location" size={14} color="#EF4444" /><Text className="text-xs text-white">{post.place_tag.name}</Text></View> : null}
+
+        {showReferenceCard ? (
+          <PostReferenceCard
+            variant="overlay"
+            className="mb-2 mt-1"
+            referenceType={post.reference_type}
+            referenceId={post.reference_id}
+            referenceTitle={post.reference_title}
+            targetType={post.linkedContent?.type ?? null}
+            targetId={post.linkedContent?.id ?? null}
+          />
+        ) : null}
 
         {isOuting ? <TouchableOpacity onPress={() => onOpenOutingGroup(postId)} className="mt-1 min-h-12 flex-row items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: brand.primary }} accessibilityRole="button" accessibilityLabel="Accéder au groupe de cette sortie"><Icon library="ionicons" name="people" size={18} color="#FFFFFF" /><Text className="ml-2 text-sm font-extrabold text-white">Accéder au groupe</Text><Icon library="ionicons" name="chevron-forward" size={18} color="#FFFFFF" /></TouchableOpacity> : null}
       </View> : null}

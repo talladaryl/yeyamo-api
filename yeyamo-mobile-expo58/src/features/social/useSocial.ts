@@ -41,6 +41,26 @@ export function useCurrentViewerContentIdentity() {
   });
 }
 
+/**
+ * Le nom, la photo et le profil d'un compte, depuis son identifiant
+ * d'authentification (C6c X1).
+ *
+ * <p>Même résolution que celle du fil et des stories : content-service et
+ * event-service ne renvoient qu'un identifiant d'authentification, et c'est
+ * social-service qui porte le profil. Une résolution en échec n'efface pas la
+ * ligne appelante — elle la laisse sans action.</p>
+ */
+export function useContentAuthorIdentity(authUserId?: string | null) {
+  const isDemo = useDemoMode();
+  return useQuery<ContentAuthorIdentity | null>({
+    queryKey: ['social', isDemo ? 'demo' : 'backend', 'content-identity', String(authUserId ?? '')],
+    enabled: !isDemo && Boolean(authUserId),
+    queryFn: async () => (await socialApi.resolveContentAuthorIdentities([String(authUserId)]))[0] ?? null,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
 export function useSocialSuggestions() {
   const isDemo = useDemoMode();
   const viewerKey = useViewerKey();

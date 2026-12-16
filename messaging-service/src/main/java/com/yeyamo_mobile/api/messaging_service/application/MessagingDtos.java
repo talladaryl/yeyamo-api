@@ -12,7 +12,7 @@ public final class MessagingDtos {
 
     public record SendMessage(String clientMessageId, MessageType type, String body, List<UUID> attachmentIds, UUID replyToMessageId) {}
 
-    public record ConversationView(UUID id, ConversationType type, String title, String ownerId, Instant createdAt, Instant updatedAt, UUID lastMessageId, String lastMessagePreview, Instant lastMessageAt, List<MemberView> members, int memberCount) {
+    public record ConversationView(UUID id, ConversationType type, String title, String ownerId, Instant createdAt, Instant updatedAt, UUID lastMessageId, String lastMessagePreview, Instant lastMessageAt, List<MemberView> members, int memberCount, com.yeyamo_mobile.api.messaging_service.domain.SendPolicy sendPolicy, Instant archivedAt) {
         /**
          * Members are ordered OWNER first, then by arrival, so the mobile group
          * screen can show the administrator at the top without re-sorting, and
@@ -28,7 +28,7 @@ public final class MessagingDtos {
         }
 
         public static ConversationView from(ConversationEntity c, List<ConversationMemberEntity> members, long memberCount) {
-            return new ConversationView(c.getId(), c.getType(), c.getTitle(), c.getOwnerId(), c.getCreatedAt(), c.getUpdatedAt(), c.getLastMessageId(), c.getLastMessagePreview(), c.getLastMessageAt(), activeOrdered(members), (int) memberCount);
+            return new ConversationView(c.getId(), c.getType(), c.getTitle(), c.getOwnerId(), c.getCreatedAt(), c.getUpdatedAt(), c.getLastMessageId(), c.getLastMessagePreview(), c.getLastMessageAt(), activeOrdered(members), (int) memberCount, c.getSendPolicy(), c.getArchivedAt());
         }
 
         private static List<MemberView> activeOrdered(List<ConversationMemberEntity> members) {
@@ -55,6 +55,18 @@ public final class MessagingDtos {
         }
     }
 
+    /**
+     * Un compte bloque dans une conversation (C6c G2).
+     *
+     * <p>Seuls des identifiants : les noms et les photos sont resolus par le
+     * mobile, comme pour les membres.</p>
+     */
+    public record BlockedMemberView(String userId, String blockedBy, Instant blockedAt) {
+        public static BlockedMemberView from(com.yeyamo_mobile.api.messaging_service.infrastructure.persistence.ConversationBlockEntity entity) {
+            return new BlockedMemberView(entity.getUserId(), entity.getBlockedBy(), entity.getBlockedAt());
+        }
+    }
+
     public record ReplyPreview(UUID id, String senderId, String body, MessageType type, Instant sentAt, boolean deleted) {
         public static ReplyPreview from(MessageEntity message) {
             if (message == null) return null;
@@ -62,12 +74,16 @@ public final class MessagingDtos {
         }
     }
 
-    public record MessageView(UUID id, UUID conversationId, String senderId, String clientMessageId, MessageType type, String body, List<UUID> attachmentIds, UUID replyToMessageId, ReplyPreview replyTo, Instant sentAt, Instant editedAt, Instant deletedAt) {
+    /**
+     * Un message. Les trois derniers champs sont des AJOUTS de C6c G4 :
+     * l'epingle, qui l'a posee, et le message d'origine d'un transfert.
+     */
+    public record MessageView(UUID id, UUID conversationId, String senderId, String clientMessageId, MessageType type, String body, List<UUID> attachmentIds, UUID replyToMessageId, ReplyPreview replyTo, Instant sentAt, Instant editedAt, Instant deletedAt, Instant pinnedAt, String pinnedBy, UUID forwardedFromMessageId) {
         public static MessageView from(MessageEntity m) {
             return from(m, null);
         }
         public static MessageView from(MessageEntity m, ReplyPreview replyTo) {
-            return new MessageView(m.getId(), m.getConversationId(), m.getSenderId(), m.getClientMessageId(), m.getMessageType(), m.getBody(), m.getAttachmentIds(), m.getReplyToMessageId(), replyTo, m.getSentAt(), m.getEditedAt(), m.getDeletedAt());
+            return new MessageView(m.getId(), m.getConversationId(), m.getSenderId(), m.getClientMessageId(), m.getMessageType(), m.getBody(), m.getAttachmentIds(), m.getReplyToMessageId(), replyTo, m.getSentAt(), m.getEditedAt(), m.getDeletedAt(), m.getPinnedAt(), m.getPinnedBy(), m.getForwardedFromMessageId());
         }
     }
 

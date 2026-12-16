@@ -24,9 +24,32 @@ export interface FeedPost {
   /** Canonical content reference emitted by feed-service (for example EVENT). */
   reference_type?: string | null;
   reference_id?: string | null;
+  /**
+   * Le titre de l'élément associé, figé à l'écriture par content-service
+   * (C6c L2).
+   *
+   * <p>Présent sur l'écran de détail, qui lit `GET /posts/{id}`. ABSENT des
+   * cartes du fil : feed-service sert sa propre projection, qui ne porte pas
+   * encore cette colonne. La carte montre alors le libellé du type seul, ce que
+   * L3 prévoit explicitement.</p>
+   */
+  reference_title?: string | null;
   created_at: string;
   /** Non nul quand l'auteur a corrige sa legende : la carte affiche « Modifié ». */
   edited_at?: string | null;
+  /**
+   * Épinglée sur le profil de son auteur (C6c P3).
+   *
+   * <p>Renseignée par `GET /posts/{id}`, donc connue sur l'écran de détail.
+   * Absente des cartes du fil, que feed-service sert depuis sa propre
+   * projection : `undefined` veut dire « pas encore lue », jamais « non
+   * épinglée ».</p>
+   */
+  pinned?: boolean;
+  /** Faux quand l'auteur a fermé les commentaires (C6c X3). Même remarque. */
+  comments_enabled?: boolean;
+  /** PUBLISHED, ARCHIVED… tel que servi par content-service (C6c X3). */
+  status?: string | null;
   /** False only when a real media metadata lookup failed; the media ID is retained. */
   media_metadata_complete?: boolean;
 }

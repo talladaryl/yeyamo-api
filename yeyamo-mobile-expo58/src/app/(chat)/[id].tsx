@@ -17,7 +17,25 @@ import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { ConversationAvatar } from '@/components/chat/ConversationAvatar';
 import { MessageBubble } from '@/components/chat/MessageBubble';
-import { useChatMessages, useConversations, useMarkConversationRead, useSendMessage } from '@/features/chat/useChat';
+import {
+  useChatMessages,
+  useConversations,
+  useMarkConversationRead,
+  useMessageActions,
+  usePinnedMessages,
+  useSendMessage,
+} from '@/features/chat/useChat';
+import * as Haptics from 'expo-haptics';
+import * as Clipboard from 'expo-clipboard';
+import { MessageActionsSheet } from '@/components/chat/MessageActionsSheet';
+import { ForwardTargetsSheet } from '@/components/chat/ForwardTargetsSheet';
+import {
+  estimateServerClockOffsetMs,
+  messageActionWindow,
+  WINDOW_EXPIRED_MESSAGE,
+  type MessageActionKey,
+} from '@/features/chat/message-actions';
+import { getUserMessage } from '@/services/api/errors';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useChatStore, type ChatWallpaper } from '@/features/chat/chat.store';
@@ -61,6 +79,18 @@ export default function ChatScreen() {
   const { query, realtimeMessages } = useChatMessages(conversationId);
   const { mutateAsync: sendMessage, isPending: isSending } = useSendMessage();
   const { mutate: markRead } = useMarkConversationRead();
+  /*
+   * C6c G3 et G4. Les actions sur un message, le bandeau des épinglés, et la
+   * restriction d'envoi. Toutes les règles sont au serveur : l'interface grise,
+   * masque ou affiche, mais ne décide rien.
+   */
+  const { pin, hide, edit: editMessage, deleteForEveryone, forward } = useMessageActions(conversationId);
+  const pinned = usePinnedMessages(conversationId);
+  const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [forwardMessage, setForwardMessage] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [pinnedCursor, setPinnedCursor] = useState(0);
 
   const messages = useMemo<ChatMessage[]>(() => {
     const pagedMessages = query.data?.pages.flatMap((page) => page.data) ?? [];
@@ -96,6 +126,115 @@ export default function ChatScreen() {
   }, [conversation, currentUser?.id]);
 
   const isGroup = conversation?.type === 'group';
+  /*
+   * C6c G4. Le décalage entre l'horloge du téléphone et celle du serveur, estimé
+   * à partir de la date du dernier message reçu. Sans lui, un téléphone en
+   * avance grise « Modifier » dès l'envoi et un téléphone en retard laisse
+   * tenter un geste déjà refusé.
+   */
+  const clockOffsetMs = useMemo(() => {
+    const newest = messages[messages.length - 1];
+    return newest ? estimateServerClockOffsetMs(newest.created_at) : 0;
+  }, [messages]);
+  const viewerRole = currentUser?.id == null
+    ? 'MEMBER'
+    : conversation?.member_roles?.[String(currentUser.id)]
+      ?? (String(currentUser.id) === String(conversation?.owner_id) ? 'OWNER' : 'MEMBER');
+  const administers = viewerRole === 'OWNER' || viewerRole === 'ADMIN';
+  // Groupe : le créateur et les administrateurs épinglent. Conversation directe :
+  // les deux personnes, parce qu'elle leur appartient autant l'une qu'à l'autre.
+  const canPin = isGroup ? administers : true;
+  // C6c G3. La saisie est remplacée quand seuls les administrateurs écrivent.
+  const sendRestricted = isGroup && conversation?.send_policy === 'ADMINS_ONLY' && !administers;
+  const pinnedMessages = pinned.data ?? [];
+  const pinnedHighlight = pinnedMessages.length
+    ? pinnedMessages[pinnedCursor % pinnedMessages.length]
+    : null;
+
+  /** Fait défiler la liste jusqu'à un message, s'il est déjà chargé. */
+  const scrollToMessage = useCallback((messageId: string) => {
+    const index = messages.findIndex((message) => String(message.id) === String(messageId));
+    if (index >= 0) listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+  }, [messages]);
+
+  /** L'appui long sur un message : vibration légère, puis la feuille. */
+  const openMessageActions = useCallback((message: ChatMessage) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActionNotice(null);
+    setActionMessage(message);
+  }, []);
+
+  /**
+   * Chaque action, branchée de bout en bout (C6c G4).
+   *
+   * <p>Un refus du serveur n'est pas masqué : la phrase du délai s'affiche dans
+   * la feuille, et l'option se grise avec le prochain calcul.</p>
+   */
+  const handleMessageAction = useCallback((key: MessageActionKey) => {
+    const target = actionMessage;
+    if (!target) return;
+    const messageId = String(target.id);
+    const refused = (error: unknown) => {
+      const message = getUserMessage(error);
+      const expiry = String(message).toLowerCase().includes('délai') ? message : WINDOW_EXPIRED_MESSAGE;
+      setActionNotice(message.includes('60') || expiry === message ? message : WINDOW_EXPIRED_MESSAGE);
+      setActionMessage(target);
+    };
+    switch (key) {
+      case 'copy':
+        void Clipboard.setStringAsync(target.body ?? '');
+        setActionMessage(null);
+        return;
+      case 'forward':
+        setActionMessage(null);
+        setForwardMessage(target);
+        return;
+      case 'pin':
+        setActionMessage(null);
+        pin.mutate({ messageId, pinned: !target.pinned_at }, {
+          onError: (error: unknown) => {
+            // Trois épingles déjà posées : le serveur refuse, et c'est la
+            // personne qui décide de remplacer la plus ancienne.
+            const message = getUserMessage(error);
+            if (!message.toLowerCase().includes('3 messages')) {
+              Alert.alert('Épinglage impossible', message);
+              return;
+            }
+            Alert.alert('Remplacer la plus ancienne ?', 'Trois messages sont déjà épinglés. Le plus ancien sera désépinglé.', [
+              { text: 'Annuler', style: 'cancel' },
+              {
+                text: 'Remplacer',
+                onPress: () => pin.mutate({ messageId, pinned: true, replaceOldest: true }, {
+                  onError: (retryError: unknown) => Alert.alert('Épinglage impossible', getUserMessage(retryError)),
+                }),
+              },
+            ]);
+          },
+        });
+        return;
+      case 'edit':
+        setActionMessage(null);
+        setEditing(target);
+        setDraft(target.body ?? '');
+        return;
+      case 'delete-for-me':
+        setActionMessage(null);
+        hide.mutate(messageId, {
+          onError: (error: unknown) => Alert.alert('Suppression impossible', getUserMessage(error)),
+        });
+        return;
+      case 'delete-for-all':
+        setActionMessage(null);
+        Alert.alert('Supprimer pour tous ?', 'Le message sera remplacé par « Ce message a été supprimé » chez tout le monde.', [
+          { text: 'Annuler', style: 'cancel' },
+          {
+            text: 'Supprimer',
+            style: 'destructive',
+            onPress: () => deleteForEveryone.mutate(messageId, { onError: refused }),
+          },
+        ]);
+    }
+  }, [actionMessage, deleteForEveryone, hide, pin]);
   const displayName = isGroup
     ? conversation?.group_name ?? 'Groupe'
     : conversation?.participant?.display_name ?? 'Compte indisponible';
@@ -116,6 +255,24 @@ export default function ChatScreen() {
   const handleSend = useCallback(async () => {
     const body = draft.trim();
     if (!body || isSending) return;
+    /*
+     * C6c G4. Le même champ sert à corriger un message : la correction n'est pas
+     * un second envoi. Le serveur refuse au-delà de soixante secondes, et son
+     * refus est montré tel quel.
+     */
+    if (editing) {
+      const target = editing;
+      setEditing(null);
+      setDraft('');
+      editMessage.mutate({ messageId: String(target.id), body }, {
+        onError: (error: unknown) => {
+          setEditing(target);
+          setDraft(body);
+          Alert.alert('Modification impossible', getUserMessage(error));
+        },
+      });
+      return;
+    }
     traceMessageRuntime('MESSAGE_COMPOSER_SUBMIT', {
       conversationId: String(conversationId),
       messageLength: body.length,
@@ -146,7 +303,7 @@ export default function ChatScreen() {
       traceMessageRuntime('MESSAGE_COMPOSER_ERROR', { conversationId: String(conversationId) });
       Alert.alert('Envoi impossible', messageSendError(error));
     }
-  }, [conversationId, draft, isSending, replyTo, sendMessage]);
+  }, [conversationId, draft, editMessage, editing, isSending, replyTo, sendMessage]);
 
   if (isConversationLoading || !conversation) {
     return (
@@ -199,6 +356,35 @@ export default function ChatScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* C6c G4. Le dernier message épinglé, en bandeau plat. Un appui fait
+          défiler jusqu'à lui ; s'il y en a plusieurs, l'appui suivant passe au
+          suivant. */}
+      {pinnedHighlight ? (
+        <TouchableOpacity
+          onPress={() => {
+            scrollToMessage(String(pinnedHighlight.id));
+            if (pinnedMessages.length > 1) setPinnedCursor((value) => value + 1);
+          }}
+          activeOpacity={0.8}
+          className="min-h-12 flex-row items-center gap-3 border-b px-4 py-2"
+          style={{ backgroundColor: colors.elevated, borderColor: colors.border }}
+          accessibilityRole="button"
+          accessibilityLabel={`Message épinglé : ${pinnedHighlight.body || 'pièce jointe'}`}
+        >
+          <Icon library="feather" name="paperclip" size={16} color={colors.textSecondary} />
+          <View className="flex-1">
+            <Text className="text-[11px] font-bold" style={{ color: colors.textSecondary }}>
+              {pinnedMessages.length > 1
+                ? `Message épinglé ${(pinnedCursor % pinnedMessages.length) + 1}/${pinnedMessages.length}`
+                : 'Message épinglé'}
+            </Text>
+            <Text className="text-xs" numberOfLines={1} style={{ color: colors.text }}>
+              {pinnedHighlight.body || 'Pièce jointe'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ) : null}
+
       <KeyboardAvoidingView
         className="flex-1"
         style={{ backgroundColor: wallpaperColors[wallpaper] }}
@@ -238,6 +424,7 @@ export default function ChatScreen() {
                     replyToMessageId: String(message.id),
                   });
                 }}
+                onLongPress={openMessageActions}
               />
               </>
             )}
@@ -264,6 +451,21 @@ export default function ChatScreen() {
             paddingBottom: Math.max(insets.bottom, 12),
           }}
         >
+          {editing ? (
+            <View className="mb-2 flex-row items-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
+              <View className="flex-1 border-l-2 pl-2" style={{ borderColor: colors.primary }}>
+                <Text className="text-xs font-bold" style={{ color: colors.text }}>Modifier le message</Text>
+                <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>
+                  {messageActionWindow({ sentAt: editing.created_at, offsetMs: clockOffsetMs }).expired
+                    ? WINDOW_EXPIRED_MESSAGE
+                    : 'Vous disposez de 60 secondes après l’envoi.'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => { setEditing(null); setDraft(''); }} className="ml-2 h-8 w-8 items-center justify-center" accessibilityLabel="Annuler la modification">
+                <Icon name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+          ) : null}
           {replyTo ? (
             <View className="mb-2 flex-row items-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
               <View className="flex-1 border-l-2 pl-2" style={{ borderColor: colors.primary }}>
@@ -275,6 +477,16 @@ export default function ChatScreen() {
               </TouchableOpacity>
             </View>
           ) : null}
+          {/* C6c G3. Seuls les administrateurs écrivent : la saisie est remplacée
+              par la raison. Le refus réel vient du serveur (403 SEND_RESTRICTED) ;
+              ceci ne fait que le refléter, pour ne pas faire écrire en vain. */}
+          {sendRestricted ? (
+            <View className="min-h-12 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
+              <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
+                Seuls les administrateurs peuvent envoyer des messages
+              </Text>
+            </View>
+          ) : (
           <View className="flex-row items-end gap-1.5">
             <View className="min-h-11 flex-1 flex-row items-end rounded-2xl border px-3" style={{ backgroundColor: colors.elevated, borderColor: colors.border }}>
               <TextInput
@@ -300,8 +512,45 @@ export default function ChatScreen() {
               <Icon name="send" size={18} color={draft.trim() ? '#FFFFFF' : colors.textMuted} />
             </TouchableOpacity>
           </View>
+          )}
         </View>
       </KeyboardAvoidingView>
+
+      <MessageActionsSheet
+        visible={Boolean(actionMessage)}
+        sentAt={actionMessage?.created_at}
+        clockOffsetMs={clockOffsetMs}
+        isOwn={String(actionMessage?.sender.id ?? '') === String(currentUser?.id ?? '')}
+        hasText={Boolean(actionMessage?.body)}
+        isDeleted={Boolean(actionMessage?.deleted)}
+        canPin={canPin}
+        isPinned={Boolean(actionMessage?.pinned_at)}
+        notice={actionNotice}
+        onClose={() => { setActionMessage(null); setActionNotice(null); }}
+        onAction={handleMessageAction}
+      />
+
+      <ForwardTargetsSheet
+        visible={Boolean(forwardMessage)}
+        conversations={conversations}
+        excludeConversationId={conversationId}
+        // Une conversation où cette personne ne peut pas écrire n'est pas
+        // proposée : le serveur refuserait tout le transfert.
+        canSendIn={(candidate) => candidate.send_policy !== 'ADMINS_ONLY'
+          || candidate.type !== 'group'
+          || (currentUser?.id != null
+            && ['OWNER', 'ADMIN'].includes(candidate.member_roles?.[String(currentUser.id)] ?? 'MEMBER'))}
+        busy={forward.isPending}
+        onClose={() => setForwardMessage(null)}
+        onConfirm={(targets) => {
+          const target = forwardMessage;
+          setForwardMessage(null);
+          if (!target || !targets.length) return;
+          forward.mutate({ messageId: String(target.id), targets }, {
+            onError: (error: unknown) => Alert.alert('Transfert impossible', getUserMessage(error)),
+          });
+        }}
+      />
     </SafeScreen>
   );
 }

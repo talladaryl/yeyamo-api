@@ -46,6 +46,36 @@ public class PostController{
   return PostResponse.from(service.changeVisibility(id,auth.getName(),admin(auth),r.visibility(),correlation));}
  @Operation(summary="Archive a publication",security=@SecurityRequirement(name="bearerAuth"))@PostMapping("/{id}/archive")
  public PostResponse archive(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return PostResponse.from(service.archive(id,auth.getName(),admin(auth),correlation));}
+ @Operation(summary="Take a publication out of the archives",security=@SecurityRequirement(name="bearerAuth"))
+ @ApiResponse(responseCode="200",description="Published again, or already published and returned unchanged")
+ @PostMapping("/{id}/unarchive")
+ public PostResponse unarchive(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return PostResponse.from(service.unarchive(id,auth.getName(),admin(auth),correlation));}
+ /**
+  * Epingle la publication sur le profil de son auteur (C6c P3).
+  *
+  * <p>PUT et non POST : epingler est idempotent, et le resultat de deux appels
+  * identiques est le meme etat.</p>
+  */
+ @Operation(summary="Pin a publication to the author profile",security=@SecurityRequirement(name="bearerAuth"))
+ @ApiResponse(responseCode="200",description="Pinned, or already pinned and returned unchanged")
+ @ApiResponse(responseCode="403",description="POST_FORBIDDEN: the caller is not the author")
+ @ApiResponse(responseCode="409",description="PIN_LIMIT_REACHED: three publications are already pinned")
+ @PutMapping("/{id}/pin")
+ public PostResponse pin(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return PostResponse.from(service.pin(id,auth.getName(),admin(auth),correlation));}
+ @Operation(summary="Remove the pin from a publication",security=@SecurityRequirement(name="bearerAuth"))
+ @DeleteMapping("/{id}/pin")
+ public PostResponse unpin(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return PostResponse.from(service.unpin(id,auth.getName(),admin(auth),correlation));}
+ /**
+  * Ouvre ou ferme les commentaires (C6c X3). Auteur seulement.
+  *
+  * <p>Les commentaires deja ecrits restent lisibles : fermer n'efface rien.</p>
+  */
+ @Operation(summary="Open or close the comments of a publication",security=@SecurityRequirement(name="bearerAuth"))
+ @ApiResponse(responseCode="200",description="The post, with commentsEnabled set")
+ @ApiResponse(responseCode="403",description="POST_FORBIDDEN: the caller is not the author")
+ @PatchMapping("/{id}/comments")
+ public PostResponse comments(@PathVariable UUID id,@Valid @RequestBody CommentsSettingRequest r,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){
+  return PostResponse.from(service.setCommentsEnabled(id,auth.getName(),admin(auth),Boolean.TRUE.equals(r.enabled()),correlation));}
  @Operation(summary="Edit the caption of an existing post",security=@SecurityRequirement(name="bearerAuth"))
  @ApiResponse(responseCode="200",description="The post, with editedAt set")
  @ApiResponse(responseCode="403",description="POST_FORBIDDEN: the caller is not the author")

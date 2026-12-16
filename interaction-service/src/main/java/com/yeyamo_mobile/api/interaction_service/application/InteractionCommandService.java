@@ -13,6 +13,18 @@ public class InteractionCommandService{
   com.yeyamo_mobile.api.interaction_service.infrastructure.persistence.SpringPostViewRepository postViews,
   CommandReceiptPort p,InteractionOutboxPort o,InteractionCachePort cache){
   relations=r;comments=c;shares=s;checkIns=i;reviews=rev;this.postViews=postViews;receipts=p;outbox=o;this.cache=cache;}
+/**
+  * La politique de commentaires de la publication (C6c X3).
+  *
+  * <p>Injectee par mutateur et {@code required = false} : plusieurs tests
+  * construisent ce service positionnellement, et un parametre de plus les
+  * casserait. Absente, aucun commentaire n'est refuse -- c'est le comportement
+  * d'avant X3, et les tests qui ne l'injectent pas ne parlent pas de cette
+  * regle.</p>
+  */
+ private com.yeyamo_mobile.api.interaction_service.infrastructure.client.PostCommentsPolicyClient commentsPolicy;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setCommentsPolicy(com.yeyamo_mobile.api.interaction_service.infrastructure.client.PostCommentsPolicyClient value){commentsPolicy=value;}
  @Transactional public void recordPostView(UUID postId,String actor,String correlation){
   var id=new com.yeyamo_mobile.api.interaction_service.infrastructure.persistence.PostViewEntity.PostViewId(postId,actor);
   if(postViews.existsById(id))return;
@@ -28,8 +40,17 @@ public class InteractionCommandService{
   if(replay.isPresent())return result(replay.get(),true);Optional<PostRelation> existing=relations.find(postId,actor,type);existing.ifPresent(relations::delete);boolean changed=existing.isPresent();
   if(changed){outbox.append(event(type,false),"post",postId.toString(),actor,correlation,Map.of("postId",postId,"userId",actor));cache.evict(postId);log.info("event={}_REMOVED postId={} actorId={} correlationId={}",type,postId,actor,correlation);}
   CommandReceipt receipt=receipts.save(CommandReceipt.create(key,actor,op,existing.map(PostRelation::id).orElse(postId),changed));return result(receipt,false);}
+ /**
+  * Ajoute un commentaire, si l'auteur de la publication les laisse ouverts.
+  *
+  * <p>Le controle vient APRES le rejeu idempotent : un commentaire deja ecrit
+  * reste rendu tel quel, meme si les commentaires ont ete fermes entre-temps.
+  * Il vient AVANT toute ecriture : rien ne doit etre persiste puis refuse.</p>
+  */
  @Transactional public Comment addComment(UUID postId,UUID parentId,String actor,String body,String key,String correlation){String op="COMMENT_ADD:"+postId;Optional<CommandReceipt> replay=receipts.find(key,actor,op);
-  Comment parent=null;if(replay.isPresent())return comments.findById(replay.get().resultId()).orElseThrow();if(parentId!=null){parent=comments.findById(parentId).filter(c->c.getStatus()==CommentStatus.ACTIVE)
+  Comment parent=null;if(replay.isPresent())return comments.findById(replay.get().resultId()).orElseThrow();
+  if(commentsPolicy!=null)commentsPolicy.requireCommentsOpen(postId);
+  if(parentId!=null){parent=comments.findById(parentId).filter(c->c.getStatus()==CommentStatus.ACTIVE)
    .orElseThrow(()->new InteractionException("PARENT_COMMENT_NOT_FOUND","Parent comment not found"));if(!parent.getPostId().equals(postId))throw new InteractionException("COMMENT_POST_MISMATCH","Parent comment belongs to another post");}
   Comment comment=comments.save(Comment.create(postId,parentId,actor,body));receipts.save(CommandReceipt.create(key,actor,op,comment.getId(),true));
   Map<String,Object> payload=new LinkedHashMap<>();payload.put("commentId",comment.getId());payload.put("postId",postId);payload.put("authorId",actor);if(parent!=null){payload.put("parentCommentId",parent.getId());payload.put("parentAuthorId",parent.getAuthorId());}

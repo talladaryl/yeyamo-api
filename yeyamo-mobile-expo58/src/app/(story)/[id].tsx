@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
 import { MediaImage } from '@/components/media/MediaImage';
+import { useSharedPost } from '@/features/post/usePost';
 import { Avatar } from '@/components/ui/Avatar';
 import { StoryViewersSheet } from '@/components/story/StoryViewersSheet';
 import { StoryActionsSheet } from '@/components/story/StoryActionsSheet';
@@ -129,6 +130,13 @@ export default function StoryViewerScreen() {
   const currentStory = sequence[index];
   const currentStoryId = currentStory?.id;
   const currentStoryViewed = currentStory?.viewed;
+  /*
+   * C6c P4. La publication partagée par cette story, si elle est encore lisible.
+   * Une publication supprimée ou archivée répond 404 : la story reste visible,
+   * sans étiquette. C'est la lecture qui tranche, jamais le seul champ.
+   */
+  const sharedPostId = currentStory?.shared_post_id ?? null;
+  const sharedPost = useSharedPost(sharedPostId);
   const duration = currentStory ? storyDurationMs(currentStory) : 5_000;
   // Sa propre story : l'oeil et la liste des vues n'existent que la. Les deux
   // identifiants doivent etre presents -- deux valeurs absentes ne font pas
@@ -330,6 +338,19 @@ export default function StoryViewerScreen() {
         >
           <Feather name="eye" size={16} color="#FFFFFF" />
           <Text className="text-sm font-semibold text-white">{currentStory.views_count}</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {sharedPostId && sharedPost.data ? (
+        <TouchableOpacity
+          onPress={() => router.push(`/(post)/${sharedPostId}` as never)}
+          accessibilityRole="button"
+          accessibilityLabel="Voir la publication partagée"
+          className="absolute right-4 flex-row items-center gap-2 rounded-xl bg-black/45 px-3 py-2"
+          style={{ bottom: insets.bottom + 16 }}
+        >
+          <Feather name="image" size={16} color="#FFFFFF" />
+          <Text className="text-sm font-semibold text-white">Voir la publication</Text>
         </TouchableOpacity>
       ) : null}
 

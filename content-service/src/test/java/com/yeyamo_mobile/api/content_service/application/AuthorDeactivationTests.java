@@ -347,6 +347,11 @@ class AuthorDeactivationTests {
             this(deactivated, new LinkedHashMap<>());
         }
 
+        /** C6c P3. Les epingles de cet auteur, comme le fait la requete SQL. */
+        public long countPinnedByAuthor(String authorId) {
+            return data.values().stream().filter(post -> post.getAuthorId().equals(authorId) && post.pinned()).count();
+        }
+
         public Post save(Post post) {
             data.put(post.getId(), post);
             return post;

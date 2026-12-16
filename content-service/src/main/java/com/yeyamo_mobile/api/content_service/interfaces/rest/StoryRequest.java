@@ -28,5 +28,14 @@ public record StoryRequest(
     UUID localityId,
     @DecimalMin("-90.0") @DecimalMax("90.0") Double latitude,
     @DecimalMin("-180.0") @DecimalMax("180.0") Double longitude,
-    @Size(max = 10) String languageCode
+    @Size(max = 10) String languageCode,
+
+    /**
+     * La publication partagee en story (C6c P4).
+     *
+     * <p>Facultative. Quand elle est fournie, {@code mediaId} doit etre l'un des
+     * medias de cette publication : la story reutilise le media deja envoye, elle
+     * n'en cree pas un second.</p>
+     */
+    UUID sharedPostId
 ) {}

@@ -148,7 +148,10 @@ scenario('Les deux boutons portent le rouge de marque, plus une valeur en dur', 
   ];
   for (const relative of sources) {
     const source = fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8');
-    const line = source.split('\n').find((candidate) => candidate.includes('Accéder au groupe'));
+    // La ligne qui REND le bouton, et non la premiere qui cite son libelle : un
+    // commentaire qui le mentionne (C6c L3 en ajoute un) n'est pas le bouton.
+    const line = source.split('\n').find((candidate) =>
+      candidate.includes('Accéder au groupe') && candidate.includes('onPress'));
     check(`${relative} : le bouton existe toujours`, Boolean(line));
     check(`${relative} : aucune couleur en dur sur ce bouton`,
       Boolean(line) && !line.includes('#DC2626') && !line.includes('bg-[#'), String(line && line.slice(0, 120)));

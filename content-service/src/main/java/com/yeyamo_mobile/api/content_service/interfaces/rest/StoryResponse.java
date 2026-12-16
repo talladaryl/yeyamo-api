@@ -25,7 +25,9 @@ public record StoryResponse(
     Instant createdAt,
     Instant expiresAt,
     long viewCount,
-    boolean viewedByMe
+    boolean viewedByMe,
+    /** La publication que cette story remet en avant, ou null (C6c P4). */
+    UUID sharedPostId
 ) {
     public static StoryResponse from(StoryEntity story) {
         return from(story, 0, false);
@@ -52,7 +54,8 @@ public record StoryResponse(
             story.getCreatedAt(),
             story.getExpiresAt(),
             viewCount,
-            viewedByMe
+            viewedByMe,
+            story.getSharedPostId()
         );
     }
 

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import com.yeyamo_mobile.api.content_service.application.StoryService;
 import com.yeyamo_mobile.api.content_service.infrastructure.persistence.StoryEntity;
+import com.yeyamo_mobile.api.content_service.domain.model.PostReferenceType;
 import com.yeyamo_mobile.shared.geography.GeographicFields;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -134,9 +135,12 @@ public class StoryController {
                 request.caption(),
                 duration,
                 geography(request),
+                PostReferenceType.NONE,
+                null,
                 correlationId,
                 idempotencyKey,
-                request.captionStyle()
+                request.captionStyle(),
+                request.sharedPostId()
         );
         
         return StoryResponse.from(story);

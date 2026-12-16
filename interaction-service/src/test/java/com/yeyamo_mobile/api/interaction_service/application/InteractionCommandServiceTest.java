@@ -14,6 +14,10 @@ import com.yeyamo_mobile.api.interaction_service.infrastructure.persistence.Spri
 import com.yeyamo_mobile.api.interaction_service.infrastructure.persistence.SpringPostViewRepository;
 import static org.mockito.Mockito.*;
 
+/*
+ * Les doublures en memoire sont PACKAGE-PRIVATE et non privees : CommentsDisabledTests
+ * (C6c X3) les reutilise telles quelles, plutot que d'en recopier sept.
+ */
 class InteractionCommandServiceTest {
     private final MemoryRelations relations = new MemoryRelations();
     private final MemoryComments comments = new MemoryComments();
@@ -110,7 +114,7 @@ class InteractionCommandServiceTest {
         assertEquals(List.of("interaction.post.shared", "interaction.checkin.created"), outbox.events);
     }
 
-    private static final class MemoryRelations implements RelationRepository {
+    static final class MemoryRelations implements RelationRepository {
         final List<PostRelation> values = new ArrayList<>();
         public Optional<PostRelation> find(UUID post, String user, RelationType type) { return values.stream().filter(v -> v.postId().equals(post) && v.userId().equals(user) && v.type() == type).findFirst(); }
         public PostRelation save(PostRelation value) { values.add(value); return value; }
@@ -120,7 +124,7 @@ class InteractionCommandServiceTest {
         public List<PostRelation> findLikes(String user, int limit) { return values.stream().filter(v -> v.userId().equals(user) && v.type() == RelationType.LIKE).limit(limit).toList(); }
     }
 
-    private static final class MemoryComments implements CommentRepository {
+    static final class MemoryComments implements CommentRepository {
         final Map<UUID, Comment> values = new HashMap<>();
         public Comment save(Comment value) { values.put(value.getId(), value); return value; }
         public Optional<Comment> findById(UUID id) { return Optional.ofNullable(values.get(id)); }
@@ -128,32 +132,32 @@ class InteractionCommandServiceTest {
         public long countActiveByPost(UUID post) { return findActiveByPost(post, Integer.MAX_VALUE).size(); }
     }
 
-    private static final class MemoryShares implements ShareRepository {
+    static final class MemoryShares implements ShareRepository {
         final Map<UUID, PostShare> values = new HashMap<>();
         public PostShare save(PostShare value) { values.put(value.id(), value); return value; }
         public Optional<PostShare> findById(UUID id) { return Optional.ofNullable(values.get(id)); }
         public long countByPost(UUID post) { return values.values().stream().filter(v -> v.postId().equals(post)).count(); }
     }
 
-    private static final class MemoryCheckIns implements CheckInRepository {
+    static final class MemoryCheckIns implements CheckInRepository {
         final Map<UUID, CheckIn> values = new HashMap<>();
         public CheckIn save(CheckIn value) { values.put(value.id(), value); return value; }
         public Optional<CheckIn> findById(UUID id) { return Optional.ofNullable(values.get(id)); }
         public List<CheckIn> findByUser(String user, int limit) { return values.values().stream().filter(v -> v.userId().equals(user)).limit(limit).toList(); }
     }
 
-    private static final class MemoryReceipts implements CommandReceiptPort {
+    static final class MemoryReceipts implements CommandReceiptPort {
         final List<CommandReceipt> values = new ArrayList<>();
         public Optional<CommandReceipt> find(String key, String actor, String operation) { return values.stream().filter(v -> v.idempotencyKey().equals(key) && v.actorId().equals(actor) && v.operation().equals(operation)).findFirst(); }
         public CommandReceipt save(CommandReceipt value) { values.add(value); return value; }
     }
 
-    private static final class RecordingOutbox implements InteractionOutboxPort {
+    static final class RecordingOutbox implements InteractionOutboxPort {
         final List<String> events = new ArrayList<>();
         public void append(String type, String aggregate, String id, String actor, String correlation, Map<String, Object> payload) { events.add(type); }
     }
 
-    private static final class RecordingCache implements InteractionCachePort {
+    static final class RecordingCache implements InteractionCachePort {
         final List<UUID> evictions = new ArrayList<>();
         public Optional<InteractionSummary.Counts> getCounts(UUID postId) { return Optional.empty(); }
         public void putCounts(UUID postId, InteractionSummary.Counts counts) { }

@@ -13,10 +13,19 @@ interface MessageBubbleProps {
   isOwnMessage: boolean;
   showSender?: boolean;
   onReply?: (message: ChatMessage) => void;
+  /**
+   * L'appui long ouvre le menu d'actions (C6c G4).
+   *
+   * <p>Il ouvrait la réponse ; la réponse reste accessible depuis ce menu-là,
+   * côté écran, et l'appui long sert désormais à tout le reste : copier,
+   * transférer, épingler, modifier, supprimer.</p>
+   */
+  onLongPress?: (message: ChatMessage) => void;
 }
 
-export function MessageBubble({ message, isOwnMessage, showSender = false, onReply }: MessageBubbleProps) {
+export function MessageBubble({ message, isOwnMessage, showSender = false, onReply, onLongPress }: MessageBubbleProps) {
   const colors = useThemeStore((state) => state.colors);
+  const secondary = isOwnMessage ? 'rgba(255,255,255,0.75)' : colors.textSecondary;
 
   if (message.message_type === 'system') {
     return <SystemMessage message={message.body} />;
@@ -51,7 +60,7 @@ export function MessageBubble({ message, isOwnMessage, showSender = false, onRep
         ) : null}
         <TouchableOpacity
           activeOpacity={0.85}
-          onLongPress={() => onReply?.(message)}
+          onLongPress={() => (onLongPress ? onLongPress(message) : onReply?.(message))}
           delayLongPress={350}
           className={`px-4 py-3 ${isOwnMessage ? 'rounded-2xl rounded-br-sm' : 'rounded-2xl rounded-bl-sm'}`}
           style={{ backgroundColor: isOwnMessage ? colors.primary : colors.elevated }}
@@ -66,7 +75,19 @@ export function MessageBubble({ message, isOwnMessage, showSender = false, onRep
               </Text>
             </View>
           ) : null}
-          {message.body ? (
+          {/* C6c G4. « Transféré » : ce message vient d'ailleurs, et le dire est la
+              moitié de l'information. */}
+          {message.forwarded_from_message_id ? (
+            <View className="mb-1 flex-row items-center gap-1">
+              <Icon library="feather" name="corner-up-right" size={11} color={secondary} />
+              <Text className="text-[11px] font-semibold" style={{ color: secondary }}>Transféré</Text>
+            </View>
+          ) : null}
+          {message.deleted ? (
+            <Text className="text-sm italic leading-5" style={{ color: secondary }}>
+              Ce message a été supprimé
+            </Text>
+          ) : message.body ? (
             <Text className="text-sm leading-5" style={{ color: isOwnMessage ? '#FFFFFF' : colors.text }}>
               {message.body}
             </Text>
@@ -81,6 +102,13 @@ export function MessageBubble({ message, isOwnMessage, showSender = false, onRep
         </TouchableOpacity>
         <View className={`mt-1 flex-row items-center gap-1 ${isOwnMessage ? 'justify-end' : 'justify-start'}`}>
           <Text className="text-[10px]" style={{ color: colors.textMuted }}>{timeAgo(message.created_at)}</Text>
+          {/* C6c G4. « modifié » vient de editedAt, jamais d'une comparaison de dates. */}
+          {message.edited_at && !message.deleted ? (
+            <Text className="text-[10px]" style={{ color: colors.textMuted }}>· modifié</Text>
+          ) : null}
+          {message.pinned_at ? (
+            <Icon library="feather" name="paperclip" size={11} color={colors.textMuted} />
+          ) : null}
           {isOwnMessage ? (
             <Icon name={message.read_at ? 'checkmark-done' : 'checkmark'} size={13} color={message.read_at ? colors.primary : colors.textMuted} />
           ) : null}

@@ -81,6 +81,8 @@ export const ADDITIONAL_TRANSLATED_CODES = [
   'COMMENT_LOCKED',
   'CONTENT_DISTRIBUTION_FAILED',
   'CONVERSATION_NOT_FOUND',
+  'COMMENTS_DISABLED',
+  'DELETE_WINDOW_EXPIRED',
   'DIRECT_MEMBERS_IMMUTABLE',
   'EDIT_WINDOW_EXPIRED',
   'EMPTY_MESSAGE',
@@ -90,6 +92,9 @@ export const ADDITIONAL_TRANSLATED_CODES = [
   'GOOGLE_TOKEN_EXPIRED',
   'GOOGLE_TOKEN_INVALID',
   'GROUP_TITLE_REQUIRED',
+  'MEMBER_BLOCKED_IN_CONVERSATION',
+  'PIN_LIMIT_REACHED',
+  'SEND_RESTRICTED',
   'INTERACTION_CONFLICT',
   'INVALID_DIRECT_MEMBERS',
   'INVALID_MESSAGE',
@@ -326,7 +331,16 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   INVALID_MESSAGE_CONTENT: "Ce message n'est pas valide.",
   INVALID_MESSAGE_TYPE: "Ce type de message n'est pas accepté.",
   INVALID_REPLY: "Cette réponse n'est pas valide.",
-  EDIT_WINDOW_EXPIRED: 'Ce message ne peut plus être modifié.',
+  // C6c G4. La phrase exacte attendue par la phase 4 : le serveur mesure les
+  // soixante secondes sur SON horloge, et le mobile dit lequel des deux gestes
+  // est perdu sans inventer de raison.
+  EDIT_WINDOW_EXPIRED: 'Le délai de 60 secondes est dépassé.',
+  DELETE_WINDOW_EXPIRED: 'Le délai de 60 secondes est dépassé.',
+  SEND_RESTRICTED: 'Seuls les administrateurs peuvent envoyer des messages.',
+  PIN_LIMIT_REACHED: 'Vous pouvez épingler 3 messages au maximum.',
+  MEMBER_BLOCKED_IN_CONVERSATION: 'Ce compte est bloqué dans cette conversation.',
+  // C6c X3. Les commentaires d'une publication, fermés par son auteur.
+  COMMENTS_DISABLED: 'Les commentaires sont désactivés sur cette publication.',
   TOO_MANY_ATTACHMENTS: 'Trop de pièces jointes.',
   TOO_MANY_MEMBERS: 'Ce groupe a atteint sa limite de membres.',
   GROUP_TITLE_REQUIRED: 'Donnez un nom à ce groupe.',

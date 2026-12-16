@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
 import { useQueryClient } from '@tanstack/react-query';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { usePostDetail } from '@/features/post/usePost';
+import { useDeletePost, useOwnPostActions, usePostDetail } from '@/features/post/usePost';
 import type { PostComment } from '@/features/feed/types';
 import { feedService } from '@/features/feed/feed.service';
 import { feedApi } from '@/features/feed/feed.api';
@@ -22,6 +22,15 @@ import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { useAndroidKeyboardHeight } from '@/hooks/useAndroidKeyboardHeight';
 import { traceFeedRuntime, traceInteractionRuntime } from '@/features/social/social.runtime-trace';
 import { postShareUrl } from '@/features/feed/feed.share';
+import { resolveFeedAuthorNavigation } from '@/features/feed/feed.identity';
+import { OwnPostActionsSheet } from '@/components/post/OwnPostActionsSheet';
+import { PostReferenceCard } from '@/components/post/PostReferenceCard';
+import { CaptionEditSheet, type CaptionEditSheetHandle } from '@/components/feed/CaptionEditSheet';
+import { ConfirmDeleteSheet, type ConfirmDeleteSheetHandle } from '@/components/feed/ConfirmDeleteSheet';
+import type { OwnPostActionKey } from '@/features/post/own-post-actions';
+import { useCreateStory } from '@/features/story/useStory';
+import { randomUuid } from '@/utils/id';
+import { getUserMessage } from '@/services/api/errors';
 
 const { width } = Dimensions.get('window');
 
@@ -65,6 +74,68 @@ export default function PostDetailScreen() {
   const insets = useSafeAreaInsets();
   const androidKeyboardHeight = useAndroidKeyboardHeight();
   const { data: post, isLoading, refetch } = usePostDetail(id);
+  /*
+   * C6c P1. Le menu « ⋯ » de SA publication, avec les six options de la phase 1.
+   * L'état vient de `GET /posts/{id}`, que cet écran lit déjà : il connaît donc
+   * l'épingle et l'état des commentaires sans lecture supplémentaire.
+   */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const captionSheetRef = useRef<CaptionEditSheetHandle>(null);
+  const confirmDeleteSheetRef = useRef<ConfirmDeleteSheetHandle>(null);
+  const { pin: pinPost, setComments: setPostComments, archive: archivePost } = useOwnPostActions();
+  const { mutateAsync: createStory } = useCreateStory();
+  const { mutateAsync: deletePost } = useDeletePost();
+  const isOwnPost = resolveFeedAuthorNavigation(
+    { authUserId: viewerUserId == null ? null : String(viewerUserId), profileId: viewerIdentity?.profileId ?? null },
+    { authUserId: post?.author_auth_user_id, profileId: post?.author_profile_id },
+  ).isOwnPost;
+  const commentsEnabled = post?.comments_enabled !== false;
+
+  /** Chaque option du menu, branchée de bout en bout (C6c P1). */
+  const handleMenuAction = useCallback((key: OwnPostActionKey) => {
+    if (!post) return;
+    setMenuOpen(false);
+    const postId = String(post.id);
+    const failed = (error: unknown) => Alert.alert('Action impossible', getUserMessage(error));
+    switch (key) {
+      case 'pin':
+        pinPost.mutate({ postId, pinned: post.pinned !== true }, { onError: failed });
+        return;
+      case 'edit-caption':
+        captionSheetRef.current?.present(post);
+        return;
+      case 'comments':
+        setPostComments.mutate({ postId, enabled: post.comments_enabled === false }, { onError: failed });
+        return;
+      case 'share-story': {
+        const mediaId = post.media?.[0]?.id;
+        if (!mediaId) return;
+        void createStory({ mediaId, durationSeconds: 15, sharedPostId: postId, idempotencyKey: randomUuid() })
+          .catch(failed);
+        return;
+      }
+      case 'archive':
+        archivePost.mutate({ postId, archived: post.status !== 'ARCHIVED' }, {
+          onSuccess: () => { void refetch(); },
+          onError: failed,
+        });
+        return;
+      case 'delete':
+        confirmDeleteSheetRef.current?.present(postId);
+    }
+  }, [archivePost, createStory, pinPost, post, refetch, setPostComments]);
+
+  /** Enregistre la nouvelle description, puis relit la publication. */
+  const handleSaveCaption = useCallback(async (postId: string, caption: string) => {
+    await feedApi.updatePostCaption(postId, caption);
+    await refetch();
+  }, [refetch]);
+
+  const handleConfirmDelete = useCallback((postId: string) => {
+    void deletePost(postId)
+      .then(() => router.back())
+      .catch((error: unknown) => Alert.alert('Suppression impossible', getUserMessage(error)));
+  }, [deletePost, router]);
 
   // Videos of the carousel play only while this screen is the focused one, so
   // navigating to the comments or back to the Feed stops the sound. Le focus ne
@@ -196,9 +267,25 @@ export default function PostDetailScreen() {
                 )}
               </View>
               {/* C4 T5.1. Affichait « 2026-12-08T20:54:04.075442Z » tel quel. */}
-              <Text className="text-xs" style={{ color: colors.textSecondary }}>{formatPostDate(post.created_at)}</Text>
+              <Text className="text-xs" style={{ color: colors.textSecondary }}>
+                {formatPostDate(post.created_at)}
+                {/* C6c X3. « Modifié » vient de editedAt, jamais d'une comparaison
+                    avec updatedAt, qui bouge aussi pour un archivage. */}
+                {post.edited_at ? ' · Modifié' : ''}
+                {post.status === 'ARCHIVED' ? ' · Archivée' : ''}
+              </Text>
             </View>
           </View>
+          {isOwnPost ? (
+            <TouchableOpacity
+              onPress={() => setMenuOpen(true)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Actions sur ma publication"
+            >
+              <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Post media — every attachment, swipeable */}
@@ -211,6 +298,18 @@ export default function PostDetailScreen() {
             onIndexChange={(index) => traceFeedRuntime('CAROUSEL_PAGE_CHANGE', { postId: String(id), index, total: carouselItems.length })}
           />
         ) : null}
+
+        {/* C6c L3. La carte « Associé à », juste sous le média : type, titre figé
+            à l'écriture, et ce qu'un appui ouvre. Rien n'est dessiné quand la
+            publication n'a pas d'association. */}
+        <PostReferenceCard
+          className="mx-4 mt-3"
+          referenceType={post.reference_type}
+          referenceId={post.reference_id}
+          referenceTitle={post.reference_title}
+          targetType={post.linkedContent?.type ?? null}
+          targetId={post.linkedContent?.id ?? null}
+        />
 
         {/* Action Buttons */}
         <View className="flex-row items-center justify-between px-4 py-3">
@@ -311,25 +410,53 @@ export default function PostDetailScreen() {
           Platform.OS === 'android' ? { bottom: androidKeyboardHeight, paddingBottom: insets.bottom + 12 } : null,
         ]}
       >
-        <View className="flex-row items-center gap-3">
-          <Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size="sm" />
-          <View className="flex-1 rounded-full px-4 py-2.5 flex-row items-center" style={{ backgroundColor: colors.elevated }}>
-            <TextInput
-              value={comment}
-              onChangeText={setComment}
-              placeholder="Ajouter un commentaire..."
-              placeholderTextColor={colors.textMuted}
-              className="flex-1 text-sm"
-              style={{ color: colors.text }}
-            />
-            {comment.length > 0 && (
-              <TouchableOpacity onPress={handleComment}>
-                <Ionicons name="send" size={20} color={colors.primary} />
-              </TouchableOpacity>
-            )}
+        {/* C6c X3. Commentaires fermés par l'auteur : la saisie disparaît, les
+            commentaires déjà écrits restent lisibles au-dessus. Le refus réel
+            vient du serveur (403 COMMENTS_DISABLED) ; ceci ne fait que le
+            refléter, pour ne pas faire écrire un texte qui serait rejeté. */}
+        {commentsEnabled ? (
+          <View className="flex-row items-center gap-3">
+            <Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size="sm" />
+            <View className="flex-1 rounded-full px-4 py-2.5 flex-row items-center" style={{ backgroundColor: colors.elevated }}>
+              <TextInput
+                value={comment}
+                onChangeText={setComment}
+                placeholder="Ajouter un commentaire..."
+                placeholderTextColor={colors.textMuted}
+                className="flex-1 text-sm"
+                style={{ color: colors.text }}
+              />
+              {comment.length > 0 && (
+                <TouchableOpacity onPress={handleComment}>
+                  <Ionicons name="send" size={20} color={colors.primary} />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
-        </View>
+        ) : (
+          <View className="min-h-12 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
+            <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
+              Les commentaires sont désactivés
+            </Text>
+          </View>
+        )}
       </View>
+
+      <OwnPostActionsSheet
+        visible={menuOpen}
+        state={{
+          pinned: post.pinned,
+          commentsEnabled: post.comments_enabled,
+          hasMedia: (post.media?.length ?? 0) > 0,
+          archived: post.status === 'ARCHIVED',
+        }}
+        onClose={() => setMenuOpen(false)}
+        onAction={handleMenuAction}
+      />
+
+      <CaptionEditSheet ref={captionSheetRef} onSave={handleSaveCaption} />
+
+      <ConfirmDeleteSheet ref={confirmDeleteSheetRef} onConfirm={handleConfirmDelete} />
     </View>
   );
 }

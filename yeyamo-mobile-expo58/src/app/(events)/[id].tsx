@@ -15,6 +15,9 @@ import { useOutingGroup, useResolveOutingGroup } from '@/features/chat/useChat';
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
 import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
 import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
+import { PersonRow } from '@/components/profile/PersonRow';
+import { useContentAuthorIdentity, useCurrentViewerContentIdentity } from '@/features/social/useSocial';
+import { useAuthStore } from '@/features/auth/auth.store';
 
 const { width } = Dimensions.get('window');
 
@@ -29,6 +32,15 @@ export default function EventDetailScreen() {
   // sans ce nom vaut mieux qu'une page en erreur : la requete ne reessaie pas.
   const organisingPartner = usePublicPartner(
     event?.organizer_type === 'PARTNER' ? event?.partner_id : null);
+  /*
+   * C6c X1. L'organisateur d'une sortie : la page ne montrait PERSONNE, alors
+   * que `EventResponse.ownerUserId` était reçu. Le nom et la photo viennent du
+   * même lot d'identités que le fil ; une résolution en échec laisse la ligne
+   * sans action plutôt que de faire disparaître l'organisateur.
+   */
+  const viewerUserId = useAuthStore((state) => state.user?.id ?? null);
+  const { data: viewerIdentity } = useCurrentViewerContentIdentity();
+  const organiser = useContentAuthorIdentity(event?.organizer_auth_user_id);
   const isLoading = eventQuery.isLoading;
   const { data: upcomingEvents = [] } = useUpcomingEvents();
   const { data: ticketing } = useEventTickets(String(id));
@@ -166,6 +178,27 @@ export default function EventDetailScreen() {
           {/* Location */}
           {eventPlace ? <TouchableOpacity onPress={() => event.place_id && router.push(`/(places)/${event.place_id}`)} className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color="#A1A1AA" /><Text style={{ color: colors.textSecondary }} className=" text-sm">{[eventPlace.name, eventPlace.address, eventPlace.city].filter(Boolean).join(' · ')}</Text></TouchableOpacity> : null}
           {!eventPlace && locationLabel ? <View className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color="#A1A1AA" /><Text style={{ color: colors.textSecondary }} className=" text-sm">{locationLabel}</Text></View> : null}
+
+          {/* C6c X1. L'organisateur, photo et nom cliquables vers son profil.
+              Le sien ouvre l'onglet profil ; un compte supprimé n'est pas
+              cliquable du tout. */}
+          {event.organizer_auth_user_id ? (
+            <View className="mb-4 rounded-xl border px-3 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <PersonRow
+                viewer={{
+                  authUserId: viewerUserId == null ? null : String(viewerUserId),
+                  profileId: viewerIdentity?.profileId ?? null,
+                }}
+                authUserId={event.organizer_auth_user_id}
+                profileId={organiser.data?.profileId ?? null}
+                displayName={organiser.data?.displayName ?? 'Organisateur'}
+                avatarUrl={organiser.data?.avatarUrl ?? null}
+                certified={organiser.data?.certified === true}
+                deleted={organiser.data?.accountState === 'DELETED'}
+                role="Organisateur"
+              />
+            </View>
+          ) : null}
 
           {/* Un evenement de partenaire : son organisateur, son adresse et son point
               sur la carte, meme si le lieu signale attend encore sa verification. */}

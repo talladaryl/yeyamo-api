@@ -18,8 +18,18 @@ public class ApiExceptionHandler {
         HttpStatus status = switch (e.getCode()) {
             case "CONVERSATION_NOT_FOUND", "MESSAGE_NOT_FOUND", "PARTNER_NOT_FOUND" -> HttpStatus.NOT_FOUND;
             case "FORBIDDEN" -> HttpStatus.FORBIDDEN;
-            case "EDIT_WINDOW_EXPIRED", "DIRECT_MEMBERS_IMMUTABLE", "OWNER_CANNOT_LEAVE", "OWNER_CANNOT_BE_REMOVED", "SELF_CONVERSATION_FORBIDDEN" -> HttpStatus.CONFLICT;
-            case "PARTNER_SERVICE_UNAVAILABLE", "PARTNER_RESOLUTION_FAILED" -> HttpStatus.SERVICE_UNAVAILABLE;
+            // C6c G4. La fenetre de soixante secondes est une regle de DROIT dans le
+            // temps : 403, comme le demande la phase, et non 409 -- le mobile grise
+            // l'option et affiche « Le délai de 60 secondes est dépassé. ».
+            case "EDIT_WINDOW_EXPIRED", "DELETE_WINDOW_EXPIRED" -> HttpStatus.FORBIDDEN;
+            case "DIRECT_MEMBERS_IMMUTABLE", "OWNER_CANNOT_LEAVE", "OWNER_CANNOT_BE_REMOVED", "SELF_CONVERSATION_FORBIDDEN" -> HttpStatus.CONFLICT;
+            // C6c G2 et G3. Deux refus de DROIT, pas des requetes mal formees :
+            // un compte bloque dans ce groupe, et une conversation ou seuls les
+            // administrateurs ecrivent. Le mobile doit pouvoir les dire tels quels.
+            case "MEMBER_BLOCKED_IN_CONVERSATION", "SEND_RESTRICTED" -> HttpStatus.FORBIDDEN;
+            // C6c G4. Trois epingles deja posees : c'est l'etat courant qui refuse.
+            case "PIN_LIMIT_REACHED" -> HttpStatus.CONFLICT;
+            case "PARTNER_SERVICE_UNAVAILABLE", "PARTNER_RESOLUTION_FAILED", "BLOCKS_UNAVAILABLE", "HIDE_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;
         };
         return response(status, e.getCode(), e.getMessage());

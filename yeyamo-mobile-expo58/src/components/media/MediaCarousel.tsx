@@ -59,6 +59,31 @@ export interface MediaCarouselProps {
   testID?: string;
 }
 
+/**
+ * La pastille « 1/N » du carrousel (C6c P5).
+ *
+ * <p>Rendue nulle pour un média unique : la page s'affiche alors directement,
+ * sans liste ni indicateur, et une pastille « 1/1 » n'apprendrait rien.</p>
+ */
+export function carouselCounterLabel(index: number, total: number): string | null {
+  if (total <= 1) return null;
+  const page = Math.min(Math.max(index, 0), total - 1);
+  return `${page + 1}/${total}`;
+}
+
+/**
+ * La page atteinte après un défilement, bornée à la liste.
+ *
+ * <p>Extraite du gestionnaire de défilement pour être vérifiable sans rendu :
+ * c'est elle qui fait avancer la pastille. Une largeur nulle ou négative ne
+ * change pas de page — elle arrive pendant la première mesure de la vue.</p>
+ */
+export function carouselPageFromOffset(offsetX: number, width: number, total: number): number {
+  if (width <= 0 || total <= 0) return 0;
+  const raw = Math.round(offsetX / width);
+  return Math.min(Math.max(raw, 0), total - 1);
+}
+
 const DOT_SIZE = 6;
 const DOT_GAP = 6;
 const OVERLAY_BACKGROUND = 'rgba(0, 0, 0, 0.55)';
@@ -112,8 +137,7 @@ function MediaCarouselComponent({
   const handleMomentumScrollEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (width <= 0) return;
-      const raw = Math.round(event.nativeEvent.contentOffset.x / width);
-      const next = Math.min(Math.max(raw, 0), items.length - 1);
+      const next = carouselPageFromOffset(event.nativeEvent.contentOffset.x, width, items.length);
       if (next === index) return;
       setIndex(next);
       onIndexChange?.(next);
@@ -191,7 +215,7 @@ function MediaCarouselComponent({
         style={{ backgroundColor: OVERLAY_BACKGROUND }}
         pointerEvents="none"
       >
-        <Text className="text-xs font-semibold text-white">{`${index + 1}/${items.length}`}</Text>
+        <Text className="text-xs font-semibold text-white">{carouselCounterLabel(index, items.length)}</Text>
       </View>
 
       <View
