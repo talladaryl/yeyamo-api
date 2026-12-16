@@ -13,6 +13,10 @@ public class PostEntity{
  @Column(name="archived_at")private Instant archivedAt;@Column(name="deleted_at")private Instant deletedAt;
  /** Renseignee seulement par une correction de legende (migration V10). */
  @Column(name="edited_at")private Instant editedAt;
+ /** Epinglee sur le profil depuis cet instant, ou jamais (migration V15). */
+ @Column(name="pinned_at")private Instant pinnedAt;
+ /** Vrai par defaut : fermer les commentaires est un geste explicite (migration V15). */
+ @Column(name="comments_enabled",nullable=false)private boolean commentsEnabled=true;
  @Version private long version;
  public UUID getId(){return id;}public void setId(UUID v){id=v;}public String getAuthorId(){return authorId;}public void setAuthorId(String v){authorId=v;}public String getCaption(){return caption;}public void setCaption(String v){caption=v;}
  public PostStatus getStatus(){return status;}public void setStatus(PostStatus v){status=v;}public PostVisibility getVisibility(){return visibility;}public void setVisibility(PostVisibility v){visibility=v;}public UUID getCatalogAssetId(){return catalogAssetId;}public void setCatalogAssetId(UUID v){catalogAssetId=v;}public PostReferenceType getReferenceType(){return referenceType;}public void setReferenceType(PostReferenceType v){referenceType=v;}public String getReferenceId(){return referenceId;}public void setReferenceId(String v){referenceId=v;}public CulturalTargetType getTargetType(){return targetType;}public void setTargetType(CulturalTargetType v){targetType=v;}public UUID getTargetId(){return targetId;}public void setTargetId(UUID v){targetId=v;}
@@ -21,5 +25,7 @@ public class PostEntity{
  public Instant getCreatedAt(){return createdAt;}public void setCreatedAt(Instant v){createdAt=v;}public Instant getUpdatedAt(){return updatedAt;}public void setUpdatedAt(Instant v){updatedAt=v;}public Instant getPublishedAt(){return publishedAt;}public void setPublishedAt(Instant v){publishedAt=v;}
  public Instant getArchivedAt(){return archivedAt;}public void setArchivedAt(Instant v){archivedAt=v;}public Instant getDeletedAt(){return deletedAt;}public void setDeletedAt(Instant v){deletedAt=v;}
  public Instant getEditedAt(){return editedAt;}public void setEditedAt(Instant v){editedAt=v;}
+ public Instant getPinnedAt(){return pinnedAt;}public void setPinnedAt(Instant v){pinnedAt=v;}
+ public boolean isCommentsEnabled(){return commentsEnabled;}public void setCommentsEnabled(boolean v){commentsEnabled=v;}
  public long getVersion(){return version;}public void setVersion(long v){version=v;}
 }

@@ -6,6 +6,10 @@ public class Post{
  private UUID catalogAssetId;private PostReferenceType referenceType=PostReferenceType.NONE;private String referenceId;private CulturalTargetType targetType;private UUID targetId;private List<UUID> mediaIds=new ArrayList<>();private Set<String> hashtags=new LinkedHashSet<>();
  private GeographicFields geography;
  private Instant createdAt;private Instant updatedAt;private Instant publishedAt;private Instant archivedAt;private Instant deletedAt;private Instant editedAt;private long version;
+ /** Epinglee sur le profil de son auteur depuis cet instant, ou jamais (C6c P3). */
+ private Instant pinnedAt;
+ /** Les commentaires sont ouverts, sauf si l'auteur les a fermes (C6c X3). */
+ private boolean commentsEnabled=true;
  public static Post draft(String authorId,String caption,PostVisibility visibility,UUID catalogAssetId,Collection<UUID> mediaIds,Collection<String> hashtags){
   if(authorId==null||authorId.isBlank())throw new IllegalArgumentException("authorId is required");Post p=new Post();p.id=UUID.randomUUID();p.authorId=authorId;
   p.status=PostStatus.DRAFT;p.createdAt=Instant.now();p.updatedAt=p.createdAt;p.apply(caption,visibility,catalogAssetId,mediaIds,hashtags);return p;}
@@ -15,8 +19,45 @@ public class Post{
   status=PostStatus.PUBLISHED;publishedAt=Instant.now();updatedAt=publishedAt;}
  public void changeVisibility(PostVisibility visibility){if(status!=PostStatus.DRAFT&&status!=PostStatus.PUBLISHED)throw new IllegalStateException("Visibility cannot be changed");
   this.visibility=visibility==null?PostVisibility.PUBLIC:visibility;updatedAt=Instant.now();}
- public void archive(){requireStatus(PostStatus.PUBLISHED,"Only a published post can be archived");status=PostStatus.ARCHIVED;archivedAt=Instant.now();updatedAt=archivedAt;}
- public void delete(){if(status==PostStatus.DELETED)return;status=PostStatus.DELETED;deletedAt=Instant.now();updatedAt=deletedAt;}
+/**
+  * Archive une publication publiee, et la desepingle.
+  *
+  * <p>Le desepinglage est fait ici et non par l'appelant : une publication
+  * archivee ne s'affiche plus sur le profil, donc une epingle qui lui survit
+  * occuperait l'une des trois places sans que rien ne la montre, et l'auteur
+  * n'aurait aucun moyen de la liberer.</p>
+  */
+ public void archive(){requireStatus(PostStatus.PUBLISHED,"Only a published post can be archived");status=PostStatus.ARCHIVED;archivedAt=Instant.now();updatedAt=archivedAt;pinnedAt=null;}
+ /**
+  * Sort une publication des archives et la rend a nouveau publiee (C6c X3).
+  *
+  * <p>Ne redonne pas l'epingle : l'archivage l'a retiree, et la rendre
+  * automatiquement pourrait depasser la limite de trois si l'auteur en a
+  * epingle d'autres entre-temps. L'auteur reepingle s'il le souhaite.</p>
+  */
+ public void unarchive(){requireStatus(PostStatus.ARCHIVED,"Only an archived post can be unarchived");status=PostStatus.PUBLISHED;archivedAt=null;updatedAt=Instant.now();}
+ public void delete(){if(status==PostStatus.DELETED)return;status=PostStatus.DELETED;deletedAt=Instant.now();updatedAt=deletedAt;pinnedAt=null;}
+ /**
+  * Epingle la publication sur le profil de son auteur.
+  *
+  * <p>Seule une publication publiee peut l'etre : un brouillon n'est pas sur le
+  * profil, une archivee en a ete retiree. Reepingler une publication deja
+  * epinglee ne change pas {@code pinnedAt}, pour que l'ordre du profil ne soit
+  * pas bouscule par un second appui -- et pour qu'un nouvel essai apres une
+  * reponse perdue soit sans effet.</p>
+  */
+ public void pin(){requireStatus(PostStatus.PUBLISHED,"Only a published post can be pinned");if(pinnedAt==null){pinnedAt=Instant.now();updatedAt=pinnedAt;}}
+ /** Retire l'epingle. Sans effet si la publication n'etait pas epinglee. */
+ public void unpin(){if(pinnedAt==null)return;pinnedAt=null;updatedAt=Instant.now();}
+ public boolean pinned(){return pinnedAt!=null;}
+ /**
+  * Ouvre ou ferme les commentaires (C6c X3).
+  *
+  * <p>Les commentaires deja ecrits restent lisibles : fermer n'efface rien, cela
+  * empeche seulement d'en ajouter. Une publication supprimee n'a plus de
+  * reglage a changer.</p>
+  */
+ public void setCommentsOpen(boolean open){if(status==PostStatus.DELETED)throw new IllegalStateException("A deleted post cannot be edited");if(commentsEnabled==open)return;commentsEnabled=open;updatedAt=Instant.now();}
  /**
   * Corrige la legende d'une publication deja ecrite.
   *
@@ -60,4 +101,6 @@ public class Post{
  public Instant getDeletedAt(){return deletedAt;}public void setDeletedAt(Instant v){deletedAt=v;}
  public Instant getEditedAt(){return editedAt;}public void setEditedAt(Instant v){editedAt=v;}
  public long getVersion(){return version;}public void setVersion(long v){version=v;}
+ public Instant getPinnedAt(){return pinnedAt;}public void setPinnedAt(Instant v){pinnedAt=v;}
+ public boolean isCommentsEnabled(){return commentsEnabled;}public void setCommentsEnabled(boolean v){commentsEnabled=v;}
 }
