@@ -606,11 +606,13 @@ services:
     profiles: ["advanced"]
     healthcheck: *java-healthcheck
     <<: *private-service
-    # C7 4.1. Mesure : 485 Mio sur un plafond de 512, meme raison que
-    # notification-service ci-dessus. Seul le tas est pose ici : le reste de
-    # l'environnement vient de docker-compose.yml, comme avant.
+    # C7 4.1 : 485 Mio mesures sur un plafond de 512, d'ou 768 Mio et un tas de 384 Mio.
+    # Correctif : l'environnement de production (base de donnees, secrets) vient de
+    # *production-java-env, comme pour notification-service. Sans cette ligne, le service
+    # prend le mot de passe de developpement de docker-compose.yml et PostgreSQL le refuse.
     deploy: *java-roomy-limits
     environment:
+      <<: *production-java-env
       JAVA_TOOL_OPTIONS: *java-roomy-options
   media-service:
     extends: { file: docker-compose.yml, service: media-service }
