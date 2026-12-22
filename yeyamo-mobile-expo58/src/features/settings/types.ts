@@ -16,6 +16,8 @@ export interface ProfileSettings {
   city_id: string | null;
   timezone: string | null;
   interests: string[];
+  /** CP 3.1. Partenaire certifie. Absent vaut faux. */
+  certified?: boolean;
 }
 
 export interface PrivacySettings {

@@ -23,6 +23,8 @@ interface BackendFeeSchedule {
   minimumPaidPrice: number;
   buyerSurchargeRate: number;
   currency: string;
+  /** CP 4.1. Facultatif : un serveur antérieur ne le porte pas. */
+  paidTicketsEnabled?: boolean;
 }
 
 /** `status` vaut `ACTIVE` ou `INACTIVE` : l'entité n'a pas de booléen. */
@@ -79,6 +81,8 @@ export const ticketTypesApi = {
       minimumPaidPrice: Number(fees.minimumPaidPrice),
       buyerSurchargeRate: Number(fees.buyerSurchargeRate ?? 0),
       currency: fees.currency ?? 'XAF',
+      // CP 4.1. Absent vaut faux : aucun billet payant n'est proposé par défaut.
+      paidTicketsEnabled: fees.paidTicketsEnabled === true,
     };
   },
 };

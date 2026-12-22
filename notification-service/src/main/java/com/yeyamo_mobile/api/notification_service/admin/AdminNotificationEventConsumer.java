@@ -2,7 +2,13 @@ package com.yeyamo_mobile.api.notification_service.admin;
 import java.util.*;import com.fasterxml.jackson.databind.*;import org.springframework.kafka.annotation.KafkaListener;import org.springframework.stereotype.Component;import org.springframework.transaction.annotation.Transactional;
 @Component public class AdminNotificationEventConsumer{
  private final ObjectMapper mapper;private final AdminNotificationService service;public AdminNotificationEventConsumer(ObjectMapper m,AdminNotificationService s){mapper=m;service=s;}
- @KafkaListener(topicPattern="${admin.notifications.topic-pattern:partner-events|moderation\\.events|payment\\.events|booking\\.events|campaign\\.events|support\\.events|system\\.events|security\\.events}",groupId="${spring.kafka.consumer.group-id:notification-service}-admin")@Transactional public void consume(String raw)throws Exception{JsonNode e=mapper.readTree(raw);Mapping m=map(text(e,"eventType"),e.path("payload"));if(m==null)return;service.create(UUID.fromString(required(e,"eventId")),m.type,m.title,m.message,m.resourceType,m.resourceId,null,m.role);}
+ @KafkaListener(topicPattern="${admin.notifications.topic-pattern:partner-events|moderation\\.events|payment\\.events|booking\\.events|campaign\\.events|support\\.events|system\\.events|security\\.events}",groupId="${spring.kafka.consumer.group-id:notification-service}-admin")@Transactional public void consume(String raw)throws Exception{JsonNode e=mapper.readTree(raw);
+  // CP 3. Un rejeu de rattrapage ne cree aucune notification d'administration.
+  // Ce consommateur n'applique aujourd'hui que `partner.submitted`, que les
+  // rattrapages ne republient pas -- la garde est posee pour ne pas dependre de
+  // cette coincidence.
+  if(e.path("payload").path("replay").asBoolean(false))return;
+  Mapping m=map(text(e,"eventType"),e.path("payload"));if(m==null)return;service.create(UUID.fromString(required(e,"eventId")),m.type,m.title,m.message,m.resourceType,m.resourceId,null,m.role);}
  private Mapping map(String type,JsonNode payload){
   String resourceId=first(payload,"partnerId","reportId","paymentId","bookingId","campaignId","conversationId","alertId");
   if(resourceId==null)return null;

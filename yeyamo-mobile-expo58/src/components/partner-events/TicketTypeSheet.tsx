@@ -56,7 +56,10 @@ export function TicketTypeSheet({
     if (!visible) return;
     setName(initial?.name ?? '');
     setDescription(initial?.description ?? '');
-    setFree(initial ? initial.price === 0 : false);
+    // CP 4.1. En creation, le billet est GRATUIT par defaut : la V1 n'encaisse
+    // rien, et un prix saisi serait refuse par le serveur
+    // (409 PAID_TICKETS_UNAVAILABLE). En modification, le type garde le sien.
+    setFree(initial ? initial.price === 0 : true);
     setPrice(initial && initial.price > 0 ? String(initial.price) : '');
     setQuantity(initial ? String(initial.quantityTotal) : '');
     const hasPeriod = Boolean(initial?.salesStartAt || initial?.salesEndAt);
@@ -145,12 +148,30 @@ export function TicketTypeSheet({
                 <Switch
                   value={free}
                   onValueChange={setFree}
+                  disabled={!fees.paidTicketsEnabled}
                   trackColor={{ false: colors.border, true: '#FCA5A5' }}
                   thumbColor={free ? colors.primary : '#FFFFFF'}
                 />
               </View>
 
-              {!free ? (
+              {/* CP 4.1. La regle, dite avant la saisie. Le serveur reste le seul
+                  juge -- il refuse un type payant par 409 PAID_TICKETS_UNAVAILABLE --
+                  mais le partenaire n'a pas a l'apprendre en echouant. Le jour ou
+                  les paiements s'ouvrent, `paidTicketsEnabled` passe a vrai et cet
+                  encart disparait sans nouvelle version de l'application. */}
+              {!fees.paidTicketsEnabled ? (
+                <View className="mt-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
+                  <Text className="text-sm font-bold" style={{ color: colors.text }}>
+                    Billets payants bientôt disponibles
+                  </Text>
+                  <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
+                    Pour l’instant, un billet est gratuit : le participant réserve sa place et reçoit
+                    son QR code. La vente de billets ouvrira avec les paiements.
+                  </Text>
+                </View>
+              ) : null}
+
+              {!free && fees.paidTicketsEnabled ? (
                 <View className="mt-3">
                   <Input
                     label="Prix du billet (FCFA)"

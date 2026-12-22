@@ -32,7 +32,7 @@ public class PlaceSummaryClient {
     private final String internalToken;
 
     public PlaceSummaryClient(
-            @Value("${yeyamo.services.place-service.url:${yeyamo.services.place-url:http://place-service:8080}}") String baseUrl,
+            @Value("${yeyamo.services.place-service.url:${yeyamo.services.place-url:http://place-service:8084}}") String baseUrl,
             @Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String internalToken) {
         this.internalToken = internalToken;
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory()).build();

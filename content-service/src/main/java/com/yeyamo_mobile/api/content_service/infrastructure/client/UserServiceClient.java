@@ -13,6 +13,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
+import com.yeyamo_mobile.api.content_service.application.ContentException;
+
 /**
  * Client HTTP pour communiquer avec user-service.
  * Utilisé pour récupérer la liste des comptes suivis (following).
@@ -47,7 +49,17 @@ public class UserServiceClient {
      */
     public List<String> getHiddenAccountIds(String authUserId) {
         if (internalToken.isBlank()) {
-            throw new IllegalStateException("INTERNAL_SERVICE_TOKEN_REQUIRED");
+            /*
+             * CP 3.3. C'etait un IllegalStateException, que GlobalExceptionHandler
+             * rend en 400 INVALID_POST_OPERATION -- avec « INTERNAL_SERVICE_TOKEN_REQUIRED »
+             * pour message. Un jeton de service absent est une faute de
+             * CONFIGURATION du serveur, jamais une requete invalide : la personne
+             * ne pouvait rien y faire, et l'application n'avait aucun code
+             * traduisible a montrer. C'est 503, et le detail reste au journal.
+             */
+            log.error("event=CONTENT_INTERNAL_TOKEN_MISSING target=user-service");
+            throw new ContentException("UPSTREAM_UNAVAILABLE",
+                    "Un service nécessaire est momentanément indisponible");
         }
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Internal-Token", internalToken);

@@ -35,7 +35,6 @@ export default function AddPlaceStep1Screen() {
   const [categoryValue, setCategoryValue] = useState(placeForm.categoryId ? String(placeForm.categoryId) : placeForm.category || '');
   const [subcategory, setSubcategory] = useState(placeForm.subcategory || '');
   const [type, setType] = useState(placeForm.type || '');
-  const [location, setLocation] = useState(placeForm.location || '');
   const [contactEmail, setContactEmail] = useState(placeForm.contact_email || '');
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const categoryOptions = isDemo
@@ -62,7 +61,6 @@ export default function AddPlaceStep1Screen() {
       categoryId: isDemo ? undefined : Number(categoryValue),
       subcategory: subcategory.trim(),
       type,
-      location: location.trim(),
       contact_email: contactEmail.trim(),
     });
     setPlaceStep(2);
@@ -72,7 +70,10 @@ export default function AddPlaceStep1Screen() {
   return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View className="flex-row items-center border-b px-4 py-3" style={{ borderColor: colors.border }}><TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity><View className="ml-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>Ajouter un lieu</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>Informations principales</Text></View></View>
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 120 }} keyboardShouldPersistTaps="handled"><Stepper currentStep={1} totalSteps={4} /><View className="mb-6 items-center"><View className="h-20 w-20 items-center justify-center rounded-full" style={{ backgroundColor: colors.accentSoft }}><Icon name="business" size={38} color={colors.primary} /></View></View><Text className="mb-5 text-xl font-extrabold" style={{ color: colors.text }}>Informations de base</Text>
-      <View className="gap-4"><Input label="Nom de l’établissement *" value={name} onChangeText={setName} error={errors.name} placeholder="Ex. La Falaise Hotel" autoCapitalize="words" /><Input label="E-mail principal *" value={email} onChangeText={setEmail} error={errors.email} placeholder="info@etablissement.com" keyboardType="email-address" /><FormSelect label="Catégorie" value={categoryValue} options={categoryOptions} onChange={setCategoryValue} error={errors.category} placeholder={categories.isLoading && !isDemo ? 'Chargement…' : 'Sélectionner'} required /><Input label="Sous-catégorie" value={subcategory} onChangeText={setSubcategory} placeholder="Ex. Hôtel 4 étoiles" /><FormSelect label="Type de lieu" value={type} options={TYPES} onChange={setType} error={errors.type} required /><Input label="Localisation générale" value={location} onChangeText={setLocation} placeholder="Ex. Douala, Cameroun" /><Input label="E-mail de contact" value={contactEmail} onChangeText={setContactEmail} error={errors.contactEmail} placeholder="contact@etablissement.com" keyboardType="email-address" /></View>
+      <View className="gap-4"><Input label="Nom de l’établissement *" value={name} onChangeText={setName} error={errors.name} placeholder="Ex. La Falaise Hotel" autoCapitalize="words" /><Input label="E-mail principal *" value={email} onChangeText={setEmail} error={errors.email} placeholder="info@etablissement.com" keyboardType="email-address" /><FormSelect label="Catégorie" value={categoryValue} options={categoryOptions} onChange={setCategoryValue} error={errors.category} placeholder={categories.isLoading && !isDemo ? 'Chargement…' : 'Sélectionner'} required /><Input label="Sous-catégorie" value={subcategory} onChangeText={setSubcategory} placeholder="Ex. Hôtel 4 étoiles" /><FormSelect label="Type de lieu" value={type} options={TYPES} onChange={setType} error={errors.type} required />{/* CP 5.2. La « Localisation générale » a disparu : elle doublait l'étape
+            suivante, et n'était de toute façon JAMAIS envoyée au serveur —
+            `createPlace` n'envoie que l'adresse exacte, la région, la ville et
+            les coordonnées. */}<Input label="E-mail de contact" value={contactEmail} onChangeText={setContactEmail} error={errors.contactEmail} placeholder="contact@etablissement.com" keyboardType="email-address" /></View>
     </ScrollView><View className="absolute bottom-0 left-0 right-0 border-t px-4 py-4" style={{ backgroundColor: colors.background, borderColor: colors.border }}><CTAButton title="Continuer" onPress={continueForm} disabled={!isDemo && categories.isLoading} /></View>
   </KeyboardAvoidingView></SafeScreen>;
 }

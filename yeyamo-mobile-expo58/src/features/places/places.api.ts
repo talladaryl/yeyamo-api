@@ -35,7 +35,23 @@ interface BackendPlace extends BackendPlaceSummary {
 
 export interface PlaceCategoryReference { id: number; name: string; active: boolean; }
 export interface PlaceRegionReference { id: number; name: string; active: boolean; }
-export interface PlaceCityReference { id: string; regionId: number; name: string; active: boolean; }
+export interface PlaceCityReference {
+  id: string;
+  regionId: number;
+  name: string;
+  active: boolean;
+  /**
+   * CP 5.2. Les coordonnées de la ville, que `CityResponse` rend depuis
+   * toujours et que ce type ignorait.
+   *
+   * <p>Elles servent à déduire la ville la plus PROCHE de l'adresse choisie,
+   * quand son libellé ne la nomme pas. Facultatives : une ville du référentiel
+   * peut n'en avoir aucune, et elle est alors simplement écartée du
+   * rapprochement par distance.</p>
+   */
+  latitude?: number | null;
+  longitude?: number | null;
+}
 export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; status: 'DRAFT' | 'PENDING'; }
 export interface PlaceSuggestionInput {
   name: string;
@@ -151,6 +167,14 @@ export const placesApi = {
   categories: () => apiGet<PlaceCategoryReference[]>('/categories'),
   regions: () => apiGet<PlaceRegionReference[]>('/regions'),
   cities: (regionId: number) => apiGet<PlaceCityReference[]>(`/cities/region/${regionId}`),
+  /**
+   * CP 5.2. Tout le référentiel des villes, régions confondues.
+   *
+   * <p>L'étape de localisation d'un lieu en a besoin pour DÉDUIRE la région et la
+   * ville de l'adresse choisie : chercher dans la seule région déjà choisie
+   * n'aurait aucun sens, c'est elle que l'on cherche.</p>
+   */
+  allCities: () => apiGet<PlaceCityReference[]>('/cities'),
   myPlaces: () => apiGet<PartnerPlacePage>('/places/me?page=0&size=20'),
   createPlace: async (input: CreatePlaceInput) => {
     try {

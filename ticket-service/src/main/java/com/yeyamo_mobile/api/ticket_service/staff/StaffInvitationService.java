@@ -48,8 +48,8 @@ public class StaffInvitationService {
     private final String internalToken;
 
     public StaffInvitationService(TicketManagementService tickets, StaffLookupAttemptRepository attempts,
-            @Value("${yeyamo.services.auth-url:http://auth-service:8080}") String authUrl,
-            @Value("${yeyamo.services.user-url:http://user-service:8080}") String userUrl,
+            @Value("${yeyamo.services.auth-url:http://auth-service:8082}") String authUrl,
+            @Value("${yeyamo.services.user-url:http://user-service:8086}") String userUrl,
             @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.tickets = tickets;
         this.attempts = attempts;

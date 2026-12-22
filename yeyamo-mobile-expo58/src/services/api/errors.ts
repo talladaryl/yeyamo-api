@@ -221,6 +221,9 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
     'Le paiement en ligne n’est pas encore ouvert. Réservez sans acompte : vous réglez sur place.',
   PAID_TICKETS_DISABLED:
     'Les billets payants ne sont pas encore en vente. Les billets gratuits de cet événement restent disponibles.',
+  // CP 4.1. Le refus a la CREATION, adresse au partenaire : l'autre parle a l'acheteur.
+  PAID_TICKETS_UNAVAILABLE:
+    'Billets payants bientôt disponibles. Proposez un billet gratuit (prix 0) pour le moment.',
   PROFILE_NOT_ACCESSIBLE: "Ce profil n'est pas accessible.",
   CANNOT_FOLLOW_YOURSELF: 'Vous ne pouvez pas vous abonner à vous-même.',
   CANNOT_FOLLOW_BLOCKED_USER: 'Vous ne pouvez pas vous abonner à ce profil.',
@@ -263,6 +266,10 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   CAPTION_TOO_LONG: 'La légende ne peut pas dépasser 5 000 caractères.',
   STORY_NOT_FOUND: 'Cette story est introuvable.',
   STORY_FORBIDDEN: "Vous n'avez pas accès à cette story.",
+  // CP 3.3.
+  STORY_VIEWERS_FORBIDDEN: "Seul l'auteur d'une story voit qui l'a vue.",
+  UPSTREAM_UNAVAILABLE: 'Un service nécessaire est momentanément indisponible. Réessayez dans un instant.',
+  ARTWORK_PARTNER_FORBIDDEN: "Cet artisan n'est pas rattaché à votre compte partenaire.",
   INVALID_POST_OPERATION: "Cette action n'est pas possible sur cette publication.",
   NO_ELIGIBLE_COVER_MEDIA: 'Ajoutez une photo ou une vidéo à cette publication.',
   REFERENCE_NOT_PUBLIC: "Le contenu lié n'est pas public.",

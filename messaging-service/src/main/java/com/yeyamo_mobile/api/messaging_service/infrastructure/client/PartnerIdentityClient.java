@@ -27,7 +27,7 @@ public class PartnerIdentityClient {
     @Autowired
     public PartnerIdentityClient(
             @Autowired(required = false) WebClient.Builder webClientBuilder,
-            @Value("${yeyamo.services.partner.url:http://partner-service:8101}") String partnerServiceUrl,
+            @Value("${yeyamo.services.partner.url:http://partner-service:8087}") String partnerServiceUrl,
             @Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String internalToken
     ) {
         WebClient.Builder builder = webClientBuilder != null ? webClientBuilder : WebClient.builder();

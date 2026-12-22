@@ -44,6 +44,17 @@ public class UserProfileController {
         this.certification = certification;
     }
 
+    /**
+     * CP 3.1. Le point unique par lequel toute reponse de profil propre passe.
+     *
+     * <p>Sans lui, chaque route aurait eu a penser a la certification, et c'est
+     * exactement l'oubli qu'on repare : {@code GET /users/me} ne la portait pas,
+     * alors que les identites des tiers l'avaient depuis C5 K2.</p>
+     */
+    private MyProfileResponse mine(String authUserId, com.yeyamo_mobile.api.user_service.domain.model.UserProfile profile) {
+        return MyProfileResponse.from(profile, certification.isCertified(authUserId));
+    }
+
     @GetMapping("/me")
     public MyProfileResponse me(JwtAuthenticationToken authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
@@ -57,21 +68,21 @@ public class UserProfileController {
         // cannot race the asynchronous user.created Kafka consumer and leave
         // Create without a country.
         String countryCode = authentication.getToken().getClaimAsString("country");
-        return MyProfileResponse.from(service.getOrCreateWithInitialLocation(
+        return mine(authentication.getName(), service.getOrCreateWithInitialLocation(
                 authentication.getName(), displayName, countryCode, null, null, null, correlationId));
     }
 
     @PutMapping("/me")
     public MyProfileResponse update(@Valid @RequestBody UpdateProfileRequest request, Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
-        return MyProfileResponse.from(service.update(authentication.getName(), request.displayName(),
+        return mine(authentication.getName(), service.update(authentication.getName(), request.displayName(),
                 request.avatarUrl(), request.bio(), request.language(), request.visibility(), correlationId));
     }
 
     @PatchMapping("/me/preferences")
     public MyProfileResponse preferences(@Valid @RequestBody UpdatePreferencesRequest request, Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
-        return MyProfileResponse.from(service.updatePreferences(authentication.getName(),
+        return mine(authentication.getName(), service.updatePreferences(authentication.getName(),
                 request.notificationsEnabled(), request.locationSharingEnabled(), request.preferredRegionId(),
                 correlationId));
     }
@@ -79,13 +90,13 @@ public class UserProfileController {
     @PutMapping("/me/interests")
     public MyProfileResponse interests(@Valid @RequestBody UpdateInterestsRequest request, Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
-        return MyProfileResponse.from(service.updateInterests(authentication.getName(), request.categoryCodes(),
+        return mine(authentication.getName(), service.updateInterests(authentication.getName(), request.categoryCodes(),
                 request.completeOnboarding(), correlationId));
     }
 
     @PostMapping("/me/activity")
     public MyProfileResponse activity(@RequestParam(defaultValue = "false") boolean login, Authentication authentication) {
-        return MyProfileResponse.from(service.recordActivity(authentication.getName(), login));
+        return mine(authentication.getName(), service.recordActivity(authentication.getName(), login));
     }
 
     /**
@@ -96,7 +107,7 @@ public class UserProfileController {
     public MyProfileResponse updateLocation(@Valid @RequestBody UpdateLocationRequest request,
             Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
-        return MyProfileResponse.from(service.updateLocation(authentication.getName(),
+        return mine(authentication.getName(), service.updateLocation(authentication.getName(),
                 request.countryCode(), request.adminLevel1Id(), request.adminLevel2Id(),
                 request.cityId(), request.localityId(), request.timezone(), correlationId));
     }
@@ -109,7 +120,7 @@ public class UserProfileController {
     public MyProfileResponse updateLanguage(@Valid @RequestBody UpdateLanguageRequest request,
             Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
-        return MyProfileResponse.from(service.updateLanguagePreferences(authentication.getName(),
+        return mine(authentication.getName(), service.updateLanguagePreferences(authentication.getName(),
                 request.preferredLanguageCode(), request.contentLanguages(), correlationId));
     }
 
@@ -121,7 +132,7 @@ public class UserProfileController {
     public MyProfileResponse updateDiscoveryPreferences(@Valid @RequestBody UpdateDiscoveryPreferencesRequest request,
             Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
-        return MyProfileResponse.from(service.updateDiscoveryPreferences(authentication.getName(),
+        return mine(authentication.getName(), service.updateDiscoveryPreferences(authentication.getName(),
                 request.contentCountries(), request.localRadiusKm(), request.discoverAfricanContent(),
                 request.preferredCurrencyCode(), correlationId));
     }

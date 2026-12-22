@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PartnerPromotionController {
     private final PromotionRepository promotions;
     private final RestClient partners;
-    public PartnerPromotionController(PromotionRepository promotions,@Value("${yeyamo.services.partner-url:http://partner-service:8080}")String partnerUrl){this.promotions=promotions;this.partners=RestClient.create(partnerUrl);}
+    public PartnerPromotionController(PromotionRepository promotions,@Value("${yeyamo.services.partner-url:http://partner-service:8087}")String partnerUrl){this.promotions=promotions;this.partners=RestClient.create(partnerUrl);}
     public record Request(@NotBlank String code,@NotBlank String name,String description,@NotNull DiscountType discountType,@NotNull@DecimalMin("0")BigDecimal discountValue,BigDecimal maximumDiscount,@NotNull@DecimalMin("0")BigDecimal minimumOrderAmount,Long usageLimit,Long usageLimitPerUser,@NotNull Instant startsAt,@NotNull Instant endsAt,Set<ProductType>applicableProductTypes,Set<String>applicableEntityIds){}
     @GetMapping public Page<Promotion>list(@PathVariable String partnerId,@RequestParam(required=false)PromotionStatus status,Pageable pageable,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,auth);return status==null?promotions.findByPartnerId(partnerId,pageable):promotions.findByPartnerIdAndStatus(partnerId,status,pageable);}
     @GetMapping("/{id}")public Promotion one(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,auth);return owned(partnerId,id);}

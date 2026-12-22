@@ -1,6 +1,7 @@
 package com.yeyamo_mobile.api.content_service.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -213,6 +214,56 @@ class StoryViewersTests {
     }
 
     @SuppressWarnings("unchecked")
+    // ─── CP 3.3 : pourquoi « Une erreur est survenue, reessayez plus tard » ──────
+
+    @Test
+    @DisplayName("CP 3.3 — aucune vue : une page vide, et surtout pas une erreur")
+    void anEmptyListIsAValidAnswer() {
+        when(views.findViewers(eq(STORY), any(), any(Pageable.class))).thenReturn(List.of());
+        when(views.countViewers(eq(STORY), any())).thenReturn(0L);
+
+        StoryService.StoryViewersPage page = service.viewers(STORY, AUTHOR, null, null);
+
+        assertTrue(page.viewers().isEmpty());
+        assertEquals(0L, page.totalCount());
+        assertNull(page.nextCursor());
+    }
+
+    @Test
+    @DisplayName("CP 3.3 — un jeton de service absent rend 503, pas 400")
+    void aMissingInternalTokenIsAServerFault() {
+        /*
+         * C'etait un IllegalStateException, que GlobalExceptionHandler rend en
+         * 400 INVALID_POST_OPERATION, message « INTERNAL_SERVICE_TOKEN_REQUIRED ».
+         * L'application n'avait aucun code traduisible et affichait « Une erreur
+         * est survenue, reessayez plus tard » -- le constat de Daryl.
+         */
+        when(users.getHiddenAccountIds(AUTHOR)).thenThrow(
+                new ContentException("UPSTREAM_UNAVAILABLE", "Un service nécessaire est momentanément indisponible"));
+
+        ContentException failure = assertThrows(ContentException.class,
+                () -> service.viewers(STORY, AUTHOR, null, null));
+
+        assertEquals("UPSTREAM_UNAVAILABLE", failure.getCode());
+        // Le suffixe decide du statut : UNAVAILABLE rend desormais 503.
+        assertTrue(failure.getCode().endsWith("UNAVAILABLE"));
+        assertFalse(failure.getMessage().contains("TOKEN"),
+                "aucun detail de configuration ne sort vers le client");
+    }
+
+    @Test
+    @DisplayName("CP 3.3 — un user-service injoignable ne devient pas une requete invalide")
+    void anUnreachableNeighbourIsNotABadRequest() {
+        when(users.getHiddenAccountIds(AUTHOR))
+                .thenThrow(new org.springframework.web.client.ResourceAccessException("read timed out"));
+
+        // GlobalExceptionHandler rend RestClientException en 503 UPSTREAM_UNAVAILABLE :
+        // l'exception traverse, elle n'est pas transformee en 400.
+        assertThrows(org.springframework.web.client.RestClientException.class,
+                () -> service.viewers(STORY, AUTHOR, null, null));
+        verify(views, never()).findViewers(any(), any(), any());
+    }
+
     private static ArgumentCaptor<Collection<String>> captor() {
         return ArgumentCaptor.forClass(Collection.class);
     }

@@ -27,7 +27,7 @@ public class EventDetailsClient {
     private final RestClient client;
     private final String internalToken;
 
-    public EventDetailsClient(@Value("${yeyamo.services.event-service.url:http://event-service:8080}") String baseUrl,
+    public EventDetailsClient(@Value("${yeyamo.services.event-service.url:http://event-service:8085}") String baseUrl,
             @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.internalToken = internalToken;
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory()).build();

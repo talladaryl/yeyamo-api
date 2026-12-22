@@ -180,6 +180,15 @@ export interface FeeSchedule {
   minimumPaidPrice: number;
   buyerSurchargeRate: number;
   currency: string;
+  /**
+   * CP 4.1. Vrai quand un type de billet PAYANT peut être créé.
+   *
+   * <p>Faux en V1 : le serveur refuse alors la création d'un type payant avec
+   * `409 PAID_TICKETS_UNAVAILABLE`. L'écran le lit pour l'annoncer AVANT la
+   * saisie, plutôt que de laisser le partenaire fixer un prix pour rien. Absent
+   * vaut faux : un serveur antérieur à CP 4.1 ne vend pas non plus.</p>
+   */
+  paidTicketsEnabled: boolean;
 }
 
 /**

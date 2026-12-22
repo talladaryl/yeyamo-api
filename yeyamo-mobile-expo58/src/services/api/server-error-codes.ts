@@ -115,6 +115,8 @@ export const SERVER_ERROR_CODES = [
   'ENTITY_NOT_FOUND',
   'INVALID_PARTNER',
   // ---- catalog-service
+  // CP 6.3. Le refus d'autorisation d'un artisan, enfin nomme.
+  'ARTWORK_PARTNER_FORBIDDEN',
   'ARTWORK_NOT_FOUND',
   'ASSET_NOT_FOUND',
   'CATALOG_ASSET_NOT_FOUND',
@@ -144,6 +146,12 @@ export const SERVER_ERROR_CODES = [
   'REFERENCE_UNAVAILABLE',
   'STORY_FORBIDDEN',
   'STORY_NOT_FOUND',
+  // CP 3.3. Les trois codes que « qui a vu ma story » pouvait rendre, et
+  // qu'aucune traduction ne couvrait : l'application montrait « Une erreur est
+  // survenue, reessayez plus tard » sans jamais dire ce qui s'etait passe.
+  'STORY_VIEWERS_FORBIDDEN',
+  'INVALID_POST_OPERATION',
+  'UPSTREAM_UNAVAILABLE',
   // ---- culture-service
   'CHALLENGE_ALREADY_SUBMITTED',
   'CHALLENGE_LANGUAGE_MISMATCH',
@@ -436,6 +444,8 @@ export const SERVER_ERROR_CODES = [
   // l'offre se reserve sans acompte, le billet payant ne se vend pas du tout.
   'PAYMENTS_DISABLED',
   'PAID_TICKETS_DISABLED',
+  // CP 4.1. Le refus a la CREATION d'un type payant, distinct du refus a l'achat.
+  'PAID_TICKETS_UNAVAILABLE',
 ] as const;
 
 /** Un code que l'un des services peut renvoyer. */

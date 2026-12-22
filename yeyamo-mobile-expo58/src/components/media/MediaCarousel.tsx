@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/Icon';
 import { MediaImage } from '@/components/media/MediaImage';
 import { VideoProgressBar } from './VideoProgressBar';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
+import { useExclusiveVideoPlayback } from '@/features/media/usePlayback';
 
 export interface CarouselMediaItem {
   id: string;
@@ -446,10 +447,13 @@ function CarouselVideoPage({ item, width, height, isCurrentPage, shouldPlay, pla
     }
   }, [item.url, player, shouldPlay]);
 
-  useEffect(() => {
-    if (shouldPlay) player.play();
-    else player.pause();
-  }, [player, shouldPlay]);
+  /**
+   * CP 1.2. La lecture passe par le controleur, qui met en pause TOUS les autres
+   * lecteurs avant de lancer celui-ci, et met celui-ci en pause au demontage.
+   * Remplace un `player.play()` / `player.pause()` local qui ne savait rien des
+   * lecteurs des autres ecrans.
+   */
+  useExclusiveVideoPlayback(`carousel:${item.id}`, player, shouldPlay);
 
   useEffect(() => {
     player.playbackRate = playbackRate;

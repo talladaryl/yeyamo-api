@@ -4,6 +4,11 @@ import { useRouter } from 'expo-router';
 import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Avatar } from '@/components/ui/Avatar';
+import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
+import { PartnerRoleTag } from '@/components/ui/PartnerRoleTag';
+import { usePartnerAccess } from '@/features/partner-dashboard/usePartnerAccess';
+import { usePartnerRoleSync } from '@/features/auth/usePartnerRoleSync';
+import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ViewStates';
@@ -63,6 +68,31 @@ export default function ProfileScreen() {
   const ownStory = ownStories.find((story) => !story.viewed) ?? ownStories[0];
   const publicationCount = publications.isSuccess ? posts.length : undefined;
   const refreshing = publications.isRefetching || profile.isRefetching || stats.isRefetching || (selectedTab === 'likes' && likes.isRefetching) || (selectedTab === 'saved' && saved.isRefetching) || (selectedTab === 'collections' && collections.isRefetching);
+
+  /**
+   * CP 3.2. L'approbation se voit sans reinstaller ni se reconnecter.
+   *
+   * <p>Le role `PARTNER` n'entre dans le jeton qu'au renouvellement, et le jeton
+   * vit trente minutes : sans declencheur, un partenaire approuve pendant qu'il
+   * utilisait l'application attendait jusqu'a une demi-heure. `usePartnerRoleSync`
+   * le renouvelle a l'ouverture de cet ecran et a chaque retour au premier plan.
+   * Ce n'est PAS le garde de creation qui est consulte ici -- il ne l'est
+   * volontairement plus sur cet ecran --, seulement le statut, lu depuis la meme
+   * requete deja en cache.</p>
+   */
+  const isPartnerAccount = user?.user_type === 'partner';
+  const partnerAccess = usePartnerAccess(isPartnerAccount);
+  usePartnerRoleSync(partnerAccess.status);
+  const appIsActive = useAppIsActive();
+
+  // Le profil se relit au retour au premier plan : c'est lui qui porte
+  // `certified`, donc le badge et l'etiquette « Partenaire ».
+  useEffect(() => {
+    if (!appIsActive || !isPartnerAccount) return;
+    void profile.refetch();
+    // `profile.refetch` est stable, mais l'inclure ferait relire a chaque rendu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appIsActive, isPartnerAccount]);
 
   useEffect(() => {
     traceProfileRuntime('PROFILE_LOAD', { flow: 'profile', viewerAuthUserId: user?.id ?? null, profileStatus: profile.status, postsStatus: publications.status });
@@ -185,8 +215,17 @@ export default function ProfileScreen() {
         </View>
         <View className="items-center px-5 pb-5 pt-4">
           {ownStory ? <StoryRing uri={data.avatar_url} displayName={data.display_name} size={100} isViewed={ownStory.viewed} showAddButton addButtonSize={32} onAddPress={openStoryCreator} onPress={openOwnStoryChooser} /> : <View><Avatar uri={data.avatar_url} displayName={data.display_name} size={100} /><TouchableOpacity onPress={openStoryCreator} className="absolute -bottom-1 -right-1 h-8 w-8 items-center justify-center rounded-full border-2" style={{ borderColor: colors.background, backgroundColor: colors.primary }} accessibilityLabel="Ajouter une story"><Icon name="add" size={22} color="#FFFFFF" /></TouchableOpacity></View>}
-          <Text className="mt-4 text-xl font-extrabold" style={{ color: colors.text }}>{data.display_name}</Text>
-          <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>@{data.username}</Text>
+          {/* CP 3.1 et 3.2. Le badge devant le nom, l'etiquette a cote du pseudo.
+              Le pseudo lui-meme n'est jamais reecrit : il porte les mentions, la
+              recherche et l'adresse de partage. */}
+          <View className="mt-4 flex-row items-center gap-1.5">
+            {data.certified ? <CertifiedBadge size={17} /> : null}
+            <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{data.display_name}</Text>
+          </View>
+          <View className="mt-1 flex-row items-center gap-2">
+            <Text className="text-sm" style={{ color: colors.textSecondary }}>@{data.username}</Text>
+            {data.certified ? <PartnerRoleTag /> : null}
+          </View>
           {data.bio ? <Text className="mt-3 text-center leading-6" style={{ color: colors.textSecondary }}>{data.bio}</Text> : null}
           <View className="mt-5 w-full flex-row items-center justify-center"><Stat value={stats.data?.following_count} label="Abonnements" onPress={() => router.push('/(profile)/following')} /><Divider /><Stat value={stats.data?.followers_count} label="Abonnés" onPress={() => router.push('/(profile)/followers')} /><Divider /><Stat value={publicationCount} label="Publications" /></View>
           <View className="mt-5 flex-row gap-2"><TouchableOpacity onPress={() => router.push('/(profile)/edit-profile')} className="min-w-36 items-center rounded-lg border px-5 py-2.5" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>Modifier le profil</Text></TouchableOpacity><TouchableOpacity onPress={share} className="h-10 w-11 items-center justify-center rounded-lg border" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Partager le profil"><Icon name="share-outline" size={20} color={colors.text} /></TouchableOpacity></View>

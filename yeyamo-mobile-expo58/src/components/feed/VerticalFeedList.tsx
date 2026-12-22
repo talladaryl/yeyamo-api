@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
 import { useYeyamoTabBarMetrics } from '@/components/navigation/tabBarMetrics';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import type { ListRenderItemInfo, ViewToken } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { FeedShareSheet } from './FeedShareSheet';
@@ -35,7 +35,8 @@ import { traceFeedRuntime, traceInteractionRuntime, traceMessageRuntime, traceSo
 import { resolveFeedAuthorNavigation } from '@/features/feed/feed.identity';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage } from '@/services/api/errors';
-import { useAppIsActive } from '@/hooks/useAppIsActive';
+import { usePlaybackGate } from '@/features/media/usePlaybackGate';
+import { shouldVideoPlay } from '@/features/media/playback';
 import type { AppApiError, EntityId } from '@/types/api.types';
 import { Button } from '@/components/ui/Button';
 import { FeedReportSheet } from './FeedReportSheet';
@@ -125,12 +126,9 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   // Les onglets d'expo-router restent montes quand on en change : sans garde de
   // focus, `activeIndex` ne bouge pas en quittant le Feed, `shouldPlay` reste
   // vrai et la video continue de jouer, son compris (cf. RAPPORT_15 D1).
-  const [isScreenFocused, setIsScreenFocused] = useState(true);
-  useFocusEffect(useCallback(() => {
-    setIsScreenFocused(true);
-    return () => setIsScreenFocused(false);
-  }, []));
-  const appIsActive = useAppIsActive();
+  // CP 1.2. La meme garde que tous les autres ecrans, et les deux booleens
+  // bruts : la decision par carte est rendue par `shouldVideoPlay`, plus bas.
+  const gate = usePlaybackGate();
   /**
    * C3 M3.3. Vrai quand une feuille recouvre le fil.
    *
@@ -141,8 +139,8 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
    */
   const [sheetOpen, setSheetOpen] = useState(false);
   // `suspended` vient de l'ecran : il porte ce que la liste ne peut pas savoir,
-  // comme le guide de premiere utilisation, qui est une modale plein ecran.
-  const feedActive = isScreenFocused && appIsActive && !sheetOpen && !suspended;
+  // comme le guide de premiere utilisation, qui est une modale plein ecran. Il
+  // rejoint `sheetOpen` dans `isCovered`, au moment de decider carte par carte.
 
   // La publication suivante demarre toujours. La pause manuelle survit en
   // revanche a un passage en arriere-plan ou a un changement d'onglet, car
@@ -615,7 +613,18 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
    * redessinees, meme si `renderItem` lui-meme est recree.
    */
   const renderItem = useCallback(({ item, index }: ListRenderItemInfo<FeedItem>) => {
-    const isActive = feedActive && index === activeIndex;
+    /**
+     * CP 1.2. La decision de lecture de CETTE carte, rendue par la regle unique
+     * de `features/media/playback`. La pause manuelle n'entre pas ici : elle est
+     * transmise a part, pour que la carte garde sa source et sa derniere image.
+     */
+    const isActive = shouldVideoPlay({
+      hasSource: true,
+      isVisible: index === activeIndex,
+      isScreenFocused: gate.isScreenFocused,
+      appIsActive: gate.appIsActive,
+      isCovered: sheetOpen || suspended,
+    });
     if (isSponsoredFeedItem(item)) {
       return <SponsoredFeedCard item={item} height={itemHeight} isActive={isActive} bottomOverlayInset={bottomOverlayInset} />;
     }
@@ -647,7 +656,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       onDoubleTapLike={handleDoubleTapLike}
       onLongPress={handleLongPress}
     />;
-  }, [activeIndex, bottomOverlayInset, feedActive, firstItemActionRefs, followedAuthorIds, handleAuthorPress, handleComment, handleDoubleTapLike, handleFollow, handleLike, handleLongPress, handleOpenOutingGroup, handleSave, handleShare, handleTogglePause, itemHeight, manuallyPausedPostId, playbackRates, savedPostIds, tabBar.left, tabBar.top, viewer]);
+  }, [activeIndex, bottomOverlayInset, gate.appIsActive, gate.isScreenFocused, sheetOpen, suspended, firstItemActionRefs, followedAuthorIds, handleAuthorPress, handleComment, handleDoubleTapLike, handleFollow, handleLike, handleLongPress, handleOpenOutingGroup, handleSave, handleShare, handleTogglePause, itemHeight, manuallyPausedPostId, playbackRates, savedPostIds, tabBar.left, tabBar.top, viewer]);
 
   const keyExtractor = useCallback((item: FeedItem) => String(item.id), []);
 

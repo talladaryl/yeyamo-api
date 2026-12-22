@@ -1,5 +1,6 @@
 import { useAuthStore } from '@/features/auth/auth.store';
 import { usePartnerAccess } from './usePartnerAccess';
+import { hasCreationGrant, rememberCreationGrant, sessionIdentity } from './creation-access';
 
 /**
  * Le droit de CREER quoi que ce soit (C5 K1).
@@ -31,12 +32,40 @@ const INCOMPLETE = new Set(['DRAFT', 'NEEDS_INFO', 'REQUIRES_CHANGES']);
 
 export function useCreationAccess(): CreationAccess {
   const isPartner = useAuthStore((state) => state.user?.user_type === 'partner');
+  const authUserId = useAuthStore((state) => (state.user?.id ? String(state.user.id) : null));
+  const sessionMode = useAuthStore((state) => state.sessionMode);
   // `enabled` : un explorateur ne declenche aucun `GET /partners/me`, qui ne
   // pourrait rendre que 404.
   const access = usePartnerAccess(isPartner);
 
   if (!isPartner) return { isLoading: false, canCreate: true, reason: 'ALLOWED' };
-  if (access.canUsePartnerFeatures) return { isLoading: false, canCreate: true, reason: 'ALLOWED' };
+
+  const identity = sessionIdentity(authUserId, sessionMode);
+  if (access.canUsePartnerFeatures) {
+    rememberCreationGrant(identity);
+    return { isLoading: false, canCreate: true, reason: 'ALLOWED' };
+  }
+
+  /**
+   * CP 2.2. Un acces DEJA accorde pendant cette session ne se retire pas.
+   *
+   * <p>`canUsePartnerFeatures` exige le role `PARTNER` dans le jeton d'acces, et
+   * ce jeton se renouvelle sur n'importe quel 401. Un renouvellement qui revient
+   * sans le role -- l'approbation remonte par Kafka, elle peut etre en retard --
+   * faisait repasser ce garde a faux, et `(create)/_layout` remplacait alors son
+   * navigateur : tous les ecrans de creation montes etaient detruits, avec le
+   * media choisi et le texte en cours. La revalidation continue, mais elle ne
+   * demonte plus rien.</p>
+   *
+   * <p><strong>Deux conditions, et c'est volontaire.</strong> Le souvenir ne vaut
+   * que tant que le dossier est TOUJOURS approuve, ou que son statut est en cours
+   * de relecture. Un dossier devenu `REJECTED` ou `SUSPENDED` est refuse comme
+   * avant, avec son ecran d'etat et son motif : ce cache couvre le role manquant
+   * dans un jeton, pas un changement de decision de l'administration.</p>
+   */
+  if (hasCreationGrant(identity) && (access.isLoading || access.status === 'APPROVED')) {
+    return { isLoading: false, canCreate: true, reason: 'ALLOWED' };
+  }
 
   // Pendant le chargement : refuse, mais `isLoading` le dit, et l'appelant
   // affiche une attente plutot qu'un refus. Refuser par defaut est le bon sens

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { AuthUser } from './types';
+import { forgetCreationGrant } from '@/features/partner-dashboard/creation-access';
 
 export type SessionMode = 'backend' | 'demo-user' | 'demo-partner';
 
@@ -28,8 +29,11 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   updateUser: (patch) => set((state) => state.user ? { user: { ...state.user, ...patch } } : state),
 
-  clearAuth: () =>
-    set({ user: null, token: null, sessionMode: null, isAuthenticated: false }),
+  clearAuth: () => {
+    // CP 2.2. Le droit de creer accorde a cette session s'oublie avec elle.
+    forgetCreationGrant();
+    set({ user: null, token: null, sessionMode: null, isAuthenticated: false });
+  },
 
   setHydrated: (value) => set({ isHydrated: value }),
 }));

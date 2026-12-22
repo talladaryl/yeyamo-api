@@ -25,8 +25,18 @@ import com.yeyamo_mobile.api.partner_service.infrastructure.persistence.SpringPa
  */
 @Component
 public class PartnerStatusBackfill implements ApplicationRunner {
-    /** Change d'identifiant si un nouveau rattrapage complet devient necessaire. */
-    static final String RUN_ID = "partner.status_changed.v1";
+    /**
+     * Change d'identifiant si un nouveau rattrapage complet devient necessaire.
+     *
+     * <p>CP 3.0 : passe a {@code v2}. Le premier rejeu n'avait servi qu'aux
+     * projections de statut ; auth-service, lui, ignorait
+     * {@code partner.status_changed} et n'accordait le role {@code PARTNER} que
+     * sur {@code partner.approved}, emis une seule fois. Un partenaire approuve
+     * dont cet unique evenement avait echoue n'avait donc PLUS AUCUN moyen de
+     * recevoir son role. Ce second rejeu republie l'etat de chaque dossier et
+     * repare le role de tous ceux-la, en une fois.</p>
+     */
+    static final String RUN_ID = "partner.status_changed.v2";
 
     private static final Logger log = LoggerFactory.getLogger(PartnerStatusBackfill.class);
 
@@ -61,6 +71,14 @@ public class PartnerStatusBackfill implements ApplicationRunner {
             payload.put("reason", partner.getStatusReason());
             Instant occurredAt = partner.getStatusChangedAt() == null ? partner.getUpdatedAt() : partner.getStatusChangedAt();
             payload.put("occurredAt", (occurredAt == null ? Instant.now() : occurredAt).toString());
+            /*
+             * CP 3. Le marqueur de rejeu. Les projections l'ignorent et
+             * s'appliquent normalement ; notification-service, lui, n'envoie
+             * rien. Sans lui, un rattrapage qui repare un role ferait partir une
+             * notification « votre role a ete ajoute » a chaque partenaire
+             * concerne, a chaque redeploiement.
+             */
+            payload.put("replay", true);
             outbox.append("partner.status_changed", partner.getId(), "partner-service-backfill", RUN_ID, payload);
             published++;
         }

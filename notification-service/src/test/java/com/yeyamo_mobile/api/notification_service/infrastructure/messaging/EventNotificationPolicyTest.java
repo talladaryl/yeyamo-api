@@ -24,6 +24,110 @@ class EventNotificationPolicyTest {
         assertEquals("u@test.io", result.getFirst().email());
     }
 
+    /**
+     * CP 3, verification de Daryl : un rejeu de rattrapage n'envoie RIEN.
+     *
+     * <p>Le rattrapage de partner-service republie l'etat de tous les dossiers
+     * pour que les projections -- role, certification, statut -- se remettent a
+     * jour. Sans cette garde, chaque partenaire dont le role est repare recevrait
+     * « votre role a ete ajoute », a chaque redeploiement portant un rattrapage.
+     * La regle est generale : tout evenement marque {@code replay: true} est
+     * ignore, quel que soit son type.</p>
+     */
+    @Test
+    void aReplayedEventNotifiesNobody() throws Exception {
+        String[] replayed = {
+            "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"user.role_added\",\"eventVersion\":1,"
+                + "\"payload\":{\"userId\":\"42\",\"role\":\"PARTNER\",\"replay\":true}}",
+            "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"partner.approved\",\"eventVersion\":1,"
+                + "\"payload\":{\"ownerUserId\":\"7\",\"legalName\":\"Travel Co\",\"replay\":true}}",
+            "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"partner.suspended\",\"eventVersion\":1,"
+                + "\"payload\":{\"ownerUserId\":\"7\",\"reason\":\"controle\",\"replay\":true}}",
+        };
+        for (String event : replayed) {
+            assertTrue(policy.map(mapper.readTree(event)).isEmpty(), event);
+        }
+    }
+
+    @Test
+    void aRoleAddedByARealDecisionStillNotifies() throws Exception {
+        // La garde ne doit pas rendre le chemin normal silencieux.
+        var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"user.role_added\",\"eventVersion\":1,"
+                + "\"payload\":{\"userId\":\"42\",\"role\":\"PARTNER\"}}"));
+        assertEquals(1, result.size());
+        assertEquals("42", result.getFirst().recipientId());
+    }
+
+    /**
+     * CP 8.2 et 8.3 — la variable que les modeles utilisent desormais.
+     *
+     * <p>Sans resolveur, le nom vaut « Quelqu'un » : exactement ce qu'un service
+     * d'identites injoignable produirait. Ce qui compte, et que ces tests
+     * figent, c'est qu'il ne vaut JAMAIS un identifiant.</p>
+     */
+    @Test
+    void everyActorEventCarriesANameAndNeverAnIdentifier() throws Exception {
+        record Case(String eventType, String payload, String actorId) { }
+        var cases = java.util.List.of(
+            new Case("messaging.message.sent",
+                "{\"recipientIds\":[\"7\"],\"senderId\":\"52\",\"conversationId\":\"c1\",\"bodyPreview\":\"salut\"}", "52"),
+            new Case("social.followed",
+                "{\"followeeAuthUserId\":\"7\",\"followerAuthUserId\":\"52\",\"followerId\":\"f1\"}", "52"),
+            new Case("interaction.post.shared",
+                "{\"postId\":\"p1\",\"userId\":\"52\",\"shareId\":\"s1\"}", "52")
+        );
+        for (Case scenario : cases) {
+            var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                    + "\",\"eventType\":\"" + scenario.eventType() + "\",\"eventVersion\":1,"
+                    + "\"payload\":" + scenario.payload() + "}"));
+            if (result.isEmpty()) continue; // `post.shared` exige le proprietaire du contenu
+            String actorName = result.getFirst().variables().get("actorName");
+            assertEquals("Quelqu'un", actorName, scenario.eventType());
+            assertTrue(actorName != null && !actorName.contains(scenario.actorId()),
+                    "l'identifiant ne doit jamais servir de nom : " + scenario.eventType());
+        }
+    }
+
+    @Test
+    void anEventThatAlreadyCarriesANameUsesIt() throws Exception {
+        var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"messaging.message.sent\",\"eventVersion\":1,"
+                + "\"payload\":{\"recipientIds\":[\"7\"],\"senderId\":\"52\","
+                + "\"actorDisplayName\":\"Daryl\",\"conversationId\":\"c1\"}}"));
+
+        // Preference 1 : le nom porte par l'evenement, sans aucun appel.
+        assertEquals("Daryl", result.getFirst().variables().get("actorName"));
+    }
+
+    @Test
+    void aGroupMessageUsesItsOwnTemplate() throws Exception {
+        var group = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"messaging.message.sent\",\"eventVersion\":1,"
+                + "\"payload\":{\"recipientIds\":[\"7\"],\"senderId\":\"52\","
+                + "\"conversationType\":\"GROUP\",\"conversationTitle\":\"Sortie Kribi\"}}"));
+        assertEquals("messaging.group.message.sent", group.getFirst().eventType());
+        assertEquals("Sortie Kribi", group.getFirst().variables().get("conversationTitle"));
+
+        // Une conversation a deux garde le libelle ordinaire.
+        var direct = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"messaging.message.sent\",\"eventVersion\":1,"
+                + "\"payload\":{\"recipientIds\":[\"7\"],\"senderId\":\"52\","
+                + "\"conversationType\":\"DIRECT\"}}"));
+        assertEquals("messaging.message.sent", direct.getFirst().eventType());
+    }
+
+    @Test
+    void aGroupWithoutATitleFallsBackToTheOrdinaryWording() throws Exception {
+        // Mieux vaut « X vous a envoye un message » qu'une phrase a trou.
+        var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"messaging.message.sent\",\"eventVersion\":1,"
+                + "\"payload\":{\"recipientIds\":[\"7\"],\"senderId\":\"52\","
+                + "\"conversationType\":\"GROUP\"}}"));
+
+        assertEquals("messaging.message.sent", result.getFirst().eventType());
+    }
+
     @Test
     void mapsPartnerDecisionToOwner() throws Exception {
         var result = policy.map(mapper.readTree("{\"eventId\":\"" + UUID.randomUUID()

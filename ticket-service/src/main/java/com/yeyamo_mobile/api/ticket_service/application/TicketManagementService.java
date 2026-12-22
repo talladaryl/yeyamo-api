@@ -3,16 +3,41 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mob
 @Service public class TicketManagementService{
  private final SpringTicketSaleConfigurationRepository configs;private final SpringTicketTypeRepository types;private final SpringEventStaffAssignmentRepository staff;
  private final EventDetailsClient eventDetails;private final SpringTicketRepository tickets;
+ /**
+  * CP 4.1. Faux en V1 : {@code yeyamo.payments.enabled} vaut {@code false}.
+  *
+  * <p>Meme source que {@link OrderService}, et meme raison : la V1 delivre des
+  * billets GRATUITS et n'en vend aucun de payant. Le refus porte donc sur le
+  * PRIX, pas sur la route -- poser {@code @RequiresPayments} sur la creation
+  * d'un type fermerait la billetterie gratuite avec la payante, exactement le
+  * contraire de la decision produit.</p>
+  */
+ private final boolean paymentsEnabled;
 /** Constructeur de compatibilite : sans client ni depot de billets, les regles qui en
   * dependent ne sont pas appliquees. Utilise par les tests unitaires. */
  public TicketManagementService(SpringTicketSaleConfigurationRepository c,SpringTicketTypeRepository t,
    SpringEventStaffAssignmentRepository s){this(c,t,s,null,null);}
+ /**
+  * Forme sans le drapeau des paiements.
+  *
+  * <p>CP 4.1 : conservee pour que les tests existants compilent sans modification.
+  * Elle choisit <strong>explicitement</strong> {@code paymentsEnabled = true}, pour
+  * leur garder le sens qu'ils avaient : ils decrivent la creation de types payants,
+  * et c'est bien cela qu'ils doivent continuer a verifier. Sans effet sur la
+  * production : Spring n'appelle que le constructeur suivant.</p>
+  */
+ public TicketManagementService(SpringTicketSaleConfigurationRepository c,SpringTicketTypeRepository t,
+   SpringEventStaffAssignmentRepository s,
+   EventDetailsClient eventDetails,
+   SpringTicketRepository tickets){
+  this(c,t,s,eventDetails,tickets,true);}
  @org.springframework.beans.factory.annotation.Autowired
  public TicketManagementService(SpringTicketSaleConfigurationRepository c,SpringTicketTypeRepository t,
    SpringEventStaffAssignmentRepository s,
    @org.springframework.beans.factory.annotation.Autowired(required=false) EventDetailsClient eventDetails,
-   @org.springframework.beans.factory.annotation.Autowired(required=false) SpringTicketRepository tickets){
-  configs=c;types=t;staff=s;this.eventDetails=eventDetails;this.tickets=tickets;}
+   @org.springframework.beans.factory.annotation.Autowired(required=false) SpringTicketRepository tickets,
+   @org.springframework.beans.factory.annotation.Value("${yeyamo.payments.enabled:false}") boolean paymentsEnabled){
+  configs=c;types=t;staff=s;this.eventDetails=eventDetails;this.tickets=tickets;this.paymentsEnabled=paymentsEnabled;}
  public record SaleConfig(String eventId,String partnerId,Instant salesStartAt,Instant salesEndAt,int maxTicketsPerBuyer,String currency){}
  public record TypeConfig(String code,String name,String description,BigDecimal price,int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions){}
  @Transactional public TicketSaleConfigurationEntity configure(SaleConfig r){if(!r.salesStartAt().isBefore(r.salesEndAt())||r.maxTicketsPerBuyer()<1)throw new IllegalArgumentException("Invalid sales configuration");TicketSaleConfigurationEntity c=configs.findByEventId(r.eventId()).orElseGet(TicketSaleConfigurationEntity::new);if(c.getId()!=null&&!c.getPartnerId().equals(r.partnerId()))throw new SecurityException("Partner mismatch");c.setEventId(r.eventId());c.setPartnerId(r.partnerId());c.setSalesStartAt(r.salesStartAt());c.setSalesEndAt(r.salesEndAt());c.setMaxTicketsPerBuyer(r.maxTicketsPerBuyer());c.setCurrency(resolveCurrency(r.eventId(),r.currency()));c.setStatus("ACTIVE");return configs.save(c);}
@@ -60,8 +85,26 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mob
   */
  void validatePrice(BigDecimal price){
   if(price==null||price.signum()<0)throw new IllegalArgumentException("Invalid ticket price");
+  // CP 4.1. Un type de billet PAYANT ne se cree pas tant que la V1 n'encaisse
+  // rien : il serait publie, puis refuse a la premiere reservation
+  // (PAID_TICKETS_DISABLED), apres que le partenaire l'a annonce a son public.
+  // Le refus arrive donc a la creation, avec son propre code.
+  if(price.signum()>0&&!paymentsEnabled)throw new PaidTicketTypesUnavailableException();
   if(price.signum()>0&&price.compareTo(FeeSchedule.MINIMUM_PAID_PRICE)<0)
    throw new TicketPriceTooLowException(FeeSchedule.MINIMUM_PAID_PRICE);
+ }
+
+ /**
+  * Levee a la creation ou a la modification d'un type de billet payant, tant que
+  * les paiements sont fermes (CP 4.1).
+  *
+  * <p>Un billet gratuit, lui, se cree, se publie et se reserve normalement, avec
+  * son QR existant : rien de ce chemin-la n'est touche.</p>
+  */
+ public static class PaidTicketTypesUnavailableException extends RuntimeException{
+  PaidTicketTypesUnavailableException(){
+   super("Les billets payants ne sont pas encore disponibles. Proposez un billet gratuit (prix 0).");
+  }
  }
 
  /** Levee pour un prix compris entre 1 et 99 FCFA. */

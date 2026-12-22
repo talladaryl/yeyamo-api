@@ -38,6 +38,27 @@ public class CityService {
         return cityRepository.findByRegionId(regionId).stream().map(CityResponse::from).toList();
     }
 
+    /**
+     * Toutes les villes actives, regions confondues (CP 5.2).
+     *
+     * <p>L'ecran de localisation d'un lieu en a besoin pour PREREMPLIR la region
+     * et la ville a partir de l'adresse choisie : il doit chercher dans tout le
+     * referentiel, pas dans une region deja connue -- c'est justement la region
+     * qu'il cherche. Sans cette route, il lui faudrait dix appels
+     * {@code /cities/region/{id}} pour la meme information.</p>
+     *
+     * <p>Lecture seule et publique, comme les autres routes du referentiel. Les
+     * villes inactives sont ecartees ici : l'appelant n'a pas a refaire ce tri,
+     * et une ville retiree ne doit plus etre proposee.</p>
+     */
+    @Transactional(readOnly = true)
+    public List<CityResponse> listActiveCities() {
+        return cityRepository.findAll().stream()
+                .filter(City::isActive)
+                .map(CityResponse::from)
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public City getEntityById(UUID id) {
         return cityRepository.findById(id)

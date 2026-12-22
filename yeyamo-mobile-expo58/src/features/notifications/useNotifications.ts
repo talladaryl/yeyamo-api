@@ -1,6 +1,8 @@
 // Hooks personnalisés pour les notifications
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { socialApi } from '@/features/social/social.api';
+import { actorIdOf, actorIdsOf } from './notification-actor';
 import { notificationsApi } from './notifications.api';
 import type { EntityId } from '@/types/api.types';
 import { MOCK_NOTIFICATIONS } from './mockData';
@@ -40,10 +42,57 @@ export function useNotifications() {
   const viewerId = useAuthStore((state) => String(state.user?.id ?? 'anonymous'));
   return useQuery({
     queryKey: notificationKeys(isDemo, viewerId).all,
-    queryFn: () =>
-      isDemo ? Promise.resolve(MOCK_NOTIFICATIONS) : notificationsApi.getNotifications(),
+    queryFn: async () => {
+      if (isDemo) return MOCK_NOTIFICATIONS;
+      return withActors(await notificationsApi.getNotifications());
+    },
     staleTime: 1000 * 60, // 1 minute
     placeholderData: isDemo ? MOCK_NOTIFICATIONS : undefined,
+  });
+}
+
+/**
+ * CP 8.4 — rattache à chaque notification l'identité de son auteur.
+ *
+ * <p>`mapNotification` ne remplissait jamais `user` : la liste n'affichait donc
+ * ni avatar ni nom, seulement une icône. L'identifiant de l'auteur est pourtant
+ * dans la charge utile de l'événement, conservée telle quelle dans
+ * `target_metadata`.</p>
+ *
+ * <p>Un seul lot d'identités pour toute la page — le même que le fil et les
+ * stories utilisent déjà. Un échec ne fait rien perdre : la notification reste
+ * affichée avec son icône, comme avant.</p>
+ */
+async function withActors(notifications: Notification[]): Promise<Notification[]> {
+  const actorIds = actorIdsOf(notifications);
+  if (!actorIds.length) return notifications;
+  let identities: Awaited<ReturnType<typeof socialApi.resolveContentAuthorIdentities>> = [];
+  try {
+    identities = await socialApi.resolveContentAuthorIdentities(actorIds);
+  } catch {
+    return notifications;
+  }
+  const byAuthUserId = new Map(identities.map((identity) => [identity.authUserId, identity]));
+  return notifications.map((notification) => {
+    const actorId = actorIdOf(notification.type, notification.target_metadata);
+    const identity = actorId ? byAuthUserId.get(actorId) : undefined;
+    if (!identity) return notification;
+    const deleted = identity.accountState === 'DELETED';
+    return {
+      ...notification,
+      user: {
+        id: identity.profileId,
+        username: identity.profileId,
+        display_name: deleted ? 'Compte supprimé' : identity.displayName,
+        avatar_url: deleted ? null : identity.avatarUrl,
+        is_verified: false,
+        account_state: identity.accountState ?? 'ACTIVE',
+        // CP 3.1. Un compte supprimé ou indisponible ne porte jamais de badge.
+        certified: identity.accountState === 'ACTIVE' || identity.accountState === undefined
+          ? identity.certified === true
+          : false,
+      },
+    };
   });
 }
 

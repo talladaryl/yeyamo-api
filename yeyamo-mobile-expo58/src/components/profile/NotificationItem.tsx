@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
+import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import type { Notification } from '@/features/notifications/types';
 import { useThemeStore } from '@/features/theme/theme.store';
 
@@ -84,9 +85,15 @@ export function NotificationItem({ notification, onPress }: NotificationItemProp
       )}
 
       <View className="flex-1 ml-3">
-        <Text className="text-sm font-semibold mb-0.5" style={{ color: colors.text }}>
-          {notification.title ?? notification.user?.display_name ?? 'Yeyamo'}
-        </Text>
+        {/* CP 8.4. Le badge certifié devant le nom, quand la notification a un
+            auteur résolu. Le titre du modèle reste la ligne principale : c'est
+            lui qui dit de quoi il s'agit. */}
+        <View className="mb-0.5 flex-row items-center gap-1.5">
+          <Text className="flex-1 text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>
+            {notification.title ?? notification.user?.display_name ?? 'Yeyamo'}
+          </Text>
+          {notification.user?.certified ? <CertifiedBadge size={13} /> : null}
+        </View>
         <Text className="text-sm" style={{ color: colors.textSecondary }} numberOfLines={2}>
           {notification.content}
         </Text>

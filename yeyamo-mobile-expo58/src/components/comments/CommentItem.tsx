@@ -1,6 +1,7 @@
 import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
+import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { Icon } from '@/components/ui/Icon';
 import { formatCount } from '@/utils/format';
 import { formatPostDate } from '@/utils/datetime';
@@ -57,6 +58,10 @@ export function CommentItem({ comment, onPressAuthor, onReply, onLike, onShowRep
         >
           <Text className="text-sm font-semibold" style={{ color: colors.text }}>{authorName}</Text>
           {comment.user.is_verified ? <VerifiedBadge size={14} /> : null}
+          {/* CP 3.1. La donnee etait deja la -- `mapAuthor` resout
+              `certified` pour chaque auteur de commentaire --, seul le
+              badge manquait a l'affichage. */}
+          {comment.user.certified ? <CertifiedBadge size={14} /> : null}
         </Pressable>
         <Text className="mb-2 text-sm leading-5" style={{ color: colors.text }}>{comment.content}</Text>
         <View className="flex-row items-center gap-4">

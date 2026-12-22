@@ -136,6 +136,15 @@ export interface PublicationForm {
   draft_post_id?: string;
   /** Les médias déjà envoyés, par URI locale : un nouvel essai ne les renvoie pas. */
   uploaded_media_ids?: Record<string, string>;
+  /**
+   * L'élément associé, tel que l'étape « Associer à » l'a choisi (CP 2.2).
+   *
+   * <p>Conservé dans le brouillon pour la même raison que la légende : un
+   * remontage de l'écran ne doit pas faire refaire le choix. `kind` porte le
+   * type tel que l'écran le manipule — `PROVERB` et `RECIPE` partent comme cible
+   * culturelle, les autres comme référence.</p>
+   */
+  association?: { kind: string; id: string; title: string } | null;
 }
 
 export interface SuggestionMediaDraft {

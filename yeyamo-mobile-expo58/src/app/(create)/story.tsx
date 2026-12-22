@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Dimensions, Keyboard, KeyboardAvoidingView, P
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { usePausableMediaPlayback } from '@/features/media/usePlaybackGate';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
 import { Icon } from '@/components/ui/Icon';
@@ -34,6 +35,9 @@ const defaultCaptionStyle: StoryCaptionStyle = { font_family: 'SYSTEM', bold: fa
 
 function StoryPreviewVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (instance) => { instance.pause(); instance.loop = true; });
+  // CP 1.2. L'apercu boucle : sans cette inscription, une lecture lancee a la
+  // main continuait indefiniment apres qu'on avait quitte l'ecran.
+  usePausableMediaPlayback(`create-story:${uri}`, player);
   return <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls />;
 }
 

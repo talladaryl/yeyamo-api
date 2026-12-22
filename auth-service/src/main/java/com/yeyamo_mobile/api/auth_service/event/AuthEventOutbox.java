@@ -98,8 +98,45 @@ public class AuthEventOutbox {
     }
 
     public void roleAdded(User user, String role, String correlationId) {
+        roleAdded(user, role, correlationId, false);
+    }
+
+    /**
+     * @param replay vrai quand le role est repare par un rattrapage, et non
+     *   accorde par une decision neuve. Le marqueur voyage jusqu'a
+     *   notification-service, qui n'envoie alors rien : sans lui, un rattrapage
+     *   ferait partir « votre role a ete ajoute » a chaque partenaire repare, a
+     *   chaque redeploiement. Les projections, elles, ne le regardent pas.
+     */
+    public void roleAdded(User user, String role, String correlationId, boolean replay) {
         append("user.role_added", String.valueOf(user.getId()), "partner-service", correlationId,
-                Map.of("userId", String.valueOf(user.getId()), "role", role));
+                rolePayload(user, role, replay));
+    }
+
+    /**
+     * Le pendant de {@link #roleAdded} (CP 3.0).
+     *
+     * <p>Un dossier refuse, suspendu ou supprime retire le role. Sans cet
+     * evenement, les projections qui suivent {@code user.role_added} ne
+     * verraient jamais le retrait.</p>
+     */
+    public void roleRemoved(User user, String role, String correlationId) {
+        roleRemoved(user, role, correlationId, false);
+    }
+
+    /** @param replay voir {@link #roleAdded(User, String, String, boolean)}. */
+    public void roleRemoved(User user, String role, String correlationId, boolean replay) {
+        append("user.role_removed", String.valueOf(user.getId()), "partner-service", correlationId,
+                rolePayload(user, role, replay));
+    }
+
+    /** La charge utile d'un changement de role, marqueur de rejeu compris. */
+    private static Map<String, Object> rolePayload(User user, String role, boolean replay) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("userId", String.valueOf(user.getId()));
+        payload.put("role", role);
+        if (replay) payload.put("replay", true);
+        return payload;
     }
 
     public void adminChanged(User user, String eventType, String actor, String reason, String correlationId,

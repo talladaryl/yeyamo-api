@@ -24,6 +24,9 @@ function mapProfile(profile: BackendUserProfile, username: string, interests: st
     timezone: profile.timezone,
     // Interests are an Explorer preference until the profile contract exposes them.
     interests,
+    // CP 3.1. Le badge de son PROPRE profil : il manquait jusqu'ici, parce que
+    // `GET /users/me` ne portait pas la certification.
+    certified: profile.certified === true,
   };
 }
 

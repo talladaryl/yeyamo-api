@@ -35,7 +35,11 @@ export default function PartnerChoiceScreen() {
       story: '/(partner)/story',
       place: '/(partner)/add-place-step1',
       event: '/(partner-dashboard)/events/create',
-      offer: '/(partner)/offer',
+      // CP 4.2. Pointait sur `/(partner)/offer`, une maquette qui n'appelait
+      // aucune API et refusait de publier hors demonstration. Le vrai ecran
+      // existait deja et passait par `useCreateOffer` -- « Creer un evenement »
+      // avait ete migre, « Creer une offre » avait ete oublie.
+      offer: '/(partner-dashboard)/offers/create',
       artwork: '/(create)/artwork/basic-information',
     } as const;
     router.push(routes[id]);

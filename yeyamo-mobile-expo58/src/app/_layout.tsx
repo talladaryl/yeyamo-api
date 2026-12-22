@@ -37,6 +37,7 @@ import { useChatStore } from '@/features/chat/chat.store';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { useNetworkStore } from '@/features/network/network.store';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
+import { videoPlayback } from '@/features/media/playback';
 import { OfflineBanner } from '@/components/network/OfflineBanner';
 import { StartupSplash } from '@/components/onboarding/StartupSplash';
 import { SafeScreen } from '@/components/ui/SafeScreen';
@@ -430,6 +431,17 @@ function RootNavigator() {
   useEffect(() => {
     if (countryResolutionStatus === 'COUNTRY_READY') countryAutoRetries.current = 0;
   }, [countryResolutionStatus]);
+
+  /**
+   * CP 1.2. Le filet de securite de la lecture : l'arriere-plan arrete TOUT.
+   *
+   * <p>Chaque ecran porte deja sa garde de focus, mais ce filet ne depend
+   * d'aucun ecran : un lecteur qu'on aurait oublie d'inscrire a une garde, ou
+   * laisse par un ecran en cours de demontage, s'arrete quand meme ici.</p>
+   */
+  useEffect(() => {
+    if (!appIsActive) videoPlayback.pauseAll();
+  }, [appIsActive]);
 
   /**
    * Reprises automatiques de l'amorcage pays apres COUNTRY_ERROR.

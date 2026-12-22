@@ -809,6 +809,20 @@ public class MessagingApplicationService {
         }
     }
 
+    /**
+     * La charge utile de {@code messaging.message.sent}.
+     *
+     * <p>CP 8.3 : {@code conversationType} et {@code conversationTitle} sont
+     * AJOUTES. notification-service doit pouvoir ecrire « Daryl a ecrit dans
+     * &lt;nom du groupe&gt; », et rien dans l'evenement ne disait jusqu'ici s'il
+     * s'agissait d'un groupe, ni comment il s'appelle. Le porter dans
+     * l'evenement evite un appel de plus a chaque message -- c'est la source qui
+     * sait, au moment ou elle sait.</p>
+     *
+     * <p>Le titre n'est renseigne que pour un GROUPE : une conversation a deux
+     * n'en a pas, et son nom est celui de l'autre personne, que le destinataire
+     * connait deja.</p>
+     */
     private Map<String, Object> messagePayload(MessageView m) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("conversationId", m.conversationId());
@@ -818,6 +832,12 @@ public class MessagingApplicationService {
         p.put("bodyPreview", m.body() == null ? "" : m.body().substring(0, Math.min(120, m.body().length())));
         p.put("attachmentIds", m.attachmentIds());
         p.put("sentAt", m.sentAt());
+        conversations.findById(m.conversationId()).ifPresent(conversation -> {
+            p.put("conversationType", conversation.getType().name());
+            if (conversation.getType() == ConversationType.GROUP && conversation.getTitle() != null) {
+                p.put("conversationTitle", conversation.getTitle());
+            }
+        });
         return p;
     }
 

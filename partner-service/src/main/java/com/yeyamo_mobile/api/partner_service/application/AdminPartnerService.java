@@ -25,7 +25,7 @@ import com.yeyamo_mobile.api.partner_service.interfaces.rest.AdminPartnerRespons
 @Service
 public class AdminPartnerService {
     private final SpringPartnerRepository partners; private final SpringPartnerDocumentRepository documents; private final PartnerValidationHistoryRepository history; private final DocumentStoragePort storage; private final RestClient placeClient;
-    public AdminPartnerService(SpringPartnerRepository partners,SpringPartnerDocumentRepository documents,PartnerValidationHistoryRepository history,DocumentStoragePort storage,@Value("${yeyamo.services.place-service.url:http://place-service:8080}")String placeServiceUrl){this.partners=partners;this.documents=documents;this.history=history;this.storage=storage;this.placeClient=RestClient.builder().baseUrl(placeServiceUrl).build();}
+    public AdminPartnerService(SpringPartnerRepository partners,SpringPartnerDocumentRepository documents,PartnerValidationHistoryRepository history,DocumentStoragePort storage,@Value("${yeyamo.services.place-service.url:http://place-service:8084}")String placeServiceUrl){this.partners=partners;this.documents=documents;this.history=history;this.storage=storage;this.placeClient=RestClient.builder().baseUrl(placeServiceUrl).build();}
     /**
      * La liste d'administration des partenaires.
      *

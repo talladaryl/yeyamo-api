@@ -38,6 +38,7 @@ registerStub('./usePartnerDashboard', {
 });
 
 const { useCreationAccess } = require(PROJECT_ROOT + '/src/features/partner-dashboard/useCreationAccess.ts');
+const { forgetCreationGrant } = require(PROJECT_ROOT + '/src/features/partner-dashboard/creation-access.ts');
 
 const { scenario, runAll } = createRunner();
 
@@ -48,8 +49,18 @@ function tokenWith(roles) {
   return `eyJhbGciOiJIUzI1NiJ9.${payload}.c2lnbmF0dXJl`;
 }
 
-function access({ type = 'partner', status, roles = [], mode = 'backend', pending = false }) {
-  session.user = { id: 1, user_type: type };
+/**
+ * Evalue le droit de creer.
+ *
+ * <p>CP 2.2 a ajoute une memoire de SESSION : un acces une fois accorde n'est
+ * plus retire, pour que `(create)/_layout` ne demonte plus ses ecrans. Chaque
+ * appel represente donc par defaut une session NEUVE, et oublie ce souvenir.
+ * `keepGrant: true` garde la session precedente, pour eprouver le cache
+ * lui-meme.</p>
+ */
+function access({ type = 'partner', status, roles = [], mode = 'backend', pending = false, keepGrant = false, id = 1 }) {
+  if (!keepGrant) forgetCreationGrant();
+  session.user = { id, user_type: type };
   session.token = roles === null ? null : tokenWith(roles);
   session.sessionMode = mode;
   profileQuery.data = status ? { status } : undefined;
@@ -139,6 +150,46 @@ scenario('5. pendant le chargement : refuse, mais l\'appelant le sait', (check) 
   const failed = access({ status: null, roles: ['PARTNER'], pending: false });
   check('apres un echec : refuse', failed.canCreate === false);
   check('et isLoading faux', failed.isLoading === false);
+});
+
+scenario('7. CP 2.2 — un acces accorde ne se retire plus en pleine session', (check) => {
+  // Le defaut : le jeton se renouvelle sur un 401 et peut revenir SANS le role
+  // `PARTNER` -- l'approbation remonte par Kafka. Le garde repassait alors a
+  // faux, et `(create)/_layout` remplacait son navigateur : l'ecran de creation
+  // et tout son brouillon etaient detruits.
+  const granted = access({ status: 'APPROVED', roles: ['PARTNER'] });
+  check('le partenaire approuve est autorise', granted.canCreate === true);
+
+  const tokenLostTheRole = access({ status: 'APPROVED', roles: [], keepGrant: true });
+  check('un jeton renouvele sans le role ne retire pas l\'acces',
+    tokenLostTheRole.canCreate === true, tokenLostTheRole.reason);
+  check('et n\'affiche aucune attente, donc aucun demontage',
+    tokenLostTheRole.isLoading === false);
+
+  const revalidating = access({ status: undefined, roles: [], pending: true, keepGrant: true });
+  check('une revalidation en cours n\'affiche pas d\'ecran d\'attente non plus',
+    revalidating.canCreate === true && revalidating.isLoading === false, revalidating.reason);
+
+  // La limite, et elle est voulue : le cache couvre un role manquant dans un
+  // jeton, jamais un changement de decision de l'administration.
+  const suspended = access({ status: 'SUSPENDED', roles: [], keepGrant: true });
+  check('un dossier SUSPENDED redevient un refus', suspended.canCreate === false);
+  check('avec son motif', suspended.reason === 'PARTNER_SUSPENDED', suspended.reason);
+
+  const rejected = access({ status: 'REJECTED', roles: [], keepGrant: true });
+  check('un dossier REJECTED aussi',
+    rejected.canCreate === false && rejected.reason === 'PARTNER_REJECTED', rejected.reason);
+
+  // Un autre compte n'herite jamais du droit du precedent : meme statut
+  // APPROVED, meme absence de role, et pourtant refuse -- le souvenir est porte
+  // par l'identite de session, pas par l'application.
+  access({ status: 'APPROVED', roles: ['PARTNER'], id: 1 });
+  const otherAccount = access({ status: 'APPROVED', roles: [], keepGrant: true, id: 2 });
+  check('un AUTRE compte n\'herite pas de l\'acces accorde',
+    otherAccount.canCreate === false, otherAccount.reason);
+  // Et le compte d'origine, lui, l'a toujours.
+  const sameAccount = access({ status: 'APPROVED', roles: [], keepGrant: true, id: 1 });
+  check('le compte qui l\'avait obtenu le garde', sameAccount.canCreate === true);
 });
 
 scenario('6. le mode demonstration garde son parcours', (check) => {

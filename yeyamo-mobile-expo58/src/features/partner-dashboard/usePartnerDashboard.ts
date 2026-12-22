@@ -46,6 +46,40 @@ export function usePartnerProfile(enabled = true) {
   });
 }
 
+/**
+ * La serie quotidienne brute de `GET /analytics/partners/{id}/dashboard` (CP 7.1).
+ *
+ * <p>Separee de {@link usePartnerStatistics}, qui en tire deux cartes agregees :
+ * le tableau de bord, lui, a besoin des POINTS pour calculer sur 7 et sur 30
+ * jours. Meme cle de cache qu'avant pour la partie commune -- une seule requete
+ * sert les deux lectures.</p>
+ */
+export function usePartnerAnalyticsPoints() {
+  const isDemo = useDemoPartner();
+  const profile = usePartnerProfile();
+  return useQuery({
+    queryKey: ['partner', isDemo ? 'demo' : 'backend', 'analytics-points', profile.data?.id],
+    enabled: isDemo || Boolean(profile.data?.id),
+    staleTime: 60_000,
+    queryFn: async () => {
+      if (isDemo) {
+        const today = Date.now();
+        return Array.from({ length: 30 }, (unused, index) => ({
+          partnerId: 'demo-partner',
+          statDate: new Date(today - index * 86_400_000).toISOString().slice(0, 10),
+          totalViews: 40 + ((index * 7) % 35),
+          totalBookings: index % 4,
+          totalReviews: index % 5 === 0 ? 1 : 0,
+          avgRating: 4.5,
+          grossBookingValue: (index % 4) * 12_500,
+          totalCheckIns: index % 3,
+        }));
+      }
+      return partnerApi.analytics(profile.data!.id);
+    },
+  });
+}
+
 export function usePartnerStatistics() {
   const isDemo = useDemoPartner();
   const profile = usePartnerProfile();

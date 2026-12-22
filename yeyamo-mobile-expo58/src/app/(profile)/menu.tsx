@@ -2,6 +2,9 @@ import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/Avatar';
+import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
+import { PartnerRoleTag } from '@/components/ui/PartnerRoleTag';
+import { useProfileSettings } from '@/features/settings/useSettings';
 import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
 import { useUnreadCount } from '@/features/notifications/useNotifications';
@@ -19,7 +22,16 @@ const explorerSections = [
   ['Culture et découvertes', [['language-outline', 'Progression linguistique', '/(profile)/language-progress'], ['leaf-outline', 'Mes contributions culturelles', '/(profile)/culture-contributions'], ['trophy-outline', 'Mes défis culturels', '/(profile)/culture-challenges'], ['color-palette-outline', 'Œuvres enregistrées', '/(profile)/saved-artworks'], ['people-circle-outline', 'Artisans suivis', '/(profile)/followed-artisans'], ['receipt-outline', 'Commandes d’œuvres', '/(profile)/artwork-orders']]],
 ] as const;
 const explorerPlannerSection = ['Aventures', [['calendar-clear-outline', 'Gérer vos plannings', '/(profile)/plannings']]] as const;
-type MenuEntry = readonly [string, string, string];
+/**
+ * Une entrée de menu : icône, libellé, route.
+ *
+ * <p>CP 7.2. Le quatrième élément, facultatif, marque une fonction PRÉVUE mais
+ * fermée en V1. C'est l'unique exception autorisée à la règle « aucune option
+ * sans action implémentée » : l'entrée est montrée pour que le partenaire sache
+ * ce qui vient, avec une étiquette « Bientôt », et un appui n'ouvre rien ni
+ * n'appelle le réseau — il affiche « Fonctionnalité à venir ».</p>
+ */
+type MenuEntry = readonly [string, string, string, 'soon'?];
 type MenuSection = readonly [string, readonly MenuEntry[]];
 
 /**
@@ -43,7 +55,13 @@ function buildPartnerSections(features: V1Features): readonly MenuSection[] {
   return [
     ['Gestion partenaire', management],
     ['Créer et publier', [['add-circle-outline', 'Ajouter un établissement', '/(partner)/add-place-step1'], ['calendar-clear-outline', 'Créer un événement', '/(partner-dashboard)/events/create'], ['images-outline', 'Nouvelle publication', '/(partner)/publication'], ['book-outline', 'Partager une story', '/(partner)/story']]],
-    ['Compte professionnel', [['stats-chart-outline', 'Statistiques', '/(partner-dashboard)/statistics'], ['settings-outline', 'Paramètres partenaire', '/(partner-dashboard)/settings'], ['help-circle-outline', 'Aide et assistance', '/(profile)/support']]],
+    ['Compte professionnel', [['stats-chart-outline', 'Tableau de bord', '/(partner-dashboard)/statistics'], ['settings-outline', 'Paramètres partenaire', '/(partner-dashboard)/settings'], ['help-circle-outline', 'Aide et assistance', '/(profile)/support']]],
+    // CP 7.2. Prévues, et dites comme telles. Le profil Docker `later` porte
+    // campaign-service et ads-delivery-service : rien n'est appelable aujourd'hui.
+    ['Promotion', [
+      ['megaphone-outline', 'Créer une campagne', '/(partner-dashboard)/campaigns', 'soon'],
+      ['pricetag-outline', 'Créer une publicité', '/(partner-dashboard)/ads', 'soon'],
+    ]],
   ];
 }
 
@@ -53,6 +71,15 @@ export default function ProfileMenuScreen() {
   const unread = useUnreadCount();
   const colors = useThemeStore((state) => state.colors);
   const features = useV1Features();
+  /**
+   * CP 3.1. La certification vient du PROFIL, pas de la session.
+   *
+   * <p>`useAuth().user` est construit a la connexion avec `is_certified: false`
+   * en dur, et rien ne le met a jour : l'approbation serait donc restee
+   * invisible ici. La requete est deja en cache -- l'onglet Profil l'utilise --,
+   * donc elle ne coute rien de plus.</p>
+   */
+  const myProfile = useProfileSettings();
   // C2 F1. Tant que la piece d'identite manque, l'espace partenaire ramene a
   // l'etape 5 : toute entree « Gestion partenaire » y conduit, et une carte le dit
   // avant qu'on la touche. Le verrou ne se declenche que sur une reponse serveur
@@ -88,6 +115,17 @@ export default function ProfileMenuScreen() {
     traceProfileRuntime('PROFILE_MENU_NAVIGATION', { flow: 'profile-menu', viewerAuthUserId: user?.id ?? null, destination });
     router.push(destination as never);
   };
+  /**
+   * CP 7.2. Une fonction annoncée, et rien de plus.
+   *
+   * <p>Aucune navigation, aucun appel réseau : juste de quoi savoir que ça
+   * existe et que ce n'est pas encore ouvert.</p>
+   */
+  const announceComingSoon = (label: string) => {
+    traceProfileRuntime('PROFILE_MENU_COMING_SOON', { flow: 'profile-menu', destination: label });
+    Alert.alert('Fonctionnalité à venir', `« ${label} » arrivera dans une prochaine version de YeYamo.`);
+  };
+
   const confirmLogout = () => Alert.alert('Déconnexion', 'Voulez-vous vraiment vous déconnecter ?', [
     { text: 'Annuler', style: 'cancel' },
     { text: 'Se déconnecter', style: 'destructive', onPress: () => void logout() },
@@ -100,7 +138,7 @@ export default function ProfileMenuScreen() {
         <Text className="ml-1 flex-1 text-xl font-extrabold" style={{ color: colors.text }}>Menu</Text>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <View className="flex-row items-center px-5 pb-2 pt-5"><Avatar uri={user?.avatar_url ?? null} displayName={user?.display_name ?? 'Yeyamo'} size={48} /><View className="ml-3"><Text className="font-extrabold" style={{ color: colors.text }}>{user?.display_name}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>@{user?.username}</Text></View></View>
+        <View className="flex-row items-center px-5 pb-2 pt-5"><Avatar uri={user?.avatar_url ?? null} displayName={user?.display_name ?? 'Yeyamo'} size={48} /><View className="ml-3"><View className="flex-row items-center gap-1.5"><Text className="font-extrabold" style={{ color: colors.text }}>{user?.display_name}</Text>{/* CP 3.1. Le badge se lit du profil, pas du jeton de session : la session porte `is_certified: false` en dur. */}{myProfile.data?.certified ? <CertifiedBadge size={13} /> : null}</View><View className="flex-row items-center gap-2"><Text className="text-xs" style={{ color: colors.textSecondary }}>@{user?.username}</Text>{myProfile.data?.certified ? <PartnerRoleTag /> : null}</View></View></View>
         {partnerSpaceLocked ? (
           <View className="px-4 pt-5">
             <TouchableOpacity
@@ -127,14 +165,14 @@ export default function ProfileMenuScreen() {
             </TouchableOpacity>
           </View>
         ) : null}
-        {sections.map(([title, items]) => <View key={title} className="px-4 pt-6"><Text className="mb-2 px-1 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>{title}</Text><View className="overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>{items.map(([icon, label, route], index) => <MenuRow key={route} icon={icon} label={label} badge={route.includes('notifications') ? unread.data : undefined} isLast={index === items.length - 1} onPress={() => navigate(route)} />)}</View></View>)}
+        {sections.map(([title, items]) => <View key={title} className="px-4 pt-6"><Text className="mb-2 px-1 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>{title}</Text><View className="overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>{items.map(([icon, label, route, soon], index) => <MenuRow key={route} icon={icon} label={label} comingSoon={soon === 'soon'} badge={route.includes('notifications') ? unread.data : undefined} isLast={index === items.length - 1} onPress={() => (soon === 'soon' ? announceComingSoon(label) : navigate(route))} />)}</View></View>)}
         <View className="px-4 pt-6"><TouchableOpacity onPress={confirmLogout} className="flex-row items-center rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Se déconnecter"><Icon name="log-out-outline" size={21} color={colors.primary} /><Text className="ml-3 font-bold text-[#EF4444]">Se déconnecter</Text></TouchableOpacity></View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function MenuRow({ icon, label, badge, isLast, onPress }: { icon: string; label: string; badge?: number; isLast: boolean; onPress: () => void }) {
+function MenuRow({ icon, label, badge, isLast, onPress, comingSoon = false }: { icon: string; label: string; badge?: number; isLast: boolean; onPress: () => void; comingSoon?: boolean }) {
   const colors = useThemeStore((state) => state.colors);
-  return <TouchableOpacity onPress={onPress} className="flex-row items-center px-4 py-3.5" style={{ borderBottomWidth: isLast ? 0 : 1, borderColor: colors.border }}><View className="h-9 w-9 items-center justify-center rounded-xl" style={{ backgroundColor: colors.elevated }}><Icon name={icon} size={19} color={colors.text} /></View><Text className="ml-3 flex-1 text-sm font-semibold" style={{ color: colors.text }}>{label}</Text>{badge ? <View className="mr-2 min-w-5 items-center rounded-full px-1.5 py-0.5" style={{ backgroundColor: colors.primary }}><Text className="text-[10px] font-bold text-white">{badge > 99 ? '99+' : badge}</Text></View> : null}<Icon name="chevron-forward" size={18} color={colors.textMuted} /></TouchableOpacity>;
+  return <TouchableOpacity onPress={onPress} className="flex-row items-center px-4 py-3.5" style={{ borderBottomWidth: isLast ? 0 : 1, borderColor: colors.border }} accessibilityRole="button" accessibilityLabel={comingSoon ? `${label} — bientôt disponible` : label}><View className="h-9 w-9 items-center justify-center rounded-xl" style={{ backgroundColor: colors.elevated }}><Icon name={icon} size={19} color={comingSoon ? colors.textMuted : colors.text} /></View><Text className="ml-3 flex-1 text-sm font-semibold" style={{ color: comingSoon ? colors.textSecondary : colors.text }}>{label}</Text>{comingSoon ? <View className="mr-2 px-2 py-0.5" style={{ borderRadius: 12, backgroundColor: colors.elevated, borderWidth: 1, borderColor: colors.border }}><Text className="text-[10px] font-bold" style={{ color: colors.textSecondary }}>Bientôt</Text></View> : null}{badge ? <View className="mr-2 min-w-5 items-center rounded-full px-1.5 py-0.5" style={{ backgroundColor: colors.primary }}><Text className="text-[10px] font-bold text-white">{badge > 99 ? '99+' : badge}</Text></View> : null}{comingSoon ? null : <Icon name="chevron-forward" size={18} color={colors.textMuted} />}</TouchableOpacity>;
 }

@@ -1,5 +1,5 @@
 import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { useCurrentViewerContentIdentity } from '@/features/social/useSocial';
 import { commentAuthorDestination } from '@/features/comments/comment-navigation';
@@ -18,7 +18,7 @@ import { feedService } from '@/features/feed/feed.service';
 import { feedApi } from '@/features/feed/feed.api';
 import { incrementFeedCommentCount, setFeedPostLikeState, setFeedPostSavedState } from '@/features/feed/useFeed';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { useAppIsActive } from '@/hooks/useAppIsActive';
+import { usePlaybackGate } from '@/features/media/usePlaybackGate';
 import { useAndroidKeyboardHeight } from '@/hooks/useAndroidKeyboardHeight';
 import { traceFeedRuntime, traceInteractionRuntime } from '@/features/social/social.runtime-trace';
 import { postShareUrl } from '@/features/feed/feed.share';
@@ -141,13 +141,9 @@ export default function PostDetailScreen() {
   // navigating to the comments or back to the Feed stops the sound. Le focus ne
   // couvre pas la mise en arriere-plan de l'application : sans `appIsActive`,
   // le son continuait apres le passage au multitache (cf. RAPPORT_15 D1).
-  const [isScreenFocused, setIsScreenFocused] = useState(true);
-  useFocusEffect(useCallback(() => {
-    setIsScreenFocused(true);
-    return () => setIsScreenFocused(false);
-  }, []));
-  const appIsActive = useAppIsActive();
-  const carouselActive = isScreenFocused && appIsActive;
+  // CP 1.2. Une seule garde partagee, au lieu de la paire focus/AppState que
+  // chaque ecran recopiait.
+  const { active: carouselActive } = usePlaybackGate();
 
   const carouselItems = useMemo<CarouselMediaItem[]>(
     () => (post?.media ?? []).map((media) => ({

@@ -17,19 +17,94 @@ public class EventNotificationPolicy {
 
     private final ObjectMapper mapper;
     private final ContentOwnerClient contentOwners;
+    /**
+     * CP 8.2. Resout le nom de la personne a l'origine de l'action.
+     *
+     * <p>Facultatif : les tests construisent cette politique sans lui, et le nom
+     * retombe alors sur {@code ActorNameResolver.UNKNOWN_ACTOR}. C'est le meme
+     * comportement qu'un service d'identites injoignable -- jamais un
+     * identifiant.</p>
+     */
+    private final ActorNameResolver actorNames;
 
     public EventNotificationPolicy(ObjectMapper mapper) {
-        this(mapper, null);
+        this(mapper, null, null);
+    }
+
+    public EventNotificationPolicy(ObjectMapper mapper, ContentOwnerClient contentOwners) {
+        this(mapper, contentOwners, null);
     }
 
     @Autowired
-    public EventNotificationPolicy(ObjectMapper mapper, ContentOwnerClient contentOwners) {
+    public EventNotificationPolicy(ObjectMapper mapper, ContentOwnerClient contentOwners,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) ActorNameResolver actorNames) {
         this.mapper = mapper;
         this.contentOwners = contentOwners;
+        this.actorNames = actorNames;
+    }
+
+    /**
+     * Le champ qui porte l'AUTEUR de l'action, evenement par evenement (CP 8.1).
+     *
+     * <p>Chaque producteur le nomme a sa facon -- {@code senderId},
+     * {@code followerAuthUserId}, {@code actorId} -- et c'est la premiere raison
+     * pour laquelle les modeles affichaient un identifiant : il n'y avait aucun
+     * endroit ou cette correspondance etait ecrite.</p>
+     */
+    private static String[] actorFieldsFor(String eventType) {
+        return switch (eventType) {
+            case "messaging.message.sent" -> new String[] { "senderId" };
+            case "social.followed" -> new String[] { "followerAuthUserId" };
+            // `interaction.like.added` et `interaction.post.shared` portent
+            // `userId` ; `interaction.comment.created` porte `authorId`.
+            case "interaction.like.added", "interaction.post.shared" -> new String[] { "userId", "authorId" };
+            case "interaction.comment.created" -> new String[] { "authorId", "userId" };
+            default -> null;
+        };
+    }
+
+    /**
+     * Le nom a afficher pour cette charge utile, ou {@code null} si l'evenement
+     * n'a pas d'auteur a nommer.
+     *
+     * <p>Preference 1 : l'evenement porte deja un nom. Preference 2 : on le
+     * resout. Repli : « Quelqu'un » -- jamais un identifiant, et la notification
+     * part quand meme.</p>
+     */
+    private String actorNameFor(String eventType, JsonNode payload) {
+        String carried = first(payload, "actorDisplayName", "senderDisplayName", "displayName");
+        if (carried != null) return carried;
+        String[] fields = actorFieldsFor(eventType);
+        if (fields == null) return null;
+        String actorId = first(payload, fields);
+        if (actorId == null || actorId.isBlank()) return ActorNameResolver.UNKNOWN_ACTOR;
+        return actorNames == null ? ActorNameResolver.UNKNOWN_ACTOR : actorNames.nameOf(actorId);
+    }
+
+    /**
+     * Un evenement REJOUE ne notifie personne (CP 3, verification de Daryl).
+     *
+     * <p>Les rattrapages republient l'etat de tous les dossiers pour que les
+     * projections -- role, certification, statut -- se remettent a jour. Ce sont
+     * de vieux faits, pas des nouvelles : les rendre en notification enverrait un
+     * message a chaque partenaire a chaque redeploiement portant un rattrapage.</p>
+     *
+     * <p>La regle est GENERALE, et non un correctif par type : tout producteur
+     * qui marque un evenement {@code replay: true} est ignore ici, aujourd'hui
+     * comme pour les rattrapages a venir. Les projections, elles, ne regardent pas
+     * ce champ et continuent de s'appliquer -- c'est tout l'interet d'un marqueur
+     * plutot que d'un evenement supprime.</p>
+     */
+    static boolean isReplay(JsonNode event) {
+        return event.path("payload").path("replay").asBoolean(false)
+                || event.path("replay").asBoolean(false);
     }
 
     public List<NotificationIntent> map(JsonNode event) {
         String eventType = required(event, "eventType");
+        if (isReplay(event)) {
+            return List.of();
+        }
         if ("messaging.message.sent".equals(eventType)) {
             return messaging(event);
         }
@@ -86,11 +161,22 @@ public class EventNotificationPolicy {
         if (!recipients.isArray()) {
             throw new IllegalArgumentException("recipientIds is required");
         }
-        Map<String, String> variables = variables("messaging.message.sent", "messaging.message.sent", payload);
+        /*
+         * CP 8.3. Un message de GROUPE a son propre libelle : « Daryl a ecrit
+         * dans <nom du groupe> ». Le type de notification change donc, pour que
+         * le modele du groupe soit choisi -- l'evenement, lui, reste le meme.
+         * Sans titre de groupe, on retombe sur le libelle ordinaire : mieux vaut
+         * « Daryl vous a envoye un message » qu'une phrase a trou.
+         */
+        boolean group = "GROUP".equals(text(payload, "conversationType"))
+                && text(payload, "conversationTitle") != null
+                && !text(payload, "conversationTitle").isBlank();
+        String notificationType = group ? "messaging.group.message.sent" : "messaging.message.sent";
+        Map<String, String> variables = variables("messaging.message.sent", notificationType, payload);
         List<NotificationIntent> result = new ArrayList<>();
         for (JsonNode recipient : recipients) {
             if (!recipient.asText().isBlank()) {
-                result.add(new NotificationIntent(eventId, "messaging.message.sent", recipient.asText(), null,
+                result.add(new NotificationIntent(eventId, notificationType, recipient.asText(), null,
                         variables, serialize(payload)));
             }
         }
@@ -179,6 +265,14 @@ public class EventNotificationPolicy {
         variables.put("eventType", eventType);
         variables.put("notificationType", notificationType);
         variables.putIfAbsent("message", notificationType);
+        /*
+         * CP 8.2. `actorName` est la variable que les modeles utilisent desormais,
+         * a la place de `senderId` et de `userId`. Elle vaut toujours un nom
+         * lisible -- « Quelqu'un » au pire --, jamais un identifiant, pour qu'un
+         * modele ne puisse plus en afficher un par inadvertance.
+         */
+        String actorName = actorNameFor(eventType, payload);
+        if (actorName != null) variables.put("actorName", actorName);
         return variables;
     }
 

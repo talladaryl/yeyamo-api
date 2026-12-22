@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, StatusBar, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { VideoView, useVideoPlayer } from 'expo-video';
@@ -9,6 +9,7 @@ import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSyst
 import { MediaImage } from '@/components/media/MediaImage';
 import { useSharedPost } from '@/features/post/usePost';
 import { Avatar } from '@/components/ui/Avatar';
+import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { StoryViewersSheet } from '@/components/story/StoryViewersSheet';
 import { StoryActionsSheet } from '@/components/story/StoryActionsSheet';
 import { FeedReportSheet } from '@/components/feed/FeedReportSheet';
@@ -20,21 +21,54 @@ import { useDeleteStory, useMarkStoryViewed, useStories, useStoryDetail, STORIES
 import { useQueryClient } from '@tanstack/react-query';
 import type { Story, StoryCaptionFont, StoryCaptionStyle } from '@/features/story/types';
 import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
+import { useExclusiveVideoPlayback } from '@/features/media/usePlayback';
+import { usePlaybackGate } from '@/features/media/usePlaybackGate';
 
 const { width, height } = Dimensions.get('window');
 
-const StoryVideo = memo(function StoryVideo({ uri, paused }: { uri: string; paused: boolean }) {
+/**
+ * La video d'une story.
+ *
+ * <p>CP 1.2. La lecture passe par le controleur : elle s'arrete donc aussi quand
+ * l'ecran perd le focus -- un profil ouvert depuis la story, par exemple -- ou
+ * quand l'application passe en arriere-plan. Avant, seules les feuilles de la
+ * visionneuse mettaient en pause, et le son continuait par-dessus l'ecran
+ * suivant.</p>
+ */
+const StoryVideo = memo(function StoryVideo({ storyId, uri, thumbnailUrl, paused }: { storyId: string; uri: string; thumbnailUrl?: string | null; paused: boolean }) {
   const player = useVideoPlayer(uri, (instance) => {
     instance.loop = false;
   });
+  useExclusiveVideoPlayback(`story:${storyId}`, player, !paused);
 
+  /** CP 1.3. Vrai jusqu'a la premiere image : la vignette tient l'affiche. */
+  const [posterVisible, setPosterVisible] = useState(true);
+  useEffect(() => { setPosterVisible(true); }, [uri]);
   useEffect(() => {
-    if (paused) player.pause();
-    else player.play();
-  }, [paused, player]);
+    const subscription = player.addListener('statusChange', (payload) => {
+      if (payload.status === 'readyToPlay' || payload.status === 'error') setPosterVisible(false);
+    });
+    return () => subscription.remove();
+  }, [player]);
 
-  return <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />;
+  return (
+    <View style={{ width, height }}>
+      <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />
+      {posterVisible && thumbnailUrl ? (
+        <MediaImage
+          mediaId={`${storyId}-poster`}
+          uri={thumbnailUrl}
+          kind="content"
+          style={[StoryStyles.poster, { width, height }]}
+          contentFit="cover"
+          accessibilityLabel="Image de la story"
+        />
+      ) : null}
+    </View>
+  );
 });
+
+const StoryStyles = StyleSheet.create({ poster: { position: 'absolute', left: 0, top: 0 } });
 
 const DEFAULT_CAPTION_STYLE: StoryCaptionStyle = {
   font_family: 'SYSTEM', bold: false, italic: false, underline: false, strikethrough: false,
@@ -119,6 +153,14 @@ export default function StoryViewerScreen() {
   const [reportOpen, setReportOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const viewerAuthUserId = useAuthStore((state) => state.user?.id);
+  /**
+   * CP 1.2. Focus de l'ecran et premier plan de l'application.
+   *
+   * <p>La visionneuse reste MONTEE sous l'ecran qu'on ouvre depuis elle : sans
+   * cette garde, la minuterie continuait de faire defiler les stories et la
+   * video continuait de rendre son son.</p>
+   */
+  const { active: screenActive } = usePlaybackGate();
 
   const requestedIds = useMemo(() => (storyIds ? storyIds.split(',').filter(Boolean) : [id]).map(String), [id, storyIds]);
   const sequence = useMemo(() => {
@@ -184,7 +226,7 @@ export default function StoryViewerScreen() {
   }, [index, router, sequence.length]);
 
   useEffect(() => {
-    if (!currentStoryId || isPaused || viewersOpen || menuOpen || reportOpen) return;
+    if (!currentStoryId || !screenActive || isPaused || viewersOpen || menuOpen || reportOpen) return;
     const startedAt = Date.now() - progress * duration;
     const timer = setInterval(() => {
       const next = Math.min(1, (Date.now() - startedAt) / duration);
@@ -192,7 +234,7 @@ export default function StoryViewerScreen() {
       if (next >= 1) goNext();
     }, 50);
     return () => clearInterval(timer);
-  }, [currentStoryId, duration, goNext, isPaused, progress, viewersOpen, menuOpen, reportOpen]);
+  }, [currentStoryId, duration, goNext, isPaused, progress, screenActive, viewersOpen, menuOpen, reportOpen]);
 
   /**
    * C6b-2 S1. Supprimer SA story.
@@ -277,7 +319,7 @@ export default function StoryViewerScreen() {
     <View className="flex-1 bg-black">
       <StatusBar hidden /><AndroidLightSystemBars />
       {currentStory.media.type === 'video'
-        ? <StoryVideo uri={currentStory.media.url} paused={isPaused || viewersOpen || menuOpen || reportOpen} />
+        ? <StoryVideo storyId={String(currentStory.id)} uri={currentStory.media.url} thumbnailUrl={currentStory.media.thumbnail_url} paused={!screenActive || isPaused || viewersOpen || menuOpen || reportOpen} />
         : <MediaImage
             mediaId={String(currentStory.media.id)}
             uri={currentStory.media.url}
@@ -313,6 +355,8 @@ export default function StoryViewerScreen() {
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
               <Text className="text-base font-semibold text-white">{currentStory.author.display_name}</Text>
+              {/* CP 3.1. Le badge dans l'en-tete de la story. */}
+              {currentStory.author.certified ? <View className="ml-1"><CertifiedBadge size={13} /></View> : null}
               {currentStory.author.is_verified ? <Ionicons name="checkmark-circle" size={14} color="#60A5FA" /> : null}
             </View>
             <Text className="text-xs text-white/80">{formatCreatedAt(currentStory.created_at)}</Text>

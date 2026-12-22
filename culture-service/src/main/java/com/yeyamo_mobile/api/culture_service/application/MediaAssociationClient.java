@@ -23,7 +23,7 @@ public class MediaAssociationClient {
     private final RestClient client; private final JwtEncoder encoder; private final Duration ttl;
 
     public MediaAssociationClient(RestClient.Builder builder,
-            @Value("${yeyamo.media-service.url:http://media-service:8080}") String baseUrl,
+            @Value("${yeyamo.media-service.url:http://media-service:8101}") String baseUrl,
             @Value("${yeyamo.service-auth.culture-media.current-secret:}") String secret,
             @Value("${yeyamo.service-auth.culture-media.ttl:PT2M}") Duration ttl) {
         client=builder.baseUrl(baseUrl).build(); this.ttl=ttl.compareTo(Duration.ofMinutes(5))>0?Duration.ofMinutes(5):ttl;

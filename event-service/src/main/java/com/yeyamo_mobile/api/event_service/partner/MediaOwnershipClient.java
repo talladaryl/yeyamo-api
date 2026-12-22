@@ -32,7 +32,7 @@ public class MediaOwnershipClient {
     private final RestClient client;
     private final String internalToken;
 
-    public MediaOwnershipClient(@Value("${yeyamo.services.media-service.url:http://media-service:8080}") String baseUrl,
+    public MediaOwnershipClient(@Value("${yeyamo.services.media-service.url:http://media-service:8101}") String baseUrl,
             @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.internalToken = internalToken;
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory()).build();

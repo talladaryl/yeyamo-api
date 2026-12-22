@@ -13,8 +13,12 @@ public class GlobalExceptionHandler{
   *
   * <p>C6c P3. `PIN_LIMIT_REACHED` est nomme pour la meme raison : trois
   * epingles deja posees, c'est l'etat courant qui refuse l'operation, donc 409.</p>
+  *
+  * <p>CP 3.3. Le suffixe `UNAVAILABLE` rend 503, comme le gestionnaire de
+  * `RestClientException` plus bas : un service en aval indisponible n'est pas une
+  * requete invalide, et le client doit savoir que reessayer a un sens.</p>
   */
- @ExceptionHandler(ContentException.class)ResponseEntity<Map<String,Object>> content(ContentException e){HttpStatus s="PARTNER_NOT_APPROVED".equals(e.getCode())?HttpStatus.FORBIDDEN:"PIN_LIMIT_REACHED".equals(e.getCode())?HttpStatus.CONFLICT:e.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:e.getCode().endsWith("FORBIDDEN")?HttpStatus.FORBIDDEN:e.getCode().endsWith("TARGET_INVALID")?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.BAD_REQUEST;return body(s,e.getCode(),e.getMessage());}
+ @ExceptionHandler(ContentException.class)ResponseEntity<Map<String,Object>> content(ContentException e){HttpStatus s="PARTNER_NOT_APPROVED".equals(e.getCode())?HttpStatus.FORBIDDEN:"PIN_LIMIT_REACHED".equals(e.getCode())?HttpStatus.CONFLICT:e.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:e.getCode().endsWith("FORBIDDEN")?HttpStatus.FORBIDDEN:e.getCode().endsWith("TARGET_INVALID")?HttpStatus.UNPROCESSABLE_ENTITY:e.getCode().endsWith("UNAVAILABLE")?HttpStatus.SERVICE_UNAVAILABLE:HttpStatus.BAD_REQUEST;return body(s,e.getCode(),e.getMessage());}
  @ExceptionHandler({IllegalArgumentException.class,IllegalStateException.class})ResponseEntity<Map<String,Object>> domain(RuntimeException e){return body(HttpStatus.BAD_REQUEST,"INVALID_POST_OPERATION",e.getMessage());}
  @ExceptionHandler({MethodArgumentNotValidException.class,ConstraintViolationException.class})ResponseEntity<Map<String,Object>> validation(Exception e){return body(HttpStatus.BAD_REQUEST,"VALIDATION_ERROR","Request validation failed");}
  /**

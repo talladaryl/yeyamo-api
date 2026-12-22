@@ -11,7 +11,7 @@ import org.springframework.http.HttpStatus;
 public class CategoryValidationClient {
     private final RestClient client;
     public CategoryValidationClient(RestClient.Builder builder,
-            @Value("${yeyamo.services.place.url:http://place-service:8080}") String baseUrl) {
+            @Value("${yeyamo.services.place.url:http://place-service:8084}") String baseUrl) {
         this.client = builder.baseUrl(baseUrl).build();
     }
     public void validate(Set<String> requested) {

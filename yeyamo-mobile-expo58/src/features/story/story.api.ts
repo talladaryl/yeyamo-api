@@ -75,6 +75,16 @@ function mapAuthor(story: BackendStory, identity?: ContentAuthorIdentity) {
     display_name: identity.displayName,
     avatar_url: identity.avatarUrl,
     is_verified: false,
+    account_state: identity.accountState ?? 'ACTIVE',
+    /**
+     * CP 3.1. La certification arrivait bien dans l'identite resolue, et etait
+     * perdue ICI : l'en-tete d'une story de partenaire n'affichait donc aucun
+     * badge. Meme prudence que le fil : un compte supprime ou indisponible n'en
+     * porte jamais, sans dependre du serveur pour cela.
+     */
+    certified: identity.accountState === 'ACTIVE' || identity.accountState === undefined
+      ? identity.certified === true
+      : false,
   } : fallbackUser(story.authorId);
 }
 

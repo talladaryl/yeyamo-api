@@ -71,6 +71,9 @@ export const useCreateStore = create<CreateStore>((set) => ({
     publicationData: {
       media_urls: [], media_type: 'image', caption: '',
       idempotency_key: undefined, draft_post_id: undefined, uploaded_media_ids: {},
+      // CP 2.2. Sans cette remise a zero, la publication suivante heriterait de
+      // l'element associe a la precedente.
+      association: null,
     },
   }),
 

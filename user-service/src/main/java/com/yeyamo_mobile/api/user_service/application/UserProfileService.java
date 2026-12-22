@@ -264,6 +264,40 @@ public class UserProfileService {
     }
 
     /**
+     * Les noms affiches de ces comptes, en UNE requete (CP 8.2).
+     *
+     * <p>Pour les services qui composent un message et n'ont que des
+     * identifiants : notification-service rendait « 52 vous avez recu un
+     * message » parce qu'aucune route ne lui permettait de resoudre un nom.</p>
+     *
+     * <p><strong>Le nom affiche, et rien d'autre.</strong> Ni adresse, ni
+     * telephone, ni pays : un message n'a besoin que de cela, et une route
+     * interne ne doit pas devenir une fuite de profil. La visibilite du profil
+     * n'entre pas en jeu : le nom est deja lu par l'auteur du contenu et par le
+     * destinataire du message -- un profil prive ne cache pas son nom a qui
+     * recoit son message.</p>
+     *
+     * <p>Un compte inconnu n'apparait tout simplement pas dans la reponse :
+     * l'appelant le remplace par son propre repli, « Quelqu'un ».</p>
+     */
+    @Transactional(readOnly = true)
+    public List<DisplayNameView> displayNames(List<String> authUserIds) {
+        if (authUserIds == null || authUserIds.isEmpty()) return List.of();
+        List<String> requested = authUserIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .limit(100)
+                .toList();
+        if (requested.isEmpty()) return List.of();
+        return repository.findByAuthUserIdIn(requested).stream()
+                .map(profile -> new DisplayNameView(profile.getAuthUserId(), profile.getDisplayName()))
+                .toList();
+    }
+
+    /** Un identifiant de compte et le nom qu'il affiche. Rien de plus. */
+    public record DisplayNameView(String authUserId, String displayName) {}
+
+    /**
      * The identity event is authoritative only for fields supplied at account
      * creation.  It may arrive after an empty profile was lazily created by
      * {@code GET /users/me}; complete only missing initial values and never

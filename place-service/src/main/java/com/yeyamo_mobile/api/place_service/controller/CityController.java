@@ -43,6 +43,12 @@ public class CityController {
         return placeService.findByCityId(id);
     }
 
+    /** CP 5.2. Tout le referentiel des villes, pour le prereplissage region/ville. */
+    @GetMapping
+    public List<CityResponse> listCities() {
+        return cityService.listActiveCities();
+    }
+
     @GetMapping("/region/{regionId}")
     public List<CityResponse> listByRegion(@PathVariable Long regionId) {
         return cityService.listByRegion(regionId);

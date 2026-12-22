@@ -24,6 +24,10 @@ export const DEFAULT_FEE_SCHEDULE: FeeSchedule = {
   minimumPaidPrice: 100,
   buyerSurchargeRate: 0,
   currency: 'XAF',
+  // CP 4.1. Le repli ne vend rien : si `GET /tickets/fees` ne repond pas, l'ecran
+  // propose un billet gratuit plutot que d'ouvrir une saisie de prix que le
+  // serveur refuserait.
+  paidTicketsEnabled: false,
 };
 
 /**

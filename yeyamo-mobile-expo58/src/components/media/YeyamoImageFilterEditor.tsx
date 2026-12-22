@@ -118,9 +118,20 @@ export function YeyamoImageFilterEditor({ asset, onConfirm, onCancel }: {
   };
 
   const confirm = async () => {
-    const gl = glRef.current;
-    if (!gl || !ready || saving) return;
+    if (saving) return;
+    /**
+     * CP 2.2. La photo d'origine n'a besoin d'AUCUN contexte graphique.
+     *
+     * <p>Ce test etait place APRES la garde `if (!gl || !ready) return;`. Quand
+     * le contexte WebGL ne s'ouvrait pas -- un appareil sans l'extension
+     * attendue, une image que `Asset` n'arrive pas a charger --, « Confirmer »
+     * restait desactive et ne faisait rien : la seule issue etait « Annuler », et
+     * la photo choisie etait perdue sans que rien ne dise pourquoi. C'est ce qui
+     * laissait l'ecran de creation sans apercu apres avoir choisi une photo.</p>
+     */
     if (filter === 'original') { onConfirm(asset); return; }
+    const gl = glRef.current;
+    if (!gl || !ready) return;
     setSaving(true);
     try {
       render(filter);
@@ -149,8 +160,15 @@ export function YeyamoImageFilterEditor({ asset, onConfirm, onCancel }: {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 14 }}>
         {FILTERS.map((item) => <TouchableOpacity key={item.id} onPress={() => setFilter(item.id)} className="rounded-full border px-4 py-2" style={{ borderColor: filter === item.id ? colors.primary : colors.border, backgroundColor: filter === item.id ? colors.accentSoft : colors.surface }} accessibilityState={{ selected: filter === item.id }}><Text className="text-sm font-semibold" style={{ color: colors.text }}>{item.label}</Text></TouchableOpacity>)}
       </ScrollView>
-      {error ? <Text className="mb-3 text-sm" style={{ color: colors.primary }}>{error}</Text> : null}
-      <View className="flex-row gap-3"><TouchableOpacity onPress={onCancel} className="flex-1 items-center rounded-xl border py-3" style={{ borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>Annuler</Text></TouchableOpacity><TouchableOpacity onPress={() => void confirm()} disabled={!ready || saving} className="flex-1 items-center rounded-xl py-3" style={{ backgroundColor: colors.primary, opacity: !ready || saving ? 0.5 : 1 }}><Text className="font-bold text-white">{saving ? 'Export…' : 'Confirmer'}</Text></TouchableOpacity></View>
+      {error ? <View className="mb-3">
+        <Text className="text-sm" style={{ color: colors.primary }}>{error}</Text>
+        {/* CP 2.2. Une issue, et pas seulement un constat : la photo choisie
+            part telle quelle plutot que d'etre perdue. */}
+        <TouchableOpacity onPress={() => onConfirm(asset)} className="mt-2 min-h-9 self-start justify-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.primary }} accessibilityRole="button" accessibilityLabel="Utiliser la photo sans filtre">
+          <Text className="text-xs font-bold text-white">Utiliser la photo sans filtre</Text>
+        </TouchableOpacity>
+      </View> : null}
+      <View className="flex-row gap-3"><TouchableOpacity onPress={onCancel} className="flex-1 items-center rounded-xl border py-3" style={{ borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>Annuler</Text></TouchableOpacity><TouchableOpacity onPress={() => void confirm()} disabled={(!ready && filter !== 'original') || saving} className="flex-1 items-center rounded-xl py-3" style={{ backgroundColor: colors.primary, opacity: (!ready && filter !== 'original') || saving ? 0.5 : 1 }}><Text className="font-bold text-white">{saving ? 'Export…' : 'Confirmer'}</Text></TouchableOpacity></View>
     </View>
   </View></Modal>;
 }

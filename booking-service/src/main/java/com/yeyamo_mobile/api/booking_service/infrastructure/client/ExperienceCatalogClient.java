@@ -18,8 +18,8 @@ public class ExperienceCatalogClient {
     private final String internalToken;
 
     public ExperienceCatalogClient(RestClient.Builder builder,
-            @Value("${yeyamo.services.catalog.url:http://catalog-service:8091}") String catalogUrl,
-            @Value("${yeyamo.services.partner.url:http://partner-service:8101}") String partnerUrl,
+            @Value("${yeyamo.services.catalog.url:http://catalog-service:8088}") String catalogUrl,
+            @Value("${yeyamo.services.partner.url:http://partner-service:8087}") String partnerUrl,
             @Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String internalToken) {
         catalog = builder.baseUrl(catalogUrl).build();
         partners = builder.baseUrl(partnerUrl).build();

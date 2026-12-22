@@ -28,7 +28,7 @@ public class PartnerFinanceController {
     private final RestClient partners;
 
     public PartnerFinanceController(LedgerRepository ledger,
-            @Value("${yeyamo.services.partner-url:http://partner-service:8080}") String partnerUrl) {
+            @Value("${yeyamo.services.partner-url:http://partner-service:8087}") String partnerUrl) {
         this.ledger = ledger;
         this.partners = RestClient.create(partnerUrl);
     }

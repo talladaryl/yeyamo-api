@@ -38,9 +38,9 @@ public class VerifiedReviewService {
 
     public VerifiedReviewService(SpringReviewRepository reviews, SpringCheckInRepository checkIns,
             CommandReceiptPort receipts, InteractionOutboxPort outbox, RestClient.Builder builder,
-            @Value("${yeyamo.services.place.url:http://place-service:8093}") String placeUrl,
-            @Value("${yeyamo.services.booking.url:http://booking-service:8086}") String bookingUrl,
-            @Value("${yeyamo.services.event.url:http://event-service:8090}") String eventUrl,
+            @Value("${yeyamo.services.place.url:http://place-service:8084}") String placeUrl,
+            @Value("${yeyamo.services.booking.url:http://booking-service:8102}") String bookingUrl,
+            @Value("${yeyamo.services.event.url:http://event-service:8085}") String eventUrl,
             @Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String internalToken) {
         this.reviews = reviews;
         this.checkIns = checkIns;

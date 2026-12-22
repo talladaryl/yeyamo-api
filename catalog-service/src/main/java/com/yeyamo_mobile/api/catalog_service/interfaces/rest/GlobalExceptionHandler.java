@@ -13,6 +13,26 @@ public class GlobalExceptionHandler {
                 ex.getCode().endsWith("EXISTS")?HttpStatus.CONFLICT:HttpStatus.BAD_REQUEST;
         return body(status,ex.getCode(),ex.getMessage());
     }
+    /**
+     * CP 6.3. Un refus d'autorisation, rendu en 403 et non en 500.
+     *
+     * <p>{@code ArtworkService.requireOwner} leve une {@code SecurityException}
+     * quand l'artisan vise n'appartient pas a l'appelant. Aucun gestionnaire ne
+     * la rattrapait : elle sortait en 500 nu, dont le corps RFC 7807 ne porte que
+     * {@code "title": "Internal Server Error"}. L'application n'avait donc aucun
+     * code a traduire et affichait « Impossible de publier l'oeuvre », sans
+     * jamais dire que c'etait un probleme de droits.</p>
+     */
+    @ExceptionHandler(com.yeyamo_mobile.api.catalog_service.infrastructure.client.PartnerAuthorizationUnavailableException.class)
+    ResponseEntity<Map<String,Object>> authorizationUnavailable(SecurityException ex){
+        return body(HttpStatus.SERVICE_UNAVAILABLE,"UPSTREAM_UNAVAILABLE",
+                "Un service necessaire est momentanement indisponible");}
+
+    @ExceptionHandler(SecurityException.class)
+    ResponseEntity<Map<String,Object>> forbidden(SecurityException ex){
+        return body(HttpStatus.FORBIDDEN,"ARTWORK_PARTNER_FORBIDDEN",
+                "Cet artisan n'est pas rattache a votre compte partenaire");}
+
     @ExceptionHandler({IllegalArgumentException.class,IllegalStateException.class})
     ResponseEntity<Map<String,Object>> domain(RuntimeException ex){return body(HttpStatus.BAD_REQUEST,"INVALID_CATALOG_OPERATION",ex.getMessage());}
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -31,7 +31,7 @@ public class TicketSummaryClient {
     private final RestClient client;
     private final String internalToken;
 
-    public TicketSummaryClient(@Value("${yeyamo.services.ticket-service.url:http://ticket-service:8080}") String baseUrl,
+    public TicketSummaryClient(@Value("${yeyamo.services.ticket-service.url:http://ticket-service:8112}") String baseUrl,
             @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.internalToken = internalToken;
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory()).build();

@@ -1,6 +1,14 @@
 import { View } from 'react-native';
-import { useThemeStore } from '@/features/theme/theme.store';
 import { Icon } from './Icon';
+
+/**
+ * CP 3.1. Le bleu plat du badge, demande par Daryl.
+ *
+ * <p>Une constante, et non `colors.primary` : le rouge de marque est reserve au
+ * destructif, et le badge doit se lire pareil en clair comme en sombre. Aucun
+ * degrade.</p>
+ */
+const CERTIFIED_BLUE = '#2563EB';
 
 /**
  * Le badge « partenaire certifié » (C5 K2).
@@ -15,11 +23,10 @@ import { Icon } from './Icon';
  * <strong>dossier partenaire approuvé</strong>. Un compte peut porter l'un, l'autre,
  * les deux, ou aucun.</p>
  *
- * <p>Cercle plat aux couleurs YeYamo, sans dégradé, icône Feather. La taille suit
+ * <p>Cercle bleu plat (#2563EB), sans dégradé, icône Feather. La taille suit
  * celle du texte voisin : passez la taille de police, le cercle s'y adapte.</p>
  */
 export function CertifiedBadge({ size = 15 }: { size?: number }) {
-  const colors = useThemeStore((state) => state.colors);
   // Le disque est un peu plus grand que l'icône, pour que la coche respire.
   const diameter = Math.round(size * 1.35);
   return (
@@ -29,7 +36,7 @@ export function CertifiedBadge({ size = 15 }: { size?: number }) {
         width: diameter,
         height: diameter,
         borderRadius: diameter / 2,
-        backgroundColor: colors.primary,
+        backgroundColor: CERTIFIED_BLUE,
       }}
       accessibilityRole="image"
       accessibilityLabel="Partenaire certifié"

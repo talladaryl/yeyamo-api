@@ -34,7 +34,7 @@ public class OfferMediaClient {
     private final String internalToken;
 
     public OfferMediaClient(
-            @Value("${yeyamo.services.media-service.url:http://media-service:8080}") String baseUrl,
+            @Value("${yeyamo.services.media-service.url:http://media-service:8101}") String baseUrl,
             @Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String internalToken) {
         this.internalToken = internalToken;
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory()).build();

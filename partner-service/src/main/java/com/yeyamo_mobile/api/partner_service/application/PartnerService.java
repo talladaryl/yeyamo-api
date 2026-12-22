@@ -175,7 +175,11 @@ public class PartnerService {
 
     /**
      * Suspension : le partenaire ne peut plus rien publier et ses offres sont masquees.
-     * Le role PARTNER n'est pas retire — le statut est la seule barriere.
+     *
+     * <p>CP 3.0, decision de Daryl : le role PARTNER est desormais RETIRE aussi, par
+     * auth-service, a la reception du {@code partner.status_changed} emis ci-dessous.
+     * Le statut reste la barriere des services metier ; le role suit la meme
+     * decision, pour que le jeton ne porte plus un droit que le statut refuse.</p>
      */
     @Transactional
     public Partner suspend(UUID id, String reason, String actor, String correlation) {

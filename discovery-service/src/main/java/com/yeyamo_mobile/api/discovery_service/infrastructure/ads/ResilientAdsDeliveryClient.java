@@ -24,7 +24,7 @@ public class ResilientAdsDeliveryClient implements AdsDeliveryPort {
     private final CircuitBreaker circuitBreaker;
     
     public ResilientAdsDeliveryClient(
-            @Value("${yeyamo.ads.delivery-service.url:http://ads-delivery-service:8080}") String baseUrl,
+            @Value("${yeyamo.ads.delivery-service.url:http://ads-delivery-service:8111}") String baseUrl,
             @Value("${yeyamo.ads.timeout-ms:500}") long timeoutMs,
             @Value("${yeyamo.ads.circuit-breaker.failure-threshold:5}") int failureThreshold,
             @Value("${yeyamo.ads.circuit-breaker.timeout-duration-ms:30000}") long circuitBreakerTimeout) {

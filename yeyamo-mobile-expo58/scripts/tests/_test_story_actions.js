@@ -80,10 +80,12 @@ scenario('La story d\'un autre : sourdine et signalement, jamais la suppression'
 });
 
 scenario('Menu ouvert : la story est en pause, minuterie ET vidéo', (check) => {
+  // CP 1.2 a ajoute `!screenActive` en tete des deux conditions : la garantie
+  // d'origine est inchangee, la pause couvre en plus le focus et l'arriere-plan.
   check('la minuterie s\'arrête',
-    /if \(!currentStoryId \|\| isPaused \|\| viewersOpen \|\| menuOpen \|\| reportOpen\) return;/.test(viewer));
+    /if \(!currentStoryId \|\| !screenActive \|\| isPaused \|\| viewersOpen \|\| menuOpen \|\| reportOpen\) return;/.test(viewer));
   check('la vidéo aussi',
-    /paused=\{isPaused \|\| viewersOpen \|\| menuOpen \|\| reportOpen\}/.test(viewer));
+    /paused=\{!screenActive \|\| isPaused \|\| viewersOpen \|\| menuOpen \|\| reportOpen\}/.test(viewer));
   check('changer de story referme le menu', /setMenuOpen\(false\);\s*\n\s*setReportOpen\(false\);/.test(viewer));
 });
 

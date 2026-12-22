@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.yeyamo_mobile.api.auth_service.dto.AccountDeletionConfirmRequest;
 import com.yeyamo_mobile.api.auth_service.dto.AccountDeletionConfirmResponse;
 import com.yeyamo_mobile.api.auth_service.dto.AccountDeletionRequestResponse;
+import com.yeyamo_mobile.api.auth_service.enums.AccountType;
 import com.yeyamo_mobile.api.auth_service.enums.Roles;
 import com.yeyamo_mobile.api.auth_service.event.AuthEventOutbox;
 import com.yeyamo_mobile.api.auth_service.enums.UserStatus;
@@ -298,8 +299,14 @@ public class AccountDeletionService {
      * est explicite plutôt que partiel.</p>
      */
     private void assertNotPartner(User user) {
-        boolean partner = user.getRoles().stream()
-                .anyMatch(role -> role.getCode() == Roles.PARTNER);
+        /*
+         * CP 3.0. Le role est desormais RETIRE a un dossier refuse ou suspendu.
+         * Le type de compte, lui, ne l'est pas : sans ce second test, un
+         * partenaire suspendu pourrait supprimer son compte alors qu'il porte
+         * encore des reservations, des billets et des paiements.
+         */
+        boolean partner = user.getAccountType() == AccountType.PARTNER
+                || user.getRoles().stream().anyMatch(role -> role.getCode() == Roles.PARTNER);
         if (partner) {
             throw new ApiException("PARTNER_ACCOUNT_ACTIVE",
                     "Ce compte est rattaché à un espace partenaire.", HttpStatus.CONFLICT);

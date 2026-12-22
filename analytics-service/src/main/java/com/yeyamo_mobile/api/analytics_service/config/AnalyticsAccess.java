@@ -23,7 +23,7 @@ public class AnalyticsAccess {
 
     @Autowired
     public AnalyticsAccess(PartnerDimensionRepository partners,
-            @Value("${yeyamo.services.partner-url:http://partner-service:8080}")
+            @Value("${yeyamo.services.partner-url:http://partner-service:8087}")
             String partnerUrl) {
         this.partners = partners;
         this.partnerService = RestClient.create(partnerUrl);

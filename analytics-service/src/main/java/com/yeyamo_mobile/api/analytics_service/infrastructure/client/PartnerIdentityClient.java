@@ -13,7 +13,7 @@ import org.springframework.web.client.RestClient;
 public class PartnerIdentityClient {
     private final RestClient partners;
     public PartnerIdentityClient(RestClient.Builder builder,
-            @Value("${yeyamo.services.partner.url:http://partner-service:8101}") String partnerUrl) {
+            @Value("${yeyamo.services.partner.url:http://partner-service:8087}") String partnerUrl) {
         partners = builder.baseUrl(partnerUrl).build();
     }
 

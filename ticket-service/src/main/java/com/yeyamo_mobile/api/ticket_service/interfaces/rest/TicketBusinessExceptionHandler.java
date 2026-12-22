@@ -20,6 +20,20 @@ import com.yeyamo_mobile.api.ticket_service.staff.StaffInvitationService;
 @RestControllerAdvice
 public class TicketBusinessExceptionHandler {
 
+    /**
+     * CP 4.1. Un type de billet payant, refuse a la creation.
+     *
+     * <p>409 et non 422 : la demande est bien formee, c'est l'etat du produit qui
+     * la refuse -- les paiements ne sont pas encore ouverts. Le code est distinct
+     * de {@code PAID_TICKETS_DISABLED}, qui refuse une COMMANDE de billet payant :
+     * l'un parle au partenaire qui cree, l'autre a l'acheteur.</p>
+     */
+    @ExceptionHandler(TicketManagementService.PaidTicketTypesUnavailableException.class)
+    ResponseEntity<Problem> paidTypesUnavailable(TicketManagementService.PaidTicketTypesUnavailableException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new Problem("PAID_TICKETS_UNAVAILABLE",
+                exception.getMessage(), Map.of(), Instant.now()));
+    }
+
     @ExceptionHandler(TicketManagementService.TicketPriceTooLowException.class)
     ResponseEntity<Problem> priceTooLow(TicketManagementService.TicketPriceTooLowException exception) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(new Problem("TICKET_PRICE_TOO_LOW",

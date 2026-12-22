@@ -2,6 +2,13 @@ import { apiDelete, apiGet, apiPatch, apiPut } from '@/services/api/client';
 
 export interface BackendUserProfile {
   id: string;
+  /**
+   * CP 3.1. Partenaire certifie, tel que `GET /users/me` le rend desormais.
+   *
+   * <p>Facultatif : un serveur anterieur a CP 3.1 ne le porte pas, et absent
+   * vaut faux -- aucun badge, jamais un badge a tort.</p>
+   */
+  certified?: boolean;
   displayName: string;
   avatarUrl: string | null;
   bio: string | null;

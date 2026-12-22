@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { usePausableMediaPlayback } from '@/features/media/usePlaybackGate';
 import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
@@ -99,9 +100,25 @@ export default function CreatePublicationScreen() {
   const [media, setMedia] = useState<PublicationMediaDraft[]>(() => initial.media_assets ?? restoreMedia(initial.media_urls ?? [], initial.media_type ?? 'image'));
   const [editingAsset, setEditingAsset] = useState<PickedMediaAsset | null>(null);
   const [caption, setCaption] = useState(initial.caption ?? '');
-  const [linkedTarget, setLinkedTarget] = useState<LinkedTarget | null>(null);
+  /**
+   * CP 2.2. Le brouillon survit a un remontage de l'ecran.
+   *
+   * <p>La legende etait bien RESTAUREE au montage, mais elle n'etait jamais
+   * ECRITE avant l'appui sur « Publier » : tout texte en cours disparaissait donc
+   * si l'ecran etait remonte. Le choix de l'etape « Associer a » n'etait ni
+   * ecrit ni restaure. Les deux le sont maintenant, a chaque changement.</p>
+   */
+  const [linkedTarget, setLinkedTarget] = useState<LinkedTarget | null>(() => {
+    const saved = initial.association;
+    if (!saved || (saved.kind !== 'PROVERB' && saved.kind !== 'RECIPE')) return null;
+    return { id: saved.id, type: saved.kind as LinkedTarget['type'], title: saved.title };
+  });
   /** C6c L1. L'élément associé qui n'est pas une cible culturelle. */
-  const [reference, setReference] = useState<ReferenceSelection | null>(null);
+  const [reference, setReference] = useState<ReferenceSelection | null>(() => {
+    const saved = initial.association;
+    if (!saved || saved.kind === 'PROVERB' || saved.kind === 'RECIPE') return null;
+    return { id: saved.id, type: saved.kind as ReferenceSelection['type'], title: saved.title };
+  });
   const [uploadedIds, setUploadedIds] = useState<Record<string, string>>(initial.uploaded_media_ids ?? {});
   const [failure, setFailure] = useState<Failure>(null);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -155,6 +172,23 @@ export default function CreatePublicationScreen() {
    * l'ancien brouillon -- avec l'ancien texte et les anciens medias. Le brouillon
    * laisse derriere n'est pas publie et ne se voit nulle part.</p>
    */
+  /**
+   * CP 2.2. La legende, ecrite au fil de la frappe.
+   *
+   * <p>Personne ne lit `publicationData` de facon reactive -- l'ecran le lit une
+   * seule fois au montage, par `getState()` --, donc cette ecriture ne provoque
+   * aucun rendu supplementaire. C'est le prix d'une frappe qui ne se perd pas.</p>
+   */
+  const changeCaption = (next: string) => {
+    setCaption(next);
+    persistDraft(media, next);
+  };
+
+  /** CP 2.2. Le choix de l'etape « Associer a », ecrit avec le brouillon. */
+  const persistAssociation = (association: { kind: string; id: string; title: string } | null) => {
+    setPublicationData({ association });
+  };
+
   const invalidateAttempt = () => {
     attemptKey.current = null;
     autoRetried.current = false;
@@ -162,14 +196,22 @@ export default function CreatePublicationScreen() {
     setPublicationData({ idempotency_key: undefined, draft_post_id: undefined });
   };
 
+  /**
+   * CP 2.2. La mise a jour d'etat ne porte plus d'effet de bord.
+   *
+   * <p>`persistDraft` et `Alert.alert` etaient appeles DANS la fonction de mise a
+   * jour passee a `setMedia`. React peut l'invoquer pendant un rendu, et plus
+   * d'une fois : le brouillon etait donc ecrit depuis la phase de rendu, ce qui
+   * declenche un rendu d'un autre composant pendant celui-ci, et l'alerte
+   * pouvait s'afficher deux fois. La liste suivante est calculee ici, puis
+   * ecrite -- une seule fois, apres le rendu.</p>
+   */
   const addAssets = (assets: PickedMediaAsset[]) => {
     const selected = assets.map(toPublicationMedia);
-    setMedia((current) => {
-      const next = [...current, ...selected].slice(0, MAX_MEDIA);
-      if (current.length + selected.length > MAX_MEDIA) Alert.alert('Limite atteinte', `Une publication peut contenir au maximum ${MAX_MEDIA} médias.`);
-      persistDraft(next);
-      return next;
-    });
+    const next = [...media, ...selected].slice(0, MAX_MEDIA);
+    if (media.length + selected.length > MAX_MEDIA) Alert.alert('Limite atteinte', `Une publication peut contenir au maximum ${MAX_MEDIA} médias.`);
+    setMedia(next);
+    persistDraft(next);
     setFailure(null);
     invalidateAttempt();
   };
@@ -258,11 +300,10 @@ export default function CreatePublicationScreen() {
   ]);
 
   const removeMedia = (uri: string) => {
-    setMedia((current) => {
-      const next = current.filter((item) => item.uri !== uri);
-      persistDraft(next);
-      return next;
-    });
+    // CP 2.2. Meme raison qu'`addAssets` : aucune ecriture depuis la phase de rendu.
+    const next = media.filter((item) => item.uri !== uri);
+    setMedia(next);
+    persistDraft(next);
     invalidateAttempt();
     setUploadedIds((current) => {
       const next = { ...current };
@@ -440,7 +481,7 @@ export default function CreatePublicationScreen() {
         <View className="flex-row gap-3"><View className="flex-1"><Button label="Photo" variant="secondary" size="sm" onPress={() => void selectMedia('images')} /></View><View className="flex-1"><Button label="Vidéo" variant="secondary" size="sm" onPress={() => void selectMedia('videos')} /></View><View className="flex-1"><Button label="Caméra" variant="secondary" size="sm" onPress={chooseCameraMode} /></View></View>
       </View>
 
-      <View className="mt-6"><Input label="Légende" value={caption} onChangeText={setCaption} placeholder="Qu’avez-vous envie de partager ?" multiline maxLength={5000} blurOnSubmit={false} returnKeyType="default" helperText="Une publication nécessite un texte ou au moins un média." /></View>
+      <View className="mt-6"><Input label="Légende" value={caption} onChangeText={changeCaption} placeholder="Qu’avez-vous envie de partager ?" multiline maxLength={5000} blurOnSubmit={false} returnKeyType="default" helperText="Une publication nécessite un texte ou au moins un média." /></View>
 
       {/* C6c L1. L'étape « Associer à », qui remplace le sélecteur culturel :
           elle propose les mêmes proverbes et recettes, et y ajoute les types que
@@ -454,6 +495,7 @@ export default function CreatePublicationScreen() {
           ? { kind: reference.type, id: reference.id, title: reference.title }
           : null}
         onChange={(selection) => {
+          persistAssociation(selection);
           if (!selection) { setLinkedTarget(null); setReference(null); return; }
           if (selection.kind === 'PROVERB' || selection.kind === 'RECIPE') {
             setLinkedTarget({ id: selection.id, type: selection.kind, title: selection.title });
@@ -476,6 +518,10 @@ function MediaPreview({ asset }: { asset: PublicationMediaDraft }) {
 
 function VideoPreview({ uri, height }: { uri: string; height: number }) {
   const player = useVideoPlayer(uri, (current) => { current.pause(); });
+  // CP 1.2. Les commandes natives lancent la lecture ; le controleur l'arrete
+  // quand on quitte l'ecran de creation, quand l'application passe en
+  // arriere-plan, et des qu'un autre lecteur reclame la lecture.
+  usePausableMediaPlayback(`create-publication:${uri}`, player);
   return <View className="overflow-hidden rounded-2xl"><VideoView player={player} style={{ width: '100%', height }} contentFit="cover" nativeControls /><View className="absolute left-3 top-3 rounded-full px-3 py-1" style={{ backgroundColor: 'rgba(0,0,0,0.65)' }} pointerEvents="none"><Text className="text-xs font-bold text-white">VIDÉO</Text></View></View>;
 }
 

@@ -49,7 +49,7 @@ public class ParticipantIdentityResolver {
     private final RestClient users;
 
     public ParticipantIdentityResolver(
-            @Value("${yeyamo.services.user-url:http://user-service:8080}") String baseUrl) {
+            @Value("${yeyamo.services.user-url:http://user-service:8086}") String baseUrl) {
         this.users = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory()).build();
     }
 

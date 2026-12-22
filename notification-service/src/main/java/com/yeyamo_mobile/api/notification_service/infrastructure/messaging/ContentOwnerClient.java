@@ -10,7 +10,7 @@ public class ContentOwnerClient {
     private final RestClient client;
     private final String internalToken;
     public ContentOwnerClient(RestClient.Builder builder,
-            @Value("${yeyamo.services.content.url:http://content-service:8080}") String baseUrl,
+            @Value("${yeyamo.services.content.url:http://content-service:8090}") String baseUrl,
             @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.client = builder.baseUrl(baseUrl).build();
         this.internalToken = internalToken;
