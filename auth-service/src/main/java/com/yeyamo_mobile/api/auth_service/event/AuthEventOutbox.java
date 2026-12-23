@@ -59,6 +59,32 @@ public class AuthEventOutbox {
     }
 
     /**
+     * {@code user.identity_backfill} : la meme identite, rejouee (T2-A 1.4).
+     *
+     * <p>Meme forme de charge utile que {@code user.created}, <strong>moins
+     * l'e-mail et le telephone</strong> : user-service n'en a pas besoin pour
+     * creer un profil, et les omettre garde referral-service inerte, qui n'agit
+     * que sur un e-mail present.</p>
+     *
+     * <p>Un type a part, et non un second {@code user.created} : ce dernier
+     * declenche le message de bienvenue de notification-service. Le marqueur
+     * {@code replay} est pose en plus, pour que meme un consommateur qui
+     * traiterait ce type a l'avenir n'envoie rien.</p>
+     */
+    public void identityBackfilled(User user, String displayName, String correlationId) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("userId", String.valueOf(user.getId()));
+        p.put("displayName", displayName);
+        p.put("status", user.getStatus().name());
+        p.put("countryCode", user.getCountryCode());
+        p.put("cityId", user.getCityId() != null ? user.getCityId().toString() : null);
+        p.put("preferredLanguageCode", user.getPreferredLanguageCode());
+        p.put("timezone", user.getTimezone());
+        p.put("replay", true);
+        append("user.identity_backfill", String.valueOf(user.getId()), "auth-service-backfill", correlationId, p);
+    }
+
+    /**
      * {@code user.deletion_requested} : le compte est desactive, rien n'est
      * detruit. Les consommateurs masquent ; l'echeance leur dit jusqu'a quand.
      */

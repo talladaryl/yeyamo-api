@@ -108,10 +108,21 @@ public class UserProfileService {
                 preferredLanguageCode, timezone, correlationId);
     }
 
+    /**
+     * La fiche publique d'un profil (T2-A 1.3).
+     *
+     * <p>Un compte ACTIF n'est plus refuse, meme prive : il repond avec son nom,
+     * son avatar et son badge, et l'appelant lit {@code isContentVisibleTo} pour
+     * savoir s'il doit masquer le contenu. Refuser faisait afficher
+     * « Profil indisponible » pour un compte parfaitement vivant.</p>
+     *
+     * <p>Restent refuses, avec le meme code et le meme statut qu'avant : un
+     * profil efface et un profil masque pendant le delai de suppression.</p>
+     */
     @Transactional(readOnly = true)
     public UserProfile publicProfile(UUID id, String requesterAuthUserId) {
         UserProfile profile = repository.findById(id).orElseThrow(() -> notFound());
-        if (!profile.isVisibleTo(requesterAuthUserId)) {
+        if (!profile.isNamedTo(requesterAuthUserId)) {
             throw new UserProfileException("PROFILE_NOT_ACCESSIBLE", "Ce profil n'est pas accessible", HttpStatus.FORBIDDEN);
         }
         return profile;
@@ -251,11 +262,26 @@ public class UserProfileService {
         return saved;
     }
 
+    /**
+     * Note l'activite du compte (T2-A 7.1 et 7.2).
+     *
+     * <p><strong>Le defaut corrige.</strong> Cette methode chargeait le profil
+     * ENTIER et le reecrivait : Hibernate emettait un {@code update} portant
+     * toutes les colonnes, avec le verrou optimiste dans sa clause
+     * {@code where}. Deux appels a quelques millisecondes d'intervalle -- le
+     * mobile en envoyait deux -- et le second echouait en
+     * {@code ObjectOptimisticLockingFailureException}, rendu en 500. Et un champ
+     * modifie au meme instant par un autre ecran etait ecrase au passage.</p>
+     *
+     * <p>L'ecriture est desormais un {@code UPDATE} cible, sans verrou et sans
+     * increment de version : elle ne peut plus echouer sur un conflit, et ne
+     * peut plus rien ecraser. La lecture qui suit sert uniquement a rendre la
+     * reponse, inchangee -- la route rend toujours le profil complet.</p>
+     */
     @Transactional
     public UserProfile recordActivity(String authUserId, boolean login) {
-        UserProfile profile = byAuthUserId(authUserId);
-        if (profile.recordActivity(login, Instant.now(), activityThrottleSeconds)) return repository.save(profile);
-        return profile;
+        repository.touchActivity(authUserId, login, Instant.now(), activityThrottleSeconds);
+        return byAuthUserId(authUserId);
     }
 
     @Transactional(readOnly = true)

@@ -56,7 +56,6 @@ export default function EventDetailScreen() {
   if (isLoading) {
     return (
       <View className="flex-1 items-center justify-center" style={{ backgroundColor: colors.background }}>
-        <Stack.Screen options={{ headerShown: false }} />
         <LoadingState label="Chargement de la sortie…" />
       </View>
     );
@@ -88,7 +87,7 @@ export default function EventDetailScreen() {
             message: 'Les informations de cette sortie n’ont pas pu être récupérées.',
             retry: () => void eventQuery.refetch(),
           };
-    return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Sortie' }} /><ErrorState title={state.title} message={state.message} retry={state.retry} /></View>;
+    return <View className="flex-1" style={{ backgroundColor: colors.background }}><ErrorState title={state.title} message={state.message} retry={state.retry} /></View>;
   }
 
   const shareEvent = () => Share.share({ message: `${event.title}\n${new Date(event.start_date).toLocaleString('fr-FR')}` });
@@ -133,31 +132,27 @@ export default function EventDetailScreen() {
 
   return (
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
+      {/* T2-A 3.1 et 3.2. `headerShown`, `headerTransparent`, la teinte et la
+          présentation sont STATIQUES, déclarées dans `src/app/_layout.tsx`.
+          Cet écran les basculait de `false` (chargement) à `true` (chargé) :
+          React Navigation voyait la visibilité de l'en-tête changer et
+          remontait l'écran. Seul le contenu de droite reste ici, parce qu'il
+          dépend de l'état de l'écran — et un changement de CONTENU ne remonte
+          rien. */}
       <Stack.Screen
         options={{
-          headerShown: true,
-          headerStyle: { backgroundColor: 'transparent' },
-          headerTransparent: true,
-          headerTintColor: '#FFFFFF',
-          headerTitle: '',
-          headerLeft: () => (
-            <TouchableOpacity 
-              onPress={() => router.back()} 
-              className="ml-4 bg-black/50 w-10 h-10 rounded-full items-center justify-center"
-            >
-              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-          ),
           headerRight: () => (
             <View className="flex-row gap-2 mr-4">
               <TouchableOpacity 
                 onPress={() => toggleFavorite.mutate(Boolean(favorite.data))}
                 disabled={toggleFavorite.isPending}
                 className="bg-black/50 w-10 h-10 rounded-full items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel={favorite.data ? 'Retirer des favoris' : 'Ajouter aux favoris'}
               >
                 <Ionicons name={favorite.data ? 'heart' : 'heart-outline'} size={22} color="#FFFFFF" />
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => void shareEvent()} className="bg-black/50 w-10 h-10 rounded-full items-center justify-center">
+              <TouchableOpacity onPress={() => void shareEvent()} className="bg-black/50 w-10 h-10 rounded-full items-center justify-center" accessibilityRole="button" accessibilityLabel="Partager la sortie">
                 <Ionicons name="share-outline" size={22} color="#FFFFFF" />
               </TouchableOpacity>
             </View>

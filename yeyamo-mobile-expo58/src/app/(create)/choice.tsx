@@ -1,5 +1,5 @@
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { useRouter, Stack } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { Button } from '@/components/ui/Button';
 import { CreationOptionCard } from '@/components/create/CreationOptionCard';
@@ -37,6 +37,15 @@ export default function CreateChoiceScreen() {
   const bootstrapAttempt = useCountryStore((state) => state.bootstrapAttempt);
   const retryCountryBootstrap = useCountryStore((state) => state.retryCountryBootstrap);
   const colors = useThemeStore((state) => state.colors);
+  /**
+   * Le nom du pays réglé sur le compte (T2-A 4.2 d).
+   *
+   * <p>Le code ISO seul — « BJ » — ne dit rien à personne. Le nom vient de la
+   * configuration chargée ; à défaut, le code reste préférable à rien.</p>
+   */
+  const countryConfiguration = useCountryStore((state) => state.countryConfiguration);
+  const selectedCountryCode = useCountryStore((state) => state.selectedCountryCode);
+  const countryName = countryConfiguration?.name ?? selectedCountryCode;
   // Seule une session backend amorce reellement le pays : pour une session
   // demo, `resolutionStatus` reste PROFILE_LOADING indefiniment (l'effet de
   // `_layout.tsx` est reserve au mode backend). Afficher l'indicateur de
@@ -67,7 +76,18 @@ export default function CreateChoiceScreen() {
     retryCountryBootstrap();
   };
 
-  return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ presentation: 'modal', headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, headerTitle: '', headerLeft: () => null }} />
+  /*
+   * T2-A 3.2. Aucune option d'en-tête n'est posée ici.
+   *
+   * <p>Cet écran rendait `<Stack.Screen options={{ headerShown: true, … }} />`
+   * alors que `(create)/_layout.tsx` le déclarait avec `headerShown: false` :
+   * React Navigation voyait la visibilité de l'en-tête changer sur une modale et
+   * REMONTAIT l'écran — « losing all local state ». `choice` étant le premier
+   * écran de cette pile, son remontage recréait la pile entière et vidait les
+   * écrans de création empilés au-dessus. Les mêmes options sont désormais
+   * fixées, à l'identique, dans le layout.</p>
+   */
+  return <View className="flex-1" style={{ backgroundColor: colors.background }}>
     {isResolving
       ? <LoadingState label="Chargement des options de création…" />
       : <ScrollView className="flex-1 px-4" showsVerticalScrollIndicator={false}>
@@ -87,7 +107,25 @@ export default function CreateChoiceScreen() {
                 </View>
               : <>
                   {options.map((option) => <CreationOptionCard key={option.id} option={option} onPress={() => open(option.id)} />)}
-                  {options.length === 0 ? <Text className="py-8 text-center text-sm" style={{ color: colors.textMuted }}>La publication n’est pas activée pour votre pays.</Text> : null}
+                  {/* T2-A 4.2 d. Jamais un onglet vide, et jamais un message sans issue.
+                      En production, le profil d'un ancien compte portait `BJ` alors
+                      que son compte portait `CM` : la configuration du Bénin
+                      n'ouvre pas la publication, donc toutes les options
+                      disparaissaient derrière « La publication n'est pas activée pour
+                      votre pays », sans dire QUEL pays ni comment en changer. Le
+                      pays est nommé, et le réglage est à un geste. */}
+                  {options.length === 0 ? <View className="items-center rounded-2xl px-5 py-8" style={{ backgroundColor: colors.card }}>
+                      <Icon library="ionicons" name="earth-outline" size={32} color={colors.textMuted} />
+                      <Text className="mt-3 text-center text-lg font-bold" style={{ color: colors.text }}>Publication indisponible ici</Text>
+                      <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>
+                        {countryName
+                          ? `Votre compte est réglé sur ${countryName}. La publication n’y est pas encore ouverte.`
+                          : 'Votre compte n’a pas encore de pays. Choisissez-le pour publier.'}
+                      </Text>
+                      <View className="mt-5 w-full">
+                        <Button label="Modifier mon pays" onPress={() => router.push('/(explore)/preferences')} />
+                      </View>
+                    </View> : null}
                 </>}
           </View>
         </ScrollView>}

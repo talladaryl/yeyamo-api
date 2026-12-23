@@ -20,15 +20,28 @@ public record PublicProfileResponse(
          *
          * <p>Champ AJOUTE en fin de record ; aucun champ existant ne change.</p>
          */
-        boolean certified) {
+        boolean certified,
+        /**
+         * T2-A 1.3. Si le CONTENU de ce profil est ouvert a ce spectateur.
+         *
+         * <p>Champ AJOUTE en fin de record ; aucun champ existant ne change.</p>
+         */
+        boolean contentVisible) {
 
     /** Sans information de certification : conserve pour les appelants d'avant C5. */
     public static PublicProfileResponse from(UserProfile p) {
         return from(p, false);
     }
 
+    /** Conservee pour les appelants d'avant T2-A : le contenu est repute ouvert. */
     public static PublicProfileResponse from(UserProfile p, boolean certified) {
-        return new PublicProfileResponse(p.getId(), p.getDisplayName(), p.getAvatarUrl(), p.getBio(),
-                p.getLanguage(), p.getVisibility(), p.getCreatedAt(), certified);
+        return from(p, certified, true);
+    }
+
+    /** La fiche publique, en disant si le contenu est ouvert (T2-A 1.3). */
+    public static PublicProfileResponse from(UserProfile p, boolean certified, boolean contentVisible) {
+        return new PublicProfileResponse(p.getId(), p.getDisplayName(), p.getAvatarUrl(),
+                contentVisible ? p.getBio() : null,
+                p.getLanguage(), p.getVisibility(), p.getCreatedAt(), certified, contentVisible);
     }
 }

@@ -60,6 +60,16 @@ class MessageActionsTests {
     @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
 
     @MockitoBean private PartnerIdentityClient partnerIdentityClient;
+
+    /**
+     * T2-A 2.2. Le blocage entre comptes, interroge chez user-service.
+     *
+     * <p>Une doublure qui ne refuse rien : ces tests portent sur la messagerie,
+     * pas sur le blocage -- celui-la a les siens
+     * (`SocialBlockClosesMessagingTests`). Sans cette doublure, le client reel
+     * refuserait tout, faute de jeton de service interne en test.</p>
+     */
+    @MockitoBean private com.yeyamo_mobile.api.messaging_service.infrastructure.client.SocialBlockClient socialBlocks;
     @MockitoBean private MessagingEventPort events;
     @MockitoBean private KafkaTemplate<String, String> kafkaTemplate;
     @MockitoBean private SimpMessagingTemplate simpMessagingTemplate;

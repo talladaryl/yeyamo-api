@@ -53,8 +53,11 @@ class PostControllerRequestBindingTests {
     // qui n'interdit rien : ces tests portent sur la LIAISON des requetes, pas sur
     // le droit de publier -- celui-la a ses propres tests
     // (`PartnerCreationGuardTests`).
+    // T2-A : le controleur recoit aussi le client qui decide qui peut lire le
+    // contenu de qui. Une doublure qui ne refuse rien, pour la meme raison.
     mvc = MockMvcBuilders.standaloneSetup(new PostController(service,
-            mock(com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard.class)))
+            mock(com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard.class),
+            mock(com.yeyamo_mobile.api.content_service.infrastructure.client.UserServiceClient.class)))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
   }

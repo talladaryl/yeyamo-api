@@ -16,14 +16,14 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useCreateConversation } from '@/features/chat/useChat';
 import type { UserProfile } from '@/features/profile/types';
 import { usePublicProfilePublications } from '@/features/profile/useProfile';
-import { useFollowActions, usePublicSocialProfile, useUserSearch } from '@/features/social/useSocial';
+import { useFollowActions, usePublicSocialProfile, useSocialSafetyActions, useUserSearch } from '@/features/social/useSocial';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useStories } from '@/features/story/useStory';
 import { traceProfileRuntime, traceStoryRuntime } from '@/features/social/social.runtime-trace';
 import { normalizeApiError } from '@/services/api/errors';
 import { isProfileUuid } from '@/utils/profile-route';
 
-type ProfileFailure = 'not-found' | 'connection' | 'session' | 'unavailable';
+type ProfileFailure = 'not-found' | 'connection' | 'session' | 'unavailable' | 'blocked-by-viewer';
 
 /**
  * Les onglets du profil d'un autre utilisateur (C4 T6).
@@ -45,6 +45,18 @@ const FAILURE_TEXT: Record<ProfileFailure, { title: string; message?: string }> 
   connection: { title: 'Connexion impossible', message: 'Vérifiez votre connexion, puis réessayez.' },
   session: { title: 'Session expirée', message: 'Reconnectez-vous pour voir ce profil.' },
   unavailable: { title: 'Profil indisponible', message: 'Ce profil ne peut pas être affiché pour le moment.' },
+  /**
+   * T2-A 2.3. Celui qui a posé le blocage a le droit de le savoir.
+   *
+   * <p>Le serveur rend deux codes distincts : `PROFILE_BLOCKED_BY_VIEWER` quand
+   * c'est le spectateur qui bloque, `PROFILE_NOT_ACCESSIBLE` dans l'autre sens.
+   * Celui qui SUBIT le blocage ne doit rien apprendre — il garde « Profil
+   * indisponible », sans bouton.</p>
+   */
+  'blocked-by-viewer': {
+    title: 'Vous avez bloqué ce compte',
+    message: 'Débloquez-le pour revoir son profil, ses publications et lui écrire.',
+  },
 };
 
 function profileFailure(query: { error: unknown; fetchStatus: string }): ProfileFailure {
@@ -53,6 +65,8 @@ function profileFailure(query: { error: unknown; fetchStatus: string }): Profile
   if (!query.error) return 'not-found';
   const { status, code, kind } = normalizeApiError(query.error);
   if (status === 401 || code === 'SESSION_CLOSED') return 'session';
+  // T2-A 2.3. Le seul cas où l'on nomme la cause : c'est le spectateur qui bloque.
+  if (code === 'PROFILE_BLOCKED_BY_VIEWER') return 'blocked-by-viewer';
   if (status === 404) return 'not-found';
   if (kind === 'network' || kind === 'timeout' || kind === 'service_unavailable') return 'connection';
   return 'unavailable';
@@ -82,6 +96,8 @@ export default function PublicProfileScreen() {
   const isLoading = profileQuery.isLoading;
   const publicPosts = usePublicProfilePublications(searchResult?.content_author_id);
   const { follow, unfollow } = useFollowActions();
+  // T2-A 2.3. Pour retirer son propre blocage depuis l'ecran de refus.
+  const { unblock } = useSocialSafetyActions();
   const createConversation = useCreateConversation();
   const isOwnProfile = Boolean(
     currentUser
@@ -114,6 +130,8 @@ export default function PublicProfileScreen() {
       is_following: searchResult.is_following,
       is_followed_by: false,
       created_at: '',
+      // T2-A 1.3. Un compte privé est nommé ; seul son contenu reste fermé.
+      content_visible: searchResult.content_visible !== false,
     };
   }, [publicPosts.data?.length, searchResult]);
 
@@ -132,7 +150,7 @@ export default function PublicProfileScreen() {
     await authService.clearLocalSession();
     router.replace('/(auth)/login');
   };
-  if (!profile) return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><View className="flex-row items-center px-3 py-2"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity></View><View className="flex-1 items-center justify-center px-8"><Icon name="person-circle-outline" size={64} color={colors.textMuted} /><Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{FAILURE_TEXT[failure].title}</Text>{FAILURE_TEXT[failure].message ? <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{FAILURE_TEXT[failure].message}</Text> : null}{failure === 'session' ? <View className="mt-5"><Button label="Se reconnecter" onPress={() => void reconnect()} /></View> : failure !== 'not-found' ? <View className="mt-5"><Button label="Réessayer" onPress={() => void profileQuery.refetch()} /></View> : null}</View></SafeScreen>;
+  if (!profile) return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><View className="flex-row items-center px-3 py-2"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity></View><View className="flex-1 items-center justify-center px-8"><Icon name="person-circle-outline" size={64} color={colors.textMuted} /><Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{FAILURE_TEXT[failure].title}</Text>{FAILURE_TEXT[failure].message ? <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{FAILURE_TEXT[failure].message}</Text> : null}{failure === 'session' ? <View className="mt-5"><Button label="Se reconnecter" onPress={() => void reconnect()} /></View> : failure === 'blocked-by-viewer' ? <View className="mt-5"><Button label="Débloquer" isLoading={unblock.isPending} disabled={unblock.isPending} onPress={() => unblock.mutate(username, { onSuccess: () => void profileQuery.refetch() })} /></View> : failure !== 'not-found' ? <View className="mt-5"><Button label="Réessayer" onPress={() => void profileQuery.refetch()} /></View> : null}</View></SafeScreen>;
 
   const toggleFollow = () => {
     const next = !isFollowing;
@@ -160,7 +178,13 @@ export default function PublicProfileScreen() {
       <View className="items-center px-5 pb-5 pt-3">
         {profileStory ? <StoryRing uri={profile.avatar_url} displayName={profile.display_name} size={102} isViewed={profileStory.viewed} onPress={() => { traceStoryRuntime('STORY_RING_RESOLUTION', { flow: 'public-profile', storyId: String(profileStory.id), profileId: String(profile.id), active: true }); router.push({ pathname: '/(story)/[id]', params: { id: String(profileStory.id), storyIds: profileStories.map((story) => String(story.id)).join(',') } }); }} /> : <Avatar uri={profile.avatar_url} displayName={profile.display_name} size={96} />}
         <View className="mt-3 flex-row items-center gap-1.5"><Text className="text-xl font-extrabold" style={{ color: colors.text }}>{profile.display_name}</Text>{profile.is_verified ? <Icon name="checkmark-circle" size={18} color="#1689FF" /> : null}{profile.certified ? <CertifiedBadge size={18} /> : null}{/* CP 3.2. L'etiquette de role, a cote du nom. */}{profile.certified ? <PartnerRoleTag /> : null}</View>{profile.bio ? <Text className="mt-3 max-w-[330px] text-center text-sm leading-5" style={{ color: colors.text }}>{profile.bio}</Text> : null}
-        <View className="mt-5 w-full flex-row items-center justify-center"><ProfileMetric value={profile.following_count} label="Abonnements" /><MetricDivider /><ProfileMetric value={profile.followers_count} label="Abonnés" /><MetricDivider /><ProfileMetric value={profile.posts_count} label="Publications" /></View>
+        {/* T2-A, contrôle de la phase 1. Contenu fermé, aucun compteur : le serveur
+            ne les rend plus (`UserProfileSummaryResponse` les met à zéro), et
+            afficher « 0 abonné » pour un compte qui en a quarante serait une
+            contre-vérité. Le nom, l'avatar et le badge, eux, restent. */}
+        {profile.content_visible === false
+          ? null
+          : <View className="mt-5 w-full flex-row items-center justify-center"><ProfileMetric value={profile.following_count} label="Abonnements" /><MetricDivider /><ProfileMetric value={profile.followers_count} label="Abonnés" /><MetricDivider /><ProfileMetric value={profile.posts_count} label="Publications" /></View>}
         <View className="mt-5 w-full flex-row gap-2"><TouchableOpacity onPress={toggleFollow} disabled={follow.isPending || unfollow.isPending} className={`flex-1 items-center rounded-xl py-3 ${isFollowing ? '' : 'bg-[#EF4444]'}`} style={isFollowing ? { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border } : undefined}><Text className="font-extrabold" style={{ color: isFollowing ? colors.text : '#FFFFFF' }}>{isFollowing ? 'Abonné' : 'Suivre'}</Text></TouchableOpacity><TouchableOpacity onPress={() => void openConversation()} disabled={createConversation.isPending} className="flex-1 items-center rounded-xl border py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-extrabold" style={{ color: colors.text }}>{createConversation.isPending ? 'Ouverture…' : 'Message'}</Text></TouchableOpacity></View>
       </View>
       <View className="flex-row border-b" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
@@ -181,7 +205,21 @@ export default function PublicProfileScreen() {
           );
         })}
       </View>
-      {selectedTab === 'reposts' ? (
+      {profile.content_visible === false ? (
+        /* T2-A 1.3. Un compte privé reste NOMMÉ. L'en-tête au-dessus porte son
+           nom, son avatar, son badge et le bouton « Suivre » ; seul son contenu
+           est fermé, et il est dit. Auparavant le serveur refusait ce profil
+           d'un 403, et l'écran affichait « Profil indisponible » pour un compte
+           parfaitement actif — c'est exactement ce qu'un ancien compte en
+           FOLLOWERS_ONLY produisait. */
+        <View className="items-center px-8 py-20">
+          <Icon name="lock-closed-outline" size={42} color={colors.textMuted} />
+          <Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>Ce compte est privé</Text>
+          <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>
+            Abonnez-vous pour voir ses publications, ses abonnés et ses abonnements.
+          </Text>
+        </View>
+      ) : selectedTab === 'reposts' ? (
         /* C4 T6. Les republications n'existent pas encore : aucune route de
            l'API ne les rend, et le profil de la personne elle-meme affiche le
            meme etat vide. L'onglet est la pour que la structure soit la meme

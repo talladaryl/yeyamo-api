@@ -29,6 +29,8 @@ public class MessagingApplicationService {
     private final int messageMax;
     private final int attachmentMax;
     private final int editMinutes;
+    /** T2-A 2.2. LA regle de blocage entre comptes, lue a sa source. */
+    private final com.yeyamo_mobile.api.messaging_service.infrastructure.client.SocialBlockClient socialBlocks;
 
     public MessagingApplicationService(
             ConversationRepository conversations,
@@ -41,7 +43,7 @@ public class MessagingApplicationService {
             @Value("${messaging.message.max-length:4000}") int messageMax,
             @Value("${messaging.message.max-attachments:10}") int attachmentMax,
             @Value("${messaging.message.edit-window-minutes:15}") int editMinutes) {
-        this(conversations, members, direct, messages, idempotency, events, null, groupMax, messageMax, attachmentMax, editMinutes);
+        this(conversations, members, direct, messages, idempotency, events, null, null, groupMax, messageMax, attachmentMax, editMinutes);
     }
 
     @Autowired
@@ -53,10 +55,21 @@ public class MessagingApplicationService {
             MessageIdempotencyRepository idempotency,
             MessagingEventPort events,
             @Autowired(required = false) com.yeyamo_mobile.api.messaging_service.infrastructure.client.PartnerIdentityClient partnerIdentityClient,
+            /*
+             * T2-A 2.2. Le blocage entre comptes, lu chez user-service.
+             *
+             * <p>Facultatif pour que les tests unitaires et les montages
+             * autonomes continuent de construire ce service sans client HTTP.
+             * Absent, aucune verification n'a lieu -- c'est le comportement
+             * d'avant, et jamais celui de la production, ou le composant est
+             * toujours la.</p>
+             */
+            @Autowired(required = false) com.yeyamo_mobile.api.messaging_service.infrastructure.client.SocialBlockClient socialBlocks,
             @Value("${messaging.group.max-members:100}") int groupMax,
             @Value("${messaging.message.max-length:4000}") int messageMax,
             @Value("${messaging.message.max-attachments:10}") int attachmentMax,
             @Value("${messaging.message.edit-window-minutes:15}") int editMinutes) {
+        this.socialBlocks = socialBlocks;
         this.conversations = conversations;
         this.members = members;
         this.direct = direct;
@@ -100,6 +113,15 @@ public class MessagingApplicationService {
             if (participants.size() != 1) {
                 throw error("INVALID_DIRECT_MEMBERS", "Direct conversation requires exactly one other participant");
             }
+            /*
+             * T2-A 2.2. Un blocage reel ferme AUSSI la messagerie.
+             *
+             * <p>Avant la resolution de la conversation existante : ouvrir une
+             * conversation deja creee avant le blocage reviendrait a la rouvrir
+             * malgre lui. La conversation reste LISIBLE -- `get` ne verifie
+             * rien -- mais elle ne s'ouvre plus depuis un profil.</p>
+             */
+            requireNotBlocked(actor, participants.iterator().next());
             String pair = pair(actor, participants.iterator().next());
             var existing = direct.findById(pair);
             if (existing.isPresent()) {
@@ -210,6 +232,9 @@ public class MessagingApplicationService {
         if (blocks != null && blocks.existsByConversationIdAndUserId(id, user)) {
             throw error("MEMBER_BLOCKED_IN_CONVERSATION", "This account is blocked in this conversation");
         }
+        // T2-A 2.2. Et un blocage ENTRE COMPTES : on n'ajoute pas dans son groupe
+        // quelqu'un avec qui on ne peut pas echanger.
+        requireNotBlocked(actor, user);
         List<ConversationMemberEntity> current = members.findByConversationId(id);
         var existing = members.findByConversationIdAndUserId(id, user);
         if (existing.isPresent() && existing.get().getStatus() == MemberStatus.ACTIVE) {
@@ -436,6 +461,7 @@ public class MessagingApplicationService {
          * atteint -- et aucun message nouveau ne s'ecrit sans le droit d'ecrire.
          */
         requireSendAllowed(id, actor);
+        requireNotBlockedInDirect(id, actor);
         validate(command);
         MessageEntity replyTarget = null;
         if (command.replyToMessageId() != null) {
@@ -557,6 +583,43 @@ public class MessagingApplicationService {
      * en LECTURE seule -- aucun {@code @MessageMapping} n'existe, le courtier ne
      * sert que {@code /queue} -- donc il n'offre aucun contournement.</p>
      */
+    /**
+     * Refuse l'echange quand un blocage entre comptes s'applique (T2-A 2.2).
+     *
+     * <p>Sans effet quand le client n'est pas configure : les tests unitaires et
+     * les montages autonomes construisent ce service sans client HTTP. En
+     * production il est toujours present.</p>
+     */
+    private void requireNotBlocked(String oneUserId, String otherUserId) {
+        if (socialBlocks == null) return;
+        socialBlocks.requireNotBlocked(oneUserId, otherUserId);
+    }
+
+    /**
+     * Le meme refus, applique a l'autre participant d'une conversation DIRECTE
+     * (T2-A 2.2).
+     *
+     * <p>Seules les conversations directes sont concernees : on ne bloque pas un
+     * groupe, et verifier chacun de ses cent membres a chaque message ferait de
+     * l'envoi une requete a cent allers-retours. Un membre bloque dans un groupe
+     * releve de {@code MEMBER_BLOCKED_IN_CONVERSATION}, qui est une autre
+     * regle.</p>
+     *
+     * <p>Appele APRES {@code requireSendAllowed} et APRES le rejeu
+     * d'idempotence : un message deja ecrit reste rendu tel quel, et aucun
+     * message nouveau ne part vers un compte bloque.</p>
+     */
+    private void requireNotBlockedInDirect(UUID id, String actor) {
+        if (socialBlocks == null) return;
+        ConversationEntity c = conversation(id);
+        if (c.getType() != ConversationType.DIRECT) return;
+        members.findByConversationId(id).stream()
+                .filter(member -> !member.getUserId().equals(actor))
+                .map(ConversationMemberEntity::getUserId)
+                .findFirst()
+                .ifPresent(other -> socialBlocks.requireNotBlocked(actor, other));
+    }
+
     private ConversationMemberEntity requireSendAllowed(UUID id, String actor) {
         ConversationMemberEntity member = activeMember(id, actor);
         ConversationEntity c = conversation(id);

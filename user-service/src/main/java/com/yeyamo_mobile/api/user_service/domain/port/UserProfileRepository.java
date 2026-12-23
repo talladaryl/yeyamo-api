@@ -19,4 +19,17 @@ public interface UserProfileRepository {
     List<UserProfile> findByIdIn(List<UUID> ids);
     List<UserProfile> findByAuthUserIdIn(List<String> authUserIds);
     List<String> findInactiveAuthUserIds(Instant before, int limit);
+
+    /**
+     * Note l'activite de ce compte sans reecrire son profil (T2-A 7.2).
+     *
+     * <p>Une mise a jour TECHNIQUE : elle ne touche que les colonnes d'activite,
+     * n'incremente pas la version, et ne peut donc ni echouer sur un conflit ni
+     * ecraser un champ modifie ailleurs.</p>
+     *
+     * @param throttleSeconds la frequence maximale, appliquee EN BASE : un appel
+     *   plus rapproche que cela n'ecrit rien et rend {@code false}.
+     * @return vrai si l'activite a ete notee.
+     */
+    boolean touchActivity(String authUserId, boolean login, Instant now, long throttleSeconds);
 }

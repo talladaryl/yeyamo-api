@@ -87,7 +87,9 @@ public class SocialGraphController {
                 socialGraphService.countFollowers(profileId),
                 socialGraphService.countFollowing(profileId),
                 // C5 K2. Le badge de l'en-tete du profil.
-                certification.isCertified(profile.getAuthUserId()));
+                certification.isCertified(profile.getAuthUserId()),
+                // T2-A 1.3. Un profil prive est nomme, et son contenu reste ferme.
+                socialGraphService.isContentVisible(authentication.getName(), profile));
     }
 
     // ─── FOLLOW OPERATIONS ──────────────────────────────────────────────────────

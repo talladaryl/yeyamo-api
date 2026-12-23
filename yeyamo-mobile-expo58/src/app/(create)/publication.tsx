@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { usePausableMediaPlayback } from '@/features/media/usePlaybackGate';
@@ -467,7 +467,10 @@ export default function CreatePublicationScreen() {
       onRetry={failure && failure.phase !== 'picker' ? () => { setFailure(null); void handlePublish(); } : undefined}
     />}
     footer={<View className="px-4 py-3"><Button label="Publier" onPress={() => void handlePublish()} isLoading={isPublishing} disabled={isPublishing} /></View>}>
-    <Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Nouvelle publication', headerLeft: () => <TouchableOpacity onPress={() => router.back()} className="ml-3 h-11 w-11 items-center justify-center" accessibilityLabel="Fermer"><Icon name="close" size={24} color={colors.text} /></TouchableOpacity> }} />
+    {/* T2-A 3.2. L'en-tête et son bouton de fermeture sont déclarés une fois
+        dans `(create)/_layout.tsx`, et plus jamais après le montage : un
+        changement d'option d'en-tête sur une modale remonte l'écran et perd le
+        média choisi comme le texte en cours. */}
     <View className="px-4 py-5">
       <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Partagez avec Yeyamo</Text>
       <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>Un texte, une photo, une vidéo — ou les deux. Les médias ne sont publiés qu’après confirmation du serveur.</Text>

@@ -35,8 +35,39 @@ export default function ExploreLocationScreen() {
     [countries.data],
   );
 
+  /**
+   * Changer de pays change le pays DU COMPTE (T2-A 4.2 b).
+   *
+   * <p><strong>Le défaut corrigé.</strong> Cet écran s'annonce « Pays et zone —
+   * Choisissez où Explorer doit chercher », ce qui se lit comme une préférence
+   * de découverte. Il appelle pourtant `useSelectCountry`, qui écrit
+   * `PUT /users/me/location` : le pays du COMPTE change, sa ville est remise à
+   * zéro, et avec eux tout ce que la configuration du nouveau pays n'ouvre pas —
+   * la publication en premier. En production, le profil d'un ancien compte
+   * portait `BJ` quand son compte d'authentification portait `CM`, et l'onglet
+   * Créer était vide : c'est ce chemin-là.</p>
+   *
+   * <p>Le geste reste possible — il faut bien pouvoir changer de pays — mais il
+   * devient EXPLICITE : on dit ce qu'il emporte, et on demande confirmation.
+   * Aucune position GPS ni aucune adresse ne touche plus à ce réglage ; ce sont
+   * les seules écritures de `country_code` sur un profil, avec le rattrapage
+   * initial qui ne remplit que ce qui est vide.</p>
+   */
   const chooseCountry = async (countryCode: string) => {
     if (countryCode === selectedCountryCode || selectCountry.isPending) return;
+    const target = orderedCountries.find((country) => country.code === countryCode);
+    const confirmed = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        'Changer le pays de votre compte',
+        `Votre compte passera sur ${target?.name ?? countryCode}. Ce que YeYamo vous propose — publication, billetterie, boutique — dépend du pays, et votre ville sera à choisir de nouveau.`,
+        [
+          { text: 'Annuler', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Changer de pays', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+    if (!confirmed) return;
     try {
       await selectCountry.mutateAsync(countryCode);
       setSelectedRegionId(undefined);

@@ -27,6 +27,9 @@ public class ApiExceptionHandler {
             // un compte bloque dans ce groupe, et une conversation ou seuls les
             // administrateurs ecrivent. Le mobile doit pouvoir les dire tels quels.
             case "MEMBER_BLOCKED_IN_CONVERSATION", "SEND_RESTRICTED" -> HttpStatus.FORBIDDEN;
+            // T2-A 2.2. Un blocage ENTRE COMPTES, distinct du blocage dans un groupe :
+            // un refus de DROIT, avec un texte neutre qui ne dit jamais qui a bloque.
+            case "MESSAGING_BLOCKED" -> HttpStatus.FORBIDDEN;
             // C6c G4. Trois epingles deja posees : c'est l'etat courant qui refuse.
             case "PIN_LIMIT_REACHED" -> HttpStatus.CONFLICT;
             case "PARTNER_SERVICE_UNAVAILABLE", "PARTNER_RESOLUTION_FAILED", "BLOCKS_UNAVAILABLE", "HIDE_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;

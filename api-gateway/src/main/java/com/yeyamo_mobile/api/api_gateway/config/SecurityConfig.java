@@ -70,6 +70,34 @@ public class SecurityConfig {
                         .requestMatchers(SecurityConfig::isPublicMobileRequest).permitAll()
                         .requestMatchers("/api/v1/admin/campaigns/**").authenticated()
                         .requestMatchers("/api/v1/analytics/artisans/me").hasRole("PARTNER")
+                        /*
+                         * T2-A 6. Le tableau de bord d'un partenaire, refusé par la Gateway.
+                         *
+                         * <p><strong>La cause du 403 mesuré.</strong>
+                         * `GET /api/v1/analytics/partners/{id}/dashboard` tombait dans la
+                         * règle `/api/v1/analytics/**` ci-dessous, réservée à
+                         * `ADMIN`, `SUPER_ADMIN` et `MODERATOR`. Un partenaire était donc
+                         * refusé ICI, avant qu'analytics-service ne voie la requête : d'où
+                         * un refus en 4 ms, systématique, et AUCUNE exception journalisée
+                         * côté analytics-service. Les données étaient justes — le dossier
+                         * `d37633a9-…` est `APPROVED`, son propriétaire est bien `5` — et
+                         * c'est la route qui ne s'ouvrait pas.</p>
+                         *
+                         * <p>La ligne juste au-dessus est le même défaut, déjà corrigé une
+                         * fois, pour une seule route : `/analytics/artisans/me`. La règle
+                         * manquait pour le tableau de bord.</p>
+                         *
+                         * <p><strong>Ouvrir ici n'ouvre rien de plus.</strong> Toutes les
+                         * routes `/analytics/partners/**` d'analytics-service portent
+                         * `@PreAuthorize("@analyticsAccess.canReadPartner(authentication,#partnerId)")`,
+                         * et son propre `SecurityConfig` exige déjà le rôle. Un autre
+                         * partenaire et un explorateur restent donc refusés — par le
+                         * service, qui seul connaît le propriétaire du dossier. C'est la
+                         * règle appliquée PAR LE SERVEUR, à l'endroit qui détient la
+                         * donnée.</p>
+                         */
+                        .requestMatchers("/api/v1/analytics/partners/**")
+                        .hasAnyRole("PARTNER", "ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/v1/admin/platform-users/**")
                         .hasAnyRole("ADMIN", "SUPER_ADMIN", "SUPPORT")
                         .requestMatchers("/api/v1/admin/**", "/api/v1/analytics/**")

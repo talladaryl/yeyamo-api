@@ -1,8 +1,23 @@
-import { Stack } from 'expo-router';
+import { useRef } from 'react';
+import { Stack, router } from 'expo-router';
+import { TouchableOpacity } from 'react-native';
+import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { PartnerStatusScreen } from '@/components/partner-dashboard/PartnerStatusScreen';
 import { useCreationAccess } from '@/features/partner-dashboard/useCreationAccess';
 import { LoadingState } from '@/components/ui/ViewStates';
+
+/**
+ * T2-A 3.2. L'écran d'ancrage de cette pile.
+ *
+ * <p>`choice` est le premier écran du groupe ET il est présenté en modale.
+ * expo-router avertissait « Route "choice" uses presentation "modal" but is the
+ * first screen in its native stack ». L'ancre le déclare, sans rien changer au
+ * rendu.</p>
+ */
+export const unstable_settings = {
+  anchor: 'choice',
+};
 
 /**
  * Le groupe de creation PARTENAIRE, et son garde (C5 K1.2).
@@ -19,19 +34,71 @@ export default function PartnerCreateLayout() {
   const colors = useThemeStore((state) => state.colors);
   const creation = useCreationAccess();
 
-  if (creation.isLoading) return <LoadingState label="Vérification de votre compte…" />;
-  if (!creation.canCreate) return <PartnerStatusScreen />;
+  /*
+   * T2-A 4.1. Un navigateur DÉJÀ monté n'est jamais remplacé par une attente.
+   *
+   * <p>`isPartner` vient du magasin d'authentification, qui s'hydrate après le
+   * premier rendu : la garde répondait donc « autorisé » (le cas explorateur),
+   * puis « en chargement » dès que le compte apparaissait. Le layout remplaçait
+   * alors son `<Stack>` par un écran d'attente, ce qui DÉTRUIT tous les écrans
+   * de création déjà empilés — avec le média choisi et le texte en cours.</p>
+   *
+   * <p>Un refus réel, lui, remplace toujours le navigateur : un dossier devenu
+   * `REJECTED` ou `SUSPENDED` doit fermer la porte, même en cours de session.
+   * Seule l'ATTENTE est neutralisée une fois l'accès accordé.</p>
+   */
+  const everAllowed = useRef(false);
+  if (creation.canCreate) everAllowed.current = true;
+  if (creation.isLoading && !everAllowed.current) return <LoadingState label="Vérification de votre compte…" />;
+  if (!creation.canCreate && !creation.isLoading) return <PartnerStatusScreen />;
 
+  /*
+   * T2-A 3.1 à 3.3. Options STATIQUES, et une présentation explicite par route.
+   *
+   * <p>Ce groupe ne souffrait pas du remontage : son layout et ses écrans
+   * déclaraient la MÊME valeur de `headerShown`, donc rien ne changeait après le
+   * montage — c'est précisément pourquoi « Créer un lieu » depuis le profil
+   * fonctionnait quand l'onglet Créer fermait le clavier. Mais ses quatre étapes
+   * de lieu n'avaient AUCUNE présentation déclarée : empilées au-dessus de
+   * `choice`, qui est modale, elles en héritaient, et expo-router l'annonçait
+   * route par route. `card` rétablit la déclaration sans changer le rendu.</p>
+   */
   return (
     <Stack
       screenOptions={{
         headerShown: false,
+        presentation: 'card',
         animation: 'slide_from_right',
         contentStyle: { backgroundColor: colors.background },
       }}
     >
       <Stack.Screen name="choice" options={{ presentation: 'modal' }} />
       <Stack.Screen name="story" options={{ presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="add-place-step1" options={{ presentation: 'card' }} />
+      <Stack.Screen name="add-place-step2" options={{ presentation: 'card' }} />
+      {/* Les deux dernières étapes portent un en-tête. Il est déclaré ICI, et
+          non depuis l'écran : une bascule de `headerShown` après le montage
+          remonte l'écran et perd la saisie en cours. */}
+      <Stack.Screen name="add-place-step3" options={{ ...placeHeader(colors), presentation: 'card' }} />
+      <Stack.Screen name="add-place-step4" options={{ ...placeHeader(colors), presentation: 'card' }} />
+      <Stack.Screen name="publication" options={{ presentation: 'card' }} />
+      <Stack.Screen name="offer" options={{ presentation: 'card' }} />
     </Stack>
   );
+}
+
+/** L'en-tête commun des deux dernières étapes d'un lieu partenaire. */
+function placeHeader(colors: { background: string; text: string }) {
+  return {
+    headerShown: true,
+    headerStyle: { backgroundColor: colors.background },
+    headerTintColor: colors.text,
+    headerTitle: 'Ajouter un lieu',
+    headerTitleStyle: { fontSize: 18, fontWeight: '600' as const },
+    headerLeft: () => (
+      <TouchableOpacity onPress={() => router.back()} className="ml-4" accessibilityRole="button" accessibilityLabel="Retour">
+        <Icon library="ionicons" name="arrow-back" size={24} color={colors.text} />
+      </TouchableOpacity>
+    ),
+  };
 }

@@ -9,7 +9,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import com.yeyamo_mobile.api.user_service.domain.model.ProfileStatus;
-import com.yeyamo_mobile.api.user_service.domain.model.ProfileVisibility;
 import com.yeyamo_mobile.api.user_service.domain.model.UserProfile;
 import com.yeyamo_mobile.api.user_service.domain.port.UserProfileRepository;
 
@@ -26,8 +25,10 @@ public class JpaUserProfileRepositoryAdapter implements UserProfileRepository {
     @Override public Optional<UserProfile> findByAuthUserId(String id) { return repository.findByAuthUserId(id).map(this::toDomain); }
     @Override public boolean existsByAuthUserId(String id) { return repository.existsByAuthUserId(id); }
     @Override public Page<UserProfile> searchPublic(String query, Pageable pageable) {
-        return repository.searchPublic(query == null ? "" : query.trim(), ProfileStatus.ACTIVE,
-                ProfileVisibility.PUBLIC, pageable).map(this::toDomain);
+        // T2-A 1.3. Tous les comptes ACTIFS, publics ou non : un profil prive reste
+        // nomme et donc cherchable. Son contenu, lui, reste ferme.
+        return repository.searchActive(query == null ? "" : query.trim(), ProfileStatus.ACTIVE,
+                pageable).map(this::toDomain);
     }
     @Override public List<UserProfile> findByIdIn(List<UUID> ids) {
         return repository.findAllById(ids).stream().map(this::toDomain).toList();
@@ -35,6 +36,14 @@ public class JpaUserProfileRepositoryAdapter implements UserProfileRepository {
     @Override public List<UserProfile> findByAuthUserIdIn(List<String> authUserIds) {
         return repository.findByAuthUserIdIn(authUserIds).stream().map(this::toDomain).toList();
     }
+    @Override public boolean touchActivity(String authUserId, boolean login, java.time.Instant now, long throttleSeconds) {
+        // Une connexion est toujours notee : elle est rare, et sa date sert au
+        // rappel de reengagement. L'activite ordinaire, elle, est limitee en
+        // frequence par la requete elle-meme.
+        if (login) return repository.touchLogin(authUserId, now) > 0;
+        return repository.touchActivity(authUserId, now, now.minusSeconds(Math.max(60, throttleSeconds))) > 0;
+    }
+
     @Override public List<String> findInactiveAuthUserIds(java.time.Instant before, int limit) {
         return repository.findInactiveAuthUserIds(before, org.springframework.data.domain.PageRequest.of(0, Math.max(1, Math.min(limit, 1000))));
     }

@@ -253,10 +253,49 @@ public class UserProfile {
         return true;
     }
 
+    /**
+     * Si ce spectateur peut voir le CONTENU de ce profil.
+     *
+     * <p>Inchange : un profil prive ou reserve a ses abonnes ne montre son
+     * contenu qu'a son titulaire. Ce qui a change, c'est que cette regle ne
+     * decide plus du NOM -- voir {@link #isNamedTo}.</p>
+     */
     public boolean isVisibleTo(String requesterAuthUserId) {
         if (status != ProfileStatus.ACTIVE) return false;
         if (authUserId.equals(requesterAuthUserId)) return true;
         return visibility == ProfileVisibility.PUBLIC;
+    }
+
+    /**
+     * Si ce spectateur peut voir le NOM de ce profil (T2-A 1.3).
+     *
+     * <p><strong>Un compte ACTIF n'est jamais « indisponible ».</strong> C'etait
+     * le defaut : {@link #isVisibleTo} decidait des deux a la fois, donc un
+     * profil simplement PRIVE perdait son nom, son avatar et son badge partout
+     * ou il avait laisse une publication, un commentaire ou un message. Le
+     * compte fonctionnait pourtant parfaitement pour son titulaire -- c'est
+     * exactement le symptome rapporte : « il apparait Profil indisponible, sans
+     * photo, mais il fonctionne quand on s'y connecte ».</p>
+     *
+     * <p>La confidentialite reste entiere : le nom et l'avatar sont deja
+     * publics par construction -- ils s'affichent sous chaque contenu que ce
+     * compte a publie. Ce qui est protege, c'est le contenu, et
+     * {@link #isVisibleTo} continue de le proteger.</p>
+     *
+     * <p>Restent « indisponibles » : un profil efface, un profil masque pendant
+     * le delai de suppression ({@code INACTIVE}), et -- decide par l'appelant,
+     * qui seul connait le spectateur -- un blocage reel. Le titulaire, lui, se
+     * voit toujours.</p>
+     */
+    public boolean isNamedTo(String requesterAuthUserId) {
+        if (status == ProfileStatus.DELETED) return false;
+        if (authUserId.equals(requesterAuthUserId)) return true;
+        return status == ProfileStatus.ACTIVE;
+    }
+
+    /** Si le CONTENU de ce profil est ouvert a ce spectateur. Alias explicite. */
+    public boolean isContentVisibleTo(String requesterAuthUserId) {
+        return isVisibleTo(requesterAuthUserId);
     }
 
     /**

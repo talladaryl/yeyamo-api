@@ -582,11 +582,11 @@ function RootNavigator() {
         <Stack.Screen name="(onboarding)" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="interests" />
+        <Stack.Screen name="interests" options={{ presentation: 'card' }} />
         {/* C2 F1. Etape 5 de l'inscription partenaire. Route racine, comme
             `interests`, pour que le garde ci-dessus la connaisse et ne la renvoie
             pas au fil. */}
-        <Stack.Screen name="partner-identity" />
+        <Stack.Screen name="partner-identity" options={{ presentation: 'card' }} />
         <Stack.Screen
           name="(post)/[id]"
           options={{
@@ -614,43 +614,94 @@ function RootNavigator() {
         />
         <Stack.Screen
           name="(chat)/[id]"
-          options={{ headerShown: false, animation: 'slide_from_right' }}
+          options={{ headerShown: false, animation: 'slide_from_right', presentation: 'card' }}
         />
         <Stack.Screen
           name="(chat)/new"
-          options={{ headerShown: false, animation: 'slide_from_right' }}
+          options={{ headerShown: false, animation: 'slide_from_right', presentation: 'card' }}
         />
         <Stack.Screen
           name="(chat)/info/[id]"
-          options={{ headerShown: false, animation: 'slide_from_right' }}
+          options={{ headerShown: false, animation: 'slide_from_right', presentation: 'card' }}
         />
         <Stack.Screen
           name="(chat)/tools/[section]"
-          options={{ headerShown: false, animation: 'slide_from_right' }}
+          options={{ headerShown: false, animation: 'slide_from_right', presentation: 'card' }}
         />
         <Stack.Screen
           name="(story)/[id]"
           options={{ presentation: 'fullScreenModal', animation: 'fade' }}
         />
-        <Stack.Screen name="(places)/[id]" />
-        <Stack.Screen name="(events)/[id]" />
-        <Stack.Screen name="(events)/[id]/tickets" />
-        <Stack.Screen name="(events)/[id]/checkout" />
-        <Stack.Screen name="(experiences)/[id]" />
-        <Stack.Screen name="(explore)/events" />
-        <Stack.Screen name="(explore)/experiences" />
-        <Stack.Screen name="(explore)/places" />
-        <Stack.Screen name="(explore)/search" />
-        <Stack.Screen name="(explore)/map" />
+        {/* T2-A 3.2 et 3.3. `presentation: 'card'` est DÉCLARÉ.
+            Sans lui, une route poussée alors qu'une modale est en dessous dans
+            la même pile — `(post)/[id]` et `(story)/[id]` le sont — en hérite,
+            ce qu'expo-router annonçait route par route : « has no presentation
+            option, so it is shown as a modal because a modal screen is below
+            it ». La valeur reprend le rendu actuel, elle ne le change pas. */}
+        {/* Le même en-tête transparent que la fiche d'une sortie, pour la même
+            raison : l'écran le basculait de `false` à `true` (T2-A 3.3). */}
+        <Stack.Screen
+          name="(places)/[id]"
+          options={{
+            presentation: 'card',
+            headerShown: true,
+            headerTransparent: true,
+            headerStyle: { backgroundColor: 'transparent' },
+            headerTintColor: '#FFFFFF',
+            headerTitle: '',
+            headerLeft: () => (
+              <TouchableOpacity
+                onPress={() => router.back()}
+                className="ml-4 bg-black/50 w-10 h-10 rounded-full items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Retour"
+              >
+                <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+            ),
+          }}
+        />
+        {/* L'en-tête transparent de la fiche d'une sortie, fixé une fois ici.
+            L'écran le basculait de `false` à `true` entre son chargement et son
+            affichage, ce qui le remontait (T2-A 3.1). */}
+        <Stack.Screen
+          name="(events)/[id]"
+          options={{
+            presentation: 'card',
+            headerShown: true,
+            headerTransparent: true,
+            headerStyle: { backgroundColor: 'transparent' },
+            headerTintColor: '#FFFFFF',
+            headerTitle: '',
+            headerLeft: () => (
+              <TouchableOpacity
+                onPress={() => router.back()}
+                className="ml-4 bg-black/50 w-10 h-10 rounded-full items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Retour"
+              >
+                <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+            ),
+          }}
+        />
+        <Stack.Screen name="(events)/[id]/tickets" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(events)/[id]/checkout" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(experiences)/[id]" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(explore)/events" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(explore)/experiences" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(explore)/places" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(explore)/search" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(explore)/map" options={{ presentation: 'card' }} />
         {/* C6 R2. L'ecran de trajet, ouvert depuis la carte des lieux, la fiche
             d'un lieu, la fiche d'une sortie et la creation de sortie. Il
             remplace l'ouverture de Google Maps ou d'Apple Maps : l'itineraire
             reste dans YeYamo. */}
-        <Stack.Screen name="(maps)/route" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="(explore)/preferences" />
-        <Stack.Screen name="(explore)/adventure" />
-        <Stack.Screen name="(explore)/adventure-plan" />
-        <Stack.Screen name="(create)" options={{ headerShown: false }} />
+        <Stack.Screen name="(maps)/route" options={{ animation: 'slide_from_right', presentation: 'card' }} />
+        <Stack.Screen name="(explore)/preferences" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(explore)/adventure" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(explore)/adventure-plan" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(create)" options={{ headerShown: false, presentation: 'card' }} />
         {/* C5 K1.2. Le groupe a desormais son propre layout, qui porte le
             garde de creation. Les huit ecrans etaient declares un a un ici,
             ce qui n'etait possible QUE sans layout de groupe. Les
@@ -662,14 +713,14 @@ function RootNavigator() {
             c'est le groupe entier qui est un ecran de cette pile. Meme forme que
             `(create)`, `(social-graph)` et `(profile)`. */}
         <Stack.Screen name="(partner-dashboard)" />
-        <Stack.Screen name="(offers)/index" />
-        <Stack.Screen name="(offers)/[id]" />
-        <Stack.Screen name="(offers)/[id]/book" />
-        <Stack.Screen name="(bookings)/reservation/[id]" />
-        <Stack.Screen name="(social-graph)" />
-        <Stack.Screen name="(collections)" />
-        <Stack.Screen name="(profile)" options={{ headerShown: false }} />
-        <Stack.Screen name="+not-found" />
+        <Stack.Screen name="(offers)/index" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(offers)/[id]" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(offers)/[id]/book" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(bookings)/reservation/[id]" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(social-graph)" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(collections)" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(profile)" options={{ headerShown: false, presentation: 'card' }} />
+        <Stack.Screen name="+not-found" options={{ presentation: 'card' }} />
       </Stack>
       </View>
       <OfflineBanner />

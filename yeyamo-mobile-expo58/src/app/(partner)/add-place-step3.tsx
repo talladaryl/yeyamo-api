@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Alert, View, Text, ScrollView, TouchableOpacity, TextInput } from 'react-native';
-import { useRouter, Stack } from 'expo-router';
+import { Alert, View, Text, ScrollView, TextInput } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { Stepper } from '@/components/ui/Stepper';
 import { CTAButton } from '@/components/ui/CTAButton';
@@ -37,20 +37,9 @@ export default function AddPlaceStep3Screen() {
 
   return (
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerTitle: 'Ajouter un lieu',
-          headerTitleStyle: { fontSize: 18, fontWeight: '600' },
-          headerLeft: () => (
-            <TouchableOpacity onPress={() => router.back()} className="ml-4">
-              <Icon library="ionicons" name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-          ),
-        }}
-      />
+      {/* T2-A 3.2. L'en-tête est déclaré dans `(partner)/_layout.tsx` : le poser
+          depuis l'écran le change après le montage, et React Navigation remonte
+          alors l'écran — la saisie en cours part avec lui. */}
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
         <View className="px-4 py-6">

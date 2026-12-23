@@ -93,6 +93,8 @@ export const ADDITIONAL_TRANSLATED_CODES = [
   'GOOGLE_TOKEN_INVALID',
   'GROUP_TITLE_REQUIRED',
   'MEMBER_BLOCKED_IN_CONVERSATION',
+  // T2-A 2.2. Le blocage ENTRE COMPTES, distinct du blocage dans un groupe.
+  'MESSAGING_BLOCKED',
   'PIN_LIMIT_REACHED',
   'SEND_RESTRICTED',
   'INTERACTION_CONFLICT',
@@ -227,6 +229,11 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   PROFILE_NOT_ACCESSIBLE: "Ce profil n'est pas accessible.",
   CANNOT_FOLLOW_YOURSELF: 'Vous ne pouvez pas vous abonner à vous-même.',
   CANNOT_FOLLOW_BLOCKED_USER: 'Vous ne pouvez pas vous abonner à ce profil.',
+  // T2-A 2.3. Deux codes, deux messages : celui qui a posé le blocage apprend
+  // qu'il en est l'auteur et peut le retirer ; celui qui le subit n'apprend rien.
+  FOLLOW_BLOCKED_BY_VIEWER:
+    'Vous avez bloqué ce compte. Débloquez-le pour pouvoir vous y abonner.',
+  PROFILE_BLOCKED_BY_VIEWER: 'Vous avez bloqué ce compte.',
   CANNOT_BLOCK_YOURSELF: 'Vous ne pouvez pas vous bloquer vous-même.',
   CANNOT_MUTE_YOURSELF: 'Vous ne pouvez pas vous masquer vous-même.',
   INVALID_INTEREST_CATEGORY: "Ce centre d'intérêt n'est pas disponible.",
@@ -346,6 +353,14 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   SEND_RESTRICTED: 'Seuls les administrateurs peuvent envoyer des messages.',
   PIN_LIMIT_REACHED: 'Vous pouvez épingler 3 messages au maximum.',
   MEMBER_BLOCKED_IN_CONVERSATION: 'Ce compte est bloqué dans cette conversation.',
+  /**
+   * T2-A 2.2. Un blocage entre comptes, dans un sens ou dans l'autre.
+   *
+   * <p>Texte NEUTRE : il ne dit jamais lequel des deux a bloqué l'autre. Celui
+   * qui a posé le blocage l'apprend ailleurs — sur le profil, avec le bouton
+   * « Débloquer ».</p>
+   */
+  MESSAGING_BLOCKED: 'Vous ne pouvez pas échanger avec ce compte.',
   // C6c X3. Les commentaires d'une publication, fermés par son auteur.
   COMMENTS_DISABLED: 'Les commentaires sont désactivés sur cette publication.',
   TOO_MANY_ATTACHMENTS: 'Trop de pièces jointes.',

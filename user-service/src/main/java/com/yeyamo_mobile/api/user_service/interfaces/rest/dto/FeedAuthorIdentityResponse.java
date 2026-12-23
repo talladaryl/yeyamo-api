@@ -38,6 +38,17 @@ public record FeedAuthorIdentityResponse(
     /** Le repli affiche pour un profil que ce spectateur ne peut pas voir. */
     private static final String UNAVAILABLE_DISPLAY_NAME = "Profil indisponible";
 
+    /**
+     * Le repli affiche pour un compte qui n'a pas (encore) de profil social.
+     *
+     * <p>T2-A 1.4. Distinct de « Profil indisponible », qui annonce un refus :
+     * ici il n'y a rien a refuser, le compte existe simplement sans profil --
+     * un compte de console, ou un compte dont l'evenement d'identite s'est
+     * perdu. Jamais nul, et jamais l'identifiant : afficher « 4 » ou
+     * « Utilisateur 4 » revient a montrer une cle interne.</p>
+     */
+    private static final String UNKNOWN_DISPLAY_NAME = "Compte YeYamo";
+
     public static FeedAuthorIdentityResponse from(UserProfile profile, boolean isFollowing) {
         return from(profile, isFollowing, false);
     }
@@ -84,6 +95,25 @@ public record FeedAuthorIdentityResponse(
                 null,
                 authUserId,
                 UNAVAILABLE_DISPLAY_NAME,
+                null,
+                false,
+                AccountState.UNAVAILABLE,
+                false);
+    }
+
+    /**
+     * Un compte sans profil social (T2-A 1.4).
+     *
+     * <p>Le nom de repli est neutre et lisible ; il n'expose aucun identifiant et
+     * n'est jamais nul. {@code accountState} reste {@code UNAVAILABLE} parce
+     * qu'il n'y a aucun profil a ouvrir -- l'application n'offre donc aucun lien,
+     * mais elle affiche un nom au lieu d'un refus.</p>
+     */
+    public static FeedAuthorIdentityResponse unknown(String authUserId) {
+        return new FeedAuthorIdentityResponse(
+                null,
+                authUserId,
+                UNKNOWN_DISPLAY_NAME,
                 null,
                 false,
                 AccountState.UNAVAILABLE,

@@ -8,6 +8,7 @@ import {
 } from '@/services/api/contracts';
 import { getMediaAttachment, getMediaAttachments } from '@/features/media/media.api';
 import { socialApi, type ContentAuthorIdentity } from '@/features/social/social.api';
+import { mapAuthorIdentity } from '@/features/social/author-identity';
 import { traceFeedRuntime, traceInteractionRuntime } from '@/features/social/social.runtime-trace';
 import type { FeedAudience, FeedItem, FeedPost, PostComment, SponsoredFeedItem } from './types';
 
@@ -155,32 +156,16 @@ export const mapAuthorForTests = (authUserId: string, identity?: ContentAuthorId
   mapAuthor(authUserId, identity);
 
 function mapAuthor(authUserId: string, identity?: ContentAuthorIdentity) {
-  if (!identity) return {
-    id: authUserId,
-    username: 'profil_indisponible',
-    display_name: 'Profil indisponible',
-    avatar_url: null,
-    is_verified: false,
-    // Pas d'identite resolue : il n'y a pas de profil a ouvrir, donc le meme
-    // traitement qu'un compte indisponible renvoye par le serveur.
-    account_state: 'UNAVAILABLE' as const,
-  };
-  return {
-    id: identity.profileId,
-    username: identity.profileId,
-    display_name: identity.displayName,
-    // Un compte supprime n'a plus de photo : user-service renvoie deja null,
-    // mais on ne depend pas de lui pour ca.
-    avatar_url: identity.accountState === 'DELETED' ? null : identity.avatarUrl,
-    is_verified: false,
-    account_state: identity.accountState ?? 'ACTIVE',
-    // C5 K2. Un compte supprime ou indisponible ne porte jamais de badge : le
-    // serveur rend deja `certified: false` dans ces cas, mais on ne depend pas
-    // de lui pour cela -- c'est la meme prudence que pour l'avatar ci-dessus.
-    certified: identity.accountState === 'ACTIVE' || identity.accountState === undefined
-      ? identity.certified === true
-      : false,
-  };
+  /*
+   * T2-A 1.2. UNE seule résolution d'auteur, partagée avec les stories, les
+   * commentaires, le profil et les notifications.
+   *
+   * <p>Ce corps dupliquait la règle, et les trois copies divergeaient : la
+   * story repliait sur « Utilisateur 4 » — un identifiant interne — là où le fil
+   * repliait sur « Profil indisponible ». La règle vit désormais dans
+   * `@/features/social/author-identity`.</p>
+   */
+  return mapAuthorIdentity(authUserId, identity);
 }
 
 function mapComment(comment: BackendComment, identity?: ContentAuthorIdentity): PostComment {

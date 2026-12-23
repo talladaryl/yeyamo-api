@@ -1,8 +1,24 @@
-import { Stack } from 'expo-router';
+import { useRef } from 'react';
+import { Stack, router } from 'expo-router';
+import { TouchableOpacity } from 'react-native';
+import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { PartnerStatusScreen } from '@/components/partner-dashboard/PartnerStatusScreen';
 import { useCreationAccess } from '@/features/partner-dashboard/useCreationAccess';
 import { LoadingState } from '@/components/ui/ViewStates';
+
+/**
+ * T2-A 3.2. L'écran d'ancrage de cette pile.
+ *
+ * <p>`choice` est le premier écran du groupe ET il est présenté en modale.
+ * expo-router avertissait « Route "choice" uses presentation "modal" but is the
+ * first screen in its native stack » : une modale suppose quelque chose en
+ * dessous, et il n'y avait rien. L'ancre le déclare explicitement, ce qui éteint
+ * l'avertissement sans changer le rendu.</p>
+ */
+export const unstable_settings = {
+  anchor: 'choice',
+};
 
 const titles: Record<string, string> = {
   event: 'Créer une sortie',
@@ -32,8 +48,23 @@ export default function CreateLayout() {
    * `useCreationAccess` ne declenche alors aucune requete.</p>
    */
   const creation = useCreationAccess();
-  if (creation.isLoading) return <LoadingState label="Vérification de votre compte…" />;
-  if (!creation.canCreate) return <PartnerStatusScreen />;
+  /*
+   * T2-A 4.1. Un navigateur DÉJÀ monté n'est jamais remplacé par une attente.
+   *
+   * <p>`isPartner` vient du magasin d'authentification, qui s'hydrate après le
+   * premier rendu : la garde répondait donc « autorisé » (le cas explorateur),
+   * puis « en chargement » dès que le compte apparaissait. Le layout remplaçait
+   * alors son `<Stack>` par un écran d'attente, ce qui DÉTRUIT tous les écrans
+   * de création déjà empilés — avec le média choisi et le texte en cours.</p>
+   *
+   * <p>Un refus réel, lui, remplace toujours le navigateur : un dossier devenu
+   * `REJECTED` ou `SUSPENDED` doit fermer la porte, même en cours de session.
+   * Seule l'ATTENTE est neutralisée une fois l'accès accordé.</p>
+   */
+  const everAllowed = useRef(false);
+  if (creation.canCreate) everAllowed.current = true;
+  if (creation.isLoading && !everAllowed.current) return <LoadingState label="Vérification de votre compte…" />;
+  if (!creation.canCreate && !creation.isLoading) return <PartnerStatusScreen />;
   const headerOptions = {
     headerShown: true,
     headerStyle: { backgroundColor: colors.background },
@@ -44,16 +75,71 @@ export default function CreateLayout() {
     contentStyle: { backgroundColor: colors.background },
   };
 
-  return <Stack screenOptions={{ ...headerOptions, headerShown: false }}>
-    <Stack.Screen name="choice" options={{ headerShown: false, presentation: 'modal' }} />
-    {Object.entries(titles).map(([name, title]) => <Stack.Screen key={name} name={name} options={{ ...headerOptions, title }} />)}
-    {/* C6b E2. La presentation est declaree explicitement. Sans elle,
-        expo-router avertissait « Route "publication" has no presentation
-        option, so it is shown as a modal because a modal screen is below
-        it » : le comportement etait deduit de la presence de `choice`
-        au-dessus. C'est le MEME comportement qu'avant -- une feuille
-        modale -- mais il ne depend plus de l'ordre des declarations. */}
-    <Stack.Screen name="publication" options={{ ...headerOptions, title: 'Créer une publication', presentation: 'modal' }} />
+  /*
+   * T2-A 3.1 et 3.2. TOUTES les options d'en-tête sont fixées ICI, une fois, et
+   * aucune n'est plus basculée après le montage.
+   *
+   * <p><strong>La cause racine du clavier qui se ferme et du média qui
+   * disparaît.</strong> Ce layout déclarait `choice` avec
+   * `headerShown: false`, et `(create)/choice.tsx` rendait ensuite
+   * `<Stack.Screen options={{ headerShown: true, … }} />` depuis l'intérieur de
+   * l'écran. React Navigation voyait donc la visibilité de l'en-tête CHANGER sur
+   * une modale, et l'avertissait mot pour mot : « Dynamically changing header's
+   * visibility in modals will result in remounting the screen and losing all
+   * local state. » `choice` étant le premier écran de cette pile, son remontage
+   * recrée la pile native entière : tout écran empilé au-dessus — la création
+   * d'une publication, les étapes d'un lieu — perd son état local. D'où le
+   * clavier qui se ferme, l'image choisie qui ne s'affiche plus, et la
+   * publication impossible.</p>
+   *
+   * <p>Un explorateur n'était pas épargné par principe : il l'était parce que son
+   * parcours passait par `(partner)`, dont le layout et l'écran déclaraient la
+   * MÊME valeur, donc sans changement et sans remontage. C'est la différence que
+   * Daryl a mesurée entre l'onglet Créer et « Créer un lieu » depuis le profil.</p>
+   *
+   * <p>`presentation` est déclaré pour CHAQUE route : sans lui, une route
+   * empilée au-dessus de `choice` — qui est modale — héritait de la modalité, ce
+   * qu'expo-router annonçait route par route (« has no presentation option, so
+   * it is shown as a modal because a modal screen is below it »). Les valeurs
+   * reprennent le rendu actuel : `card` pour les étapes, `modal` pour la
+   * publication, `fullScreenModal` pour la story.</p>
+   */
+  return <Stack screenOptions={{ ...headerOptions, headerShown: false, presentation: 'card' }}>
+    <Stack.Screen
+      name="choice"
+      options={{
+        ...headerOptions,
+        presentation: 'modal',
+        // Exactement ce que l'écran posait lui-même : une barre vide, sans
+        // flèche de retour. La fermeture se fait par le bouton rond en bas.
+        headerTitle: '',
+        headerLeft: () => null,
+      }}
+    />
+    {Object.entries(titles).map(([name, title]) => (
+      <Stack.Screen key={name} name={name} options={{ ...headerOptions, title, presentation: 'card' }} />
+    ))}
+    <Stack.Screen
+      name="publication"
+      options={{
+        ...headerOptions,
+        title: 'Nouvelle publication',
+        presentation: 'modal',
+        // Le bouton de fermeture que l'écran rendait lui-même. Il ne dépend que
+        // du routeur, donc il appartient au layout.
+        headerLeft: () => (
+          <TouchableOpacity
+            onPress={() => router.back()}
+            className="ml-3 h-11 w-11 items-center justify-center"
+            accessibilityRole="button"
+            accessibilityLabel="Fermer"
+          >
+            <Icon name="close" size={24} color={colors.text} />
+          </TouchableOpacity>
+        ),
+      }}
+    />
     <Stack.Screen name="story" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+    <Stack.Screen name="artwork" options={{ headerShown: false, presentation: 'card' }} />
   </Stack>;
 }

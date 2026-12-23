@@ -52,6 +52,14 @@ export interface UserProfile {
   is_following: boolean;
   is_followed_by: boolean;
   created_at: string;
+  /**
+   * T2-A 1.3. Si le CONTENU de ce compte est ouvert au spectateur.
+   *
+   * <p>Faux pour un compte privé ou réservé à ses abonnés : l'en-tête reste
+   * nommé — nom, avatar, badge, bouton « Suivre » — et seules les publications,
+   * les abonnés et les abonnements sont masqués. Absent vaut « ouvert ».</p>
+   */
+  content_visible?: boolean;
 }
 
 export interface ProfilePost {

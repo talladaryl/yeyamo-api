@@ -140,9 +140,17 @@ export function PartnerStatusScreen() {
     <SafeScreen>
       <StatusCard
         icon="clock"
-        title={inReview ? 'Dossier en cours de validation' : 'Dossier clos'}
+        title={inReview ? `Dossier en cours de validation${access.status ? ` · ${access.status}` : ''}` : 'Dossier clos'}
+        /*
+         * T2-A 4.1. Ce qui attend, et ce qui s'ouvrira.
+         *
+         * <p>Le message annonçait le délai sans dire ce que la validation
+         * débloque : la personne voyait un onglet « Créer » fermé sans savoir
+         * ce qu'elle y retrouverait. Le statut du dossier et sa date d'envoi
+         * restent affichés juste en dessous.</p>
+         */
         message={inReview
-          ? `Nous vous préviendrons dès qu'il sera approuvé. Réponse sous ${REVIEW_HOURS} heures.${sentOn ? ` Envoyé le ${sentOn}.` : ''}`
+          ? `Votre compte partenaire est en attente de validation. La publication de lieux, d'événements, d'offres et d'œuvres sera disponible après vérification. Réponse sous ${REVIEW_HOURS} heures.${sentOn ? ` Dossier envoyé le ${sentOn}.` : ''}`
           : "Ce dossier partenaire n'est plus actif."}
         primary={inReview
           ? { label: 'Actualiser', onPress: () => void refresh(), isLoading: refreshing }

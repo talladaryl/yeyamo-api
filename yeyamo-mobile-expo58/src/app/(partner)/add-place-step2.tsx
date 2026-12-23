@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { AddressPicker } from '@/components/location/AddressPicker';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
@@ -125,7 +125,7 @@ export default function AddPlaceStep2Screen() {
 
   const referenceUnavailable = !isDemo && !regions.isLoading && regionOptions.length === 0;
 
-  return <SafeScreen><Stack.Screen options={{ headerShown: false }} />
+  return <SafeScreen>
     <View className="flex-row items-center border-b px-4 py-3" style={{ borderColor: colors.border }}>
       <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
       <View className="ml-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>Ajouter un lieu</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>Localisation</Text></View>

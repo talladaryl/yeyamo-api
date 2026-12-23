@@ -49,7 +49,7 @@ public final class SecurityHardeningFilter extends OncePerRequestFilter {
                 return;
             }
             String origin = request.getHeader("Origin");
-            if (origin != null && !allowedOrigin(origin)) {
+            if (origin != null && !allowedOrigin(origin) && !sameOriginWebSocketHandshake(request, origin)) {
                 reject(request, response, HttpServletResponse.SC_FORBIDDEN, "ORIGIN_NOT_ALLOWED", "Origin is not allowed");
                 return;
             }
@@ -144,6 +144,80 @@ public final class SecurityHardeningFilter extends OncePerRequestFilter {
 
     private boolean allowedOrigin(String origin) {
         return properties.getAllowedOrigins().stream().anyMatch(origin::equals);
+    }
+
+    /**
+     * La poignee de main d'une connexion temps reel, depuis NOTRE PROPRE origine
+     * (T2-A 8.2).
+     *
+     * <p><strong>Le defaut corrige.</strong> {@code GET /ws/messaging} etait
+     * refuse en continu : {@code security_request_rejected
+     * code=ORIGIN_NOT_ALLOWED}. React Native ne permet pas d'omettre l'en-tete
+     * {@code Origin} sur une WebSocket : son module le CALCULE a partir de
+     * l'URL -- {@code wss://api.exemple} devient {@code https://api.exemple} --
+     * et l'envoie systematiquement, sur Android comme sur iOS, en Expo Go comme
+     * en build natif. Le telephone annoncait donc l'origine de l'API elle-meme,
+     * que {@code yeyamo.security.allowed-origins} ne contient pas : cette liste
+     * sert aux origines de NAVIGATEUR, c'est-a-dire a la console
+     * d'administration.</p>
+     *
+     * <p><strong>Pourquoi c'est sur.</strong> La regle n'accepte qu'une origine
+     * STRICTEMENT EGALE a celle de la requete elle-meme, et seulement sur une
+     * poignee de main WebSocket, et seulement sur un chemin inscrit dans
+     * {@code yeyamo.security.websocket-paths}. Un site tiers envoie sa propre
+     * origine et reste refuse -- c'est tout l'objet du controle. Une page servie
+     * depuis notre propre domaine serait acceptee, mais l'API ne sert aucune
+     * page HTML, et surtout la connexion ne prouve rien par elle-meme :
+     * l'authentification se fait a la trame STOMP {@code CONNECT}, avec un jeton
+     * porteur, et jamais avec un cookie -- donc rien ici n'est exploitable par
+     * une requete inter-site.</p>
+     *
+     * <p>Aucun autre chemin, aucune autre methode, aucun autre service n'est
+     * touche : la liste par defaut ne contient que {@code /ws/messaging}, et
+     * c'est la passerelle seule qui sert ce chemin.</p>
+     */
+    private boolean sameOriginWebSocketHandshake(HttpServletRequest request, String origin) {
+        if (!"websocket".equalsIgnoreCase(request.getHeader("Upgrade"))) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        if (uri == null || !properties.getWebsocketPaths().contains(uri)) {
+            return false;
+        }
+        String self = selfOrigin(request);
+        return self != null && self.equalsIgnoreCase(origin);
+    }
+
+    /**
+     * L'origine de la requete elle-meme, telle que le client l'a composee.
+     *
+     * <p>Derriere le proxy de Dokploy, l'hote public arrive dans
+     * {@code X-Forwarded-Host} et le protocole dans {@code X-Forwarded-Proto} --
+     * le meme en-tete que {@link #isSecure} consulte deja, et sous la meme
+     * condition {@code trustForwardedProto} : on ne fait confiance a ces
+     * en-tetes que lorsque la configuration le dit.</p>
+     */
+    private String selfOrigin(HttpServletRequest request) {
+        String host = null;
+        if (properties.isTrustForwardedProto()) {
+            host = firstHeaderValue(request.getHeader("X-Forwarded-Host"));
+        }
+        if (host == null) {
+            host = firstHeaderValue(request.getHeader("Host"));
+        }
+        if (host == null) {
+            return null;
+        }
+        return (isSecure(request) ? "https://" : "http://") + host;
+    }
+
+    /** Le premier element d'un en-tete qui peut en porter plusieurs, separes par une virgule. */
+    private String firstHeaderValue(String value) {
+        if (value == null) {
+            return null;
+        }
+        String first = value.split(",")[0].trim();
+        return first.isEmpty() ? null : first;
     }
 
     private void addCorsHeaders(HttpServletResponse response, String origin) {

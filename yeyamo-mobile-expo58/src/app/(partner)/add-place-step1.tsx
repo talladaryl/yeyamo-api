@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { CTAButton } from '@/components/ui/CTAButton';
@@ -67,7 +67,7 @@ export default function AddPlaceStep1Screen() {
     router.push('/(partner)/add-place-step2');
   };
 
-  return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <SafeScreen><KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View className="flex-row items-center border-b px-4 py-3" style={{ borderColor: colors.border }}><TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity><View className="ml-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>Ajouter un lieu</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>Informations principales</Text></View></View>
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 120 }} keyboardShouldPersistTaps="handled"><Stepper currentStep={1} totalSteps={4} /><View className="mb-6 items-center"><View className="h-20 w-20 items-center justify-center rounded-full" style={{ backgroundColor: colors.accentSoft }}><Icon name="business" size={38} color={colors.primary} /></View></View><Text className="mb-5 text-xl font-extrabold" style={{ color: colors.text }}>Informations de base</Text>
       <View className="gap-4"><Input label="Nom de l’établissement *" value={name} onChangeText={setName} error={errors.name} placeholder="Ex. La Falaise Hotel" autoCapitalize="words" /><Input label="E-mail principal *" value={email} onChangeText={setEmail} error={errors.email} placeholder="info@etablissement.com" keyboardType="email-address" /><FormSelect label="Catégorie" value={categoryValue} options={categoryOptions} onChange={setCategoryValue} error={errors.category} placeholder={categories.isLoading && !isDemo ? 'Chargement…' : 'Sélectionner'} required /><Input label="Sous-catégorie" value={subcategory} onChangeText={setSubcategory} placeholder="Ex. Hôtel 4 étoiles" /><FormSelect label="Type de lieu" value={type} options={TYPES} onChange={setType} error={errors.type} required />{/* CP 5.2. La « Localisation générale » a disparu : elle doublait l'étape

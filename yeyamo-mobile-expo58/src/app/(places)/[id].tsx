@@ -29,14 +29,13 @@ export default function PlaceDetailScreen() {
   if (isLoading) {
     return (
       <View className="flex-1 items-center justify-center" style={{ backgroundColor: colors.background }}>
-        <Stack.Screen options={{ headerShown: false }} />
         <LoadingState label="Chargement du lieu…" />
       </View>
     );
   }
 
   if (!place) {
-    return <View className="flex-1" style={{ backgroundColor: colors.background }}><Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, title: 'Lieu' }} /><ErrorState title="Lieu indisponible" message="Les informations de ce lieu n’ont pas pu être récupérées." retry={() => void refetchPlace()} /></View>;
+    return <View className="flex-1" style={{ backgroundColor: colors.background }}><ErrorState title="Lieu indisponible" message="Les informations de ce lieu n’ont pas pu être récupérées." retry={() => void refetchPlace()} /></View>;
   }
 
   // C6 R2. L'itineraire reste dans YeYamo : l'ecran de trajet trace la route
@@ -66,21 +65,13 @@ export default function PlaceDetailScreen() {
 
   return (
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
+      {/* T2-A 3.3. Le même défaut que la fiche d'une sortie : cet écran
+          basculait `headerShown` de `false` (chargement) à `true` (chargé), ce
+          qui remonte l'écran. La visibilité, la transparence, la teinte et le
+          bouton de retour sont désormais fixés dans `src/app/_layout.tsx` ;
+          seul le contenu de droite, qui dépend de l'état, reste ici. */}
       <Stack.Screen
         options={{
-          headerShown: true,
-          headerStyle: { backgroundColor: 'transparent' },
-          headerTransparent: true,
-          headerTintColor: '#FFFFFF',
-          headerTitle: '',
-          headerLeft: () => (
-            <TouchableOpacity 
-              onPress={() => router.back()} 
-              className="ml-4 bg-black/50 w-10 h-10 rounded-full items-center justify-center"
-            >
-              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-          ),
           headerRight: () => (
             <View className="flex-row gap-2 mr-4">
               <TouchableOpacity 

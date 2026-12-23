@@ -4,7 +4,11 @@ import com.yeyamo_mobile.api.interaction_service.application.*;import com.yeyamo
 import io.swagger.v3.oas.annotations.*;import io.swagger.v3.oas.annotations.security.SecurityRequirement;import io.swagger.v3.oas.annotations.tags.Tag;import jakarta.validation.Valid;import jakarta.validation.constraints.*;
 @RestController @RequestMapping("/api/v1/interactions")@Validated @Tag(name="Interactions",description="Likes, comments, favorites and shares")
 public class InteractionController{
- private final InteractionCommandService commands;private final InteractionQueryService queries;private final CommentLikeService commentLikes;private final VerifiedReviewService verifiedReviews;public InteractionController(InteractionCommandService c,InteractionQueryService q,CommentLikeService commentLikes,VerifiedReviewService verifiedReviews){commands=c;queries=q;this.commentLikes=commentLikes;this.verifiedReviews=verifiedReviews;}
+ private final InteractionCommandService commands;private final InteractionQueryService queries;private final CommentLikeService commentLikes;private final VerifiedReviewService verifiedReviews;
+ /** T2-A 2.2. Les comptes bloques, dans les deux sens : leurs commentaires ne s'affichent pas. */
+ private final com.yeyamo_mobile.api.interaction_service.infrastructure.client.HiddenAuthorClient hiddenAuthors;
+ public InteractionController(InteractionCommandService c,InteractionQueryService q,CommentLikeService commentLikes,VerifiedReviewService verifiedReviews,
+   com.yeyamo_mobile.api.interaction_service.infrastructure.client.HiddenAuthorClient hiddenAuthors){commands=c;queries=q;this.commentLikes=commentLikes;this.verifiedReviews=verifiedReviews;this.hiddenAuthors=hiddenAuthors;}
  @PutMapping("/posts/{postId}/like")@Operation(summary="Like a post",security=@SecurityRequirement(name="bearerAuth"))
  public CommandResponse like(@PathVariable UUID postId,@RequestHeader("Idempotency-Key")@NotBlank String key,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return CommandResponse.from(commands.addRelation(postId,auth.getName(),RelationType.LIKE,key,correlation));}
  @DeleteMapping("/posts/{postId}/like")@Operation(summary="Remove a like",security=@SecurityRequirement(name="bearerAuth"))
@@ -32,8 +36,24 @@ public class InteractionController{
  public List<InteractionSummary> summaries(@Valid@RequestBody PostSummariesRequest request,Authentication auth){return queries.summaries(request.postIds(),auth.getName());}
  @GetMapping("/me/likes")@Operation(summary="List posts liked by the authenticated user",security=@SecurityRequirement(name="bearerAuth"))
  public List<LikedPostResponse> likes(@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){return queries.likes(auth.getName(),limit).stream().map(LikedPostResponse::from).toList();}
+ /**
+  * Les commentaires actifs d'une publication.
+  *
+  * <p>T2-A 2.2 : ceux des comptes bloques -- dans un sens comme dans l'autre --
+  * n'y figurent plus. Ils restaient lisibles, avec « Profil indisponible » pour
+  * seule difference, alors que le blocage ferme deja l'abonnement, le profil, le
+  * fil et la messagerie.</p>
+  *
+  * <p>Un seul appel pour toute la liste, et aucun pour un visiteur anonyme, qui
+  * n'a pas de blocage.</p>
+  */
  @GetMapping("/posts/{postId}/comments")@Operation(summary="Read active comments")
- public List<CommentResponse> comments(@PathVariable UUID postId,@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){return queries.comments(postId,limit).stream().map(comment->CommentResponse.from(comment,commentLikes.status(comment.getId(),auth==null?null:auth.getName()))).toList();}
+ public List<CommentResponse> comments(@PathVariable UUID postId,@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){
+  String viewer=auth==null?null:auth.getName();
+  var hidden=hiddenAuthors.hiddenFor(viewer);
+  return queries.comments(postId,limit).stream()
+    .filter(comment->comment.getAuthorId()==null||!hidden.contains(comment.getAuthorId()))
+    .map(comment->CommentResponse.from(comment,commentLikes.status(comment.getId(),viewer))).toList();}
  @PutMapping("/comments/{id}/like")@Operation(summary="Like a comment",security=@SecurityRequirement(name="bearerAuth"))
  public CommentLikeResponse likeComment(@PathVariable UUID id,Authentication auth){return CommentLikeResponse.from(commentLikes.like(id,auth.getName()));}
  @DeleteMapping("/comments/{id}/like")@Operation(summary="Remove a comment like",security=@SecurityRequirement(name="bearerAuth"))

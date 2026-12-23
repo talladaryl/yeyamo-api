@@ -75,13 +75,42 @@ export const authApi = {
 
   sessions: () => apiGet<AuthSession[]>('/auth/sessions'),
 
-  revokeSession: (sessionId: string) => apiDelete<void>(`/auth/sessions/${sessionId}`),
+  revokeSession: (sessionId: string | number) =>
+    apiDelete<void>(`/auth/sessions/${encodeURIComponent(String(sessionId))}`),
 };
 
 /** The API does not provide device, IP or geographic metadata for a session. */
 export interface AuthSession {
-  id: string;
+  /**
+   * T2-A 5. L'identifiant de session est un NOMBRE, pas une chaîne.
+   *
+   * <p>`SessionResponse.id` d'auth-service est un `Long` — la clé de
+   * `refresh_tokens`, déclarée `BIGINT` depuis V1 — donc le JSON porte
+   * `"id": 1234`. Ce type annonçait `string`, et l'écran Sécurité appelait
+   * `session.id.slice(0, 8)` : `Number.prototype.slice` n'existe pas, d'où
+   * « TypeError: undefined is not a function » à chaque ouverture de l'écran
+   * avec un compte serveur. TypeScript ne pouvait rien voir : il ne vérifie pas
+   * ce qui arrive sur le réseau.</p>
+   *
+   * <p>Le type dit désormais la vérité, et `sessionLabel` ci-dessous sait
+   * traiter les deux formes.</p>
+   */
+  id: string | number;
   expiresAt: string | null;
   revokedAt: string | null;
   active: boolean;
+}
+
+/**
+ * Un libellé court et lisible pour une session (T2-A 5).
+ *
+ * <p>Un identifiant numérique s'affiche en entier — il est déjà court et le
+ * tronquer en ferait un autre nombre. Un identifiant textuel, lui, est tronqué
+ * comme avant.</p>
+ */
+export function sessionLabel(id: AuthSession['id']): string {
+  if (typeof id === 'number') return String(id);
+  const text = String(id ?? '').trim();
+  if (!text) return '—';
+  return text.length > 8 ? text.slice(0, 8) : text;
 }

@@ -70,7 +70,17 @@ export interface CreatePartnerInput {
 }
 
 export const partnerApi = {
-  me: () => apiGet<PartnerProfile>('/partners/me'),
+  /**
+   * Le dossier du compte courant.
+   *
+   * <p>T2-A 4.1. Un delai COURT et explicite. Le client general attend 15
+   * secondes, et react-query rejoue deux fois : la garde de creation pouvait
+   * donc rester sur « Verification de votre compte… » pres de cinquante
+   * secondes, ce qui se lit comme un chargement infini. Cette lecture decide
+   * d'un ECRAN, pas d'une ecriture : au-dela de trois secondes, mieux vaut
+   * conclure et offrir « Actualiser » que faire attendre.</p>
+   */
+  me: () => apiGet<PartnerProfile>('/partners/me', { timeout: 3_000 }),
   create: (input: CreatePartnerInput) => apiPost<PartnerProfile>('/partners', input),
   update: (input: CreatePartnerInput) => apiPut<PartnerProfile>('/partners/me', input),
   submit: () => apiPost<PartnerProfile>('/partners/me/submit'),

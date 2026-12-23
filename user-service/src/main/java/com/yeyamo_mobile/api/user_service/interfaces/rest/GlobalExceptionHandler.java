@@ -55,6 +55,29 @@ public class GlobalExceptionHandler {
                 request.getHeader("X-Correlation-ID")));
     }
 
+    /**
+     * Deux modifications du meme profil au meme instant (T2-A 7.2).
+     *
+     * <p>Ce n'est PAS une panne, et ce n'etait pourtant rendu qu'en 500, par le
+     * fourre-tout ci-dessous : « Unexpected user-service error ». C'est un
+     * conflit, donc 409, avec un code que l'application peut traduire -- elle
+     * relit le profil et propose de recommencer.</p>
+     *
+     * <p>Le cas qui le declenchait le plus souvent a disparu : noter l'activite
+     * n'ecrit plus l'entite entiere et ne lit plus le verrou. Ce qui reste ici,
+     * c'est le conflit LEGITIME -- deux vraies modifications du profil -- et il
+     * merite sa propre reponse.</p>
+     */
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    ResponseEntity<ErrorResponse> conflict(
+            org.springframework.dao.OptimisticLockingFailureException exception,
+            HttpServletRequest request) {
+        log.warn("event=PROFILE_WRITE_CONFLICT errorType={}", exception.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of("PROFILE_MODIFIED_ELSEWHERE",
+                "Votre profil a été modifié ailleurs. Rechargez la page, puis réessayez.", List.of(),
+                request.getHeader("X-Correlation-ID")));
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> unexpected(Exception exception, HttpServletRequest request) {
         log.error("Unexpected user-service error", exception);

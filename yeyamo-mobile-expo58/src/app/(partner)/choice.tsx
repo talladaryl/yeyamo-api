@@ -31,7 +31,7 @@ export default function PartnerChoiceScreen() {
 
   const open = (id: PartnerCreationType) => {
     const routes = {
-      publication: '/(partner)/publication',
+      publication: '/(create)/publication',
       story: '/(partner)/story',
       place: '/(partner)/add-place-step1',
       event: '/(partner-dashboard)/events/create',

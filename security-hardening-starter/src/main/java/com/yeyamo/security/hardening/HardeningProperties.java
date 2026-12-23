@@ -22,9 +22,20 @@ public class HardeningProperties {
     private int authenticationBurstCapacity = 5;
     private int maxTrackedClients = 50_000;
     private String internalToken = "";
+    /**
+     * Les chemins ou une origine MEME-ORIGINE est acceptee a la poignee de main
+     * d'une connexion temps reel (T2-A 8.2).
+     *
+     * <p>Volontairement une liste fermee, et non un prefixe : seule la connexion
+     * de la messagerie en a besoin.</p>
+     */
+    private List<String> websocketPaths = new ArrayList<>(List.of("/ws/messaging"));
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public List<String> getWebsocketPaths() { return websocketPaths; }
+    public void setWebsocketPaths(List<String> websocketPaths) { this.websocketPaths = websocketPaths; }
+
     public List<String> getAllowedOrigins() { return allowedOrigins; }
     public void setAllowedOrigins(List<String> allowedOrigins) { this.allowedOrigins = allowedOrigins; }
     public List<String> getAllowedMethods() { return allowedMethods; }

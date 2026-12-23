@@ -29,7 +29,18 @@ public class UserCreatedEventConsumer {
     @Transactional
     public void consume(String rawEvent) throws Exception {
         JsonNode event = objectMapper.readTree(rawEvent);
-        if (!"user.created".equals(text(event, "eventType"))) return;
+        String eventType = text(event, "eventType");
+        /*
+         * T2-A 1.4. Deux types, un seul traitement.
+         *
+         * <p>`user.identity_backfill` porte exactement la meme identite que
+         * `user.created`, rejouee une fois par auth-service pour les comptes dont
+         * l'evenement d'origine s'etait perdu. Le traitement est identique parce
+         * que `createFromIdentityWithLocation` est deja idempotent : il cree le
+         * profil s'il manque, complete les seuls champs vides, et ne touche a
+         * rien d'autre.</p>
+         */
+        if (!"user.created".equals(eventType) && !"user.identity_backfill".equals(eventType)) return;
         UUID eventId = UUID.fromString(required(event, "eventId"));
         if (processedEvents.existsById(eventId)) return;
 
@@ -57,9 +68,9 @@ public class UserCreatedEventConsumer {
         }
         
         // Create profile with geographic data
-        profileService.createFromIdentityWithLocation(authUserId, displayName, countryCode, 
+        profileService.createFromIdentityWithLocation(authUserId, displayName, countryCode,
                 cityId, preferredLanguageCode, timezone, text(event, "correlationId"));
-        processedEvents.save(new ProcessedEventEntity(eventId, "user.created"));
+        processedEvents.save(new ProcessedEventEntity(eventId, eventType));
     }
 
     private String required(JsonNode node, String field) {

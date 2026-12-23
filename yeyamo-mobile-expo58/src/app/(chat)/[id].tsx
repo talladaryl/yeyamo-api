@@ -42,8 +42,17 @@ import { useChatStore, type ChatWallpaper } from '@/features/chat/chat.store';
 import type { ChatMessage } from '@/features/chat/types';
 import { traceMessageRuntime } from '@/features/social/social.runtime-trace';
 
+/**
+ * T2-A 2.2. Le texte affiché à la place de la saisie quand un blocage s'applique.
+ *
+ * <p>Volontairement NEUTRE et identique dans les deux sens : il ne dit jamais
+ * lequel des deux comptes a bloqué l'autre.</p>
+ */
+const BLOCKED_EXCHANGE_NOTICE = 'Vous ne pouvez pas échanger avec ce compte.';
+
 function messageSendError(error: unknown): string {
   const apiError = error as { status?: number; code?: string } | null;
+  if (apiError?.code === 'MESSAGING_BLOCKED') return BLOCKED_EXCHANGE_NOTICE;
   if (apiError?.status === 401) return 'Votre session a expiré. Reconnectez-vous puis réessayez.';
   if (apiError?.status === 403) return 'Vous n’avez plus accès à cette conversation.';
   if (apiError?.status === 404 || apiError?.code === 'CONVERSATION_NOT_FOUND') return 'Cette conversation n’existe plus.';
@@ -60,6 +69,14 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const conversationId = id;
   const [draft, setDraft] = useState('');
+  /**
+   * T2-A 2.2. Vrai dès que le serveur a refusé un envoi pour cause de blocage.
+   *
+   * <p>La conversation reste lisible — rien n'est masqué — et seule la saisie
+   * est remplacée par la raison. L'état vient du serveur, jamais d'une
+   * supposition locale : c'est lui qui détient la règle.</p>
+   */
+  const [blockedExchange, setBlockedExchange] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const initialScrollDone = useRef(false);
@@ -301,6 +318,17 @@ export default function ChatScreen() {
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     } catch (error) {
       traceMessageRuntime('MESSAGE_COMPOSER_ERROR', { conversationId: String(conversationId) });
+      /*
+       * T2-A 2.2. Un blocage n'est pas une panne : la conversation reste
+       * lisible, et c'est la SAISIE qui est remplacée par la raison. Une alerte
+       * inviterait à réessayer un envoi qui ne passera jamais.
+       */
+      if ((error as { code?: string } | null)?.code === 'MESSAGING_BLOCKED') {
+        setBlockedExchange(true);
+        setDraft('');
+        setReplyTo(null);
+        return;
+      }
       Alert.alert('Envoi impossible', messageSendError(error));
     }
   }, [conversationId, draft, editMessage, editing, isSending, replyTo, sendMessage]);
@@ -480,10 +508,10 @@ export default function ChatScreen() {
           {/* C6c G3. Seuls les administrateurs écrivent : la saisie est remplacée
               par la raison. Le refus réel vient du serveur (403 SEND_RESTRICTED) ;
               ceci ne fait que le refléter, pour ne pas faire écrire en vain. */}
-          {sendRestricted ? (
+          {sendRestricted || blockedExchange ? (
             <View className="min-h-12 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
               <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
-                Seuls les administrateurs peuvent envoyer des messages
+                {blockedExchange ? BLOCKED_EXCHANGE_NOTICE : 'Seuls les administrateurs peuvent envoyer des messages'}
               </Text>
             </View>
           ) : (

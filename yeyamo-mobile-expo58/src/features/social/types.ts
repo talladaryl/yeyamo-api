@@ -27,6 +27,8 @@ export interface UserSearchResult extends UserSummary {
   following_count?: number;
   is_following: boolean;
   mutual_friends_count: number;
+  /** T2-A 1.3. Voir {@link FollowUser.content_visible}. Absent vaut « ouvert ». */
+  content_visible?: boolean;
 }
 
 export interface FollowUser extends UserSummary {
@@ -37,6 +39,18 @@ export interface FollowUser extends UserSummary {
   following_count?: number;
   is_following: boolean;
   is_followed_by: boolean;
+  /**
+   * T2-A 1.3. Si le CONTENU de ce compte est ouvert au spectateur.
+   *
+   * <p>`UserProfileSummaryResponse.contentVisible`. Un compte privé répond
+   * désormais 200 — nommé, avec son avatar et son badge — et ce drapeau à faux :
+   * l'écran affiche « Ce compte est privé » à la place de ses publications, au
+   * lieu de « Profil indisponible » pour un compte parfaitement actif.</p>
+   *
+   * <p>Facultatif : un serveur d'avant T2-A ne l'envoie pas, et absent vaut
+   * « ouvert », c'est-à-dire le comportement d'avant.</p>
+   */
+  content_visible?: boolean;
 }
 
 export interface SuggestionUser extends UserSummary {

@@ -146,9 +146,13 @@ public class UserProfileController {
 
     @GetMapping("/{id}")
     public PublicProfileResponse byId(@PathVariable UUID id, Authentication authentication) {
-        var profile = service.publicProfile(id, authentication == null ? null : authentication.getName());
+        String viewer = authentication == null ? null : authentication.getName();
+        var profile = service.publicProfile(id, viewer);
         // C5 K2. Le badge sur l'en-tete du profil : un seul statut le donne, APPROVED.
-        return PublicProfileResponse.from(profile, certification.isCertified(profile.getAuthUserId()));
+        // T2-A 1.3. Le profil est nomme meme s'il est prive ; `contentVisible` dit
+        // a l'appelant s'il doit masquer le contenu.
+        return PublicProfileResponse.from(profile, certification.isCertified(profile.getAuthUserId()),
+                profile.isContentVisibleTo(viewer));
     }
 
     @GetMapping

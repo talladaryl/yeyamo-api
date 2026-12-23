@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { socialApi } from '@/features/social/social.api';
 import { actorIdOf, actorIdsOf } from './notification-actor';
+import { mapAuthorIdentity } from '@/features/social/author-identity';
 import { notificationsApi } from './notifications.api';
 import type { EntityId } from '@/types/api.types';
 import { MOCK_NOTIFICATIONS } from './mockData';
@@ -77,22 +78,8 @@ async function withActors(notifications: Notification[]): Promise<Notification[]
     const actorId = actorIdOf(notification.type, notification.target_metadata);
     const identity = actorId ? byAuthUserId.get(actorId) : undefined;
     if (!identity) return notification;
-    const deleted = identity.accountState === 'DELETED';
-    return {
-      ...notification,
-      user: {
-        id: identity.profileId,
-        username: identity.profileId,
-        display_name: deleted ? 'Compte supprimé' : identity.displayName,
-        avatar_url: deleted ? null : identity.avatarUrl,
-        is_verified: false,
-        account_state: identity.accountState ?? 'ACTIVE',
-        // CP 3.1. Un compte supprimé ou indisponible ne porte jamais de badge.
-        certified: identity.accountState === 'ACTIVE' || identity.accountState === undefined
-          ? identity.certified === true
-          : false,
-      },
-    };
+    // T2-A 1.2. La MEME resolution que le fil, les stories et les commentaires.
+    return { ...notification, user: mapAuthorIdentity(identity.authUserId, identity) };
   });
 }
 

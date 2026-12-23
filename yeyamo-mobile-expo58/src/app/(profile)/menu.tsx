@@ -54,7 +54,7 @@ function buildPartnerSections(features: V1Features): readonly MenuSection[] {
   }
   return [
     ['Gestion partenaire', management],
-    ['Créer et publier', [['add-circle-outline', 'Ajouter un établissement', '/(partner)/add-place-step1'], ['calendar-clear-outline', 'Créer un événement', '/(partner-dashboard)/events/create'], ['images-outline', 'Nouvelle publication', '/(partner)/publication'], ['book-outline', 'Partager une story', '/(partner)/story']]],
+    ['Créer et publier', [['add-circle-outline', 'Ajouter un établissement', '/(partner)/add-place-step1'], ['calendar-clear-outline', 'Créer un événement', '/(partner-dashboard)/events/create'], ['images-outline', 'Nouvelle publication', '/(create)/publication'], ['book-outline', 'Partager une story', '/(partner)/story']]],
     ['Compte professionnel', [['stats-chart-outline', 'Tableau de bord', '/(partner-dashboard)/statistics'], ['settings-outline', 'Paramètres partenaire', '/(partner-dashboard)/settings'], ['help-circle-outline', 'Aide et assistance', '/(profile)/support']]],
     // CP 7.2. Prévues, et dites comme telles. Le profil Docker `later` porte
     // campaign-service et ads-delivery-service : rien n'est appelable aujourd'hui.

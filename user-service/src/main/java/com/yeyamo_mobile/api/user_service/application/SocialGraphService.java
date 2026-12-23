@@ -43,6 +43,9 @@ public class SocialGraphService {
     /** C5 K2. Qui porte le badge « partenaire certifie ». */
     private final com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification;
 
+    /** T2-A 2.2. LA regle de blocage, la meme pour toutes les surfaces. */
+    private final BlockPolicy blockPolicy;
+
     public SocialGraphService(
             UserProfileRepository profileRepository,
             SpringDataFollowRepository followRepository,
@@ -50,12 +53,26 @@ public class SocialGraphService {
             SpringDataMuteRepository muteRepository,
             OutboxPort outbox,
             com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification) {
+        this(profileRepository, followRepository, blockRepository, muteRepository, outbox, certification,
+                new BlockPolicy(blockRepository));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SocialGraphService(
+            UserProfileRepository profileRepository,
+            SpringDataFollowRepository followRepository,
+            SpringDataBlockRepository blockRepository,
+            SpringDataMuteRepository muteRepository,
+            OutboxPort outbox,
+            com.yeyamo_mobile.api.user_service.partner.PartnerCertificationService certification,
+            BlockPolicy blockPolicy) {
         this.profileRepository = profileRepository;
         this.followRepository = followRepository;
         this.blockRepository = blockRepository;
         this.muteRepository = muteRepository;
         this.outbox = outbox;
         this.certification = certification;
+        this.blockPolicy = blockPolicy;
     }
 
     // ─── FOLLOW OPERATIONS ──────────────────────────────────────────────────────
@@ -68,8 +85,26 @@ public class SocialGraphService {
             throw new UserProfileException("CANNOT_FOLLOW_YOURSELF", "Vous ne pouvez pas vous suivre vous-même", HttpStatus.BAD_REQUEST);
         }
 
-        // Vérifier qu'il n'y a pas de block
-        if (blockRepository.existsBlockInEitherDirection(followerId, followeeId)) {
+        /*
+         * T2-A 2.1 et 2.3. La MEME regle que partout ailleurs, et un code qui
+         * distingue les deux cas.
+         *
+         * <p>Le refus etait indifferencie : celui qui avait lui-meme bloque
+         * l'autre recevait « Impossible de suivre cet utilisateur », sans
+         * aucun moyen d'apprendre qu'il en etait l'auteur ni de revenir
+         * dessus. Quand c'est le spectateur qui bloque, on le lui dit et
+         * l'application propose « Debloquer ».</p>
+         *
+         * <p>Dans l'autre sens, le message reste volontairement neutre :
+         * reveler « cette personne vous a bloque » serait une fuite
+         * d'information sur une decision qui ne regarde que l'autre compte.</p>
+         */
+        if (blockPolicy.blockedByViewer(followerId, followeeId)) {
+            throw new UserProfileException("FOLLOW_BLOCKED_BY_VIEWER",
+                    "Vous avez bloqué ce compte. Débloquez-le pour pouvoir vous y abonner.",
+                    HttpStatus.FORBIDDEN);
+        }
+        if (blockPolicy.blocked(followerId, followeeId)) {
             throw new UserProfileException("CANNOT_FOLLOW_BLOCKED_USER", "Impossible de suivre cet utilisateur", HttpStatus.FORBIDDEN);
         }
 
@@ -263,8 +298,7 @@ public class SocialGraphService {
     @Transactional(readOnly = true)
     public List<String> hiddenAuthUserIds(String authUserId) {
         UUID userId = getProfileId(authUserId);
-        java.util.Set<UUID> hidden = new java.util.LinkedHashSet<>(blockRepository.findBlockedIds(userId));
-        hidden.addAll(blockRepository.findBlockerIds(userId));
+        java.util.Set<UUID> hidden = blockPolicy.hiddenFor(userId);
         if (hidden.isEmpty()) return List.of();
         return profileRepository.findByIdIn(List.copyOf(hidden)).stream()
                 .map(UserProfile::getAuthUserId)
@@ -320,11 +354,17 @@ public class SocialGraphService {
                         .limit(50)
                         .toList();
         List<UserProfile> foundProfiles = profileRepository.findByAuthUserIdIn(requestedAuthUserIds);
+        /*
+         * T2-A 1.1 et 2.2. Les deux seules raisons de masquer un auteur, lues
+         * UNE fois pour tout le lot : son compte n'est pas actif, ou un blocage
+         * reel s'applique. La visibilite du profil n'en fait plus partie -- un
+         * compte prive gardait son nom pour son titulaire et le perdait pour
+         * tous les autres, ce qui rendait « Profil indisponible » et un
+         * `profileId` nul sous chacune de ses publications.
+         */
+        java.util.Set<UUID> hidden = blockPolicy.hiddenFor(viewerProfileId);
         List<UserProfile> visibleProfiles = foundProfiles.stream()
-                // A private profile is visible to its owner. Without this
-                // condition the Feed loses the canonical identity of the
-                // current viewer and can offer a self-follow action.
-                .filter(profile -> profile.isVisibleTo(viewerAuthUserId))
+                .filter(profile -> profile.isNamedTo(viewerAuthUserId) && !hidden.contains(profile.getId()))
                 .toList();
         var foundAuthUserIds = foundProfiles.stream().map(UserProfile::getAuthUserId).collect(Collectors.toSet());
         var visibleAuthUserIds = visibleProfiles.stream().map(UserProfile::getAuthUserId).collect(Collectors.toSet());
@@ -345,21 +385,8 @@ public class SocialGraphService {
         java.util.Set<String> certifiedOwners = certification.certifiedAmong(visibleAuthUserIds);
         return requestedAuthUserIds.stream()
                 .map(authUserId -> identity(byAuthUserId.get(authUserId), authUserId, viewerAuthUserId,
-                        viewerProfileId, certifiedOwners))
+                        viewerProfileId, certifiedOwners, hidden))
                 .toList();
-    }
-
-    /**
-     * L'identite d'un auteur, telle que ce spectateur peut la voir.
-     *
-     * <p>Partagee par les deux resolveurs : le contenu et la messagerie
-     * appliquent desormais la meme visibilite, pour qu'un compte en attente de
-     * suppression apparaisse {@code UNAVAILABLE} y compris dans une conversation
-     * deja ouverte.</p>
-     */
-    private FeedAuthorIdentityResponse identity(UserProfile profile, String authUserId, String viewerAuthUserId,
-            UUID viewerProfileId) {
-        return identity(profile, authUserId, viewerAuthUserId, viewerProfileId, java.util.Set.of());
     }
 
     /**
@@ -374,8 +401,16 @@ public class SocialGraphService {
      * pas ce qu'on ne montre pas.</p>
      */
     private FeedAuthorIdentityResponse identity(UserProfile profile, String authUserId, String viewerAuthUserId,
-            UUID viewerProfileId, java.util.Set<String> certifiedOwners) {
-        AccountState state = AccountState.of(profile, viewerAuthUserId);
+            UUID viewerProfileId, java.util.Set<String> certifiedOwners, java.util.Set<UUID> hidden) {
+        /*
+         * T2-A 1.4. Un compte sans profil n'est pas un refus.
+         *
+         * <p>auth 1 n'a pas de profil social, et n'en aura pas : c'est un compte
+         * de console. Rendre « Profil indisponible » pour lui ferait croire a un
+         * blocage ou a une suppression ; « Compte YeYamo » dit ce qui est.</p>
+         */
+        if (profile == null) return FeedAuthorIdentityResponse.unknown(authUserId);
+        AccountState state = AccountState.of(profile, viewerAuthUserId, hidden.contains(profile.getId()));
         return switch (state) {
             case DELETED -> FeedAuthorIdentityResponse.deleted(profile);
             case UNAVAILABLE -> FeedAuthorIdentityResponse.unavailable(authUserId);
@@ -391,7 +426,7 @@ public class SocialGraphService {
             String viewerAuthUserId, List<String> authUserIds) {
         // Requiring the viewer profile prevents anonymous enumeration. Only the
         // minimal presentation fields from FeedAuthorIdentityResponse are exposed.
-        getProfileId(viewerAuthUserId);
+        UUID viewerProfileId = getProfileId(viewerAuthUserId);
         if (authUserIds == null || authUserIds.isEmpty()) return List.of();
         List<String> requested = authUserIds.stream()
                 .filter(id -> id != null && !id.isBlank())
@@ -410,19 +445,129 @@ public class SocialGraphService {
                         (first, second) -> first));
         java.util.Set<String> certifiedOwners = certification.certifiedAmong(
                 profiles.stream().map(UserProfile::getAuthUserId).toList());
+        // T2-A 2.2. Le blocage s'applique ici aussi : la messagerie rendait le nom
+        // et l'avatar d'un compte bloque, alors que le fil et le profil le
+        // masquaient. L'abonnement n'est toujours pas calcule -- la messagerie
+        // n'en a pas l'usage -- d'ou le `null` conserve.
+        java.util.Set<UUID> hidden = blockPolicy.hiddenFor(viewerProfileId);
         return requested.stream()
                 .map(authUserId -> identity(byAuthUserId.get(authUserId), authUserId, viewerAuthUserId, null,
-                        certifiedOwners))
+                        certifiedOwners, hidden))
                 .toList();
     }
 
+    /**
+     * Le profil social d'un compte, tel que ce spectateur peut le voir.
+     *
+     * <p>T2-A 1.3. Un compte ACTIF n'est plus refuse : un profil prive repond
+     * desormais 200, avec son nom, son avatar et son badge, et
+     * {@code contentVisible} a faux. C'est l'ecran qui masque le contenu, pas la
+     * route qui refuse le profil -- un refus produisait « Profil indisponible »
+     * pour un compte parfaitement vivant.</p>
+     *
+     * <p>Restent refuses : un profil efface, un profil masque pendant le delai de
+     * suppression, et un blocage reel dans un sens ou dans l'autre (T2-A 2.2 : la
+     * meme regle que l'abonnement). Le blocage repond avec <strong>deux codes
+     * distincts</strong> : celui qui a pose le blocage a le droit de le savoir et
+     * de le retirer ; celui qui le subit ne doit rien apprendre.</p>
+     */
     @Transactional(readOnly = true)
     public UserProfile publicSocialProfile(String viewerAuthUserId, UUID profileId) {
         UserProfile profile = requireProfile(profileId);
-        if (!profile.isVisibleTo(viewerAuthUserId)) {
+        UUID viewerProfileId = getProfileId(viewerAuthUserId);
+        if (blockPolicy.blockedByViewer(viewerProfileId, profileId)) {
+            throw new UserProfileException("PROFILE_BLOCKED_BY_VIEWER",
+                    "Vous avez bloqué ce compte", HttpStatus.FORBIDDEN);
+        }
+        if (blockPolicy.blocked(viewerProfileId, profileId)) {
+            throw new UserProfileException("PROFILE_NOT_ACCESSIBLE", "Ce profil n'est pas accessible", HttpStatus.FORBIDDEN);
+        }
+        if (!profile.isNamedTo(viewerAuthUserId)) {
             throw new UserProfileException("PROFILE_NOT_ACCESSIBLE", "Ce profil n'est pas accessible", HttpStatus.FORBIDDEN);
         }
         return profile;
+    }
+
+    /** Si le CONTENU de ce profil est ouvert a ce spectateur (T2-A 1.3). */
+    @Transactional(readOnly = true)
+    public boolean isContentVisible(String viewerAuthUserId, UserProfile profile) {
+        return canSeeContentOf(viewerAuthUserId, profile);
+    }
+
+    /**
+     * Si ce spectateur peut voir le CONTENU de cet auteur (T2-A, contrôle 1).
+     *
+     * <p><strong>La regle appliquee PAR LE SERVEUR.</strong> Depuis que l'en-tete
+     * d'un profil prive repond 200, c'est cette methode -- et non l'application --
+     * qui ferme son contenu. Les services de contenu l'interrogent avant de
+     * rendre les publications d'un auteur.</p>
+     *
+     * <ul>
+     *   <li>son titulaire voit toujours son propre contenu ;</li>
+     *   <li>un compte sans profil social n'a aucun reglage de confidentialite :
+     *       son contenu reste public, comme avant ;</li>
+     *   <li>un compte efface ou masque ne montre rien ;</li>
+     *   <li>un blocage reel, dans un sens ou dans l'autre, ferme tout ;</li>
+     *   <li>{@code PUBLIC} : ouvert ; {@code FOLLOWERS_ONLY} : ouvert aux seuls
+     *       abonnes ; {@code PRIVATE} : son titulaire seul.</li>
+     * </ul>
+     *
+     * @param viewerAuthUserId nul pour une lecture anonyme : seul un profil
+     *   {@code PUBLIC} est alors ouvert.
+     */
+    @Transactional(readOnly = true)
+    public boolean canSeeContentOf(String viewerAuthUserId, String authorAuthUserId) {
+        if (authorAuthUserId == null || authorAuthUserId.isBlank()) return false;
+        if (authorAuthUserId.equals(viewerAuthUserId)) return true;
+        UserProfile author = profileRepository.findByAuthUserId(authorAuthUserId).orElse(null);
+        if (author == null) return true;
+        return canSeeContentOf(viewerAuthUserId, author);
+    }
+
+    private boolean canSeeContentOf(String viewerAuthUserId, UserProfile author) {
+        if (author.getAuthUserId().equals(viewerAuthUserId)) return true;
+        if (author.getStatus() != ProfileStatus.ACTIVE) return false;
+        UUID viewerProfileId = viewerAuthUserId == null ? null
+                : profileRepository.findByAuthUserId(viewerAuthUserId).map(UserProfile::getId).orElse(null);
+        if (blockPolicy.blocked(viewerProfileId, author.getId())) return false;
+        return switch (author.getVisibility()) {
+            case PUBLIC -> true;
+            case FOLLOWERS_ONLY -> viewerProfileId != null
+                    && followRepository.existsByIdFollowerIdAndIdFolloweeId(viewerProfileId, author.getId());
+            case PRIVATE -> false;
+        };
+    }
+
+    /**
+     * Parmi ces comptes, ceux dont le contenu est PUBLIC (T2-A, contrôle 1).
+     *
+     * <p>Pour les surfaces ANONYMES -- le fil public et les publications d'un
+     * auteur servies sans jeton. Un lot, et non un appel par auteur : le fil
+     * public rend vingt publications d'un coup.</p>
+     *
+     * <p>Un compte sans profil social est rendu tel quel : il n'a aucun reglage
+     * de confidentialite, et son contenu etait deja public.</p>
+     */
+    @Transactional(readOnly = true)
+    public List<String> publicContentAuthors(List<String> authUserIds) {
+        if (authUserIds == null || authUserIds.isEmpty()) return List.of();
+        List<String> requested = authUserIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .limit(100)
+                .toList();
+        if (requested.isEmpty()) return List.of();
+        java.util.Map<String, UserProfile> byAuthUserId = profileRepository.findByAuthUserIdIn(requested).stream()
+                .collect(Collectors.toMap(UserProfile::getAuthUserId, java.util.function.Function.identity(),
+                        (first, second) -> first));
+        return requested.stream()
+                .filter(authUserId -> {
+                    UserProfile profile = byAuthUserId.get(authUserId);
+                    if (profile == null) return true;
+                    return profile.getStatus() == ProfileStatus.ACTIVE
+                            && profile.getVisibility() == ProfileVisibility.PUBLIC;
+                })
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -464,14 +609,12 @@ public class SocialGraphService {
                 userId, 
                 PageRequest.of(0, limit * 2)); // On en prend plus pour filtrer ensuite
         
-        // Filtrer les profils bloqués et inactifs
-        List<UUID> blockedIds = blockRepository.findBlockedIds(userId);
-        List<UUID> blockerIds = blockRepository.findBlockerIds(userId);
-        
+        // T2-A 2.2. La meme regle de blocage que partout ailleurs, en deux requetes.
+        java.util.Set<UUID> hidden = blockPolicy.hiddenFor(userId);
+
         List<UserProfile> suggestions = profileRepository.findByIdIn(suggestedIds).stream()
                 .filter(p -> p.getStatus() == ProfileStatus.ACTIVE)
-                .filter(p -> !blockedIds.contains(p.getId()))
-                .filter(p -> !blockerIds.contains(p.getId()))
+                .filter(p -> !hidden.contains(p.getId()))
                 .limit(limit)
                 .collect(Collectors.toList());
 
@@ -479,8 +622,7 @@ public class SocialGraphService {
             var excluded = new java.util.HashSet<UUID>();
             excluded.add(userId);
             excluded.addAll(followRepository.findFollowingIds(userId));
-            excluded.addAll(blockedIds);
-            excluded.addAll(blockerIds);
+            excluded.addAll(hidden);
             excluded.addAll(suggestions.stream().map(UserProfile::getId).toList());
             profileRepository.searchPublic("", PageRequest.of(0, Math.max(limit * 3, 20))).stream()
                     .filter(p -> p.getStatus() == ProfileStatus.ACTIVE)
@@ -497,17 +639,11 @@ public class SocialGraphService {
     @Transactional(readOnly = true)
     public Page<UserProfile> searchUsers(String query, Pageable pageable, String requesterAuthId) {
         UUID requesterId = getProfileId(requesterAuthId);
-        List<UUID> blockedIds = blockRepository.findBlockedIds(requesterId);
-        List<UUID> blockerIds = blockRepository.findBlockerIds(requesterId);
-        
-        // Rechercher et filtrer les bloqués
+        // T2-A 2.2. La meme regle de blocage que partout ailleurs.
+        java.util.Set<UUID> hidden = blockPolicy.hiddenFor(requesterId);
+
         return profileRepository.searchPublic(query, pageable)
-                .map(p -> {
-                    if (blockedIds.contains(p.getId()) || blockerIds.contains(p.getId())) {
-                        return null;
-                    }
-                    return p;
-                })
+                .map(p -> hidden.contains(p.getId()) ? null : p)
                 .map(p -> p);
     }
 

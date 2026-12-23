@@ -81,7 +81,15 @@ scenario('3. aucune identite resolue : aucun badge, et aucune exception', (check
   check('pas de badge', unresolved.certified !== true, String(unresolved.certified));
   check('et le repli habituel est conserve', unresolved.account_state === 'UNAVAILABLE',
     unresolved.account_state);
-  check('le nom de repli est inchange', unresolved.display_name === 'Profil indisponible',
+  /*
+   * T2-A 1.4. Le repli a change, et c'est voulu.
+   *
+   * <p>« Profil indisponible » annonce un refus. Un compte sans profil social
+   * n'est pas refuse : il n'a simplement pas de profil -- un compte de console,
+   * ou un compte dont l'evenement d'identite s'est perdu. Le libelle est
+   * desormais « Compte YeYamo », et il n'expose toujours aucun identifiant.</p>
+   */
+  check('le nom de repli est celui d\'un compte sans profil', unresolved.display_name === 'Compte YeYamo',
     unresolved.display_name);
 });
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { AuthUser } from './types';
+import { resetActivityThrottle } from '@/features/interests/interests.api';
 import { forgetCreationGrant } from '@/features/partner-dashboard/creation-access';
 
 export type SessionMode = 'backend' | 'demo-user' | 'demo-partner';
@@ -32,6 +33,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   clearAuth: () => {
     // CP 2.2. Le droit de creer accorde a cette session s'oublie avec elle.
     forgetCreationGrant();
+    // T2-A 7.3. L'anti-rebond de l'activite aussi : sans cela, un second compte
+    // connecte dans la minute n'enverrait aucune activite pour lui.
+    resetActivityThrottle();
     set({ user: null, token: null, sessionMode: null, isAuthenticated: false });
   },
 

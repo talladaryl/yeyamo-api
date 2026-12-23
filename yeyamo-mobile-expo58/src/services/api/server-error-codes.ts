@@ -430,6 +430,9 @@ export const SERVER_ERROR_CODES = [
   // ---- user-service
   'CANNOT_BLOCK_YOURSELF',
   'CANNOT_FOLLOW_BLOCKED_USER',
+  // T2-A 2.3. Le blocage pose PAR le spectateur : lui seul peut le retirer.
+  'FOLLOW_BLOCKED_BY_VIEWER',
+  'PROFILE_BLOCKED_BY_VIEWER',
   'CANNOT_FOLLOW_YOURSELF',
   'CANNOT_MUTE_YOURSELF',
   'CATEGORY_VALIDATION_UNAVAILABLE',

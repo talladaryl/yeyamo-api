@@ -17,10 +17,29 @@ function useDemoPartner() {
  * monde : sans lui, chaque explorateur declencherait un `GET /partners/me` qui
  * ne peut rendre que 404.</p>
  */
+/**
+ * Les reponses sur lesquelles rejouer n'apprend rien (T2-A 4.1).
+ *
+ * <p>404 : ce compte n'a pas de dossier -- une reponse DEFINITIVE, pas une
+ * panne. 403 : le role manque dans le jeton, et rejouer la meme requete avec le
+ * meme jeton rendra le meme refus. Les rejouer faisait attendre la garde de
+ * creation pendant des dizaines de secondes pour un resultat connu d'avance.</p>
+ */
+function isTerminalPartnerAnswer(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 403 || status === 404;
+}
+
 export function usePartnerProfile(enabled = true) {
   const isDemo = useDemoPartner();
   return useQuery({
     enabled,
+    // T2-A 4.1. Au plus une reprise, et aucune sur une reponse terminale : la
+    // garde de creation doit conclure en moins de trois secondes.
+    retry: (failureCount, error) => !isTerminalPartnerAnswer(error) && failureCount < 1,
+    // Un remontage ne relance pas la lecture : c'est ce qui faisait repasser la
+    // garde par son etat de chargement et remplacer le navigateur deja monte.
+    staleTime: 60_000,
     queryKey: ['partner', isDemo ? 'demo' : 'backend', 'profile'],
     queryFn: () => isDemo
       ? Promise.resolve({

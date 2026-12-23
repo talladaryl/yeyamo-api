@@ -95,8 +95,20 @@ scenario('La liste affiche enfin un nom, un avatar et le badge', (check) => {
     hook.includes('socialApi.resolveContentAuthorIdentities(actorIds)'));
   check('un échec ne fait rien perdre',
     /catch \{\s*\n\s*return notifications;/.test(hook));
-  check('un compte supprimé est nommé comme tel', hook.includes("'Compte supprimé'"));
-  check('et ne porte jamais de badge', hook.includes("identity.accountState === 'ACTIVE'"));
+  /*
+   * T2-A 1.2. Les deux regles sont parties dans la resolution partagee.
+   *
+   * <p>Ce hook recomposait « Compte supprime » et la regle du badge pour lui
+   * seul -- une troisieme copie, a cote de celles du fil et des stories. Il
+   * delegue desormais, et les deux regles sont verifiees la ou elles vivent.</p>
+   */
+  check('les notifications passent par la resolution partagee',
+    hook.includes('mapAuthorIdentity(identity.authUserId, identity)'));
+  const resolver = read('src/features/social/author-identity.ts');
+  check('un compte supprimé y est nommé comme tel',
+    resolver.includes("DELETED_ACCOUNT_NAME = 'Compte supprimé'"));
+  check('et ne porte jamais de badge',
+    resolver.includes('certified: reachable && identity.certified === true'));
 
   const row = read('src/components/profile/NotificationItem.tsx');
   check('l\'avatar rond est affiché quand il existe', row.includes('<Avatar'));

@@ -4,6 +4,7 @@ import { fallbackUser, mediaContentUrl } from '@/services/api/contracts';
 import type { EntityId } from '@/types/api.types';
 import type { Story, StoryCaptionStyle, StoryViewPayload } from './types';
 import { socialApi, type ContentAuthorIdentity } from '@/features/social/social.api';
+import { mapAuthorIdentity } from '@/features/social/author-identity';
 import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
 
 interface BackendStory {
@@ -69,23 +70,16 @@ export interface CreateStoryPayload {
 }
 
 function mapAuthor(story: BackendStory, identity?: ContentAuthorIdentity) {
-  return identity ? {
-    id: identity.profileId,
-    username: identity.profileId,
-    display_name: identity.displayName,
-    avatar_url: identity.avatarUrl,
-    is_verified: false,
-    account_state: identity.accountState ?? 'ACTIVE',
-    /**
-     * CP 3.1. La certification arrivait bien dans l'identite resolue, et etait
-     * perdue ICI : l'en-tete d'une story de partenaire n'affichait donc aucun
-     * badge. Meme prudence que le fil : un compte supprime ou indisponible n'en
-     * porte jamais, sans dependre du serveur pour cela.
-     */
-    certified: identity.accountState === 'ACTIVE' || identity.accountState === undefined
-      ? identity.certified === true
-      : false,
-  } : fallbackUser(story.authorId);
+  /*
+   * T2-A 1.2. La MEME resolution que le fil, les commentaires et les
+   * notifications.
+   *
+   * <p>Ce corps repliait sur `fallbackUser(story.authorId)`, qui compose
+   * « Utilisateur 4 » : l'identifiant interne du compte, affiche tel quel dans
+   * l'en-tete d'une story. Le fil, lui, repliait sur « Profil indisponible ».
+   * Un seul repli desormais, et il n'expose aucun identifiant.</p>
+   */
+  return mapAuthorIdentity(story.authorId, identity);
 }
 
 async function mapStory(story: BackendStory, identity?: ContentAuthorIdentity): Promise<Story> {

@@ -7,9 +7,12 @@ public class PostController{
  private final PostApplicationService service;
  /** C5 K1.3. Un compte partenaire non valide ne cree rien. */
  private final com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard partnerCreation;
+ /** T2-A : qui a le droit de lire le contenu de qui. La regle vit dans user-service. */
+ private final com.yeyamo_mobile.api.content_service.infrastructure.client.UserServiceClient users;
  public PostController(PostApplicationService s,
-   com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard partnerCreation){
-  service=s;this.partnerCreation=partnerCreation;}
+   com.yeyamo_mobile.api.content_service.partner.PartnerCreationGuard partnerCreation,
+   com.yeyamo_mobile.api.content_service.infrastructure.client.UserServiceClient users){
+  service=s;this.partnerCreation=partnerCreation;this.users=users;}
  /**
   * Cree un brouillon.
   *
@@ -87,7 +90,26 @@ public class PostController{
  public void delete(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){service.delete(id,auth.getName(),admin(auth),correlation);}
  @Operation(summary="Get a public post")@GetMapping("/{id}")public PostResponse publicPost(@PathVariable UUID id){return PostResponse.from(service.publicPost(id));}
  @Operation(summary="Get public posts by ids")@GetMapping("/batch")public List<PostResponse> batch(@RequestParam List<UUID> ids){return service.publicPostsByIds(ids).stream().map(PostResponse::from).toList();}
- @Operation(summary="List public posts by content author")@GetMapping("/authors/{authorId}")public List<PostResponse> publicByAuthor(@PathVariable String authorId,@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit){return service.publicPostsByAuthor(authorId,limit).stream().map(PostResponse::from).toList();}
+ /**
+  * Les publications publiees d'un auteur (T2-A, controle de la phase 1).
+  *
+  * <p><strong>La confidentialite est appliquee ICI, par le serveur.</strong>
+  * Cette route rendait les publications de n'importe quel auteur a n'importe
+  * quel compte connecte. Tant que user-service refusait l'en-tete d'un profil
+  * prive d'un 403, l'ecran s'arretait avant d'y arriver ; depuis que cet
+  * en-tete repond 200 -- nomme, contenu ferme --, l'application pourrait
+  * demander ces publications, et c'est au serveur de les refuser.</p>
+  *
+  * <p>Une LISTE VIDE, et non un 403 : c'est la convention de cette route, qui
+  * rend une liste, et l'ecran affiche deja « Ce compte est prive » a partir de
+  * {@code contentVisible}. Un refus impossible a trancher remonte en
+  * {@code 503 UPSTREAM_UNAVAILABLE} : le contenu n'est jamais rendu par
+  * defaut.</p>
+  */
+ @Operation(summary="List public posts by content author",security=@SecurityRequirement(name="bearerAuth"))@GetMapping("/authors/{authorId}")public List<PostResponse> publicByAuthor(@PathVariable String authorId,@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){
+  String viewer=auth==null?null:auth.getName();
+  if(!users.canSeeAuthorContent(viewer,authorId))return List.of();
+  return service.publicPostsByAuthor(authorId,limit).stream().map(PostResponse::from).toList();}
  @Operation(summary="List my posts",security=@SecurityRequirement(name="bearerAuth"))@GetMapping("/me")
  public List<PostResponse> mine(@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){return service.myPosts(auth.getName(),limit).stream().map(PostResponse::from).toList();}
  @Operation(summary="Get one of my posts",security=@SecurityRequirement(name="bearerAuth"))@GetMapping("/me/{id}")

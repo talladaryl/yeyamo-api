@@ -76,6 +76,58 @@ public class UserServiceClient {
     }
 
     /**
+     * Si ce spectateur peut voir le CONTENU de cet auteur (T2-A, contrôle 1).
+     *
+     * <p><strong>Le trou ferme.</strong> {@code GET /api/v1/posts/authors/{id}}
+     * rendait les publications de N'IMPORTE QUEL auteur a n'importe quel compte
+     * connecte. Tant que user-service refusait l'en-tete d'un profil prive d'un
+     * 403, l'ecran s'arretait avant d'y arriver ; depuis que cet en-tete repond
+     * 200 -- nomme, contenu ferme --, c'est au serveur de refuser le contenu, et
+     * non a l'application de s'abstenir de le demander.</p>
+     *
+     * <p>Refus FERME : si la verification est impossible, le contenu n'est pas
+     * rendu. {@code GlobalExceptionHandler} le rend en
+     * {@code 503 UPSTREAM_UNAVAILABLE} -- la meme convention que
+     * {@link #getHiddenAccountIds}, pour la meme raison : une liste rendue par
+     * defaut montrerait justement ce qui doit rester ferme.</p>
+     *
+     * @param viewerAuthUserId nul pour une lecture anonyme : seul un profil
+     *   public est alors ouvert.
+     */
+    public boolean canSeeAuthorContent(String viewerAuthUserId, String authorAuthUserId) {
+        if (authorAuthUserId != null && authorAuthUserId.equals(viewerAuthUserId)) return true;
+        if (internalToken.isBlank()) {
+            log.error("event=CONTENT_INTERNAL_TOKEN_MISSING target=user-service");
+            throw new ContentException("UPSTREAM_UNAVAILABLE",
+                    "Un service nécessaire est momentanément indisponible");
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Internal-Token", internalToken);
+        try {
+            ResponseEntity<ContentAccess> response = restTemplate.exchange(
+                    userServiceBaseUrl + "/internal/users/social/content-access"
+                            + "?viewerAuthUserId={viewerAuthUserId}&authorAuthUserId={authorAuthUserId}",
+                    HttpMethod.GET,
+                    new HttpEntity<>(headers),
+                    ContentAccess.class,
+                    viewerAuthUserId == null ? "" : viewerAuthUserId,
+                    authorAuthUserId);
+            boolean allowed = response.getBody() != null && response.getBody().allowed();
+            // La decision, jamais les identifiants : qui lit quoi est une donnee personnelle.
+            log.info("event=CONTENT_AUTHOR_ACCESS_RESOLVED allowed={}", allowed);
+            return allowed;
+        } catch (RuntimeException unavailable) {
+            log.warn("event=CONTENT_AUTHOR_ACCESS_UNAVAILABLE errorType={}",
+                    unavailable.getClass().getSimpleName());
+            throw new ContentException("UPSTREAM_UNAVAILABLE",
+                    "Un service nécessaire est momentanément indisponible");
+        }
+    }
+
+    /** La reponse de la route interne : une decision, et aucune raison. */
+    private record ContentAccess(boolean allowed) {}
+
+    /**
      * Récupère les IDs des utilisateurs suivis par l'utilisateur donné.
      * Appelle GET /api/v1/users/social/following de user-service.
      * 

@@ -84,14 +84,28 @@ scenario('La certification traverse chaque mappage, sans être perdue', (check) 
   const api = read('src/features/settings/settings.api.ts');
   check('le champ est déclaré, et facultatif', /certified\?: boolean;/.test(api));
 
-  const story = read('src/features/story/story.api.ts');
-  check('l\'auteur d\'une story le porte maintenant', story.includes('certified: identity.accountState'));
+  /*
+   * T2-A 1.2. La regle du badge ne vit plus dans chaque fichier.
+   *
+   * <p>Ces trois verifications pinglaient la COPIE de la regle dans
+   * `story.api.ts` et `feed.api.ts`. C'est precisement cette duplication qui a
+   * ete retiree : les trois surfaces delequent desormais a
+   * `mapAuthorIdentity`, et la regle -- un compte supprime ou indisponible ne
+   * porte jamais de badge -- y est verifiee une fois.</p>
+   */
+  const resolver = read('src/features/social/author-identity.ts');
+  check('la regle du badge vit dans la resolution partagee',
+    resolver.includes('certified: reachable && identity.certified === true'));
   check('un compte supprimé ou indisponible n\'en porte jamais',
-    /accountState === 'ACTIVE' \|\| identity\.accountState === undefined/.test(story));
+    /const reachable = state === 'ACTIVE';/.test(resolver));
+
+  const story = read('src/features/story/story.api.ts');
+  check('l\'auteur d\'une story passe par la resolution partagee',
+    story.includes('mapAuthorIdentity(story.authorId, identity)'));
 
   const feed = read('src/features/feed/feed.api.ts');
   check('le fil et les commentaires passent par le même `mapAuthor`',
-    feed.includes('function mapAuthor') && feed.includes('certified: identity.accountState'));
+    feed.includes('function mapAuthor') && feed.includes('mapAuthorIdentity(authUserId, identity)'));
 
   const chat = read('src/features/chat/chat.api.ts');
   check('la messagerie aussi', chat.includes('identity.certified === true'));

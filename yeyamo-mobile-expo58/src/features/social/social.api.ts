@@ -21,6 +21,8 @@ interface BackendProfileSummary {
   followingCount: number;
   /** C5 K2. Partenaire certifie (`APPROVED`). Absent vaut faux. */
   certified?: boolean;
+  /** T2-A 1.3. Si le contenu de ce profil est ouvert. Absent vaut vrai. */
+  contentVisible?: boolean;
 }
 
 export interface ContentAuthorIdentity {
@@ -80,6 +82,8 @@ function mapFollowUser(profile: BackendProfileSummary): FollowUser {
     // C5 K2. Le badge suit le nom : resultats de recherche, abonnes,
     // suggestions, et en-tete d'un profil public.
     certified: profile.certified === true,
+    // T2-A 1.3. Un compte prive est nomme ; seul son contenu reste ferme.
+    content_visible: profile.contentVisible !== false,
   };
 }
 
