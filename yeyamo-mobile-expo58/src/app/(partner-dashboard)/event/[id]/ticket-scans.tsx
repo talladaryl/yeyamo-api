@@ -14,6 +14,7 @@ import { normalizeApiError } from '@/services/api/errors';
 import { participantsApi } from '@/features/partner-offers/participants.api';
 import { BOOKING_QR_PREFIX } from '@/features/partner-offers/partner-offers.types';
 import { formatDoualaDateTime } from '@/features/partner-shared/douala-time';
+import { ticketCategoryLabel } from '@/features/ticketing/ticket-category';
 
 /**
  * Les resultats affichables.
@@ -96,7 +97,19 @@ export default function TicketScansScreen() {
         scannedAtClient: new Date().toISOString(),
       });
       code = response.result;
-      if (code === 'VALID') setCheckedInCount((count) => count + 1);
+      // T2-C 6.4 : un billet deja utilise se refuse AVEC l'heure du premier
+      // passage. « Deja utilise » sans rien d'autre ne permet ni de trancher un
+      // litige a la porte, ni de distinguer un double scan d'une fraude.
+      if (code === 'ALREADY_USED' && response.usedAt) {
+        setDetail(`Premier passage le ${formatDoualaDateTime(response.usedAt)}.`);
+      }
+      if (code === 'VALID') {
+        setCheckedInCount((count) => count + 1);
+        // T2-C 4.4 : « Entree validee » AVEC la categorie. Le portier a besoin de
+        // savoir si la personne entre en Standard ou en VVIP ; l'ecran n'avait
+        // que le nom libre du type de billet, quand il l'avait.
+        setDetail(`Catégorie ${ticketCategoryLabel(response.category)}${response.accessZone ? ` · ${response.accessZone}` : ''}`);
+      }
     } catch (error) {
       const apiError = normalizeApiError(error);
       if (!apiError.status) code = 'NETWORK_ERROR';

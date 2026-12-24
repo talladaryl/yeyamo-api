@@ -1,0 +1,168 @@
+/**
+ * Le bouton principal d'une activité : un seul endroit qui décide (T2-C 2.2).
+ *
+ * <p><strong>Le défaut corrigé.</strong> L'écran lisait DÉJÀ la vraie
+ * billetterie — `useEventTickets` sur la route publique, drapeau
+ * `ticketing_enabled` vrai par défaut — mais seulement pour afficher des
+ * MESURES : « À partir de », « Types », « Places restantes ». Le BOUTON, lui,
+ * était décidé sur `event.ticket_types`, un champ que l'API réelle ne renseigne
+ * jamais, son unique producteur étant `mockData.ts:68`. La branche billetterie
+ * et ses boutons ne s'affichaient donc jamais en session réelle, et toute
+ * activité — sortie comme événement — montrait « Participer » /
+ * « Se désinscrire ». C'est exactement C2 : la donnée était là, rien ne la
+ * transformait en action.</p>
+ *
+ * <p>La décision vit maintenant ici, dans une fonction pure, testée pour chaque
+ * cas. L'écran ne fait que l'afficher.</p>
+ */
+
+/** Ce que le serveur dit de l'activité (`EventResponse.activityKind`, T2-C 2.3). */
+export type ActivityKind = 'OUTING' | 'EVENT';
+
+/**
+ * Un type de billet, tel que `PublicTicketType` le porte déjà.
+ *
+ * <p>La forme est reprise de `features/ticketing/types.ts` plutôt que
+ * redéclarée : l'écran lit la billetterie par `useEventTickets`, et dupliquer
+ * l'appel ou le type créerait deux sources pour une seule vérité. `available`
+ * est posé par le mapping à partir de `quantityAvailable > 0` ; le serveur a
+ * déjà filtré statut et fenêtre de vente dans `availableTypes`.</p>
+ */
+export type AvailableTicketType = {
+  id: string;
+  name: string;
+  price: number;
+  remaining: number;
+  available: boolean;
+};
+
+export type PrimaryActionKind =
+  | 'participate'
+  | 'leave'
+  | 'free-ticket'
+  | 'reserve'
+  | 'tickets-loading'
+  | 'tickets-unavailable'
+  | 'no-tickets'
+  | 'closed';
+
+export type PrimaryAction = {
+  kind: PrimaryActionKind;
+  label: string;
+  /** Faux quand le bouton doit être grisé : rien à faire, ou rien de disponible. */
+  enabled: boolean;
+};
+
+export type ActivityActionInput = {
+  /** Le champ du serveur ; absent sur une réponse d'avant T2-C. */
+  activityKind?: ActivityKind | null;
+  /** Le repli quand `activityKind` est absent : la MÊME règle que le serveur. */
+  organizerType?: 'EXPLORER' | 'PARTNER' | null;
+  isParticipating?: boolean | null;
+  ticketTypes?: AvailableTicketType[] | null;
+  ticketsLoading?: boolean;
+  ticketsError?: boolean;
+  /**
+   * L'activité est terminée, dit par le serveur (T2-C 5.1).
+   *
+   * <p>Le serveur fait foi : `Event.isClosed()` est la seule écriture de la
+   * règle, et il refuse de toute façon en 409 `EVENT_CLOSED`. Quand le champ est
+   * absent — une réponse d'avant T2-C — on retombe sur `endsAt`, par la même
+   * comparaison : la date de fin est-elle passée.</p>
+   */
+  closed?: boolean | null;
+  closedAt?: string | null;
+  /** La date de fin, pour le repli quand `closed` est absent. */
+  endsAt?: string | null;
+};
+
+/**
+ * L'activité est-elle terminée ? Une seule lecture, côté application (T2-C 5.1).
+ *
+ * <p>Jamais une règle concurrente de celle du serveur : s'il a répondu, c'est lui
+ * qui tranche. Le repli existe pour qu'une réponse d'avant T2-C ne fasse pas
+ * passer une activité finie pour ouverte.</p>
+ */
+export function isActivityClosed(input: ActivityActionInput): boolean {
+  if (typeof input.closed === 'boolean') return input.closed;
+  if (!input.endsAt) return false;
+  const endsAt = new Date(input.endsAt).getTime();
+  return Number.isFinite(endsAt) && endsAt < Date.now();
+}
+
+/**
+ * Sortie ou événement, sans jamais rendre `undefined`.
+ *
+ * <p>Le repli reprend la règle écrite côté serveur dans `ActivityKind.of` :
+ * organisateur partenaire → événement, tout le reste → sortie. Une activité
+ * créée avant T2-C est donc classée de façon identique des deux côtés.</p>
+ */
+export function resolveActivityKind(input: ActivityActionInput): ActivityKind {
+  if (input.activityKind === 'OUTING' || input.activityKind === 'EVENT') return input.activityKind;
+  return input.organizerType === 'PARTNER' ? 'EVENT' : 'OUTING';
+}
+
+/** Un billet est proposable quand il en reste. */
+function isObtainable(type: AvailableTicketType): boolean {
+  return type.available && type.remaining > 0;
+}
+
+/**
+ * Le bouton principal, et lui seul.
+ *
+ * <p>Jamais « S'inscrire » : une sortie dit « Participer », un événement dit
+ * « Obtenir un billet » quand au moins une catégorie gratuite est disponible, et
+ * « Réserver » quand toutes les catégories disponibles sont payantes.</p>
+ */
+export function decidePrimaryAction(input: ActivityActionInput): PrimaryAction {
+  /*
+   * T2-C 5.3. Une activité terminée n'accepte plus rien : ni participation, ni
+   * billet. Le libellé nomme le type — « Sortie terminée » / « Événement fermé »
+   * — et la date est ajoutée par l'écran, qui seul connaît le fuseau de Douala.
+   *
+   * Ce test vient EN PREMIER : avant le type, avant la billetterie. Une sortie
+   * finie ne doit pas dire « Participer », et un événement fini ne doit pas dire
+   * « Obtenir un billet » même s'il reste des places.
+   */
+  if (isActivityClosed(input)) {
+    return {
+      kind: 'closed',
+      label: resolveActivityKind(input) === 'OUTING' ? 'Sortie terminée' : 'Événement fermé',
+      enabled: false,
+    };
+  }
+
+  if (resolveActivityKind(input) === 'OUTING') {
+    return input.isParticipating
+      ? { kind: 'leave', label: 'Se désinscrire', enabled: true }
+      : { kind: 'participate', label: 'Participer', enabled: true };
+  }
+
+  // Un événement, donc une billetterie. Tant qu'on ne sait pas ce qu'elle
+  // contient, on ne propose rien : promettre un billet qui n'existe pas est
+  // exactement le défaut que cette fonction ferme.
+  if (input.ticketsLoading) {
+    return { kind: 'tickets-loading', label: 'Chargement des billets…', enabled: false };
+  }
+  if (input.ticketsError) {
+    return { kind: 'tickets-unavailable', label: 'Billetterie indisponible', enabled: false };
+  }
+
+  const available = (input.ticketTypes ?? []).filter(isObtainable);
+  if (available.length === 0) {
+    return { kind: 'no-tickets', label: 'Aucun billet disponible', enabled: false };
+  }
+  return available.some((type) => type.price === 0)
+    ? { kind: 'free-ticket', label: 'Obtenir un billet', enabled: true }
+    : { kind: 'reserve', label: 'Réserver', enabled: true };
+}
+
+/**
+ * Le libellé que porte une publication d'activité dans le fil (T2-C 2.4).
+ *
+ * <p>Une sortie mène à son groupe, un événement à sa page de billetterie. Le
+ * fil portait « Voir l'événement » dans les deux cas.</p>
+ */
+export function feedActionLabel(kind: ActivityKind): string {
+  return kind === 'OUTING' ? 'Accéder au groupe' : "Voir l'événement";
+}

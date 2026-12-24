@@ -25,6 +25,7 @@ import com.yeyamo_mobile.api.messaging_service.application.MessagingDtos.MemberV
 import com.yeyamo_mobile.api.messaging_service.application.port.MessagingEventPort;
 import com.yeyamo_mobile.api.messaging_service.domain.ConversationType;
 import com.yeyamo_mobile.api.messaging_service.domain.MemberRole;
+import com.yeyamo_mobile.api.messaging_service.domain.MessagingException;
 import com.yeyamo_mobile.api.messaging_service.domain.MemberStatus;
 import com.yeyamo_mobile.api.messaging_service.infrastructure.client.EventParticipantsClient;
 import com.yeyamo_mobile.api.messaging_service.infrastructure.messaging.OutingGroupConsumer;
@@ -134,7 +135,7 @@ class OutingGroupBackfillTest {
     void aRegisteredNonMemberIsAddedAndGetsTheGroup() {
         when(links.findById(outingId)).thenReturn(Optional.of(link));
         when(conversations.get(PARTICIPANT, groupId))
-                .thenThrow(new IllegalStateException("not a member"))
+                .thenThrow(notAMember())
                 .thenReturn(view(2));
         when(participants.fetch(outingId)).thenReturn(Optional.of(roster(OWNER, List.of(PARTICIPANT))));
 
@@ -149,7 +150,7 @@ class OutingGroupBackfillTest {
     void anOrganizerMissingFromTheGroupIsRestoredAsOwner() {
         when(links.findById(outingId)).thenReturn(Optional.of(link));
         when(conversations.get(OWNER, groupId))
-                .thenThrow(new IllegalStateException("not a member"))
+                .thenThrow(notAMember())
                 .thenReturn(view(1));
         when(participants.fetch(outingId)).thenReturn(Optional.of(roster(OWNER, List.of())));
 
@@ -158,15 +159,31 @@ class OutingGroupBackfillTest {
         verify(conversations).addMemberWithRole(OWNER, groupId, OWNER, MemberRole.OWNER, null);
     }
 
+    /**
+     * Le refus REEL de {@code MessagingApplicationService.get} pour un non-membre.
+     *
+     * <p>T2-C 1.2 : ces doublures levaient un {@code IllegalStateException}, que
+     * le service reel ne leve jamais -- toutes ses erreurs passent par
+     * {@code error(...)}, qui construit un {@code MessagingException}. La
+     * doublure dit maintenant la verite, ce qui rend le test plus exigeant : il
+     * verifie en plus que le CODE du refus est bien {@code FORBIDDEN}, donc un
+     * 403, et non un statut quelconque.</p>
+     */
+    private static MessagingException notAMember() {
+        return new MessagingException("FORBIDDEN", "User is not an active conversation member");
+    }
+
     // ---- 5. A non-registered caller is still refused ------------------------
 
     @Test
     void aCallerWhoIsNotRegisteredIsStillRefused() {
         when(links.findById(outingId)).thenReturn(Optional.of(link));
-        when(conversations.get("intruder", groupId)).thenThrow(new IllegalStateException("not a member"));
+        when(conversations.get("intruder", groupId)).thenThrow(notAMember());
         when(participants.fetch(outingId)).thenReturn(Optional.of(roster(OWNER, List.of(PARTICIPANT))));
 
-        assertThrows(IllegalStateException.class, () -> accessService().resolveForMember("intruder", outingId));
+        MessagingException refused = assertThrows(MessagingException.class,
+                () -> accessService().resolveForMember("intruder", outingId));
+        assertEquals("FORBIDDEN", refused.getCode());
 
         verify(conversations, never()).addMemberWithRole(any(), any(), any(), any(), any());
     }
@@ -175,10 +192,12 @@ class OutingGroupBackfillTest {
     @Test
     void anUnreadableRosterLeavesTheRefusalInPlace() {
         when(links.findById(outingId)).thenReturn(Optional.of(link));
-        when(conversations.get(PARTICIPANT, groupId)).thenThrow(new IllegalStateException("not a member"));
+        when(conversations.get(PARTICIPANT, groupId)).thenThrow(notAMember());
         when(participants.fetch(outingId)).thenReturn(Optional.empty());
 
-        assertThrows(IllegalStateException.class, () -> accessService().resolveForMember(PARTICIPANT, outingId));
+        MessagingException refused = assertThrows(MessagingException.class,
+                () -> accessService().resolveForMember(PARTICIPANT, outingId));
+        assertEquals("FORBIDDEN", refused.getCode());
 
         verify(conversations, never()).addMemberWithRole(any(), any(), any(), any(), any());
     }

@@ -79,6 +79,20 @@ public class QrTokenService {
         }
     }
     
+    /**
+     * Le billet courant, pour comparer la version du jeton a la sienne (T2-C 9.1).
+     *
+     * <p>Injecte par mutateur et {@code required = false} : absent, la comparaison
+     * est inactive et le comportement d'avant est conserve a l'identique. Elle
+     * n'est jamais CONTOURNEE -- un depot present qui ne trouve pas le billet
+     * laisse passer, parce que le controle de credential, lui, a deja eu
+     * lieu.</p>
+     */
+    private SpringTicketRepository ticketVersions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTicketVersions(SpringTicketRepository value) { this.ticketVersions = value; }
+
     public String generateQrToken(TicketEntity ticket) {
         String tokenId = UUID.randomUUID().toString();
         KeyPair keyPair = keyStore.get(currentKeyId);
@@ -103,7 +117,11 @@ public class QrTokenService {
             .expiration(Date.from(expiration))
             .claim("evt", ticket.getEventId())
             .claim("typ", "TICKET_QR")
-            .claim("ver", 1)
+            // T2-C 9.1 : la version du billet, et non plus la constante 1. Un
+            // billet qui n'a jamais change de main vaut 1 -- exactement ce que
+            // portent les jetons deja emis, donc aucun QR existant n'est
+            // invalide.
+            .claim("ver", ticket.qrVersion())
             .signWith(keyPair.getPrivate(), Jwts.SIG.RS256)
             .compact();
         
@@ -180,6 +198,28 @@ public class QrTokenService {
             if (credential.get().isExpired()) {
                 logger.warn("Token expired: {}", tokenId);
                 return QrValidationResult.failure("EXPIRED", "Token has expired");
+            }
+
+            /*
+             * T2-C 9.1. La version du jeton doit etre celle du billet.
+             *
+             * <p>Le remplacement de la ligne de `ticket_qr_credentials` suffisait
+             * deja a refuser un ancien jeton -- son `tokenId` n'est plus trouve --
+             * mais ce controle-ci rend le refus EXPLICITE et audite : apres un
+             * changement de titulaire, l'ancien QR est refuse pour la vraie
+             * raison, pas comme un jeton inconnu. Un jeton sans revendication
+             * `ver` vaut 1, comme tous ceux deja emis.
+             *
+             * <p>Le controle vit ici, et nulle part ailleurs : c'est le seul
+             * endroit ou un jeton est verifie.</p>
+             */
+            Integer tokenVersion = claims.get("ver", Integer.class);
+            Integer currentVersion = ticketVersions == null ? null
+                    : ticketVersions.findById(ticketId).map(TicketEntity::qrVersion).orElse(null);
+            if (currentVersion != null && (tokenVersion == null ? 1 : tokenVersion) != currentVersion.intValue()) {
+                logger.warn("Token version mismatch for ticket {}: token={} current={}",
+                        ticketId, tokenVersion, currentVersion);
+                return QrValidationResult.failure("REVOKED", "Ticket has been transferred");
             }
             
             // Success

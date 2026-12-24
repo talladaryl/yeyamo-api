@@ -120,8 +120,14 @@ class PartnerTicketRulesTests {
         TicketTypeEntity existing = type(80, "ACTIVE");
         when(types.findBySaleConfigurationId(configuration.getId())).thenReturn(List.of(existing));
 
+        // T2-C 4.2 : une categorie au plus une fois par evenement. Le type existant
+        // et `typeConfig` portent tous deux le code « STD », qui se resout en
+        // STANDARD : il faut donc une AUTRE categorie pour atteindre le controle
+        // de capacite, qui est ce que ce test verifie.
         var refused = assertThrows(TicketManagementService.TicketCapacityExceededException.class,
-                () -> service.type(configuration.getId(), "partner-1", typeConfig(30, new BigDecimal("1000"))));
+                () -> service.type(configuration.getId(), "partner-1",
+                        typeConfig(30, new BigDecimal("1000"),
+                                com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory.VIP)));
 
         assertEquals(100, refused.getCapacity());
         assertEquals(110, refused.getRequested());
@@ -241,7 +247,13 @@ class PartnerTicketRulesTests {
     }
 
     private TicketManagementService.TypeConfig typeConfig(int quantity, BigDecimal price) {
+        return typeConfig(quantity, price, null);
+    }
+
+    /** T2-C 4.2 : la categorie, explicite quand le test en depend. */
+    private TicketManagementService.TypeConfig typeConfig(int quantity, BigDecimal price,
+            com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory category) {
         return new TicketManagementService.TypeConfig("STD", "Standard", null, price, quantity,
-                Instant.now(), START.minusSeconds(3600), null, null);
+                Instant.now(), START.minusSeconds(3600), null, null, category);
     }
 }

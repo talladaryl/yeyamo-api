@@ -18,6 +18,8 @@ import com.yeyamo_mobile.api.ticket_service.application.TicketManagementService;
 import com.yeyamo_mobile.api.ticket_service.domain.model.StaffRole;
 import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.EventStaffAssignmentEntity;
 import com.yeyamo_mobile.api.ticket_service.interfaces.rest.PartnerTicketController;
+import com.yeyamo_mobile.api.ticket_service.infrastructure.outbox.OutboxService;
+import com.yeyamo_mobile.api.ticket_service.application.EventDetailsClient;
 
 /**
  * Ajoute un membre d'équipe à partir de l'adresse e-mail de son compte YeYamo.
@@ -70,15 +72,71 @@ public class StaffInvitationService {
             throw new StaffAccountNotFoundException();
         }
         String displayName = displayName(authUserId);
-        Instant from = Instant.now();
-        Instant until = from.plus(Duration.ofDays(365));
+        StaffWindow window = windowFor(eventId);
         EventStaffAssignmentEntity assignment =
-                tickets.assign(eventId, partnerId, authUserId, PARTNER_ROLE, from, until);
-        log.info("event=STAFF_INVITED partnerId={} assignmentId={} eventId={}",
-                partnerId, assignment.getId(), eventId);
+                tickets.assign(eventId, partnerId, authUserId, PARTNER_ROLE, window.from(), window.until());
+        log.info("event=STAFF_INVITED partnerId={} assignmentId={} eventId={} validFrom={} validUntil={}",
+                partnerId, assignment.getId(), eventId, window.from(), window.until());
+        if (outbox != null) {
+            outbox.publishStaffInvited(assignment.getId().toString(), eventId, authUserId, email,
+                    PARTNER_ROLE.name(), window.title(), window.startAt(), window.from(), window.until());
+        }
         return new PartnerTicketController.StaffByEmailResponse(assignment.getId(), displayName, eventId,
                 PARTNER_ROLE);
     }
+
+    /**
+     * La fenetre pendant laquelle le controle est possible (T2-C 6.2).
+     *
+     * <p><strong>Le defaut corrige.</strong> La fenetre etait
+     * {@code maintenant -> maintenant + 365 jours}, sans AUCUN lien avec les dates
+     * de l'evenement. L'affectation de production le montre : valide du
+     * 2026-12-22 au 2027-12-22, pour un evenement du 29 decembre. Un membre
+     * d'equipe pouvait donc scanner un an durant, et le droit ne s'eteignait
+     * jamais de lui-meme.</p>
+     *
+     * <p><strong>Les marges, documentees.</strong> {@link #DOORS_OPEN_BEFORE_START}
+     * = 3 heures avant le debut : l'ouverture des portes, le temps d'installer
+     * l'equipe et de laisser entrer les premiers. {@link #GRACE_AFTER_END} = 6
+     * heures apres la fin : un evenement deborde, et un billet presente a la
+     * sortie doit encore pouvoir etre verifie. Au-dela, le droit EXPIRE de
+     * lui-meme -- c'est une comparaison de dates a chaque lecture, pas une tache
+     * planifiee.</p>
+     *
+     * <p>Si event-service ne repond pas, on ne peut pas calculer la fenetre :
+     * {@code EventDetailsClient.require} leve {@code DependencyUnavailableException},
+     * rendue 503. Donner un droit de controle sans savoir quand il doit s'eteindre
+     * serait pire que de faire reessayer.</p>
+     */
+    public static final Duration DOORS_OPEN_BEFORE_START = Duration.ofHours(3);
+    public static final Duration GRACE_AFTER_END = Duration.ofHours(6);
+
+    record StaffWindow(Instant from, Instant until, String title, Instant startAt) {}
+
+    private StaffWindow windowFor(String eventId) {
+        if (events == null) {
+            // Dependance absente : on ne devine pas une fenetre, on refuse.
+            throw new EventDetailsClient.DependencyUnavailableException();
+        }
+        EventDetailsClient.EventDetails details = events.require(eventId);
+        Instant startAt = details.startAt();
+        Instant endAt = details.endAt();
+        // Une activite sans dates -- impossible en base, les deux colonnes sont
+        // NOT NULL -- garderait l'ancienne fenetre plutot que d'echouer.
+        Instant from = startAt != null ? startAt.minus(DOORS_OPEN_BEFORE_START) : Instant.now();
+        Instant until = endAt != null ? endAt.plus(GRACE_AFTER_END)
+                : from.plus(Duration.ofDays(1));
+        return new StaffWindow(from, until, details.title(), startAt);
+    }
+
+    private OutboxService outbox;
+    private EventDetailsClient events;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOutbox(OutboxService value) { this.outbox = value; }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEvents(EventDetailsClient value) { this.events = value; }
 
     /** Le rôle demandé par un partenaire : seul le contrôle des billets est permis. */
     public void requirePartnerRole(StaffRole role) {

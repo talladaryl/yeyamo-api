@@ -17,6 +17,8 @@ public class PostEntity{
  @Column(name="pinned_at")private Instant pinnedAt;
  /** Le titre de l'element associe, fige a l'ecriture (migration V16). */
  @Column(name="reference_title",length=200)private String referenceTitle;
+ /** T2-C 2.4 : `OUTING` ou `EVENT` pour une reference EVENT ; nul ailleurs. */
+ @Column(name="reference_subtype",length=32)private String referenceSubtype;
  /** Vrai par defaut : fermer les commentaires est un geste explicite (migration V15). */
  @Column(name="comments_enabled",nullable=false)private boolean commentsEnabled=true;
  @Version private long version;
@@ -29,6 +31,7 @@ public class PostEntity{
  public Instant getEditedAt(){return editedAt;}public void setEditedAt(Instant v){editedAt=v;}
  public Instant getPinnedAt(){return pinnedAt;}public void setPinnedAt(Instant v){pinnedAt=v;}
  public String getReferenceTitle(){return referenceTitle;}public void setReferenceTitle(String v){referenceTitle=v;}
+ public String getReferenceSubtype(){return referenceSubtype;}public void setReferenceSubtype(String v){referenceSubtype=v;}
  public boolean isCommentsEnabled(){return commentsEnabled;}public void setCommentsEnabled(boolean v){commentsEnabled=v;}
  public long getVersion(){return version;}public void setVersion(long v){version=v;}
 }

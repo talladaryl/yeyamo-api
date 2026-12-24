@@ -1,26 +1,42 @@
-import { ActivityIndicator, Alert, View, Text, ScrollView, TouchableOpacity, Dimensions, Linking, Share } from 'react-native';
+import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpacity, Dimensions, Linking, Share } from 'react-native';
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter, Stack, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useEventDetail, useEventRegistration, useUpcomingEvents } from '@/features/events/useEvents';
-import { useEventTickets } from '@/features/ticketing/useTicketing';
+import { useCreateTicketOrder, useEventTickets, ticketingKeys } from '@/features/ticketing/useTicketing';
+import { useQueryClient } from '@tanstack/react-query';
+import { TicketSelectionSheet } from '@/components/tickets/TicketSelectionSheet';
 import { usePlaceDetail } from '@/features/places/usePlaces';
 import { usePublicPartner } from '@/features/partner-events/public-partner';
 import { NativeMap, NativeMarker, PROVIDER_GOOGLE } from '@/components/maps/NativeMap';
 import { routeScreenHref } from '@/features/maps/directions';
-import { formatPrice } from '@/features/partner-shared/douala-time';
 import { useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
 import { useOutingGroup, useResolveOutingGroup } from '@/features/chat/useChat';
+import { decidePrimaryAction, isActivityClosed, resolveActivityKind } from '@/features/events/activity-action';
+import { formatDoualaDay, formatPrice } from '@/features/partner-shared/douala-time';
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
 import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
 import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
+import { isServiceUnavailable } from '@/services/api/errors';
 import { PersonRow } from '@/components/profile/PersonRow';
 import { useContentAuthorIdentity, useCurrentViewerContentIdentity } from '@/features/social/useSocial';
 import { useAuthStore } from '@/features/auth/auth.store';
 
 const { width } = Dimensions.get('window');
+
+/**
+ * Le maximum de billets par personne et par evenement (T2-C 3, etape 2).
+ *
+ * <p>Le serveur fait foi : `ticket_sale_configurations.max_tickets_per_buyer`,
+ * qui vaut 10 pour l'evenement de production, et un plafond de 10 billets
+ * GRATUITS par compte et par evenement dans `OrderService`. Les deux valent 10 ;
+ * l'ecran affiche cette valeur et borne son selecteur, le serveur refuse en 409
+ * `TICKET_MAX_PER_BUYER` si elle est depassee malgre tout.</p>
+ */
+const TICKETS_PER_PERSON = 10;
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,12 +60,120 @@ export default function EventDetailScreen() {
   const organiser = useContentAuthorIdentity(event?.organizer_auth_user_id);
   const isLoading = eventQuery.isLoading;
   const { data: upcomingEvents = [] } = useUpcomingEvents();
-  const { data: ticketing } = useEventTickets(String(id));
+  // T2-C 2.2 : la MEME requete sert les mesures et la decision du bouton. L'etat
+  // de chargement et l'echec sont desormais lus, pour ne rien promettre tant que
+  // la billetterie est inconnue.
+  const ticketingQuery = useEventTickets(String(id));
+  const ticketing = ticketingQuery.data;
+  const [selectionOpen, setSelectionOpen] = useState(false);
+  /** Le nombre de billets qui viennent d'etre obtenus, ou 0 : pilote la modale. */
+  const [obtainedCount, setObtainedCount] = useState(0);
+  const createTicketOrder = useCreateTicketOrder(String(id));
+  const queryClient = useQueryClient();
   const favorite = useInteractionStatus('EVENT', id);
   const toggleFavorite = useToggleInteraction('EVENT', id);
   const verifiedReviews = usePublicReviews('EVENT', id);
   const registration = useEventRegistration(event?.id ?? id);
-  const outingGroup = useOutingGroup(event?.id ?? id, Boolean(event?.is_participating));
+  /**
+   * Sortie ou événement, et le bouton qui en découle (T2-C 2.2).
+   *
+   * <p>La décision vit dans `decidePrimaryAction`, pas ici : l'écran ne fait que
+   * l'afficher. La billetterie n'est interrogée que pour un événement.</p>
+   */
+  const activityKind = resolveActivityKind({
+    activityKind: event?.activity_kind ?? null,
+    organizerType: event?.organizer_type ?? null,
+  });
+  const activityInput = {
+    activityKind,
+    organizerType: event?.organizer_type ?? null,
+    isParticipating: event?.is_participating ?? false,
+    ticketTypes: ticketing?.tickets ?? null,
+    ticketsLoading: ticketingQuery.isLoading,
+    ticketsError: ticketingQuery.isError,
+    closed: event?.closed ?? null,
+    closedAt: event?.closed_at ?? null,
+    endsAt: event?.end_date ?? null,
+  };
+  const primaryAction = decidePrimaryAction(activityInput);
+  const closed = isActivityClosed(activityInput);
+  /**
+   * « Sortie terminee depuis le 11 decembre » (T2-C 5.3).
+   *
+   * <p>La date de fin, ecrite a l'heure de Douala : le serveur ne connait que des
+   * instants UTC, et une activite finie a 15:17 UTC s'est finie a 16:17 a Douala
+   * -- le meme jour ici, mais pas toujours. `closedAt` est la date de FIN rendue
+   * par le serveur ; a defaut, `end_date`.</p>
+   */
+  const closedSince = closed
+    ? `${activityKind === 'OUTING' ? 'Sortie terminée' : 'Événement fermé'} depuis le ${formatDoualaDay(event?.closed_at ?? event?.end_date)}`
+    : null;
+  /*
+   * T2-C, decision de Daryl : un EVENEMENT n'a PAS de groupe de discussion en V1.
+   *
+   * Le groupe deja cree pour l'evenement de partenaire du test 2 n'est pas
+   * supprime -- il reste dans la messagerie de ses trois membres, joignable par
+   * la route normale des conversations. Ce qui disparait ici est le chemin par
+   * lequel un evenement se comportait comme une sortie : la requete n'est plus
+   * emise pour un evenement, et le serveur rend 404 sur cette route s'il l'etait
+   * quand meme.
+   */
+  const outingGroup = useOutingGroup(event?.id ?? id, activityKind === 'OUTING' && Boolean(event?.is_participating));
+
+  /**
+   * Ouvre la billetterie de l'evenement (T2-C 2.2).
+   *
+   * <p>La feuille de selection des categories est livree par la phase 3 ; d'ici
+   * la, le bouton mene a l'ecran de paiement existant avec la premiere categorie
+   * disponible, ce qui est deja ce que faisait le bouton par type de billet. Il
+   * n'invente rien : sans categorie disponible le bouton est desactive, donc ce
+   * chemin n'est pas atteignable.</p>
+   */
+  const openTicketing = () => setSelectionOpen(true);
+
+  /**
+   * La confirmation : un billet gratuit est obtenu ici, sans aucun paiement.
+   *
+   * <p>`createTicketOrder` pose la reservation puis la commande ; le serveur
+   * decremente la quantite sous verrou pessimiste et refuse si la categorie est
+   * epuisee (409 `TICKETS_SOLD_OUT`), si le maximum par personne est atteint
+   * (409 `TICKET_MAX_PER_BUYER`) ou si l'evenement est termine (409
+   * `EVENT_CLOSED`). Un total payant passe par l'ecran de paiement existant.</p>
+   */
+  const confirmTicket = async ({ ticketTypeId, quantity }: { ticketTypeId: string; quantity: number }) => {
+    const chosen = (ticketing?.tickets ?? []).find((type) => type.id === ticketTypeId);
+    if (!chosen || event?.id == null) return;
+    if (chosen.price > 0) {
+      setSelectionOpen(false);
+      router.push({ pathname: '/(events)/[id]/checkout' as never, params: { id: String(event.id), ticketId: ticketTypeId, quantity: String(quantity) } } as never);
+      return;
+    }
+    try {
+      await createTicketOrder.mutateAsync({ ticketTypeId, quantity });
+      setSelectionOpen(false);
+      setObtainedCount(quantity);
+      void queryClient.invalidateQueries({ queryKey: [...ticketingKeys.all, 'mine'] });
+      void ticketingQuery.refetch();
+    } catch {
+      // Le refus du serveur s'affiche dans la feuille, qui reste ouverte : la
+      // personne peut changer de categorie ou de quantite sans tout reprendre.
+    }
+  };
+  /**
+   * Pourquoi le groupe n'est pas accessible (T2-C 1.2).
+   *
+   * <p>403 : le serveur dit que ce compte n'est pas membre actif de la
+   * conversation. 503 : le serveur n'a pas pu repondre -- depuis T2-C, une panne
+   * d'infrastructure sur cette route rend 503 et non plus 500. Tout le reste,
+   * dont le 404 d'un groupe pas encore cree, garde le message de preparation.</p>
+   */
+  const outingGroupRefusal: 'not-member' | 'unavailable' | 'preparing' = (() => {
+    if (!outingGroup.isError) return 'preparing';
+    const status = (outingGroup.error as { status?: number } | null)?.status;
+    if (status === 403) return 'not-member';
+    if (isServiceUnavailable(outingGroup.error)) return 'unavailable';
+    return 'preparing';
+  })();
   const resolveOutingGroup = useResolveOutingGroup();
   const [reviewComposerOpen, setReviewComposerOpen] = useState(false);
 
@@ -240,69 +364,117 @@ export default function EventDetailScreen() {
             </Text>
           </View>
 
-          {/* Participants */}
-          <View className="flex-row items-center gap-2 mb-5">
-            <Ionicons name="people-outline" size={18} color="#A1A1AA" />
-            <Text style={{ color: colors.text }} className=" text-sm">
-              {event.participants_count} inscription(s) confirmée(s){event.remaining_capacity !== undefined ? ` · ${event.remaining_capacity} place(s) restante(s)` : ''}
-            </Text>
-          </View>
+          {/*
+            T2-C, decision de Daryl. Le compte des inscriptions ne s'affiche que
+            pour une SORTIE.
+
+            Un evenement de partenaire publie avant T2-C porte des inscriptions
+            -- trois pour celui du test 2 -- qui ne donnent droit a AUCUN billet.
+            Les afficher laisserait croire que la participation fonctionne. Elles
+            ne sont ni supprimees ni modifiees en base ; elles ne sont simplement
+            plus presentees ici. Pour un evenement, ce sont les places restantes
+            PAR CATEGORIE, juste en dessous, qui font foi.
+          */}
+          {activityKind === 'OUTING' ? (
+            <View className="flex-row items-center gap-2 mb-5">
+              <Ionicons name="people-outline" size={18} color="#A1A1AA" />
+              <Text style={{ color: colors.text }} className=" text-sm">
+                {event.participants_count} inscription(s) confirmée(s){event.remaining_capacity !== undefined ? ` · ${event.remaining_capacity} place(s) restante(s)` : ''}
+              </Text>
+            </View>
+          ) : null}
 
           {/* Description */}
           {event.description ? <View className="mb-5">
             <Text style={{ color: colors.text }} className=" text-base leading-6">{event.description}</Text>
           </View> : null}
 
-          {/* Ticket Types */}
-          {event.ticket_types && event.ticket_types.length > 0 && (
+          {/*
+            T2-C 2.2. Un seul bouton principal, decide par `decidePrimaryAction`.
+
+            Avant : la billetterie ne s'affichait que si `event.ticket_types`
+            etait non vide -- un champ que l'API reelle ne renseigne jamais, son
+            unique producteur etant `mockData.ts`. Toute activite, sortie comme
+            evenement, montrait donc « Participer » / « Se desinscrire », et le
+            bouton de chaque type de billet portait lui aussi « Participer ».
+            C'est exactement C2.
+          */}
+          {activityKind === 'EVENT' && ticketing && ticketing.tickets.length > 0 ? (
             <View className="mb-5">
-              {event.ticket_types.map((ticket) => (
-                <View 
+              {ticketing.tickets.map((ticket) => (
+                <View
                   key={ticket.id}
                   className="rounded-2xl border p-4 mb-3 flex-row items-center justify-between"
                   style={{ backgroundColor: colors.card, borderColor: colors.border }}
                 >
                   <View className="flex-1">
-                    <Text style={{ color: colors.text }} className=" font-semibold text-base mb-1">{ticket.label}</Text>
-                    <Text style={{ color: colors.textSecondary }} className=" text-sm">
-                      {ticket.price === 0 ? 'Gratuit' : `${ticket.price.toLocaleString('fr-FR')} ${event.currency ?? 'FCFA'}`}
+                    <Text style={{ color: colors.text }} className="font-semibold text-base mb-1">{ticket.name}</Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-sm">
+                      {ticket.price === 0 ? 'Gratuit' : `${ticket.price.toLocaleString('fr-FR')} ${ticketing.currency ?? 'FCFA'}`}
+                      {ticket.available && ticket.remaining > 0 ? ` · ${ticket.remaining} place${ticket.remaining > 1 ? 's' : ''} restante${ticket.remaining > 1 ? 's' : ''}` : ' · complet'}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => router.push({ pathname: '/(events)/[id]/checkout' as never, params: { id: String(event.id), ticketId: ticket.id } } as never)}
-                    className="bg-[#EF4444] px-6 py-2.5 rounded-xl"
-                  >
-                    <Text className="font-semibold text-white">Participer</Text>
-                  </TouchableOpacity>
                 </View>
               ))}
             </View>
-          )}
+          ) : null}
 
-          {/* Action Buttons (if no tickets) */}
-          {(!event.ticket_types || event.ticket_types.length === 0) && (
-            <View className="flex-row gap-3 mb-5">
-              <TouchableOpacity
-                onPress={changeRegistration}
-                disabled={registration.isPending}
-                style={{ opacity: registration.isPending ? 0.6 : 1 }}
-                className="flex-1 bg-[#EF4444] py-3.5 rounded-xl items-center"
-              >
-                <Text className="text-base font-semibold text-white">{event.is_participating ? 'Se désinscrire' : 'Participer'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => void shareEvent()} className="border px-5 py-3.5 rounded-xl items-center justify-center" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-                <Ionicons name="share-social-outline" size={20} color={colors.text} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={addToCalendar} className="border px-5 py-3.5 rounded-xl items-center justify-center" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-                <Ionicons name="add-outline" size={24} color={colors.text} />
-              </TouchableOpacity>
+          <View className="flex-row gap-3 mb-5">
+            <TouchableOpacity
+              onPress={() => { if (primaryAction.kind === 'participate' || primaryAction.kind === 'leave') void changeRegistration(); else openTicketing(); }}
+              disabled={registration.isPending || !primaryAction.enabled}
+              style={{ opacity: registration.isPending || !primaryAction.enabled ? 0.6 : 1 }}
+              className="flex-1 bg-[#EF4444] py-3.5 rounded-xl items-center"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !primaryAction.enabled }}
+              accessibilityLabel={primaryAction.label}
+            >
+              <Text className="text-base font-semibold text-white">{primaryAction.label}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => void shareEvent()} className="border px-5 py-3.5 rounded-xl items-center justify-center" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <Ionicons name="share-social-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={addToCalendar} className="border px-5 py-3.5 rounded-xl items-center justify-center" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <Ionicons name="add-outline" size={24} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+
+          {/*
+            T2-C 5.3. La raison, sous le bouton grise : « Sortie terminee depuis le
+            11 decembre ». Le bouton seul ne dit pas POURQUOI il ne repond pas.
+          */}
+          {closedSince ? (
+            <View className="mb-5 flex-row items-center rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <Icon library="feather" name="clock" size={16} color={colors.textMuted} />
+              <Text className="ml-3 flex-1 text-sm" style={{ color: colors.textSecondary }}>{closedSince}</Text>
             </View>
-          )}
+          ) : null}
 
-          {event.is_participating ? <View className="mb-5">
+          {/*
+            T2-C, decision de Daryl. La participation et le groupe n'existent que
+            pour une SORTIE : sur un evenement, ni « Participer », ni
+            « Se desinscrire », ni « Acceder au groupe » -- seule l'action de
+            billetterie. Le bloc d'informations de la billetterie, lui, reste.
+          */}
+          {activityKind === 'OUTING' && event.is_participating ? <View className="mb-5">
             {outingGroup.isLoading ? <View className="flex-row items-center rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><ActivityIndicator size="small" color={colors.primary} /><Text className="ml-3 flex-1 text-sm" style={{ color: colors.textSecondary }}>Préparation de votre groupe de sortie…</Text></View> : null}
-            {outingGroup.isSuccess ? <TouchableOpacity onPress={() => void openOutingGroup()} disabled={resolveOutingGroup.isPending} className="min-h-13 flex-row items-center justify-center rounded-xl px-4 py-3.5" style={{ backgroundColor: colors.primary, opacity: resolveOutingGroup.isPending ? 0.65 : 1 }} accessibilityRole="button" accessibilityLabel="Accéder au groupe de cette sortie"><Ionicons name="people-outline" size={21} color="#FFFFFF" /><Text className="ml-2 text-base font-bold text-white">Accéder au groupe</Text><Ionicons name="chevron-forward" size={20} color="#FFFFFF" /></TouchableOpacity> : null}
-            {outingGroup.isError ? <View className="rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="text-sm" style={{ color: colors.textSecondary }}>Votre participation est confirmée. Le groupe sera accessible dès sa préparation terminée.</Text><TouchableOpacity onPress={() => void outingGroup.refetch()} className="mt-2 min-h-10 self-start justify-center" accessibilityRole="button" accessibilityLabel="Réessayer de charger le groupe"><Text className="font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity></View> : null}
+            {/* T2-C 5.3 : une fois la sortie terminee, le bouton reste VISIBLE
+                mais grise et desactive -- le groupe a existe, et le dire est plus
+                juste que de le faire disparaitre. Sa fermeture automatique
+                releve de T2-E. */}
+            {outingGroup.isSuccess ? <TouchableOpacity onPress={() => void openOutingGroup()} disabled={resolveOutingGroup.isPending || closed} className="min-h-13 flex-row items-center justify-center rounded-xl px-4 py-3.5" style={{ backgroundColor: colors.primary, opacity: resolveOutingGroup.isPending || closed ? 0.5 : 1 }} accessibilityRole="button" accessibilityState={{ disabled: closed }} accessibilityLabel="Accéder au groupe de cette sortie"><Ionicons name="people-outline" size={21} color="#FFFFFF" /><Text className="ml-2 text-base font-bold text-white">Accéder au groupe</Text><Ionicons name="chevron-forward" size={20} color="#FFFFFF" /></TouchableOpacity> : null}
+            {/*
+              T2-C 1.2. Le message disait « Votre participation est confirmée. Le
+              groupe sera accessible dès sa préparation terminée. » QUELLE QUE SOIT
+              la cause, et proposait « Réessayer ». Un 403 veut dire que le compte
+              n'est pas participant : la participation n'est donc PAS confirmée, et
+              réessayer ne change rien. Les trois causes sont maintenant distinctes.
+            */}
+            {outingGroup.isError ? <View className="rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="text-sm" style={{ color: colors.textSecondary }}>{outingGroupRefusal === 'not-member'
+              ? 'Rejoignez la sortie pour accéder au groupe.'
+              : outingGroupRefusal === 'unavailable'
+                ? 'Le groupe de cette sortie est momentanément indisponible.'
+                : 'Votre participation est confirmée. Le groupe sera accessible dès sa préparation terminée.'}</Text>{outingGroupRefusal === 'not-member' ? null : <TouchableOpacity onPress={() => void outingGroup.refetch()} className="mt-2 min-h-10 self-start justify-center" accessibilityRole="button" accessibilityLabel="Réessayer de charger le groupe"><Text className="font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity>}</View> : null}
           </View> : null}
 
           {ticketing && ticketing.tickets.some((ticket) => ticket.available) ? (
@@ -380,6 +552,63 @@ export default function EventDetailScreen() {
 
         <View className="h-20" />
       </ScrollView>
+      {/*
+        T2-C 3, etapes 2 a 4. La feuille de selection : categories cote a cote,
+        prix, places restantes, quantite bornee par le maximum par personne, et
+        le total. « 0 FCFA » pour un billet gratuit, et la mention explicite
+        qu'aucun paiement ne sera demande.
+      */}
+      <TicketSelectionSheet
+        visible={selectionOpen}
+        onClose={() => setSelectionOpen(false)}
+        types={ticketing?.tickets ?? []}
+        currency={ticketing?.currency ?? 'FCFA'}
+        maxPerPerson={TICKETS_PER_PERSON}
+        submitting={createTicketOrder.isPending}
+        failure={createTicketOrder.error}
+        onConfirm={(selection) => void confirmTicket(selection)}
+      />
+
+      {/*
+        T2-C 3, etape 6. Une modale PLATE : pas de degrade, bords a 12 au
+        minimum, deux actions seulement. Avant, un billet gratuit ne declenchait
+        rien du tout -- `if (free) return;` dans l'ecran de paiement -- et un
+        billet payant une `Alert.alert` du systeme.
+      */}
+      <Modal visible={obtainedCount > 0} transparent animationType="fade" onRequestClose={() => setObtainedCount(0)} statusBarTranslucent>
+        <View className="flex-1 items-center justify-center px-8" style={{ backgroundColor: colors.overlay }}>
+          <View className="w-full rounded-2xl border p-5" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+            <View className="flex-row items-center">
+              <Icon library="feather" name="check-circle" size={22} color={colors.primary} />
+              <Text className="ml-3 text-lg font-extrabold" style={{ color: colors.text }}>
+                {obtainedCount > 1 ? 'Billets obtenus' : 'Billet obtenu'}
+              </Text>
+            </View>
+            <Text className="mt-3 text-sm leading-5" style={{ color: colors.textSecondary }}>
+              {obtainedCount > 1
+                ? `Vos ${obtainedCount} billets sont dans « Mes billets ».`
+                : 'Votre billet est dans « Mes billets ».'}
+            </Text>
+            <TouchableOpacity
+              onPress={() => { setObtainedCount(0); router.push('/(profile)/tickets'); }}
+              className="mt-5 min-h-13 items-center justify-center rounded-xl bg-[#EF4444] px-4 py-3.5"
+              accessibilityRole="button"
+              accessibilityLabel="Voir mon billet"
+            >
+              <Text className="text-base font-bold text-white">Voir mon billet</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setObtainedCount(0)}
+              className="mt-2 min-h-11 items-center justify-center"
+              accessibilityRole="button"
+              accessibilityLabel="Fermer"
+            >
+              <Text className="font-bold" style={{ color: colors.textSecondary }}>Fermer</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       <CreateVerifiedReviewSheet visible={reviewComposerOpen} targetType="EVENT" targetId={String(event.id)} onClose={() => setReviewComposerOpen(false)} />
     </View>
   );

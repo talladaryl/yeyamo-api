@@ -33,6 +33,8 @@ interface BackendFeedItem {
    * carte se replie alors sur le libellé du type.
    */
   referenceTitle?: string | null;
+  /** T2-C 2.4 : `OUTING` ou `EVENT` ; absent d'une publication d'avant T2-C. */
+  referenceSubtype?: string | null;
   linkedContent?: { type: 'PROVERB' | 'RECIPE'; id: string; title: string | null } | null;
   deliveryId?: string | null;
   campaignId?: string | null;
@@ -123,6 +125,8 @@ interface BackendPost {
   referenceId?: string | null;
   /** C6c P3, X3 et L2 : ajouts de champs de content-service, jamais obligatoires. */
   referenceTitle?: string | null;
+  /** T2-C 2.4 : `OUTING` ou `EVENT` ; absent d'une publication d'avant T2-C. */
+  referenceSubtype?: string | null;
   pinned?: boolean;
   commentsEnabled?: boolean;
   status?: string | null;
@@ -234,6 +238,9 @@ async function mapFeedItem(
     reference_type: item.referenceType ?? null,
     reference_id: item.referenceId ?? null,
     reference_title: item.referenceTitle ?? null,
+    // T2-C 2.4 : `OUTING` ou `EVENT`. C'est ce qui fait porter à la carte
+    // « Accéder au groupe » plutôt que « Voir l'événement » pour une sortie.
+    reference_subtype: item.referenceSubtype ?? null,
     media_metadata_complete: mediaById
       ? item.mediaIds.every((id) => mediaById.has(id))
       : (metadata as PromiseSettledResult<MediaAttachment>[]).every((result) => result.status === 'fulfilled'),

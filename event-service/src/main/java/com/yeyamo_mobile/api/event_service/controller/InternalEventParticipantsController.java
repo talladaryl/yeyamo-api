@@ -57,7 +57,8 @@ public class InternalEventParticipantsController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
         List<String> participantUserIds =
                 registrations.findActiveUserIdsByEventId(eventId, RegistrationStatus.CANCELLED);
-        return new Participants(eventId.toString(), event.getOwnerUserId(), participantUserIds);
+        return new Participants(eventId.toString(), event.getOwnerUserId(), participantUserIds,
+                event.activityKind().name());
     }
 
     private void requireToken(String token) {
@@ -66,5 +67,14 @@ public class InternalEventParticipantsController {
         }
     }
 
-    public record Participants(String eventId, String organizerUserId, List<String> participantUserIds) { }
+    /**
+     * {@code activityKind} ajoute par T2-C : {@code OUTING} ou {@code EVENT}.
+     *
+     * <p>Ajout de champ OPTIONNEL en fin de record : un appelant qui l'ignore se
+     * comporte comme avant. messaging-service s'en sert pour refuser le groupe
+     * d'un EVENEMENT -- en V1 un evenement n'a pas de groupe de discussion -- sans
+     * avoir a dupliquer la regle de classement, qui vit dans event-service.</p>
+     */
+    public record Participants(String eventId, String organizerUserId, List<String> participantUserIds,
+            String activityKind) { }
 }

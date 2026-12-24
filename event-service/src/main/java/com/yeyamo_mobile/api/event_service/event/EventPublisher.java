@@ -74,6 +74,7 @@ public class EventPublisher {
         payload.put("endAt", base.endAt());
         payload.put("status", base.status());
         payload.put("visibility", base.visibility());
+        payload.put("activityKind", base.activityKind());
         payload.put("recipientIds", recipientIds);
         if (recipientIds.size() == 1) payload.put("recipientId", recipientIds.getFirst());
         if (details != null) payload.putAll(details);
@@ -181,7 +182,8 @@ public class EventPublisher {
                 event.getGeography() == null ? null : event.getGeography().getLanguageCode(),
                 event.getLocationName(),
                 event.getGeography() == null ? null : event.getGeography().getLatitude(),
-                event.getGeography() == null ? null : event.getGeography().getLongitude()
+                event.getGeography() == null ? null : event.getGeography().getLongitude(),
+                event.activityKind()
         );
     }
 }

@@ -36,13 +36,18 @@ public class UserTicketController {
             OrderService orderService,
             TicketIssuanceService ticketIssuanceService,
             TicketManagementService ticketManagement,
-            PartnerStatusGuard partnerStatus) {
+            PartnerStatusGuard partnerStatus,
+            com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketTypeRepository ticketTypes) {
         this.inventoryService = inventoryService;
         this.orderService = orderService;
         this.ticketIssuanceService = ticketIssuanceService;
         this.ticketManagement = ticketManagement;
         this.partnerStatus = partnerStatus;
+        this.ticketTypes = ticketTypes;
     }
+
+    /** Lu seulement pour l'etiquette de categorie de « Mes billets » (T2-C 4.4). */
+    private final com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketTypeRepository ticketTypes;
     
     @PostMapping("/hold")
     @Operation(summary = "Create ticket hold (reserve tickets)")
@@ -167,7 +172,8 @@ public class UserTicketController {
                 t.getEventId(),
                 t.getStatus(),
                 t.getIssuedAt(),
-                t.getUsedAt()
+                t.getUsedAt(),
+                categoryOf(t)
             ))
             .toList();
         
@@ -263,9 +269,32 @@ public class UserTicketController {
         String eventId,
         com.yeyamo_mobile.api.ticket_service.domain.model.TicketStatus status,
         java.time.Instant issuedAt,
-        java.time.Instant usedAt
+        java.time.Instant usedAt,
+        /**
+         * La categorie du billet (T2-C 4.4). Ajout de champ OPTIONNEL, en fin de
+         * record : aucun champ existant ne bouge.
+         *
+         * <p>« Mes billets » et l'ecran de controle doivent porter l'etiquette ;
+         * sans ce champ, ils n'avaient que l'identifiant du type de billet, qui
+         * ne dit rien a personne.</p>
+         */
+        String category
     ) {}
     
+    /**
+     * La categorie d'un billet, lue sur son type (T2-C 4.4).
+     *
+     * <p>Un type introuvable -- il faudrait qu'il ait ete supprime apres
+     * l'emission, ce que {@code deleteType} interdit des la premiere vente --
+     * rend {@code STANDARD} plutot qu'une erreur : un billet doit rester
+     * affichable.</p>
+     */
+    private String categoryOf(com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.TicketEntity ticket) {
+        return ticketTypes.findById(ticket.getTicketTypeId())
+                .map(type -> type.category().name())
+                .orElse(com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory.STANDARD.name());
+    }
+
     public record TicketQrResponse(
         UUID ticketId,
         String serialNumber,

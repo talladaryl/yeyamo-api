@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/services/api/client';
 import type { FeeSchedule, TicketTypeInput, TicketTypeView } from './partner-events.types';
+import { resolveTicketCategory } from '@/features/ticketing/ticket-category';
 
 /** `TicketTypeEntity` tel que ticket-service le sérialise. */
 interface BackendTicketType {
@@ -14,6 +15,8 @@ interface BackendTicketType {
   salesStartAt: string | null;
   salesEndAt: string | null;
   status: string;
+  /** T2-C 4.1 : absent d'une réponse d'avant T2-C. */
+  category?: string | null;
 }
 
 interface BackendFeeSchedule {
@@ -40,6 +43,8 @@ function toTicketType(type: BackendTicketType): TicketTypeView {
     salesStartAt: type.salesStartAt,
     salesEndAt: type.salesEndAt,
     active: type.status === 'ACTIVE',
+    // Le serveur fait foi ; à défaut, la même règle de repli que la migration.
+    category: resolveTicketCategory(type.category ?? type.code),
   };
 }
 

@@ -77,11 +77,11 @@ public class PostApplicationService{
     log.info("event=POST_CREATE_IDEMPOTENT_REPLAY postId={} authorId={} correlationId={}",
       existing.getId(),authorId,correlationId);
     return existing;}}
-  validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setGeography(geography(c));
+  validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setReferenceSubtype(c.referenceSubtype());p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.created",p,correlationId,authorId);
   if(keyed)idempotencyRecords.save(PostCreateIdempotencyEntity.of(authorId,normalizedKey,p.getId()));
   return p;}
- @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setGeography(geography(c));
+ @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setReferenceSubtype(c.referenceSubtype());p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.updated",p,correlationId,actorId);return p;}
  /**
   * Publie un brouillon, de facon idempotente (R1).

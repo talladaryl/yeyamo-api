@@ -19,6 +19,14 @@ export interface CreatePostPayload {
    * CULTURE_CONTENT.</p>
    */
   reference_type?: 'PLACE' | 'EVENT' | 'ARTWORK' | 'ARTISAN' | 'CULTURE_CHALLENGE';
+  /**
+   * `OUTING` ou `EVENT` pour une référence `EVENT` (T2-C 2.4).
+   *
+   * <p>Une sortie et un événement partagent le même `reference_type` côté
+   * serveur : c'est ce champ qui les distingue. Absent d'une publication d'avant
+   * T2-C — la carte garde alors « Voir l'événement ».</p>
+   */
+  reference_subtype?: string | null;
   reference_id?: string;
 }
 

@@ -15,7 +15,12 @@ import type { CreationOption } from '@/features/create/types';
 const commonOptions: CreationOption[] = [
   { id: 'publication', title: 'Créer une publication', description: 'Partagez une photo, une vidéo ou un texte', icon: 'phone-portrait', iconLibrary: 'ionicons', color: '#EF4444' },
   { id: 'story', title: 'Créer une story', description: 'Partagez un moment qui disparaît après 24h', icon: 'book', iconLibrary: 'ionicons', color: '#F59E0B' },
-  { id: 'event', title: 'Créer une sortie', description: 'Invitez la communauté à une activité', icon: 'calendar', iconLibrary: 'ionicons', color: '#10B981' },
+  { id: 'event', title: 'Créer une sortie', description: 'Invitez la communauté à une activité, sans billetterie', icon: 'calendar', iconLibrary: 'ionicons', color: '#10B981' },
+  // T2-C 2.1. Deux entrées distinctes, deux parcours : une sortie est une
+  // activité sociale avec un groupe de discussion, un événement a une
+  // billetterie. Celle-ci ne figure que pour un partenaire APPROUVÉ, comme
+  // « Ajouter un établissement » ; le filtre ci-dessous l'écarte sinon.
+  { id: 'partnerEvent', title: 'Créer un événement', description: 'Vendez ou distribuez des billets par catégorie', icon: 'ticket', iconLibrary: 'ionicons', color: '#10B981' },
   { id: 'place', title: 'Suggérer un lieu', description: 'Proposez un lieu à découvrir sur Yeyamo', icon: 'location', iconLibrary: 'ionicons', color: '#3B82F6' },
   // T2-B 1.1. Ne figure que pour un partenaire APPROUVÉ. `commonOptions` les
   // contient toutes les deux ; le filtre ci-dessous n'en garde qu'une.
@@ -73,6 +78,8 @@ export default function CreateChoiceScreen() {
     ...commonOptions.filter((option) => {
       if (option.id === 'publication' || option.id === 'story') return contentPublishingEnabled;
       if (option.id === 'event') return contentPublishingEnabled && eventFeatureEnabled;
+      // T2-C 2.1 : un événement exige la billetterie, donc un partenaire approuvé.
+      if (option.id === 'partnerEvent') return canPublishEstablishment && eventFeatureEnabled;
       /*
        * T2-B 1.1. Deux parcours de lieu, deux produits, et UNE seule entrée
        * visible à la fois — décision de Daryl.
@@ -98,7 +105,7 @@ export default function CreateChoiceScreen() {
   ];
   const close = () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); };
   const open = (id: CreationOption['id']) => {
-    const routes: Partial<Record<CreationOption['id'], string>> = { publication: '/(create)/publication', story: '/(create)/story', event: '/(create)/event', place: '/(create)/suggest-place-step1', establishment: '/(partner)/add-place-step1', culture: '/(create)/culture-contribution', artwork: '/(create)/artwork/basic-information' };
+    const routes: Partial<Record<CreationOption['id'], string>> = { publication: '/(create)/publication', story: '/(create)/story', event: '/(create)/event', partnerEvent: '/(partner-dashboard)/events/create', place: '/(create)/suggest-place-step1', establishment: '/(partner)/add-place-step1', culture: '/(create)/culture-contribution', artwork: '/(create)/artwork/basic-information' };
     const route = routes[id]; if (route) router.push(route as never);
   };
   const retry = () => {

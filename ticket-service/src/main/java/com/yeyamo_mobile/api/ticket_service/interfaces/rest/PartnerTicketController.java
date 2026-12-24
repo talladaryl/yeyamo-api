@@ -3,10 +3,14 @@ import com.yeyamo_mobile.api.ticket_service.application.*;import com.yeyamo_mobi
 @RestController @RequestMapping("/api/v1/partners/{partnerId}/tickets")public class PartnerTicketController{
  private final TicketManagementService service;private final RestClient partners;private final RestClient users;private final PartnerStatusGuard partnerStatus;private final StaffInvitationService staffInvitations;public PartnerTicketController(TicketManagementService s,PartnerStatusGuard partnerStatus,StaffInvitationService staffInvitations,@Value("${yeyamo.services.partner-url:http://partner-service:8087}")String url,@Value("${yeyamo.services.user-url:http://user-service:8086}")String userUrl){service=s;this.partnerStatus=partnerStatus;this.staffInvitations=staffInvitations;partners=RestClient.create(url);users=RestClient.create(userUrl);}
  public record SaleRequest(@NotBlank String eventId,@NotNull Instant salesStartAt,@NotNull Instant salesEndAt,@Min(1)int maxTicketsPerBuyer,@Pattern(regexp="[A-Z]{3}")String currency){}
- public record TypeRequest(@NotBlank String code,@NotBlank String name,String description,@NotNull@DecimalMin("0")BigDecimal price,@Min(1)int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions){}
+ /**
+  * {@code category} ajoute en dernier par T2-C 4.2 : champ OPTIONNEL. Absent, la
+  * categorie est deduite du code, exactement comme la migration V7.
+  */
+ public record TypeRequest(@NotBlank String code,@NotBlank String name,String description,@NotNull@DecimalMin("0")BigDecimal price,@Min(1)int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions,TicketCategory category){}
  public record StaffRequest(@NotBlank String eventId,@NotBlank String userId,@NotNull StaffRole role,@NotNull Instant validFrom,@NotNull Instant validUntil){}
  @PutMapping("/configuration")public TicketSaleConfigurationEntity config(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody SaleRequest r){allowWrite(partnerId,"partner:ticket-manage",auth);return service.configure(new TicketManagementService.SaleConfig(r.eventId(),partnerId,r.salesStartAt(),r.salesEndAt(),r.maxTicketsPerBuyer(),r.currency()));}
- @PostMapping("/configurations/{id}/types")public TicketTypeEntity type(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){allowWrite(partnerId,"partner:ticket-manage",auth);return service.type(id,partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions()));}
+ @PostMapping("/configurations/{id}/types")public TicketTypeEntity type(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){allowWrite(partnerId,"partner:ticket-manage",auth);return service.type(id,partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions(),r.category()));}
  /**
   * Ajoute un type de billet a un evenement, en creant la configuration de vente au
   * premier appel. Le partenaire et la devise viennent d'event-service, jamais du
@@ -15,12 +19,12 @@ import com.yeyamo_mobile.api.ticket_service.application.*;import com.yeyamo_mobi
  @PostMapping("/events/{eventId}/types")public TicketTypeEntity typeForEvent(@PathVariable String partnerId,@PathVariable String eventId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){
   allowWrite(partnerId,"partner:ticket-manage",auth);
   TicketSaleConfigurationEntity configuration=service.configurationFor(eventId,partnerId);
-  return service.type(configuration.getId(),partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions()));
+  return service.type(configuration.getId(),partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions(),r.category()));
  }
  /** Modifie un type. La quantite ne descend jamais sous les billets deja emis. */
  @PutMapping("/types/{typeId}")public TicketTypeEntity updateType(@PathVariable String partnerId,@PathVariable UUID typeId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody TypeRequest r){
   allowWrite(partnerId,"partner:ticket-manage",auth);
-  return service.updateType(typeId,partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions()));
+  return service.updateType(typeId,partnerId,new TicketManagementService.TypeConfig(r.code(),r.name(),r.description(),r.price(),r.quantity(),r.salesStartAt(),r.salesEndAt(),r.accessZone(),r.gateInstructions(),r.category()));
  }
  public record TypeActiveRequest(boolean active){}
  /** Arrete ou reprend les ventes d'un type, sans toucher aux billets emis. */

@@ -212,6 +212,10 @@ public class EventNotificationPolicy {
             case "event.registration.created" -> "EVENT_REGISTRATION_RECEIVED";
             case "event.registration.cancelled" -> "EVENT_REGISTRATION_CANCELLED";
             case "event.invitation.created" -> "EVENT_INVITATION";
+            // T2-C 6.1 : ajout a l'equipe de controle d'un evenement.
+            case "ticket.staff.invited" -> "EVENT_STAFF_INVITED";
+            // T2-C 8.1 : le rappel J-2 d'un billet.
+            case "ticket.reminder.due" -> "TICKET_REMINDER";
             default -> eventType.startsWith("ArtworkOrder") ? "ARTWORK_ORDER_UPDATED" : null;
         };
     }
@@ -237,6 +241,8 @@ public class EventNotificationPolicy {
             case "booking.confirmed", "booking.cancelled", "booking.cancelled_late", "booking.completed" -> required(payload, "userId");
             case "event.registration.created", "event.registration.cancelled" -> required(payload, "organizerUserId");
             case "event.invitation.created" -> requiredAny(payload, "recipientId", "inviteeUserId", "recipientIds");
+            // Le destinataire est le compte ajoute, jamais le partenaire qui ajoute.
+            case "ticket.staff.invited", "ticket.reminder.due" -> required(payload, "userId");
             default -> requiredAny(payload, "buyerUserId", "buyerId", "artisanUserId", "artisanId", "artisanPartnerId");
         };
     }

@@ -8,7 +8,15 @@
  * modération ; `establishment` publie immédiatement le lieu d'un partenaire
  * approuvé, rattaché à ce partenaire.</p>
  */
-export type CreationType = 'publication' | 'story' | 'event' | 'place' | 'establishment' | 'culture' | 'artwork' | 'challenge';
+/**
+ * `event` est une SORTIE, `partnerEvent` un ÉVÉNEMENT (T2-C 2.1).
+ *
+ * <p>L'identifiant `event` garde son nom : il route vers `/(create)/event`,
+ * l'écran de création d'une sortie, et le renommer casserait cette route sans
+ * rien apporter. `partnerEvent` est l'entrée nouvelle, réservée au partenaire
+ * approuvé, qui mène au parcours de billetterie.</p>
+ */
+export type CreationType = 'publication' | 'story' | 'event' | 'partnerEvent' | 'place' | 'establishment' | 'culture' | 'artwork' | 'challenge';
 
 export interface CreationOption {
   id: CreationType;

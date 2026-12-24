@@ -303,6 +303,7 @@ export default function PostDetailScreen() {
           referenceType={post.reference_type}
           referenceId={post.reference_id}
           referenceTitle={post.reference_title}
+          activityKind={post.reference_subtype}
           targetType={post.linkedContent?.type ?? null}
           targetId={post.linkedContent?.id ?? null}
         />

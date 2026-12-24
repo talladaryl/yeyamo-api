@@ -26,7 +26,20 @@ public record EventSummaryResponse(
          * no media field at all, which left Explorer unable to show the preview
          * the profile already shows (RAPPORT_14 §8.3).</p>
          */
-        UUID coverMediaId
+        UUID coverMediaId,
+        /**
+         * Sortie ou evenement (T2-C 2.2 et 2.4).
+         *
+         * <p>Ajoute en dernier, comme {@code coverMediaId} avant lui : aucun
+         * appel positionnel existant ne se decale. Les listes et le fil en ont
+         * besoin pour porter le bon libelle -- « Accéder au groupe » pour une
+         * sortie, « Voir l'événement » pour un evenement -- sans avoir a charger
+         * le detail de chaque activite.</p>
+         */
+        com.yeyamo_mobile.api.event_service.enums.ActivityKind activityKind,
+        /** Terminee ou non, et depuis quand (T2-C 5.1). Ajouts OPTIONNELS. */
+        boolean closed,
+        Instant closedAt
 ) {
     public static EventSummaryResponse from(Event event) {
         return new EventSummaryResponse(
@@ -40,7 +53,10 @@ public record EventSummaryResponse(
                 event.getStatus(),
                 event.getCapacity(),
                 event.getRegisteredCount(),
-                event.getCoverMediaId()
+                event.getCoverMediaId(),
+                event.activityKind(),
+                event.isClosed(),
+                event.closedAt()
         );
     }
 }

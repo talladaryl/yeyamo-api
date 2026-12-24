@@ -57,6 +57,7 @@ public class OutingGroupConsumer {
         if (!"event.published".equals(eventType)) return;
         JsonNode payload = event.path("payload");
         if (!"PUBLIC".equals(text(payload, "visibility"))) return;
+        if (!deservesAGroup(payload, event)) return;
 
         UUID outingId = UUID.fromString(required(payload, "eventId"));
         String ownerId = required(payload, "organizerUserId");
@@ -76,6 +77,37 @@ public class OutingGroupConsumer {
                 Map.of("outingId", outingId.toString(), "groupId", group.id().toString()), group);
         log.info("event=OUTING_GROUP_CREATED outingId={} groupId={} correlationId={}", outingId, group.id(), correlationId);
         backfillParticipants(outingId, group.id(), ownerId, correlationId);
+    }
+
+    /**
+     * Un groupe de discussion n'appartient qu'aux SORTIES (T2-C 2.1, R-c4).
+     *
+     * <p><strong>Le defaut corrige.</strong> Ce consommateur creait un groupe
+     * pour TOUT {@code event.published} dont la visibilite est {@code PUBLIC},
+     * sans jamais regarder le type de l'activite. C'est la cause de C4 :
+     * l'evenement de partenaire du test 2 a recu un groupe de sortie, et le meme
+     * identifiant a donc servi a la fois d'evenement -- avec sa billetterie -- et
+     * de sortie -- avec son groupe. Les donnees de production l'ont confirme :
+     * trois liens de groupe pour trois activites publiques, dont un evenement de
+     * partenaire.</p>
+     *
+     * <p><strong>Ce qui n'est PAS fait.</strong> Aucun groupe existant n'est
+     * supprime. Le groupe deja cree pour cet evenement reste accessible a ses
+     * trois membres ; seule la creation de NOUVEAUX groupes est filtree.</p>
+     *
+     * <p><strong>Compatibilite.</strong> Un message anterieur a T2-C ne porte pas
+     * {@code activityKind}. Dans ce cas le comportement d'avant est conserve --
+     * le groupe est cree -- pour qu'un rejeu de Kafka ne prive aucune sortie
+     * existante de son groupe. Un rejeu pour une activite qui en a deja un est de
+     * toute facon court-circuite par {@code links.findById} juste en dessous.</p>
+     */
+    private boolean deservesAGroup(JsonNode payload, JsonNode event) {
+        String kind = text(payload, "activityKind");
+        if (kind == null || kind.isBlank()) return true;
+        if ("OUTING".equals(kind)) return true;
+        log.info("event=OUTING_GROUP_SKIPPED_NOT_AN_OUTING eventId={} activityKind={} correlationId={}",
+                text(payload, "eventId"), kind, text(event, "correlationId"));
+        return false;
     }
 
     /**

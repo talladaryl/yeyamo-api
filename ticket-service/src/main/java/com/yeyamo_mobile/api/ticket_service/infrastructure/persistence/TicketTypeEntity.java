@@ -21,6 +21,31 @@ public class TicketTypeEntity {
     
     @Column(nullable = false)
     private String name;
+
+    /**
+     * La categorie du billet (T2-C 4.1).
+     *
+     * <p>Nullable en base pour que la migration {@code V7} puisse remplir les
+     * lignes existantes sans valeur par defaut imposee ; tout type cree depuis
+     * T2-C la porte. Une lecture ne doit jamais s'appuyer sur {@code null} :
+     * utiliser {@link #category()}, qui retombe sur la regle de reprise.</p>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", length = 20)
+    private com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory category;
+
+    /** La categorie, jamais nulle : {@code STANDARD} a defaut, comme la migration. */
+    public com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory category() {
+        return category != null
+                ? category
+                : com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory.resolve(code);
+    }
+
+    public com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory getCategory() { return category; }
+
+    public void setCategory(com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory value) {
+        this.category = value;
+    }
     
     @Column(columnDefinition = "TEXT")
     private String description;

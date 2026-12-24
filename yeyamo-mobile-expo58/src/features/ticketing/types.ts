@@ -44,6 +44,13 @@ export interface PublicTicketType {
   price: number;
   remaining: number;
   available: boolean;
+  /**
+   * La catégorie, posée par le serveur (T2-C 4.1).
+   *
+   * <p>Elle gouverne l'étiquette et l'ordre d'affichage. Absente d'une réponse
+   * d'avant T2-C : le mapping retombe alors sur le code, comme la migration.</p>
+   */
+  category?: string | null;
 }
 
 export interface PublicEventTickets {
@@ -108,6 +115,8 @@ export interface TicketOrderResponse {
 export interface TicketSummary {
   ticketId: string; serialNumber: string; eventId: string; status: TicketStatus;
   issuedAt: string; usedAt: string | null;
+  /** La catégorie, posée par le serveur (T2-C 4.4). Absente d'une réponse d'avant T2-C. */
+  category?: string | null;
 }
 export interface TicketQrResponse {
   ticketId: string; serialNumber: string; eventId: string; status: TicketStatus; qrToken: string;
@@ -127,6 +136,13 @@ export interface ScanResponse {
   eventId: string; ticketTypeName: string | null; accessZone: string | null;
   ownerDisplayNameMasked: string | null; usedAt: string | null;
   firstScannerNameMasked: string | null; scanId: string;
+  /**
+   * La catégorie du billet validé (T2-C 4.4).
+   *
+   * <p>Nulle sur un refus : rien n'est validé, donc il n'y a aucune catégorie à
+   * annoncer au portier.</p>
+   */
+  category?: string | null;
 }
 export interface ScanStatistics {
   eventId: string; validScans: number; alreadyUsedAttempts: number; invalidAttempts: number;

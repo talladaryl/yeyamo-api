@@ -25,6 +25,21 @@ export interface Event {
   longitude?: number | null;
   /** `OrganizerType` : un evenement de partenaire s'affiche avec son organisateur. */
   organizer_type?: 'EXPLORER' | 'PARTNER';
+  /**
+   * Sortie ou événement (T2-C 2.3). Nul sur une activité d'avant T2-C : la
+   * décision du bouton retombe alors sur `organizer_type`, par la même règle que
+   * le serveur. Voir `decidePrimaryAction`.
+   */
+  activity_kind?: 'OUTING' | 'EVENT' | null;
+  /**
+   * L'activité est terminée, et depuis quand (T2-C 5.1).
+   *
+   * <p>Calculé par le serveur, jamais par l'application : la règle vit dans
+   * `Event.isClosed()`. Absents d'une réponse d'avant T2-C — la décision retombe
+   * alors sur `end_date`, par la même comparaison.</p>
+   */
+  closed?: boolean | null;
+  closed_at?: string | null;
   partner_id?: string | null;
   /** `ProposedPlaceStatus` : `PENDING` tant que le lieu signale attend. */
   proposed_place_status?: 'PENDING' | 'MATCHED' | 'VALIDATED' | 'REJECTED' | null;

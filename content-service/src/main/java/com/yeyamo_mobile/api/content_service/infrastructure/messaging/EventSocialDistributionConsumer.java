@@ -63,7 +63,11 @@ public class EventSocialDistributionConsumer {
                 payload.path("publishToStory").asBoolean(false),
                 text(payload, "countryCode"),
                 text(payload, "languageCode"),
-                text(event, "correlationId") == null ? sourceEventId.toString() : text(event, "correlationId"));
+                text(event, "correlationId") == null ? sourceEventId.toString() : text(event, "correlationId"),
+                // T2-C 2.4 : `activityKind` est pose par event-service depuis T2-C.
+                // Absent d'un message anterieur : la publication garde alors le
+                // libelle d'avant, et aucun champ existant ne change.
+                text(payload, "activityKind"));
         distribution.distribute(command);
     }
 

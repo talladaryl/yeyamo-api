@@ -43,6 +43,10 @@ import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.TicketSal
 })
 @EnableTransactionManagement
 @EnableScheduling
+// T2-C 9.2 : les parametres du transfert, lus mais inutilises tant que la
+// fonctionnalite est fermee.
+@org.springframework.boot.context.properties.EnableConfigurationProperties(
+        com.yeyamo_mobile.api.ticket_service.application.TicketTransferProperties.class)
 public class TicketServiceApplication {
     
     public static void main(String[] args) {

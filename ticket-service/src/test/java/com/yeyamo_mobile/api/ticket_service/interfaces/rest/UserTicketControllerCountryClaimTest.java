@@ -23,7 +23,10 @@ class UserTicketControllerCountryClaimTest {
     void legacyJwtWithoutCountryRequiresRefreshBeforePaidOrder() {
         UserTicketController controller = new UserTicketController(
                 mock(InventoryService.class), mock(OrderService.class), mock(TicketIssuanceService.class),
-                mock(TicketManagementService.class), mock(PartnerStatusGuard.class));
+                mock(TicketManagementService.class), mock(PartnerStatusGuard.class),
+                // T2-C 4.4 : lu seulement pour l'etiquette de categorie de
+                // « Mes billets » ; ce test ne passe pas par ce chemin.
+                mock(com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.SpringTicketTypeRepository.class));
         Jwt legacyJwt = new Jwt("legacy-token", Instant.now(), Instant.now().plusSeconds(60),
                 Map.of("alg", "none"), Map.of("sub", "user-1"));
 

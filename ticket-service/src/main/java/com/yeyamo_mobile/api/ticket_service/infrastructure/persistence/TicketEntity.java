@@ -35,6 +35,68 @@ public class TicketEntity {
     @Column(name = "issued_at")
     private Instant issuedAt;
     
+    /**
+     * Celui qui a OBTENU le billet, distinct du titulaire courant (T2-C 9.1).
+     *
+     * <p>{@code ownerUserId} designe le TITULAIRE COURANT -- celui que le controle
+     * a l'entree lit -- et ne change pas de sens. Ce champ-ci garde l'acheteur
+     * d'origine, pour qu'un transfert puisse repondre a deux questions
+     * distinctes : qui a paye, qui entre.</p>
+     *
+     * <p>Nullable en base pour que la migration {@code V9} remplisse les lignes
+     * existantes sans valeur imposee ; {@link #purchaserUserId()} retombe sur le
+     * titulaire, ce qui est exact tant qu'aucun transfert n'a eu lieu.</p>
+     */
+    @Column(name = "purchaser_user_id", length = 120)
+    private String purchaserUserId;
+
+    /**
+     * La version du QR, incrementee a chaque changement de titulaire (T2-C 9.1).
+     *
+     * <p>Le mecanisme actuel remplace deja la ligne de
+     * {@code ticket_qr_credentials} a chaque generation, donc l'ancien jeton
+     * n'est plus trouve et le scan le refuse. Cette version rend l'invalidation
+     * AUDITABLE : elle est portee par la revendication {@code ver} du jeton et
+     * comparee a celle du billet, et elle dit combien de fois le billet a change
+     * de main.</p>
+     *
+     * <p>Vaut {@code 1} pour tout billet existant, comme la revendication des
+     * jetons deja emis : aucun QR existant n'est invalide.</p>
+     */
+    @Column(name = "qr_version")
+    private Integer qrVersion;
+
+    public String getPurchaserUserId() { return purchaserUserId; }
+    public void setPurchaserUserId(String value) { this.purchaserUserId = value; }
+
+    /** L'acheteur, jamais nul : le titulaire a defaut, exact avant tout transfert. */
+    public String purchaserUserId() {
+        return purchaserUserId != null ? purchaserUserId : ownerUserId;
+    }
+
+    public Integer getQrVersion() { return qrVersion; }
+    public void setQrVersion(Integer value) { this.qrVersion = value; }
+
+    /** La version du QR, jamais nulle : {@code 1} a defaut. */
+    public int qrVersion() {
+        return qrVersion != null ? qrVersion : 1;
+    }
+
+    /**
+     * Quand le rappel J-2 a ete envoye pour ce billet (T2-C 8.2).
+     *
+     * <p>Sert de marquage ET de verrou : la tache ne pose la valeur que par un
+     * {@code UPDATE ... WHERE reminder_sent_at IS NULL}, qui ne modifie une ligne
+     * que pour la premiere instance qui l'execute. Deux instances, ou un
+     * redemarrage au milieu du traitement, n'envoient donc jamais deux fois le
+     * meme rappel.</p>
+     */
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
+    public Instant getReminderSentAt() { return reminderSentAt; }
+    public void setReminderSentAt(Instant value) { this.reminderSentAt = value; }
+
     @Column(name = "used_at")
     private Instant usedAt;
     

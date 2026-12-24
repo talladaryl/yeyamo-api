@@ -36,6 +36,9 @@ public interface EventRepository extends JpaRepository<Event, UUID>,org.springfr
 
     List<Event> findByStatusAndStartAtAfterOrderByStartAtAsc(EventStatus status, Instant after);
 
+    /** Tous les evenements d'un statut, pour le rattrapage de publication (T2-C 7.3). */
+    List<Event> findByStatus(EventStatus status);
+
     /**
      * Les sorties a venir creees par cette personne, hors annulees.
      *

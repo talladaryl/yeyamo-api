@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.yeyamo_mobile.api.event_service.enums.ActivityKind;
 import com.yeyamo_mobile.api.event_service.enums.EventStatus;
 import com.yeyamo_mobile.api.event_service.enums.OrganizerType;
 import com.yeyamo_mobile.api.event_service.enums.ProposedPlaceStatus;
@@ -48,7 +49,27 @@ public record EventResponse(
         ProposedPlaceStatus proposedPlaceStatus,
         List<UUID> mediaIds,
         /** Reference du lieu choisi dans la recherche d'adresse, pour une remodification. */
-        String locationPlaceId
+        String locationPlaceId,
+        /**
+         * Sortie ou evenement (T2-C 2.2). Ajout de champ OPTIONNEL, en fin de
+         * record : aucun champ existant ne bouge.
+         *
+         * <p>C'est ce que l'application lit pour decider son bouton principal :
+         * « Participer » pour une sortie, « Obtenir un billet » ou « Reserver »
+         * pour un evenement. Jamais nul -- {@code Event.activityKind()} retombe
+         * sur la regle de classement pour une activite d'avant T2-C.</p>
+         */
+        ActivityKind activityKind,
+        /**
+         * L'activite est-elle terminee (T2-C 5.1) ? Ajouts de champs OPTIONNELS.
+         *
+         * <p>Calcules par {@code Event.isClosed()} / {@code Event.closedAt()}, la
+         * seule ecriture de la regle. {@code closedAt} est la date de FIN, pas
+         * celle ou le serveur l'a constate -- il ne la constate jamais, il la
+         * calcule a chaque lecture.</p>
+         */
+        boolean closed,
+        Instant closedAt
 ) {
     /** Sans la galerie : les reponses qui n'en ont pas besoin ne la lisent pas. */
     public static EventResponse from(Event event) {
@@ -93,7 +114,10 @@ public record EventResponse(
                 event.getGeography() == null ? null : event.getGeography().getCountryCode(),
                 event.getProposedPlaceStatus(),
                 mediaIds == null ? List.of() : mediaIds,
-                event.getLocationPlaceId()
+                event.getLocationPlaceId(),
+                event.activityKind(),
+                event.isClosed(),
+                event.closedAt()
         );
     }
 }

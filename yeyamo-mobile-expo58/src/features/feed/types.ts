@@ -34,6 +34,14 @@ export interface FeedPost {
    * L3 prévoit explicitement.</p>
    */
   reference_title?: string | null;
+  /**
+   * `OUTING` ou `EVENT` pour une référence `EVENT` (T2-C 2.4).
+   *
+   * <p>Une sortie et un événement partagent le même `reference_type` : c'est ce
+   * champ qui les distingue, et qui fait porter à la carte « Accéder au groupe »
+   * plutôt que « Voir l'événement ». Absent d'une publication d'avant T2-C.</p>
+   */
+  reference_subtype?: string | null;
   created_at: string;
   /** Non nul quand l'auteur a corrige sa legende : la carte affiche « Modifié ». */
   edited_at?: string | null;

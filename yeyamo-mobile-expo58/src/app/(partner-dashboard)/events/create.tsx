@@ -580,6 +580,7 @@ export default function CreatePartnerEventScreen() {
       <TicketTypeSheet
         visible={sheetOpen}
         takenCodes={(ticketTypes.data ?? []).map((type) => type.code)}
+        takenCategories={(ticketTypes.data ?? []).map((type) => type.category)}
         fees={schedule}
         isSubmitting={addTicketType.isPending}
         errorMessage={addTicketType.isError ? getUserMessage(addTicketType.error) : null}

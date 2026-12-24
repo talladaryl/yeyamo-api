@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.yeyamo_mobile.api.ticket_service.application.EventDetailsClient;
+import com.yeyamo_mobile.api.ticket_service.application.InventoryService;
 import com.yeyamo_mobile.api.ticket_service.application.OrderService;
 import com.yeyamo_mobile.api.ticket_service.application.TicketManagementService;
 import com.yeyamo_mobile.api.ticket_service.staff.StaffInvitationService;
@@ -19,6 +20,9 @@ import com.yeyamo_mobile.api.ticket_service.staff.StaffInvitationService;
  */
 @RestControllerAdvice
 public class TicketBusinessExceptionHandler {
+
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(TicketBusinessExceptionHandler.class);
 
     /**
      * CP 4.1. Un type de billet payant, refuse a la creation.
@@ -110,6 +114,98 @@ public class TicketBusinessExceptionHandler {
     ResponseEntity<Problem> unavailable(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new Problem("DEPENDENCY_UNAVAILABLE",
                 exception.getMessage(), Map.of(), Instant.now()));
+    }
+
+    /**
+     * Deux fois la meme categorie sur un evenement : 409 (T2-C 4.2).
+     *
+     * <p>Un index UNIQUE la refuse deja en base ; ce gestionnaire existe pour que
+     * l'application recoive un code et le nom de la categorie, au lieu d'une
+     * violation de contrainte rendue 500.</p>
+     */
+    @ExceptionHandler(TicketManagementService.DuplicateTicketCategoryException.class)
+    ResponseEntity<Problem> duplicateCategory(TicketManagementService.DuplicateTicketCategoryException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new Problem("TICKET_CATEGORY_ALREADY_USED",
+                "Cette catégorie est déjà définie pour cet événement.",
+                Map.of("category", exception.getCategory().name()), Instant.now()));
+    }
+
+    /**
+     * Plus de place : 409 {@code TICKETS_SOLD_OUT} (T2-C 3, etape 5).
+     *
+     * <p>{@code InsufficientInventoryException} n'etait mappe par personne : une
+     * categorie epuisee rendait 500, indiscernable d'une panne. Le decompte,
+     * lui, etait deja sur : {@code findByIdForUpdate} pose un verrou pessimiste
+     * sur le type de billet avant {@code canReserve} puis {@code reserve}, dans
+     * une seule transaction -- deux demandes concurrentes pour la derniere place
+     * ne peuvent pas reussir toutes les deux. Ce qui manquait etait le REFUS
+     * lisible.</p>
+     */
+    @ExceptionHandler(InventoryService.InsufficientInventoryException.class)
+    ResponseEntity<Problem> soldOut(InventoryService.InsufficientInventoryException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new Problem("TICKETS_SOLD_OUT",
+                "Il ne reste plus assez de places dans cette catégorie.", Map.of(), Instant.now()));
+    }
+
+    /** Le maximum par personne, avec sa valeur pour que l'écran puisse la dire. */
+    @ExceptionHandler(InventoryService.MaxTicketsPerBuyerException.class)
+    ResponseEntity<Problem> maxPerBuyer(InventoryService.MaxTicketsPerBuyerException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new Problem("TICKET_MAX_PER_BUYER",
+                "Vous avez atteint le nombre maximum de billets pour cet événement.",
+                Map.of("maximum", exception.getMaximum(), "alreadyHeld", exception.getAlreadyHeld()),
+                Instant.now()));
+    }
+
+    /** L'activité est terminée : 409 {@code EVENT_CLOSED}, jamais un billet. */
+    @ExceptionHandler(InventoryService.EventClosedException.class)
+    ResponseEntity<Problem> eventClosed(InventoryService.EventClosedException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new Problem("EVENT_CLOSED",
+                "Cet événement est terminé.",
+                Map.of("closedAt", String.valueOf(exception.getClosedAt())), Instant.now()));
+    }
+
+    /**
+     * Un refus de DROIT, rendu 403 et non 500 (T2-C 1.1).
+     *
+     * <p><strong>Le defaut corrige.</strong> Quinze emplacements de ce service
+     * levent {@code SecurityException} -- « Partner mismatch », « Ticket does not
+     * belong to user », « Hold does not belong to user », « Staff member is not
+     * assigned to this event », « Partner permission denied » dans
+     * {@code PartnerTicketController.allow}. AUCUN n'etait mappe : chacun
+     * ressortait en 500, ce qui rend un refus legitime indiscernable d'une panne
+     * et empeche le mobile de l'afficher correctement. C'est la seconde cause
+     * des 500 de C3, et elle touchait TOUTES les routes du controleur
+     * partenaire, pas seulement la liste des types.</p>
+     *
+     * <p>Le message n'est jamais celui de l'exception : il ne doit dire ni quel
+     * partenaire, ni quel compte, ni quel evenement. Le detail technique reste
+     * dans les journaux du serveur.</p>
+     */
+    @ExceptionHandler(SecurityException.class)
+    ResponseEntity<Problem> forbidden(SecurityException exception) {
+        log.warn("event=TICKET_ACCESS_DENIED reason={}", exception.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new Problem("TICKET_ACCESS_DENIED",
+                "Vous n'avez pas l'autorisation d'accéder à cette billetterie.", Map.of(), Instant.now()));
+    }
+
+    /**
+     * Une ressource de billetterie absente, rendue 404 et non 500 (T2-C 1.1).
+     *
+     * <p>Les {@code .orElseThrow()} sans argument de {@code TicketManagementService}
+     * levent {@code NoSuchElementException} : une configuration, un type ou une
+     * affectation introuvable sortait en 500. Le cas « evenement sans
+     * billetterie » ne passe plus par ici -- il rend desormais une liste vide --
+     * mais un identifiant inconnu reste une ressource absente.</p>
+     *
+     * <p>L'avertissement est volontaire : si un {@code NoSuchElementException}
+     * venait d'un defaut de programmation plutot que d'un identifiant inconnu,
+     * ce journal le montre au lieu de le masquer derriere un 404 silencieux.</p>
+     */
+    @ExceptionHandler(java.util.NoSuchElementException.class)
+    ResponseEntity<Problem> notFound(java.util.NoSuchElementException exception) {
+        log.warn("event=TICKET_RESOURCE_NOT_FOUND type={}", exception.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new Problem("TICKET_RESOURCE_NOT_FOUND",
+                "Cette ressource de billetterie est introuvable.", Map.of(), Instant.now()));
     }
 
     public record Problem(String code, String detail, Map<String, Object> details, Instant timestamp) {}

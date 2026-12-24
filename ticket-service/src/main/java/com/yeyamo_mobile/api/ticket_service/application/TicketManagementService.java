@@ -1,5 +1,6 @@
 package com.yeyamo_mobile.api.ticket_service.application;
-import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.*;import org.springframework.stereotype.*;import org.springframework.transaction.annotation.*;import java.math.*;import java.time.*;import java.util.*;
+import com.yeyamo_mobile.api.ticket_service.domain.model.*;
+import com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory;import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.*;import org.springframework.stereotype.*;import org.springframework.transaction.annotation.*;import java.math.*;import java.time.*;import java.util.*;
 @Service public class TicketManagementService{
  private final SpringTicketSaleConfigurationRepository configs;private final SpringTicketTypeRepository types;private final SpringEventStaffAssignmentRepository staff;
  private final EventDetailsClient eventDetails;private final SpringTicketRepository tickets;
@@ -39,14 +40,80 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mob
    @org.springframework.beans.factory.annotation.Value("${yeyamo.payments.enabled:false}") boolean paymentsEnabled){
   configs=c;types=t;staff=s;this.eventDetails=eventDetails;this.tickets=tickets;this.paymentsEnabled=paymentsEnabled;}
  public record SaleConfig(String eventId,String partnerId,Instant salesStartAt,Instant salesEndAt,int maxTicketsPerBuyer,String currency){}
- public record TypeConfig(String code,String name,String description,BigDecimal price,int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions){}
+ /**
+  * {@code category} ajoute en dernier par T2-C 4.2 : ajout OPTIONNEL, aucun
+  * appel positionnel existant ne se decale. Nul, il est deduit du code par
+  * {@code TicketCategory.resolve}, exactement comme la migration V7.
+  */
+ public record TypeConfig(String code,String name,String description,BigDecimal price,int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions,TicketCategory category){
+  public TypeConfig(String code,String name,String description,BigDecimal price,int quantity,Instant salesStartAt,Instant salesEndAt,String accessZone,String gateInstructions){
+   this(code,name,description,price,quantity,salesStartAt,salesEndAt,accessZone,gateInstructions,null);
+  }
+  /** La categorie demandee, ou celle que le code designe. Jamais nulle. */
+  public TicketCategory resolvedCategory(){return category!=null?category:TicketCategory.resolve(code);}
+ }
  @Transactional public TicketSaleConfigurationEntity configure(SaleConfig r){if(!r.salesStartAt().isBefore(r.salesEndAt())||r.maxTicketsPerBuyer()<1)throw new IllegalArgumentException("Invalid sales configuration");TicketSaleConfigurationEntity c=configs.findByEventId(r.eventId()).orElseGet(TicketSaleConfigurationEntity::new);if(c.getId()!=null&&!c.getPartnerId().equals(r.partnerId()))throw new SecurityException("Partner mismatch");c.setEventId(r.eventId());c.setPartnerId(r.partnerId());c.setSalesStartAt(r.salesStartAt());c.setSalesEndAt(r.salesEndAt());c.setMaxTicketsPerBuyer(r.maxTicketsPerBuyer());c.setCurrency(resolveCurrency(r.eventId(),r.currency()));c.setStatus("ACTIVE");return configs.save(c);}
- @Transactional public TicketTypeEntity type(UUID configId,String partner,TypeConfig r){TicketSaleConfigurationEntity c=configs.findById(configId).orElseThrow();if(!c.getPartnerId().equals(partner))throw new SecurityException("Partner mismatch");if(r.quantity()<1)throw new IllegalArgumentException("Invalid ticket type");validatePrice(r.price());TicketTypeEntity t=new TicketTypeEntity();t.setSaleConfigurationId(configId);t.setCode(r.code().toUpperCase(Locale.ROOT));t.setName(r.name());t.setDescription(r.description());t.setPrice(r.price());t.setQuantityTotal(r.quantity());t.setQuantityReserved(0);t.setQuantitySold(0);Instant[] period=resolvedPeriod(c.getEventId(),r.salesStartAt(),r.salesEndAt());t.setSalesStartAt(period[0]);t.setSalesEndAt(period[1]);t.setAccessZone(r.accessZone());t.setGateInstructions(r.gateInstructions());t.setStatus("ACTIVE");requireCapacityFits(c,null,r.quantity());return types.save(t);}
+ @Transactional public TicketTypeEntity type(UUID configId,String partner,TypeConfig r){TicketSaleConfigurationEntity c=configs.findById(configId).orElseThrow();if(!c.getPartnerId().equals(partner))throw new SecurityException("Partner mismatch");if(r.quantity()<1)throw new IllegalArgumentException("Invalid ticket type");validatePrice(r.price());TicketTypeEntity t=new TicketTypeEntity();t.setSaleConfigurationId(configId);t.setCode(r.code().toUpperCase(Locale.ROOT));t.setName(r.name());t.setDescription(r.description());t.setPrice(r.price());t.setQuantityTotal(r.quantity());t.setQuantityReserved(0);t.setQuantitySold(0);Instant[] period=resolvedPeriod(c.getEventId(),r.salesStartAt(),r.salesEndAt());t.setSalesStartAt(period[0]);t.setSalesEndAt(period[1]);t.setAccessZone(r.accessZone());t.setGateInstructions(r.gateInstructions());t.setStatus("ACTIVE");
+  t.setCategory(r.resolvedCategory());
+  requireUniqueCategory(configId,r.resolvedCategory(),null);
+  requireCapacityFits(c,null,r.quantity());return types.save(t);}
+
+ /**
+  * Une categorie au plus une fois par evenement (T2-C 4.2).
+  *
+  * <p>Un index UNIQUE la garantit en base ({@code V7}) ; ce refus-ci existe pour
+  * que l'application recoive un code et un message au lieu d'une violation de
+  * contrainte rendue 500. Les deux sont necessaires : la contrainte tient meme
+  * si deux requetes arrivent en meme temps, le refus explique.</p>
+  *
+  * @param ignoredTypeId le type en cours de modification, exclu de la recherche
+  */
+ private void requireUniqueCategory(UUID configId,TicketCategory category,UUID ignoredTypeId){
+  boolean taken=types.findBySaleConfigurationId(configId).stream()
+   .filter(existing->ignoredTypeId==null||!ignoredTypeId.equals(existing.getId()))
+   .anyMatch(existing->existing.category()==category);
+  if(taken)throw new DuplicateTicketCategoryException(category);
+ }
+
+ /** Deux fois la meme categorie sur un evenement : refuse, 409. */
+ public static class DuplicateTicketCategoryException extends RuntimeException{
+  private final TicketCategory category;
+  public DuplicateTicketCategoryException(TicketCategory category){
+   super("Category already used for this event");this.category=category;
+  }
+  public TicketCategory getCategory(){return category;}
+ }
  @Transactional public EventStaffAssignmentEntity assign(String event,String partner,String user,StaffRole role,Instant from,Instant until){if(!from.isBefore(until))throw new IllegalArgumentException("Invalid validity period");EventStaffAssignmentEntity a=staff.findByEventIdAndUserId(event,user).orElseGet(EventStaffAssignmentEntity::new);if(a.getId()!=null&&!a.getPartnerId().equals(partner))throw new SecurityException("Partner mismatch");a.setEventId(event);a.setPartnerId(partner);a.setUserId(user);a.setRole(role);a.setStatus("ACTIVE");a.setValidFrom(from);a.setValidUntil(until);return staff.save(a);}
  @Transactional public void revokeStaff(UUID id,String partner){EventStaffAssignmentEntity a=staff.findById(id).orElseThrow();if(!a.getPartnerId().equals(partner))throw new SecurityException("Partner mismatch");a.setStatus("REVOKED");staff.save(a);}
  @Transactional public EventStaffAssignmentEntity changeStaffRole(UUID id,String event,String partner,StaffRole role){EventStaffAssignmentEntity a=staff.findById(id).orElseThrow();if(!a.getPartnerId().equals(partner)||!a.getEventId().equals(event))throw new SecurityException("Partner or event mismatch");a.setRole(role);return staff.save(a);}
  @Transactional(readOnly=true)public List<TicketTypeEntity>types(UUID config){return types.findBySaleConfigurationId(config);}@Transactional(readOnly=true)public List<EventStaffAssignmentEntity>staff(String event){return staff.findByEventIdOrderByCreatedAtDesc(event);}
- @Transactional(readOnly=true)public List<TicketTypeEntity>typesForPartnerEvent(String event,String partner){TicketSaleConfigurationEntity c=configs.findByEventId(event).orElseThrow();if(!c.getPartnerId().equals(partner))throw new SecurityException("Partner mismatch");return types.findBySaleConfigurationId(c.getId());}
+ /**
+  * Les types de billets d'un evenement, vus par son partenaire (T2-C 1.1).
+  *
+  * <p><strong>Les deux causes de C3, sur cette meme ligne.</strong> Elle faisait
+  * {@code configs.findByEventId(event).orElseThrow()} : un evenement qui n'a pas
+  * encore de configuration de vente -- l'etat NORMAL juste apres sa creation, et
+  * l'etat de tout evenement sans billetterie -- levait un
+  * {@code NoSuchElementException} qu'aucun gestionnaire ne rattrapait, donc 500.
+  * C'est exactement la sequence mesuree : evenement cree a 13:33:39, trois 500
+  * entre 13:33 et 13:35, configuration apparue ensuite. Un evenement sans
+  * billetterie n'a rien a vendre : la reponse est une liste vide.</p>
+  *
+  * <p>La seconde cause est le {@code SecurityException} de discordance de
+  * partenaire, lui aussi non mappe : il devient 403, par le gestionnaire ajoute
+  * dans {@code TicketBusinessExceptionHandler}, qui couvre du meme coup les
+  * quinze autres emplacements du service.</p>
+  *
+  * <p>Le refus reste lu AVANT la liste : un partenaire qui n'est pas celui de
+  * l'evenement obtient 403, jamais une liste vide qui lui laisserait croire que
+  * l'evenement n'a pas de billets.</p>
+  */
+ @Transactional(readOnly=true)public List<TicketTypeEntity>typesForPartnerEvent(String event,String partner){
+  TicketSaleConfigurationEntity c=configs.findByEventId(event).orElse(null);
+  if(c==null)return List.of();
+  if(!c.getPartnerId().equals(partner))throw new SecurityException("Partner mismatch");
+  return types.findBySaleConfigurationId(c.getId());
+ }
  @Transactional(readOnly=true)public List<EventStaffAssignmentEntity>staffForPartnerEvent(String event,String partner){return staff.findByEventIdOrderByCreatedAtDesc(event).stream().filter(a->a.getPartnerId().equals(partner)).toList();}
  @Transactional(readOnly=true)public TicketSaleConfigurationEntity configurationForEvent(String event){return configs.findByEventId(event).orElseThrow();}
 
@@ -189,8 +256,13 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mob
   long issued=tickets==null?0:tickets.countIssuedForType(typeId);
   if(r.quantity()<issued)throw new TicketQuantityBelowSoldException(issued);
   requireCapacityFits(c,typeId,r.quantity());
+  // T2-C 4.2 : une categorie au plus une fois par evenement, a la modification
+  // comme a la creation. Le type en cours est exclu de la recherche, sinon il se
+  // refuserait lui-meme.
+  requireUniqueCategory(c.getId(),r.resolvedCategory(),typeId);
   Instant[] period=resolvedPeriod(c.getEventId(),r.salesStartAt(),r.salesEndAt());
   t.setName(r.name());t.setDescription(r.description());t.setPrice(r.price());
+  t.setCategory(r.resolvedCategory());
   t.setQuantityTotal(r.quantity());t.setSalesStartAt(period[0]);t.setSalesEndAt(period[1]);
   t.setAccessZone(r.accessZone());t.setGateInstructions(r.gateInstructions());
   return types.save(t);

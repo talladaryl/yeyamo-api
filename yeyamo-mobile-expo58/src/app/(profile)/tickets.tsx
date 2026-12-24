@@ -10,15 +10,32 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import type { TicketStatus } from '@/features/ticketing/types';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ViewStates';
 
-const TABS = ['À venir', 'Utilisés', 'Passés'] as const;
-const SERVER_FILTER: Record<(typeof TABS)[number], TicketStatus | undefined> = { 'À venir': 'VALID', Utilisés: 'USED', Passés: undefined };
-const PAST: TicketStatus[] = ['EXPIRED', 'CANCELLED', 'REFUNDED', 'REVOKED'];
+/**
+ * Deux onglets, « Actifs » et « Passés » (T2-C 3, étape 7).
+ *
+ * <p>Il y en avait trois : « À venir », « Utilisés », « Passés ». « Utilisés »
+ * méritait sa place quand un billet scanné était un état à part entière ; pour
+ * la personne qui vient d'obtenir un billet, la question est plus simple — ce
+ * billet sert-il encore, ou non. Un billet utilisé rejoint donc « Passés »,
+ * avec les expirés et les annulés.</p>
+ */
+const TABS = ['Actifs', 'Passés'] as const;
+
+/**
+ * Ce que le serveur filtre, et ce que l'écran filtre ensuite.
+ *
+ * <p>« Actifs » demande `VALID` au serveur, donc une seule requête. « Passés »
+ * ne peut pas être demandé en un filtre — il réunit quatre statuts plus les
+ * billets utilisés — donc l'onglet charge tout et écarte les valides.</p>
+ */
+const SERVER_FILTER: Record<(typeof TABS)[number], TicketStatus | undefined> = { Actifs: 'VALID', Passés: undefined };
+const PAST: TicketStatus[] = ['USED', 'EXPIRED', 'CANCELLED', 'REFUNDED', 'REVOKED'];
 
 export default function MyTicketsScreen() {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
-  const [tab, setTab] = useState<(typeof TABS)[number]>('À venir');
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Actifs');
   const query = useMyTickets({ status: SERVER_FILTER[tab] });
   const tickets = tab === 'Passés' ? (query.data ?? []).filter((ticket) => PAST.includes(ticket.status)) : query.data ?? [];
-  return <SafeScreen><View className="flex-row items-center px-4 pb-2 pt-2"><TouchableOpacity onPress={() => router.back()} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity><Text className="text-xl font-extrabold" style={{ color: colors.text }}>Mes billets</Text></View>{query.isLoading ? <LoadingState label="Chargement de vos billets…" /> : query.isError ? <ErrorState title="Impossible de charger les billets" message="Vérifiez votre connexion puis réessayez." retry={() => void query.refetch()} /> : <FlatList data={tickets} keyExtractor={(item) => item.ticketId} renderItem={({ item }) => <TicketCard ticket={item} onPress={() => router.push(`/(profile)/ticket/${item.ticketId}` as Href)} />} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30, flexGrow: 1 }} refreshing={query.isRefetching} onRefresh={() => void query.refetch()} ListHeaderComponent={<FilterChips values={TABS} selected={tab} onSelect={(value) => setTab(value as (typeof TABS)[number])} />} ListEmptyComponent={<EmptyState title="Aucun billet dans cette catégorie" message="Vos billets émis apparaîtront ici." icon={<Icon name="ticket-outline" size={38} color={colors.textMuted} />} />} />}</SafeScreen>;
+  return <SafeScreen><View className="flex-row items-center px-4 pb-2 pt-2"><TouchableOpacity onPress={() => router.back()} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity><Text className="text-xl font-extrabold" style={{ color: colors.text }}>Mes billets</Text></View>{query.isLoading ? <LoadingState label="Chargement de vos billets…" /> : query.isError ? <ErrorState title="Impossible de charger les billets" message="Vérifiez votre connexion puis réessayez." retry={() => void query.refetch()} /> : <FlatList data={tickets} keyExtractor={(item) => item.ticketId} renderItem={({ item }) => <TicketCard ticket={item} onPress={() => router.push(`/(profile)/ticket/${item.ticketId}` as Href)} />} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30, flexGrow: 1 }} refreshing={query.isRefetching} onRefresh={() => void query.refetch()} ListHeaderComponent={<FilterChips values={TABS} selected={tab} onSelect={(value) => setTab(value as (typeof TABS)[number])} />} ListEmptyComponent={<EmptyState title={tab === 'Actifs' ? 'Aucun billet actif' : 'Aucun billet passé'} message={tab === 'Actifs' ? 'Vos billets apparaîtront ici dès que vous en obtiendrez un.' : 'Vos billets utilisés ou expirés apparaîtront ici.'} icon={<Icon name="ticket-outline" size={38} color={colors.textMuted} />} />} />}</SafeScreen>;
 }

@@ -32,7 +32,10 @@ public class ApiExceptionHandler {
             case "MESSAGING_BLOCKED" -> HttpStatus.FORBIDDEN;
             // C6c G4. Trois epingles deja posees : c'est l'etat courant qui refuse.
             case "PIN_LIMIT_REACHED" -> HttpStatus.CONFLICT;
-            case "PARTNER_SERVICE_UNAVAILABLE", "PARTNER_RESOLUTION_FAILED", "BLOCKS_UNAVAILABLE", "HIDE_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
+            // T2-C 1.2. Un echec d'infrastructure sur le groupe d'une sortie n'est ni
+            // un refus de droit ni une absence : 503, jamais 500 ni 403.
+            case "PARTNER_SERVICE_UNAVAILABLE", "PARTNER_RESOLUTION_FAILED", "BLOCKS_UNAVAILABLE", "HIDE_UNAVAILABLE",
+                    "GROUP_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;
         };
         return response(status, e.getCode(), e.getMessage());

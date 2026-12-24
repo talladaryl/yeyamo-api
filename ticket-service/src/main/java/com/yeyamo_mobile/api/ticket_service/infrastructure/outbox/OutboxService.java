@@ -149,6 +149,86 @@ public class OutboxService {
         publishEvent("Ticket", ticketId, "TicketCancelled", payload);
     }
     
+    /**
+     * Un membre vient d'etre ajoute a l'equipe de controle d'un evenement (T2-C 6.1).
+     *
+     * <p><strong>Le defaut corrige.</strong> {@code StaffInvitationService.invite}
+     * enregistrait l'affectation, journalisait {@code STAFF_INVITED}, et
+     * n'emettait RIEN : aucun appel a cette classe, aucun evenement Kafka. Le
+     * defaut etait donc en amont de notification-service -- il n'y avait pas
+     * d'evenement a traiter, donc pas de modele manquant. Et quand bien meme :
+     * notification-service ne consommait pas {@code ticket.events}, ce que T2-C
+     * corrige aussi.</p>
+     *
+     * <p>{@code email} voyage dans la charge utile parce qu'il le faut : si le
+     * compte n'a encore aucune ligne de preferences, notification-service n'a
+     * aucune adresse ou envoyer, et {@code NotificationPreference.defaults} la
+     * prend justement de la. C'est ce que font deja {@code place.suggestion.*} et
+     * {@code partner.*}. Elle ne figure dans AUCUN journal : ce service ne
+     * journalise que l'identifiant d'affectation, et {@code EmailChannelSender}
+     * masque l'adresse.</p>
+     */
+    @Transactional
+    public void publishStaffInvited(String assignmentId, String eventId, String userId, String email,
+            String role, String eventTitle, Instant eventStartAt, Instant validFrom, Instant validUntil) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("assignmentId", assignmentId);
+        payload.put("eventId", eventId);
+        payload.put("userId", userId);
+        if (email != null && !email.isBlank()) payload.put("email", email);
+        payload.put("role", role);
+        payload.put("eventTitle", eventTitle == null ? "" : eventTitle);
+        payload.put("eventStartAt", eventStartAt);
+        // La date ECRITE, a l'heure de Douala : un modele de notification ne sait
+        // pas mettre en forme un instant, et « 2026-12-29T22:30:00Z » dans un
+        // e-mail ne dit rien a personne. Africa/Douala est a UTC+1 toute l'annee.
+        payload.put("eventDate", frenchDate(eventStartAt));
+        payload.put("validFrom", validFrom);
+        payload.put("validUntil", validUntil);
+        publishEvent("EventStaffAssignment", assignmentId, "ticket.staff.invited", payload);
+    }
+
+    /**
+     * Le rappel J-2 d'un billet (T2-C 8.1).
+     *
+     * <p>La date et l'heure sont mises en forme ICI, a l'heure de Douala : un
+     * modele de notification ne sait pas ecrire un instant. Le titulaire est
+     * designe par son identifiant seul -- notification-service resout son adresse
+     * depuis ses preferences, et aucune adresse ne transite par ce service.</p>
+     */
+    @Transactional
+    public void publishTicketReminder(String ticketId, String eventId, String ownerUserId,
+            String category, String eventTitle, Instant startAt, String locationName) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ticketId", ticketId);
+        payload.put("eventId", eventId);
+        payload.put("userId", ownerUserId);
+        payload.put("category", category);
+        payload.put("eventTitle", eventTitle == null ? "" : eventTitle);
+        payload.put("eventDate", frenchDate(startAt));
+        payload.put("eventTime", frenchTime(startAt));
+        payload.put("locationName", locationName == null ? "" : locationName);
+        publishEvent("Ticket", ticketId, "ticket.reminder.due", payload);
+    }
+
+    private static final java.time.format.DateTimeFormatter FRENCH_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("HH'h'mm", java.util.Locale.FRENCH);
+
+    /** « 23h30 », a l'heure de Douala. */
+    private static String frenchTime(Instant instant) {
+        if (instant == null) return "";
+        return FRENCH_TIME.format(instant.atZone(java.time.ZoneId.of("Africa/Douala")));
+    }
+
+    private static final java.time.format.DateTimeFormatter FRENCH_DATE =
+            java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy 'à' HH'h'mm", java.util.Locale.FRENCH);
+
+    /** « 29 decembre 2026 a 23h30 », a l'heure de Douala. */
+    private static String frenchDate(Instant instant) {
+        if (instant == null) return "";
+        return FRENCH_DATE.format(instant.atZone(java.time.ZoneId.of("Africa/Douala")));
+    }
+
     private void publishEvent(String aggregateType, String aggregateId, String eventType, Map<String, Object> payload) {
         try {
             UUID eventId = UUID.randomUUID();

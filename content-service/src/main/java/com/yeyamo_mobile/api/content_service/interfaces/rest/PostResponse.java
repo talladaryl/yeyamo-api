@@ -17,7 +17,14 @@ public record PostResponse(UUID id,String authorId,String caption,PostStatus sta
   * seul, jamais une carte vide.</p>
   */
  String referenceTitle,
- long version){
+ long version,
+ /**
+  * T2-C 2.4 : {@code OUTING} ou {@code EVENT} pour une reference {@code EVENT}.
+  *
+  * <p>Ajout de champ OPTIONNEL, en fin de record. Nul pour une publication
+  * d'avant T2-C : la carte garde alors le libelle d'avant.</p>
+  */
+ String referenceSubtype){
  public static PostResponse from(Post p){return new PostResponse(p.getId(),p.getAuthorId(),p.getCaption(),p.getStatus(),p.getVisibility(),p.getCatalogAssetId(),p.getReferenceType(),p.getReferenceId(),p.getMediaIds(),p.getHashtags(),
-  p.getGeography()==null?null:p.getGeography().getCountryCode(),p.getGeography()==null?null:p.getGeography().getAdminLevel1Id(),p.getGeography()==null?null:p.getGeography().getAdminLevel2Id(),p.getGeography()==null?null:p.getGeography().getCityId(),p.getGeography()==null?null:p.getGeography().getLocalityId(),p.getGeography()==null?null:p.getGeography().getLatitude(),p.getGeography()==null?null:p.getGeography().getLongitude(),p.getGeography()==null?null:p.getGeography().getLanguageCode(),p.getTargetType(),p.getTargetId(),p.getCreatedAt(),p.getUpdatedAt(),p.getPublishedAt(),p.getArchivedAt(),p.getEditedAt(),p.pinned(),p.isCommentsEnabled(),p.getReferenceTitle(),p.getVersion());}
+  p.getGeography()==null?null:p.getGeography().getCountryCode(),p.getGeography()==null?null:p.getGeography().getAdminLevel1Id(),p.getGeography()==null?null:p.getGeography().getAdminLevel2Id(),p.getGeography()==null?null:p.getGeography().getCityId(),p.getGeography()==null?null:p.getGeography().getLocalityId(),p.getGeography()==null?null:p.getGeography().getLatitude(),p.getGeography()==null?null:p.getGeography().getLongitude(),p.getGeography()==null?null:p.getGeography().getLanguageCode(),p.getTargetType(),p.getTargetId(),p.getCreatedAt(),p.getUpdatedAt(),p.getPublishedAt(),p.getArchivedAt(),p.getEditedAt(),p.pinned(),p.isCommentsEnabled(),p.getReferenceTitle(),p.getVersion(),p.getReferenceSubtype());}
 }

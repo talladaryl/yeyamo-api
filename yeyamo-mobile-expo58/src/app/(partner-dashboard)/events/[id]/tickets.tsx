@@ -193,6 +193,7 @@ export default function EventTicketTypesScreen() {
         visible={sheetOpen}
         initial={editing}
         takenCodes={(types.data ?? []).map((type) => type.code)}
+        takenCategories={(types.data ?? []).map((type) => type.category)}
         fees={schedule}
         isSubmitting={submitting}
         errorMessage={failure}

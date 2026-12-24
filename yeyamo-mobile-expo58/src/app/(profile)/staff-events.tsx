@@ -6,6 +6,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useMyStaffEvents } from '@/features/partner-events/useEventStaff';
 import { formatDoualaDateTime, formatDoualaTime } from '@/features/partner-shared/douala-time';
+import { staffWindowOpensAt, staffWindowState } from '@/features/partner-events/staff-window';
 import { getUserMessage } from '@/services/api/errors';
 import type { StaffEvent } from '@/features/partner-events/partner-events.types';
 
@@ -91,6 +92,7 @@ export default function StaffEventsScreen() {
 function StaffEventRow({ event }: { event: StaffEvent }) {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
+  const windowState = staffWindowState(event);
   return (
     <View
       className="mb-3 p-4"
@@ -112,16 +114,47 @@ function StaffEventRow({ event }: { event: StaffEvent }) {
           </Text>
         </View>
       ) : null}
-      <TouchableOpacity
-        onPress={() => router.push(
-          `/(partner-dashboard)/event/${event.eventId}/ticket-scans?title=${encodeURIComponent(event.title)}`)}
-        accessibilityRole="button"
-        className="mt-3 flex-row items-center justify-center gap-2"
-        style={{ minHeight: 48, borderRadius: 12, backgroundColor: colors.primary }}
-      >
-        <Icon library="feather" name="maximize" size={17} color="#FFFFFF" />
-        <Text className="text-sm font-bold text-white">Scanner</Text>
-      </TouchableOpacity>
+      {/*
+        T2-C 6.3. La destination a change : `(staff)/scan/{id}` au lieu de
+        `(partner-dashboard)/event/{id}/ticket-scans`.
+
+        C'est la cause exacte de C6. Cette LISTE etait deja accessible a un
+        explorateur -- elle vit dans `(profile)`, sans garde -- mais son bouton
+        menait dans le groupe partenaire, dont le layout rend
+        `<PartnerStatusScreen />` des que `canUsePartnerFeatures` est faux. Un
+        membre d'equipe explorateur arrivait donc sur la demande de dossier
+        partenaire. Le garde est juste ; l'ecran etait dans le mauvais groupe.
+      */}
+      {windowState === 'open' || windowState === 'unknown' ? (
+        <TouchableOpacity
+          onPress={() => router.push(
+            `/(staff)/scan/${event.eventId}?title=${encodeURIComponent(event.title)}`)}
+          accessibilityRole="button"
+          className="mt-3 flex-row items-center justify-center gap-2"
+          style={{ minHeight: 48, borderRadius: 12, backgroundColor: colors.primary }}
+        >
+          <Icon library="feather" name="maximize" size={17} color="#FFFFFF" />
+          <Text className="text-sm font-bold text-white">Scanner</Text>
+        </TouchableOpacity>
+      ) : (
+        /*
+          T2-C 6.3 : hors periode, on dit QUAND plutot que d'ouvrir une camera qui
+          se ferait refuser. Le serveur reste seul juge -- il compare
+          `validFrom`/`validUntil` a chaque scan -- mais la personne n'a pas a
+          l'apprendre en echouant devant une file d'attente.
+        */
+        <View
+          className="mt-3 flex-row items-center px-4 py-3"
+          style={{ minHeight: 48, borderRadius: 12, backgroundColor: colors.elevated }}
+        >
+          <Icon library="feather" name="clock" size={15} color={colors.textMuted} />
+          <Text className="ml-2 flex-1 text-xs" style={{ color: colors.textSecondary }}>
+            {windowState === 'before'
+              ? `Le contrôle sera possible à partir du ${formatDoualaDateTime(staffWindowOpensAt(event))}`
+              : 'Le contrôle de cet événement est terminé'}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }

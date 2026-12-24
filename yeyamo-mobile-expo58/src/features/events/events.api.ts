@@ -3,6 +3,7 @@ import { createIdempotencyKey, mediaContentUrl, type SpringPage } from '@/servic
 import type { EntityId } from '@/types/api.types';
 import type { Event } from './types';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
+import type { ActivityKind } from './activity-action';
 
 interface BackendEvent {
   id: string;
@@ -31,6 +32,11 @@ interface BackendEvent {
     storyId?: string | null;
   } | null;
   organizerType?: 'EXPLORER' | 'PARTNER';
+  /** Sortie ou événement, posé par le serveur (T2-C 2.3). Absent d'une réponse d'avant T2-C. */
+  activityKind?: ActivityKind | null;
+  /** T2-C 5.1 : calculés par le serveur. Absents d'une réponse d'avant T2-C. */
+  closed?: boolean | null;
+  closedAt?: string | null;
   partnerId?: string | null;
   proposedPlaceStatus?: 'PENDING' | 'MATCHED' | 'VALIDATED' | 'REJECTED' | null;
   mediaIds?: string[];
@@ -90,6 +96,9 @@ function mapEvent(event: BackendEvent): Event {
     latitude: event.locationLatitude ?? null,
     longitude: event.locationLongitude ?? null,
     organizer_type: event.organizerType,
+    activity_kind: event.activityKind ?? null,
+    closed: event.closed ?? null,
+    closed_at: event.closedAt ?? null,
     organizer_auth_user_id: event.ownerUserId ?? null,
     partner_id: event.partnerId ?? null,
     proposed_place_status: event.proposedPlaceStatus ?? null,

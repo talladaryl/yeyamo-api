@@ -72,9 +72,33 @@ public class EventParticipantsClient {
         }
     }
 
-    public record Participants(String eventId, String organizerUserId, List<String> participantUserIds) {
+    /**
+     * {@code activityKind} ajoute par T2-C : {@code OUTING} ou {@code EVENT}.
+     *
+     * <p>En V1 un EVENEMENT n'a pas de groupe de discussion. messaging-service ne
+     * duplique pas la regle de classement -- elle vit dans event-service, qui la
+     * pose a la creation -- il la LIT ici.</p>
+     */
+    public record Participants(String eventId, String organizerUserId, List<String> participantUserIds,
+            String activityKind) {
+
+        /**
+         * Forme sans le type, conservee pour les appelants d'avant T2-C.
+         *
+         * <p>Un roster sans type vaut « type inconnu », jamais « evenement » : le
+         * refus n'est prononce que sur une reponse qui DIT evenement.</p>
+         */
+        public Participants(String eventId, String organizerUserId, List<String> participantUserIds) {
+            this(eventId, organizerUserId, participantUserIds, null);
+        }
+
         public List<String> participantUserIds() {
             return participantUserIds == null ? List.of() : participantUserIds;
+        }
+
+        /** Vrai seulement quand event-service a dit EVENEMENT, jamais par defaut. */
+        public boolean isTicketedEvent() {
+            return "EVENT".equals(activityKind);
         }
         public boolean isRegistered(String userId) {
             return userId != null && participantUserIds().contains(userId);

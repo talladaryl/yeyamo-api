@@ -114,7 +114,8 @@ public class Event {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
-    private EventStatus status = EventStatus.PENDING;
+    // T2-C 1.3 : statut canonique d'attente de moderation. `PENDING` n'est plus ecrit.
+    private EventStatus status = EventStatus.PENDING_REVIEW;
 
     /**
      * Facultative pour un evenement de partenaire : les quantites des types de
@@ -126,6 +127,73 @@ public class Event {
     @Enumerated(EnumType.STRING)
     @Column(name = "organizer_type", nullable = false, length = 20)
     private OrganizerType organizerType = OrganizerType.EXPLORER;
+
+    /**
+     * Sortie ou evenement (T2-C 2.3).
+     *
+     * <p>La frontiere entre les deux modeles, persistee. Nullable en base pour
+     * que la migration {@code V17} puisse remplir les lignes existantes sans
+     * verrou ni valeur par defaut imposee ; toute activite creee depuis T2-C la
+     * porte. Une lecture ne doit jamais s'appuyer sur {@code null} : utiliser
+     * {@link #activityKind()}, qui retombe sur la regle de classement.</p>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "activity_kind", length = 20)
+    private com.yeyamo_mobile.api.event_service.enums.ActivityKind activityKind;
+
+    /**
+     * Le type de l'activite, jamais nul.
+     *
+     * <p>Rend la valeur persistee si elle existe, sinon la deduit de
+     * {@code organizerType} par la MEME regle que la migration. Une activite
+     * d'avant T2-C, ou une activite qu'un test construit sans passer par la
+     * creation, est donc classee de facon identique.</p>
+     */
+    public com.yeyamo_mobile.api.event_service.enums.ActivityKind activityKind() {
+        return activityKind != null ? activityKind
+                : com.yeyamo_mobile.api.event_service.enums.ActivityKind.of(organizerType);
+    }
+
+    /**
+     * L'activite est-elle TERMINEE ? La regle, ecrite une seule fois (T2-C 5.1).
+     *
+     * <p><strong>Le defaut corrige.</strong> {@code finished = endAt.isBefore(now)}
+     * n'existait que dans {@code matchesScope} et {@code summarize}, c'est-a-dire
+     * UNIQUEMENT dans la liste « Mes evenements » du partenaire. Le detail public
+     * et la garde d'inscription lisaient {@code status}, qui reste
+     * {@code PUBLISHED} apres la date de fin -- {@code COMPLETED} n'etant jamais
+     * pose automatiquement. L'activite du 10 decembre acceptait donc toujours une
+     * participation : c'est C1.</p>
+     *
+     * <p><strong>Pourquoi la comparaison ne depend d'aucun fuseau.</strong>
+     * {@code endAt} est un {@link Instant}, donc un point du temps absolu :
+     * « est-il passe ? » se tranche sans fuseau. Africa/Douala n'intervient que
+     * pour ECRIRE la date -- « termine depuis le 11 decembre » -- et cet
+     * affichage appartient a l'application, qui connait deja ce fuseau.</p>
+     *
+     * <p>Une activite sans date de fin n'est jamais terminee : la colonne
+     * {@code end_at} est {@code NOT NULL} depuis {@code V1}, donc ce cas
+     * n'existe pas en base ; le filet est la pour une entite construite en
+     * memoire.</p>
+     */
+    public boolean isClosed() {
+        return isClosedAt(Instant.now());
+    }
+
+    /** La meme regle, a un instant donne : c'est ce que les tests appellent. */
+    public boolean isClosedAt(Instant now) {
+        return endAt != null && endAt.isBefore(now);
+    }
+
+    /**
+     * L'instant ou l'activite s'est terminee, ou {@code null} si elle ne l'est pas.
+     *
+     * <p>Rendu tel quel aux clients : c'est la date de fin, pas celle ou le
+     * serveur l'a constate -- il ne le constate jamais, il le calcule.</p>
+     */
+    public Instant closedAt() {
+        return isClosed() ? endAt : null;
+    }
 
     /**
      * Renseigne seulement quand le partenaire a signale un lieu lui-meme. Nul pour un

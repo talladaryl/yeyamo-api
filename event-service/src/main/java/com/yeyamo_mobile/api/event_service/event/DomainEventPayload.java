@@ -23,6 +23,13 @@ public record DomainEventPayload(
         String languageCode,
         String locationName,
         Double latitude,
-        Double longitude
+        Double longitude,
+        /**
+         * Sortie ou evenement (T2-C 2.3). Ajout de champ OPTIONNEL : un
+         * consommateur qui l'ignore se comporte comme avant, et un ancien
+         * message qui ne le porte pas est traite par le repli documente dans
+         * {@code OutingGroupConsumer}.
+         */
+        com.yeyamo_mobile.api.event_service.enums.ActivityKind activityKind
 ) {
 }

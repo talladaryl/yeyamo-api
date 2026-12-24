@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -70,10 +71,14 @@ class InventoryServiceTest {
             .thenReturn(2L);
         when(ticketRepository.countOwnedTicketsForEvent("user-1", "event-a")).thenReturn(2L);
 
+        // T2-C 3 : le refus est desormais TYPE et porte le maximum, pour que
+        // l'ecran puisse le nommer. Un IllegalArgumentException rendait 400 sans
+        // code exploitable.
         assertThatThrownBy(() -> service.createHold(new InventoryService.CreateHoldRequest(
             "user-1", "event-a", typeId, 1, "request-1"
-        ))).isInstanceOf(IllegalArgumentException.class)
+        ))).isInstanceOf(InventoryService.MaxTicketsPerBuyerException.class)
             .hasMessageContaining("Maximum");
+        assertThat(new InventoryService.MaxTicketsPerBuyerException(4, 4).getMaximum()).isEqualTo(4);
     }
 
     private TicketTypeEntity activeType(UUID id, UUID configurationId) {

@@ -50,19 +50,25 @@ public class PublicTicketTypeController {
             throw new PartnerStatusException("OFFER_UNAVAILABLE", "Cette offre n'est plus disponible",
                 HttpStatus.NOT_FOUND, Map.of("status", "HIDDEN"));
         }
+        // T2-C 4.4 : triees du niveau d'entree au plus eleve, pour que la feuille de
+        // selection n'ait pas a le refaire et que l'ordre soit le meme partout.
         return new AvailableTicketTypesResponse(eventId, configuration.getCurrency(),
-            service.availableTypes(eventId).stream().map(PublicTicketTypeController::response).toList());
+            service.availableTypes(eventId).stream()
+                .sorted(java.util.Comparator.comparingInt(type -> type.category().ordinal()))
+                .map(PublicTicketTypeController::response).toList());
     }
 
     private static TicketTypeResponse response(TicketTypeEntity type) {
         return new TicketTypeResponse(type.getId(), type.getCode(), type.getName(), type.getDescription(),
             type.getPrice(), type.getQuantityTotal(), type.getQuantitySold(), type.getAvailableQuantity(),
             type.getStatus(), type.getSalesStartAt(), type.getSalesEndAt(), type.getAccessZone(),
-            type.getGateInstructions());
+            type.getGateInstructions(), type.category().name());
     }
 
     public record AvailableTicketTypesResponse(String eventId, String currency, List<TicketTypeResponse> tickets) {}
+    /** {@code category} ajoute en dernier par T2-C 4.1 : ajout de champ OPTIONNEL. */
     public record TicketTypeResponse(UUID id, String code, String name, String description,
         BigDecimal price, int quantityTotal, int quantitySold, int quantityAvailable, String status,
-        Instant salesStartAt, Instant salesEndAt, String accessZone, String gateInstructions) {}
+        Instant salesStartAt, Instant salesEndAt, String accessZone, String gateInstructions,
+        String category) {}
 }

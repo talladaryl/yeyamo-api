@@ -70,11 +70,16 @@ public class InventoryService {
         Instant now = Instant.now();
         validateSaleWindow(request, ticketType, configuration, now);
 
+        requireOpenEvent(request.eventId());
+
         long buyerQuantity = holdRepository.sumReservedByUserAndEvent(
             request.userId(), request.eventId(), now
         ) + ticketRepository.countOwnedTicketsForEvent(request.userId(), request.eventId());
         if (buyerQuantity + request.quantity() > configuration.getMaxTicketsPerBuyer()) {
-            throw new IllegalArgumentException("Maximum tickets per buyer exceeded");
+            // T2-C 3 : un refus TYPE, rendu 409 avec le maximum documente. Avant,
+            // c'etait un IllegalArgumentException -- 400 sans code exploitable, et
+            // l'application ne pouvait ni le nommer ni dire la limite.
+            throw new MaxTicketsPerBuyerException(configuration.getMaxTicketsPerBuyer(), (int) buyerQuantity);
         }
         
         // 3. Validate availability
@@ -107,6 +112,40 @@ public class InventoryService {
         
         return hold;
     }
+
+    /**
+     * Une activite TERMINEE ne delivre plus de billet (T2-C 3, etape 5).
+     *
+     * <p><strong>Le defaut corrige.</strong> Rien, dans toute la chaine de
+     * reservation, ne regardait la date de fin de l'evenement. La fenetre de
+     * vente de {@link #validateSaleWindow} est une autre regle : elle porte sur
+     * le type de billet et peut tres bien rester ouverte apres l'evenement --
+     * c'est le cas en production, ou la fenetre a ete deduite de la date de
+     * debut. Un billet restait donc obtenable pour un evenement passe.</p>
+     *
+     * <p><strong>Volontairement ferme en cas de panne.</strong> Si event-service
+     * ne repond pas, on ne peut PAS affirmer que l'evenement est encore ouvert :
+     * {@code EventDetailsClient.require} leve alors
+     * {@code DependencyUnavailableException}, rendue 503. Emettre un billet pour
+     * un evenement peut-etre termine serait pire que de faire attendre.</p>
+     *
+     * <p>Le client est injecte par mutateur et {@code required = false} : absent,
+     * la verification est inactive, comme pour les autres dependances optionnelles
+     * de ce service. Elle n'est jamais CONTOURNEE -- un client present qui ne
+     * repond pas refuse.</p>
+     */
+    private void requireOpenEvent(String eventId) {
+        if (eventDetails == null) return;
+        Instant endsAt = eventDetails.require(eventId).endAt();
+        if (endsAt != null && endsAt.isBefore(Instant.now())) {
+            throw new EventClosedException(endsAt);
+        }
+    }
+
+    private EventDetailsClient eventDetails;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEventDetails(EventDetailsClient value) { this.eventDetails = value; }
 
     private void validateSaleWindow(
             CreateHoldRequest request,
@@ -259,5 +298,32 @@ public class InventoryService {
         public InsufficientInventoryException(String message) {
             super(message);
         }
+    }
+
+    /** Le maximum de billets par personne, atteint. Rendu 409 avec sa valeur. */
+    public static class MaxTicketsPerBuyerException extends RuntimeException {
+        private final int maximum;
+        private final int alreadyHeld;
+
+        public MaxTicketsPerBuyerException(int maximum, int alreadyHeld) {
+            super("Maximum tickets per buyer exceeded");
+            this.maximum = maximum;
+            this.alreadyHeld = alreadyHeld;
+        }
+
+        public int getMaximum() { return maximum; }
+        public int getAlreadyHeld() { return alreadyHeld; }
+    }
+
+    /** L'activite est terminee : plus aucun billet n'est delivre. Rendu 409. */
+    public static class EventClosedException extends RuntimeException {
+        private final Instant closedAt;
+
+        public EventClosedException(Instant closedAt) {
+            super("Event is closed");
+            this.closedAt = closedAt;
+        }
+
+        public Instant getClosedAt() { return closedAt; }
     }
 }

@@ -35,6 +35,29 @@ public interface SpringTicketRepository extends JpaRepository<TicketEntity, UUID
     long countFreeTicketsHeld(@Param("userId") String userId, @Param("eventId") String eventId);
     
     List<TicketEntity> findByOwnerUserIdOrderByCreatedAtDesc(String ownerUserId);
+
+    /**
+     * Les billets valides qui n'ont pas encore recu leur rappel (T2-C 8.1).
+     *
+     * <p>Seul {@code VALID} est retenu : un billet annule, rembourse, revoque,
+     * expire ou deja utilise n'a plus de rappel a recevoir. C'est aussi ce qui
+     * garantit qu'une annulation entre l'obtention et J-2 eteint le rappel sans
+     * aucun traitement particulier.</p>
+     */
+    @Query("select t from TicketEntity t where t.status = :status and t.reminderSentAt is null")
+    List<TicketEntity> findPendingReminders(@Param("status")
+            com.yeyamo_mobile.api.ticket_service.domain.model.TicketStatus status);
+
+    /**
+     * Pose le marquage, et dit si c'est cette instance qui l'a pose (T2-C 8.2).
+     *
+     * <p>Rend {@code 1} pour la premiere instance, {@code 0} pour toutes les
+     * suivantes : c'est le verrou, sans table de verrous ni coordination externe.
+     * L'envoi n'a lieu que si cette methode rend {@code 1}.</p>
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update TicketEntity t set t.reminderSentAt = :sentAt where t.id = :id and t.reminderSentAt is null")
+    int markReminderSent(@Param("id") UUID id, @Param("sentAt") java.time.Instant sentAt);
     /**
      * Les billets emis et non annules d'un evenement, payants ou gratuits.
      *

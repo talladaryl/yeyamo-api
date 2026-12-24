@@ -197,7 +197,11 @@ public class EventSocialDistributionTargetService {
                 null,
                 command.languageCode(),
                 null,
-                null);
+                null,
+                // T2-C 2.4 : c'est ce qui permet a la carte du fil de porter
+                // « Acceder au groupe » pour une sortie et « Voir l'evenement »
+                // pour un evenement. Les deux partagent le meme referenceType.
+                command.activityKind());
     }
 
     private GeographicFields geography(EventPublishedSocialCommand command) {

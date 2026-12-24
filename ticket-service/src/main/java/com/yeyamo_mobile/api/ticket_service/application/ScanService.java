@@ -279,7 +279,9 @@ public class ScanService {
             maskUserId(ticket.getOwnerUserId()),
             ticket.getUsedAt(),
             null,
-            scan.getId()
+            scan.getId(),
+            ticketType != null ? ticketType.category().name()
+                : com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory.STANDARD.name()
         );
     }
     
@@ -304,6 +306,7 @@ public class ScanService {
             ticket != null ? maskUserId(ticket.getOwnerUserId()) : null,
             ticket != null ? ticket.getUsedAt() : null,
             firstScannerName,
+            null,
             null
         );
     }
@@ -384,7 +387,19 @@ public class ScanService {
         String ownerDisplayNameMasked,
         Instant usedAt,
         String firstScannerNameMasked,
-        UUID scanId
+        UUID scanId,
+        /**
+         * La categorie du billet (T2-C 4.4). Ajout de champ OPTIONNEL, en fin de
+         * record.
+         *
+         * <p>L'ecran de controle doit dire « Entree validee » AVEC la categorie :
+         * le portier a besoin de savoir si la personne entre en Standard ou en
+         * VVIP. Il n'avait que {@code ticketTypeName}, un texte libre.</p>
+         *
+         * <p>Nulle sur un refus : rien n'est valide, donc il n'y a aucune
+         * categorie a annoncer.</p>
+         */
+        String category
     ) {
         public boolean isSuccess() {
             return result == ScanResult.VALID;

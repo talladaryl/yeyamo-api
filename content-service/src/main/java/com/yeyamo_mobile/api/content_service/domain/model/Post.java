@@ -16,6 +16,8 @@ public class Post{
   * reecrit pas ce que la publication annoncait.</p>
   */
  private String referenceTitle;
+ /** T2-C 2.4 : `OUTING` ou `EVENT` pour une reference EVENT ; nul ailleurs. */
+ private String referenceSubtype;
  /** Les commentaires sont ouverts, sauf si l'auteur les a fermes (C6c X3). */
  private boolean commentsEnabled=true;
  public static Post draft(String authorId,String caption,PostVisibility visibility,UUID catalogAssetId,Collection<UUID> mediaIds,Collection<String> hashtags){
@@ -111,6 +113,8 @@ public class Post{
  public long getVersion(){return version;}public void setVersion(long v){version=v;}
  public Instant getPinnedAt(){return pinnedAt;}public void setPinnedAt(Instant v){pinnedAt=v;}
  public String getReferenceTitle(){return referenceTitle;}
+ public String getReferenceSubtype(){return referenceSubtype;}
+ public void setReferenceSubtype(String value){this.referenceSubtype=value;}
  /** Tronque a la longueur de la colonne : un titre trop long ne doit pas faire echouer l'ecriture. */
  public void setReferenceTitle(String v){String t=trim(v);referenceTitle=t==null||t.length()<=200?t:t.substring(0,200);}
  public boolean isCommentsEnabled(){return commentsEnabled;}public void setCommentsEnabled(boolean v){commentsEnabled=v;}

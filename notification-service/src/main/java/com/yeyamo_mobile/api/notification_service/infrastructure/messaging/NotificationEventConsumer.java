@@ -37,7 +37,11 @@ public class NotificationEventConsumer {
             "${yeyamo.kafka.topics.artisan-events:artisan.events}",
             "${yeyamo.kafka.topics.place-events:place.events}",
             "${yeyamo.kafka.topics.booking-events:booking.events}",
-            "${yeyamo.kafka.topics.event-events:event.events}" },
+            "${yeyamo.kafka.topics.event-events:event.events}",
+            // T2-C 6.1. `ticket.events` manquait : meme si ticket-service avait
+            // emis -- il n'emettait rien -- personne ne l'aurait entendu. C'est la
+            // seconde moitie de la cause de C5.
+            "${yeyamo.kafka.topics.ticket-events:ticket.events}" },
             groupId = "${spring.kafka.consumer.group-id:notification-service}")
     @Transactional
     public void consume(String raw) throws Exception {

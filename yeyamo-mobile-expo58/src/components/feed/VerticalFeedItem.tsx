@@ -180,7 +180,7 @@ function VerticalFeedItemComponent({
   const hasLinkedChip = Boolean(linkedRoute && linkedId && linkedLabel);
   const showReferenceCard = !isOuting && !hasLinkedChip;
   const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isOuting
-    || (showReferenceCard && postReferenceCard({ referenceType: post.reference_type, referenceId: post.reference_id })));
+    || (showReferenceCard && postReferenceCard({ referenceType: post.reference_type, referenceId: post.reference_id, activityKind: post.reference_subtype })));
   // Compte supprime ou indisponible (X5) : il n'y a plus de profil a ouvrir ni
   // personne a suivre. L'avatar passe en silhouette grise et le nom cesse
   // d'etre un lien, plutot que de mener a un ecran « profil introuvable ».
@@ -249,6 +249,7 @@ function VerticalFeedItemComponent({
             referenceType={post.reference_type}
             referenceId={post.reference_id}
             referenceTitle={post.reference_title}
+            activityKind={post.reference_subtype}
             targetType={post.linkedContent?.type ?? null}
             targetId={post.linkedContent?.id ?? null}
           />

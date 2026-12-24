@@ -32,6 +32,15 @@ export interface PostReferenceInput {
   referenceTitle?: string | null;
   targetType?: string | null;
   targetId?: string | null;
+  /**
+   * Sortie ou événement, pour une référence `EVENT` (T2-C 2.4).
+   *
+   * <p>Les deux vivent dans la même table côté serveur et portaient donc le même
+   * libellé d'action, « Voir l'événement », y compris pour une sortie — dont la
+   * vraie destination est son groupe de discussion. Absent, le libellé d'avant
+   * est conservé.</p>
+   */
+  activityKind?: string | null;
 }
 
 export interface PostReferenceCardModel {
@@ -115,6 +124,11 @@ export function postReferenceCard(input: PostReferenceInput): PostReferenceCardM
     : (typeof input.targetId === 'string' && input.targetId.trim() ? input.targetId.trim() : null);
 
   const route = id ? resolveResourceRoute({ type: refined.route, id }) : { href: null };
+  // T2-C 2.4 : une SORTIE mène à son groupe, un événement à sa billetterie.
+  // L'écran de l'activité est le même, c'est le libellé de l'action qui change.
+  const action = kind === 'EVENT' && normalize(input.activityKind) === 'OUTING'
+    ? 'Accéder au groupe'
+    : refined.action;
   const title = typeof input.referenceTitle === 'string' && input.referenceTitle.trim()
     ? input.referenceTitle.trim()
     : null;
@@ -122,7 +136,7 @@ export function postReferenceCard(input: PostReferenceInput): PostReferenceCardM
   return {
     kind,
     icon: refined.icon,
-    action: refined.action,
+    action,
     typeLabel: refined.typeLabel,
     title,
     href: route.href,

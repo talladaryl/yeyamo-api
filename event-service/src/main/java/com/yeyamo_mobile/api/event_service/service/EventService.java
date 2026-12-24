@@ -272,6 +272,11 @@ public class EventService {
         // Feed/Story distribution pipeline rather than relying on a mobile
         // optimistic card.
         event.setOrganizerType(partnerEvent ? OrganizerType.PARTNER : OrganizerType.EXPLORER);
+        // T2-C 2.3 : la frontiere sortie/evenement est posee ICI, une fois, et
+        // persistee -- plus aucune lecture n'a a la rededuire.
+        event.setActivityKind(partnerEvent
+                ? com.yeyamo_mobile.api.event_service.enums.ActivityKind.EVENT
+                : com.yeyamo_mobile.api.event_service.enums.ActivityKind.OUTING);
         event.setPartnerId(resolvedPartnerId);
         // Un evenement de partenaire nait en brouillon, meme public : il ne se publie
         // que par sa propre route, qui verifie billetterie et images.
@@ -280,8 +285,9 @@ public class EventService {
             applySocialDistributionIntent(event, new SocialDistributionRequest(true, true));
             markSocialDistributionProcessing(event);
         }
+        // T2-C 1.3 : PENDING_REVIEW est le seul statut d'attente ecrit desormais.
         event.setStatus(partnerEvent ? EventStatus.DRAFT
-                : immediatePublicOuting ? EventStatus.PUBLISHED : EventStatus.PENDING);
+                : immediatePublicOuting ? EventStatus.PUBLISHED : EventStatus.PENDING_REVIEW);
         ProposedPlaceRequest proposal = partnerEvent ? request.getProposedPlace() : null;
         event.setRegisteredCount(0);
         event.setVirtual(request.isVirtual());
@@ -390,6 +396,7 @@ public class EventService {
     public EventResponse register(UUID eventId, String userId) {
         Event event = findEventForUpdateOrThrow(eventId);
         requireSellablePartner(eventId);
+        requireOuting(event);
         ensureRegisterable(event);
         if (!event.isAllowUninvitedParticipants() && (invitations == null || !invitations.existsByEventIdAndUserId(eventId, userId))) {
             throw new ApiException("EVENT_INVITATION_REQUIRED", "Une invitation est requise pour cet evenement", HttpStatus.FORBIDDEN);
@@ -418,6 +425,7 @@ public class EventService {
 
     public EventResponse unregister(UUID eventId, String userId) {
         Event event = findEventForUpdateOrThrow(eventId);
+        requireOuting(event);
 
         EventRegistration registration = registrationRepository.findByEventIdAndUserId(eventId, userId)
                 .orElseThrow(() -> new ApiException(
@@ -545,7 +553,10 @@ public class EventService {
     }
 
     private boolean matchesScope(Event event, String scope, Instant now) {
-        boolean finished = event.getEndAt() != null && event.getEndAt().isBefore(now);
+        // T2-C 5.1 : la MEME regle que partout ailleurs. Elle etait ecrite ici et
+        // dans `summarize`, et nulle part d'autre -- c'est ce qui a laisse le
+        // detail public et la garde d'inscription ignorer la date de fin.
+        boolean finished = event.isClosedAt(now);
         return switch (scope) {
             case "draft" -> event.getStatus() == EventStatus.DRAFT;
             case "past" -> event.getStatus() == EventStatus.CANCELLED
@@ -555,7 +566,7 @@ public class EventService {
     }
 
     private PartnerEventSummaryResponse summarize(Event event, Instant now) {
-        boolean finished = event.getEndAt() != null && event.getEndAt().isBefore(now);
+        boolean finished = event.isClosedAt(now);
         EventStatus presented = event.getStatus() == EventStatus.PUBLISHED && finished
                 ? EventStatus.COMPLETED : event.getStatus();
         // Une lecture ne doit pas echouer si la billetterie est muette.
@@ -748,6 +759,7 @@ public class EventService {
         }
         validateStatusTransition(event.getStatus(), EventStatus.PUBLISHED, true);
         event.setStatus(EventStatus.PUBLISHED);
+        requestSocialDistributionOnce(event);
         Event saved = eventRepository.save(event);
         eventPublisher.publishPublished(saved, correlationId, actorId);
         return respond(saved);
@@ -891,9 +903,38 @@ public class EventService {
         }
     }
 
+    /**
+     * L'inscription n'existe que pour une SORTIE (T2-C, decision de Daryl).
+     *
+     * <p>Un evenement fonctionne avec des billets : « Participer » et
+     * « Se desinscrire » n'ont aucun sens pour lui, et les laisser ouverts
+     * laisserait un contournement -- une requete directe suffisait a s'inscrire a
+     * un evenement sans jamais prendre de billet. C'est le SERVEUR qui refuse,
+     * pas seulement l'ecran.</p>
+     *
+     * <p>Les inscriptions deja enregistrees ne sont pas supprimees : elles restent
+     * en base, comptees par {@code registered_count}, et ne donnent droit a aucun
+     * billet. Seules de NOUVELLES inscriptions sont refusees.</p>
+     */
+    private void requireOuting(Event event) {
+        if (event.activityKind() == com.yeyamo_mobile.api.event_service.enums.ActivityKind.EVENT) {
+            throw new ApiException("USE_TICKETS",
+                    "Cet evenement fonctionne avec des billets. Utilisez Obtenir un billet.",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
     private void ensureRegisterable(Event event) {
         if (event.getStatus() != EventStatus.PUBLISHED) {
             throw new ApiException("EVENT_NOT_PUBLISHED", "Seuls les evenements publies acceptent des inscriptions", HttpStatus.CONFLICT);
+        }
+        // T2-C 5.2 : une activite TERMINEE refuse toute nouvelle participation.
+        // Lu avant « deja commencee » pour que la raison rendue soit la bonne :
+        // une sortie finie n'est pas seulement commencee, elle est finie, et le
+        // message de l'application en depend.
+        if (event.isClosed()) {
+            throw new ApiException("EVENT_CLOSED", "Cette activite est terminee", HttpStatus.CONFLICT,
+                    java.util.Map.of("closedAt", String.valueOf(event.closedAt())));
         }
         if (!event.getStartAt().isAfter(Instant.now())) {
             throw new ApiException("EVENT_ALREADY_STARTED", "Impossible de s'inscrire a un evenement deja commence", HttpStatus.CONFLICT);
@@ -921,13 +962,45 @@ public class EventService {
     }
 
     private void updateSocialDistributionIntent(Event event, SocialDistributionRequest distribution) {
-        if (event.getStatus() != EventStatus.PENDING && event.getStatus() != EventStatus.PENDING_REVIEW) {
+        // T2-C 1.3 : une seule lecture, qui accepte l'alias comme le statut canonique.
+        if (!event.getStatus().isAwaitingReview()) {
             throw new ApiException(
                     "EVENT_SOCIAL_DISTRIBUTION_LOCKED",
                     "La diffusion sociale ne peut plus etre modifiee apres publication",
                     HttpStatus.CONFLICT);
         }
         applySocialDistributionIntent(event, distribution);
+    }
+
+    /**
+     * Toute publication cree une publication, une seule fois (T2-C 7.1).
+     *
+     * <p><strong>Le defaut corrige.</strong> La diffusion sociale n'etait demandee
+     * qu'a la CREATION, et seulement pour une sortie publique publiee d'emblee --
+     * {@code immediatePublicOuting} (EventService:281). Un evenement de partenaire
+     * nait DRAFT et se publie plus tard par sa propre route : ce chemin ne
+     * demandait jamais rien, donc aucune publication n'etait creee. Les donnees de
+     * production le disent exactement : deux sorties avec {@code feed_post_id}
+     * renseigne, et l'evenement de partenaire en {@code NOT_REQUESTED}, sans
+     * publication. C'est C7.</p>
+     *
+     * <p><strong>L'idempotence, par evenement.</strong> La demande n'est posee que
+     * si rien n'a encore ete demande ET qu'aucune publication n'existe. Republier
+     * un evenement depublie ne cree donc pas une seconde publication, et un rejeu
+     * de cette methode n'a aucun effet.</p>
+     */
+    private void requestSocialDistributionOnce(Event event) {
+        boolean alreadyPublished = event.getFeedPostId() != null || event.getStoryId() != null;
+        boolean alreadyRequested = event.getFeedDistributionStatus() != SocialDistributionStatus.NOT_REQUESTED
+                || event.getStoryDistributionStatus() != SocialDistributionStatus.NOT_REQUESTED;
+        if (alreadyPublished || alreadyRequested) {
+            return;
+        }
+        // Le fil seulement : une story disparait en 24 h, et un evenement a venir
+        // doit rester visible. La sortie publique, elle, demande les deux depuis
+        // toujours -- son comportement ne change pas.
+        applySocialDistributionIntent(event, new SocialDistributionRequest(true, false));
+        markSocialDistributionProcessing(event);
     }
 
     private void markSocialDistributionProcessing(Event event) {

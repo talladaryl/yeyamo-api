@@ -1,3 +1,4 @@
+import type { TicketCategory } from '@/features/ticketing/ticket-category';
 /**
  * Les types des événements de partenaire, alignés sur les DTO du serveur.
  *
@@ -158,6 +159,8 @@ export interface TicketTypeView {
   salesStartAt: string | null;
   salesEndAt: string | null;
   active: boolean;
+  /** La catégorie, posée par le serveur (T2-C 4.1). `STANDARD` à défaut. */
+  category: TicketCategory;
 }
 
 /** `PartnerTicketController.TypeRequest`. */
@@ -170,6 +173,13 @@ export interface TicketTypeInput {
   quantity: number;
   salesStartAt?: string;
   salesEndAt?: string;
+  /**
+   * La catégorie choisie (T2-C 4.2).
+   *
+   * <p>Une catégorie au plus une fois par événement : le serveur refuse en 409
+   * `TICKET_CATEGORY_ALREADY_USED`, et un index UNIQUE le garantit en base.</p>
+   */
+  category: TicketCategory;
 }
 
 /** `FeeScheduleController.FeeResponse`. */

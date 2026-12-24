@@ -10,6 +10,7 @@ import { ticketTypeCode } from '@/features/partner-events/ticket-types.api';
 import { doualaDatePart, doualaTimePart, doualaToIso, formatDoualaDateTime } from '@/features/partner-shared/douala-time';
 import { DateTimeField } from '@/components/ui/DateTimeField';
 import type { FeeSchedule, TicketTypeInput, TicketTypeView } from '@/features/partner-events/partner-events.types';
+import { TICKET_CATEGORIES, ticketCategoryColor, ticketCategoryLabel, type TicketCategory } from '@/features/ticketing/ticket-category';
 
 /**
  * Le panneau d'un type de billet, à la création comme à la modification.
@@ -17,10 +18,20 @@ import type { FeeSchedule, TicketTypeInput, TicketTypeView } from '@/features/pa
  * <p>Le même panneau sert à l'étape 3 de la création et à l'écran « Billets » : un
  * partenaire qui a appris à remplir l'un sait remplir l'autre.</p>
  */
+/**
+ * La première catégorie encore libre, pour pré-sélectionner sans jamais proposer
+ * un doublon (T2-C 4.2). Toutes prises : `VVIP`, et le bouton reste refusé —
+ * l'écran ne prétend pas qu'il reste quelque chose à créer.
+ */
+function firstFreeCategory(taken: readonly TicketCategory[]): TicketCategory {
+  return TICKET_CATEGORIES.find((value) => !taken.includes(value)) ?? 'VVIP';
+}
+
 export function TicketTypeSheet({
   visible,
   initial,
   takenCodes,
+  takenCategories = [],
   fees,
   isSubmitting,
   errorMessage,
@@ -30,6 +41,14 @@ export function TicketTypeSheet({
   visible: boolean;
   initial?: TicketTypeView | null;
   takenCodes: readonly string[];
+  /**
+   * Les catégories déjà définies sur cet événement (T2-C 4.2).
+   *
+   * <p>Une catégorie au plus une fois : celles-ci sont grisées. Le serveur refuse
+   * de toute façon en 409 `TICKET_CATEGORY_ALREADY_USED`, et un index UNIQUE le
+   * garantit en base ; l'écran évite simplement de les proposer.</p>
+   */
+  takenCategories?: readonly TicketCategory[];
   fees: FeeSchedule;
   isSubmitting: boolean;
   errorMessage?: string | null;
@@ -40,6 +59,14 @@ export function TicketTypeSheet({
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const [name, setName] = useState('');
+  const [category, setCategory] = useState<TicketCategory>('STANDARD');
+  /*
+   * `takenCategories` est un nouveau tableau a chaque rendu du parent : le mettre
+   * dans les dependances de l'effet ci-dessous le relancerait sans arret et
+   * ecraserait le choix de la personne. La cle jointe, elle, ne change que quand
+   * la liste change vraiment.
+   */
+  const takenKey = takenCategories.join(',');
   const [description, setDescription] = useState('');
   const [free, setFree] = useState(false);
   const [price, setPrice] = useState('');
@@ -55,6 +82,8 @@ export function TicketTypeSheet({
   useEffect(() => {
     if (!visible) return;
     setName(initial?.name ?? '');
+    // En modification, la catégorie du type ; sinon la première encore libre.
+    setCategory(initial?.category ?? firstFreeCategory(takenKey ? (takenKey.split(',') as TicketCategory[]) : []));
     setDescription(initial?.description ?? '');
     // CP 4.1. En creation, le billet est GRATUIT par defaut : la V1 n'encaisse
     // rien, et un prix saisi serait refuse par le serveur
@@ -68,7 +97,7 @@ export function TicketTypeSheet({
     setStartTime(initial?.salesStartAt ? doualaTimePart(initial.salesStartAt) : '');
     setEndDate(initial?.salesEndAt ? doualaDatePart(initial.salesEndAt) : '');
     setEndTime(initial?.salesEndAt ? doualaTimePart(initial.salesEndAt) : '');
-  }, [visible, initial]);
+  }, [visible, initial, takenKey]);
 
   const numericPrice = free ? 0 : Number(price.replace(/[^0-9]/g, ''));
   const numericQuantity = Number(quantity.replace(/[^0-9]/g, ''));
@@ -80,7 +109,10 @@ export function TicketTypeSheet({
   const salesEndAt = periodOpen && endDate && endTime ? doualaToIso(endDate, endTime) : null;
   const periodValid = !periodOpen || !salesStartAt || !salesEndAt
     || new Date(salesStartAt).getTime() < new Date(salesEndAt).getTime();
-  const valid = name.trim().length >= 2 && priceValid && quantityValid && quantityAboveSold && periodValid;
+  // T2-C 4.2 : au moins une catégorie, et celle-ci ne doit pas être déjà prise
+  // par un AUTRE type du même événement.
+  const categoryValid = initial?.category === category || !takenCategories.includes(category);
+  const valid = name.trim().length >= 2 && priceValid && quantityValid && quantityAboveSold && periodValid && categoryValid;
 
   const submit = () => {
     if (!valid) return;
@@ -92,6 +124,7 @@ export function TicketTypeSheet({
       quantity: numericQuantity,
       salesStartAt: salesStartAt ?? undefined,
       salesEndAt: salesEndAt ?? undefined,
+      category,
     });
   };
 
@@ -125,6 +158,47 @@ export function TicketTypeSheet({
             </View>
 
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8 }}>
+              {/*
+                T2-C 4.2. La catégorie se choisit AVANT le nom : c'est elle qui
+                porte l'étiquette vue par le public, et une seule par événement.
+                Celles déjà définies sont grisées et non sélectionnables.
+              */}
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Catégorie</Text>
+              <View className="mt-2 flex-row flex-wrap gap-2">
+                {TICKET_CATEGORIES.map((value) => {
+                  const taken = initial?.category !== value && takenCategories.includes(value);
+                  const active = category === value;
+                  return (
+                    <TouchableOpacity
+                      key={value}
+                      onPress={() => setCategory(value)}
+                      disabled={taken}
+                      className="px-3 py-2"
+                      style={{
+                        borderRadius: 12,
+                        backgroundColor: active ? ticketCategoryColor(value) : colors.card,
+                        borderWidth: 1,
+                        borderColor: active ? ticketCategoryColor(value) : colors.border,
+                        opacity: taken ? 0.4 : 1,
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active, disabled: taken }}
+                      accessibilityLabel={`${ticketCategoryLabel(value)}${taken ? ', déjà définie' : ''}`}
+                    >
+                      <Text className="text-xs font-extrabold" style={{ color: active ? '#FFFFFF' : colors.textSecondary }}>
+                        {ticketCategoryLabel(value)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {!categoryValid ? (
+                <Text className="mt-2 text-xs" style={{ color: '#EF4444' }}>
+                  Cette catégorie est déjà définie pour cet événement.
+                </Text>
+              ) : null}
+              <View className="h-4" />
+
               <Input label="Nom du billet" value={name} onChangeText={setName} placeholder="Ex. Entrée simple" autoCapitalize="sentences" />
               <View className="h-3" />
               <Input
