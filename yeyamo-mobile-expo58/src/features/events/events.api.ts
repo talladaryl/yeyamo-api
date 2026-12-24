@@ -127,8 +127,17 @@ export const eventsApi = {
       throw error;
     }
   },
-  upcoming: async (): Promise<Event[]> =>
-    (await apiGet<BackendEvent[]>('/events/upcoming')).map(mapEvent),
+  /**
+   * Les événements à venir du pays du compte (T2-B 4.1).
+   *
+   * <p>Le serveur applique LE critère, et lui seul : publié, public, non terminé
+   * (`endAt >= maintenant`), et du pays demandé. Un événement sans pays reste
+   * visible partout — aucun événement existant ne disparaît.</p>
+   */
+  upcoming: async (countryCode?: string): Promise<Event[]> =>
+    (await apiGet<BackendEvent[]>('/events/upcoming', {
+      params: countryCode ? { countryCode } : undefined,
+    })).map(mapEvent),
 
   organizedByMe: async (page = 0, size = 20): Promise<SpringPage<Event>> => {
     const response = await apiGet<SpringPage<BackendEvent>>('/events/organized/me', { params: { page, size } });

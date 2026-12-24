@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AddressPicker } from '@/components/location/AddressPicker';
-import { SafeScreen } from '@/components/ui/SafeScreen';
+import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
+import { YeyamoFormFooter } from '@/components/forms/YeyamoFormFooter';
 import { Icon } from '@/components/ui/Icon';
-import { CTAButton } from '@/components/ui/CTAButton';
 import { Input } from '@/components/ui/Input';
 import { Stepper } from '@/components/ui/Stepper';
 import { FormSelect } from '@/components/ui/FormSelect';
@@ -125,12 +125,24 @@ export default function AddPlaceStep2Screen() {
 
   const referenceUnavailable = !isDemo && !regions.isLoading && regionOptions.length === 0;
 
-  return <SafeScreen>
-    <View className="flex-row items-center border-b px-4 py-3" style={{ borderColor: colors.border }}>
+  /*
+   * T2-B 2.2. Le pied de formulaire partagé, au-dessus du clavier.
+   *
+   * <p>Cette étape n'avait AUCUN `KeyboardAvoidingView`, et son bouton vivait
+   * dans une barre `absolute bottom-0` : le clavier le recouvrait, et le champ
+   * actif — « Nom du lieu », juste après « Ma position » — restait sous lui.
+   * `YeyamoFormScreen` rétrécit la zone de défilement, ce qui remonte
+   * automatiquement le champ et garde le bouton visible.</p>
+   */
+  return <YeyamoFormScreen
+    banner={<><View className="flex-row items-center border-b px-4 py-3" style={{ borderColor: colors.border }}>
       <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
       <View className="ml-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>Ajouter un lieu</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>Localisation</Text></View>
-    </View>
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+    </View></>}
+    contentContainerStyle={{ padding: 20 }}
+    footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueForm} disabled={!isDemo && (regions.isLoading || allCities.isLoading)} />}
+  >
+    <View>
       <Stepper currentStep={2} totalSteps={4} />
       <View className="mb-5">
         <AddressPicker label="Adresse du lieu *" address={address} onChange={(value) => { setAddress(value); if (!value) setPrefilled(false); }} />
@@ -155,9 +167,6 @@ export default function AddPlaceStep2Screen() {
         ) : null}
         <Input label="Point de repère" value={landmarks} onChangeText={setLandmarks} placeholder="Ex. Près de la pharmacie du carrefour" multiline />
       </View>
-    </ScrollView>
-    <View className="absolute bottom-0 left-0 right-0 border-t px-4 py-4" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
-      <CTAButton title="Continuer" onPress={continueForm} disabled={!isDemo && (regions.isLoading || allCities.isLoading)} />
     </View>
-  </SafeScreen>;
+  </YeyamoFormScreen>;
 }

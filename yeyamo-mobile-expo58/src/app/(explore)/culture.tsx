@@ -9,7 +9,7 @@ type CultureCategory = {
   title: string;
   description: string;
   icon: string;
-  route: '/(explore)/proverbs' | '/(explore)/recipes' | '/(explore)/artisans' | '/(explore)/languages';
+  route: '/(explore)/proverbs' | '/(explore)/recipes' | '/(explore)/artisans' | '/(explore)/languages' | '/(explore)/artworks';
 };
 
 const CATEGORIES: CultureCategory[] = [
@@ -17,6 +17,14 @@ const CATEGORIES: CultureCategory[] = [
   { id: 'cuisine', title: 'Cuisine', description: 'Recettes et savoir-faire culinaires', icon: 'restaurant-outline', route: '/(explore)/recipes' },
   { id: 'creators', title: 'Artistes & Créateurs', description: 'Art, artisanat et talents', icon: 'color-palette-outline', route: '/(explore)/artisans' },
   { id: 'languages', title: 'Langues & Culture', description: 'Langues, traditions et patrimoine', icon: 'language-outline', route: '/(explore)/languages' },
+  /*
+   * T2-B 3, non-régression. La liste des œuvres n'avait plus AUCUNE entrée :
+   * son seul accès était la branche `if (id === 'artworks')` de `openCategory`,
+   * qui ne pouvait jamais s'exécuter — la grille d'Explorer ne contient que des
+   * catégories de LIEUX. Le pôle culturel est sa place naturelle, et il est
+   * atteint depuis Explorer par « Voir tout » du rail culturel.
+   */
+  { id: 'artworks', title: 'Œuvres', description: 'Créations, histoires et savoir-faire', icon: 'color-palette-outline', route: '/(explore)/artworks' },
 ];
 
 export default function CultureExplore() {

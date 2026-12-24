@@ -82,6 +82,15 @@ public class CatalogAssetService {
         outbox.append("catalog.asset.updated",saved,correlationId,actorId);
         return saved;
     }
+    /**
+     * L'actif, quel que soit son statut (T2-B, STRIDE de la phase 1).
+     *
+     * <p>{@link #get} exige {@code PUBLISHED} : il sert la lecture publique. Le
+     * controle de propriete, lui, doit pouvoir lire un brouillon -- c'est
+     * justement sur un brouillon qu'on change un statut.</p>
+     */
+    @Transactional(readOnly=true) public CatalogAsset forOwnershipCheck(UUID id){return getRequired(id);}
+
     public CatalogAsset changeStatus(UUID id,AssetStatus status,String correlationId,String actorId){
         CatalogAsset asset=getRequired(id); asset.changeStatus(status);
         CatalogAsset saved=repository.save(asset);

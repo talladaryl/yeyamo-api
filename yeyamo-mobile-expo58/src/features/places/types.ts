@@ -11,6 +11,8 @@ export interface Place {
   lng?: number | null;
   cover_image_url: string | null;
   category?: string | null;
+  /** Kilomètres depuis le point demandé ; seul `GET /places/nearby` le renseigne (T2-B 5.1). */
+  distance_km?: number | null;
   rating: number | null;
   reviews_count?: number | null;
   events_count?: number | null;

@@ -172,10 +172,23 @@ public class EventService {
         return events.stream().map(EventSummaryResponse::from).toList();
     }
 
+    /**
+     * Les evenements visibles, pour un pays donne (T2-B 4.1).
+     *
+     * <p>Un seul critere, ecrit une seule fois dans
+     * {@code EventRepository.findVisibleUpcoming} : publie, public, NON TERMINE
+     * ({@code endAt >= maintenant}), et du pays du compte. Ce sont les memes
+     * conditions pour le filtre « Evenements » d'Explorer et pour le rail
+     * « Evenements a venir » -- ils appellent cette methode, et elle seule.</p>
+     *
+     * @param countryCode nul pour ne pas filtrer : les appelants qui n'ont pas de
+     *   pays -- une composition de fiche, un test -- gardent le comportement
+     *   d'avant.
+     */
     @Transactional(readOnly = true)
-    public List<EventSummaryResponse> findUpcoming() {
+    public List<EventSummaryResponse> findUpcoming(String countryCode) {
         return eventRepository
-                .findVisibleUpcoming(EventStatus.PUBLISHED, EventVisibility.PUBLIC, Instant.now())
+                .findVisibleUpcoming(EventStatus.PUBLISHED, EventVisibility.PUBLIC, Instant.now(), countryCode)
                 .stream()
                 .map(EventSummaryResponse::from)
                 .toList();

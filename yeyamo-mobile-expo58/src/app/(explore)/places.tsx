@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, View, Text, FlatList, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { PlaceListItem, type PlaceListItemModel } from '@/components/explore/PlaceListItem';
-import { useTrendingPlaces } from '@/features/explore/useExplore';
+import { useCategories, useTrendingPlaces } from '@/features/explore/useExplore';
 import { usePlaces } from '@/features/places/usePlaces';
+import { nearbyRadiusKm } from '@/features/places/distance';
+import { useCountryProfile } from '@/features/country/country.hooks';
 import { useLocation } from '@/hooks/useLocation';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -32,10 +34,29 @@ export default function PlacesListScreen() {
   ];
 
   const allPlacesQuery = usePlaces({ city: regionCode ?? undefined, categoryCode: category ?? undefined });
-  const nearbyPlacesQuery = usePlaces({ lat: currentLocation.location?.latitude, lng: currentLocation.location?.longitude, radius_km: 25 });
+  /**
+   * Le filtre « Pres de moi » respecte enfin le rayon du profil (T2-B 5.1).
+   *
+   * <p>Il etait fige a 25 km, quelle que soit la valeur enregistree dans
+   * `local_radius_km` ; `nearbyRadiusKm` reprend celle du profil et la borne a
+   * ce que `GET /places/nearby` accepte.</p>
+   */
+  const localRadiusKm = useCountryProfile().data?.localRadiusKm ?? null;
+  const nearbyPlacesQuery = usePlaces({ lat: currentLocation.location?.latitude, lng: currentLocation.location?.longitude, radius_km: nearbyRadiusKm(localRadiusKm) });
   const remoteAllPlaces = allPlacesQuery.data?.pages.flatMap((page) => page.data) ?? [];
   const nearbyPlaces = nearbyPlacesQuery.data?.pages.flatMap((page) => page.data) ?? [];
   const popularPlaces = trendingPlaces.filter((place) => !regionCode || String(place.region_id) === String(regionCode));
+  /**
+   * Le nom affiché de la catégorie demandée (T2-B 4.2).
+   *
+   * <p>L'URL porte le slug — « restaurant » — et l'état vide doit nommer la
+   * catégorie telle que la personne l'a vue. Le référentiel est déjà chargé par
+   * Explorer ; cette lecture vient du même cache.</p>
+   */
+  const { data: categories = [] } = useCategories();
+  const categoryLabel = category
+    ? categories.find((item) => item.id === category)?.label ?? null
+    : null;
 
   const filteredPlaces: PlaceListItemModel[] = isDemo ? trendingPlaces.filter((place) => (!regionCode || String(place.region_id) === String(regionCode) || String(place.region_id) === String(regionId)) && (!category || place.category === category)) : activeFilter === 'nearby' ? nearbyPlaces : activeFilter === 'popular' ? popularPlaces : remoteAllPlaces;
 
@@ -96,11 +117,50 @@ export default function PlacesListScreen() {
                 onPress={() => router.push(`/(places)/${item.id}`)}
               />
         )}
+        ListEmptyComponent={
+          /*
+           * T2-B 4.2. L'état vide dit la VRAIE raison, et nomme la catégorie.
+           *
+           * <p>Il n'y en avait aucun : la liste affichait « 0 lieu » et rien
+           * d'autre, ce qui ne distingue pas « aucun lieu publié » de « la
+           * requête a échoué » ni de « vous n'avez pas autorisé la
+           * localisation ».</p>
+           */
+          allPlacesQuery.isLoading || nearbyPlacesQuery.isLoading ? (
+            <View className="items-center py-16"><ActivityIndicator color={colors.primary} /></View>
+          ) : allPlacesQuery.isError || nearbyPlacesQuery.isError ? (
+            <View className="items-center px-8 py-16">
+              <Icon library="ionicons" name="cloud-offline-outline" size={36} color={colors.textMuted} />
+              <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
+                Les lieux ne peuvent pas être chargés pour le moment.
+              </Text>
+              <TouchableOpacity onPress={() => { void allPlacesQuery.refetch(); void nearbyPlacesQuery.refetch(); }} className="mt-4" accessibilityRole="button">
+                <Text className="font-bold text-[#EF4444]">Réessayer</Text>
+              </TouchableOpacity>
+            </View>
+          ) : activeFilter === 'nearby' && !isDemo && !currentLocation.location ? (
+            <View className="items-center px-8 py-16">
+              <Icon library="ionicons" name="location-outline" size={36} color={colors.textMuted} />
+              <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
+                {currentLocation.error ?? 'Autorisez la localisation pour afficher les lieux proches.'}
+              </Text>
+            </View>
+          ) : (
+            <View className="items-center px-8 py-16">
+              <Icon library="ionicons" name="compass-outline" size={36} color={colors.textMuted} />
+              <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
+                {categoryLabel
+                  ? `Aucun ${categoryLabel.toLocaleLowerCase('fr-FR')} publié pour le moment.`
+                  : 'Aucun lieu publié pour le moment.'}
+              </Text>
+            </View>
+          )
+        }
         ListHeaderComponent={
           <View><Text className="text-sm mb-4" style={{ color: colors.textSecondary }}>
             {filteredPlaces.length} lieu{filteredPlaces.length > 1 ? 'x' : ''}
             {regionName ? ` dans ${regionName}` : ''}
-          </Text>{activeFilter === 'nearby' && !isDemo && !currentLocation.location ? <Text className="mb-4 text-sm" style={{ color: colors.textSecondary }}>{currentLocation.error ?? 'Autorisez la localisation pour afficher les lieux proches.'}</Text> : null}</View>
+          </Text></View>
         }
       />
 

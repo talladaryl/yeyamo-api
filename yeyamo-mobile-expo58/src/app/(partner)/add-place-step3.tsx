@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert, View, Text, ScrollView, TextInput } from 'react-native';
+import { Alert, View, Text, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { Stepper } from '@/components/ui/Stepper';
-import { CTAButton } from '@/components/ui/CTAButton';
+import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
+import { YeyamoFormFooter } from '@/components/forms/YeyamoFormFooter';
 import { usePartnerStore } from '@/features/partner/partner.store';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { formValidation } from '@/utils/formValidation';
@@ -35,13 +36,17 @@ export default function AddPlaceStep3Screen() {
     router.push('/(partner)/add-place-step4');
   };
 
+  /*
+   * T2-A 3.2 : l'en-tête est déclaré dans `(partner)/_layout.tsx`.
+   * T2-B 2.2 : le pied de formulaire partagé remplace la barre `absolute
+   * bottom-0`, qui passait derrière le clavier — une vue absolue ne se décale
+   * pas, quel que soit le `KeyboardAvoidingView` qui l'entoure.
+   */
   return (
-    <View className="flex-1" style={{ backgroundColor: colors.background }}>
-      {/* T2-A 3.2. L'en-tête est déclaré dans `(partner)/_layout.tsx` : le poser
-          depuis l'écran le change après le montage, et React Navigation remonte
-          alors l'écran — la saisie en cours part avec lui. */}
-
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+    <YeyamoFormScreen
+      footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={handleContinue} disabled={!phone} />}
+    >
+      <View>
         <View className="px-4 py-6">
           {/* Stepper */}
           <Stepper currentStep={3} totalSteps={4} />
@@ -168,18 +173,7 @@ export default function AddPlaceStep3Screen() {
           </View>
         </View>
 
-        <View className="h-24" />
-      </ScrollView>
-
-      {/* Bottom Button */}
-      <View className="absolute bottom-0 left-0 right-0 border-t px-4 py-4" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
-        <CTAButton
-          title="Continuer"
-          variant="primary"
-          onPress={handleContinue}
-          disabled={!phone}
-        />
       </View>
-    </View>
+    </YeyamoFormScreen>
   );
 }

@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { placesApi } from './places.api';
 import { mockPlaces } from './mockData';
+import { nearbyRadiusKm } from './distance';
 import type { PlacesQuery } from './types';
 import type { EntityId } from '@/types/api.types';
 
@@ -33,6 +34,63 @@ export function usePlaces(query: Omit<PlacesQuery, 'page'>) {
       lastPage.meta.current_page < lastPage.meta.last_page
         ? lastPage.meta.current_page + 1
         : undefined,
+  });
+}
+
+/**
+ * Les lieux publies autour d'une position (T2-B 5.1).
+ *
+ * <p><strong>Le defaut corrige.</strong> Le rail « Pres de vous » d'Explorer
+ * n'utilisait AUCUNE proximite : il lisait
+ * `useDiscoveryTrending({type:'PLACE', countryCode, regionCode})`, c'est-a-dire
+ * les lieux en vogue du pays ou de la region, et son sous-titre le disait
+ * lui-meme — « Les lieux a decouvrir dans votre pays ». Le rayon
+ * `local_radius_km` du profil, reglable de 1 a 500 km dans les preferences,
+ * n'etait transmis nulle part : l'aide de l'ecran l'ecrivait noir sur blanc
+ * (« Elle est enregistree, mais Explorer ne transmet pas encore de coordonnees
+ * ni de rayon : BACKEND_REQUIRED »).</p>
+ *
+ * <p>Ce hook interroge `GET /places/nearby`, qui trie par distance et ne rend
+ * que des lieux `PUBLISHED`, avec le rayon du profil borne a ce que le serveur
+ * accepte. Sans position, il reste desactive : il ne se rabat jamais sur une
+ * position inventee.</p>
+ *
+ * <p>Ni la latitude ni la longitude ne sont journalisees ; elles ne figurent que
+ * dans la cle de cache de react-query, qui ne quitte pas la memoire du
+ * telephone.</p>
+ */
+export function useNearbyPlaces(position: { latitude: number; longitude: number } | null, localRadiusKm: number | null | undefined) {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  const radiusKm = nearbyRadiusKm(localRadiusKm);
+  return useQuery({
+    queryKey: ['places', isDemo ? 'demo' : 'backend', 'nearby', position?.latitude ?? null, position?.longitude ?? null, radiusKm],
+    enabled: !isDemo && position != null,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const response = await placesApi.getPlaces({
+        lat: position!.latitude,
+        lng: position!.longitude,
+        radius_km: radiusKm,
+      });
+      return response.data;
+    },
+  });
+}
+
+/**
+ * Le repli de « Pres de vous » : les lieux publies de la ville du profil (T2-B 5.1).
+ *
+ * <p>Il n'est actif que si la personne a renseigne une ville. Sans position ET
+ * sans ville, Explorer revient aux lieux en vogue de la zone choisie, et le
+ * sous-titre du rail le dit.</p>
+ */
+export function usePlacesInCity(cityId: string | null | undefined) {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  return useQuery({
+    queryKey: ['places', isDemo ? 'demo' : 'backend', 'city', cityId ?? null],
+    enabled: !isDemo && Boolean(cityId),
+    staleTime: 300_000,
+    queryFn: () => placesApi.placesInCity(cityId!),
   });
 }
 

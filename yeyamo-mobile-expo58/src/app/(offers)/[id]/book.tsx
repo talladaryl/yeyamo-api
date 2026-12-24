@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MobileMoneyForm, type MobileMoneyPaymentValues } from '@/components/payment/MobileMoneyForm';
 import { SafeScreen } from '@/components/ui/SafeScreen';
@@ -96,6 +96,14 @@ export default function BookOfferScreen() {
       ? paymentsClosedNotice('offer', ENV.PAYMENTS_ENABLED)
       : null;
   const confirmed = booking?.status === 'CONFIRMED' || booking?.status === 'COMPLETED';
+  /**
+   * Ce qui reste à régler sur place (T2-B 3.2, règle de CP).
+   *
+   * <p>Non nul seulement quand l'offre est payante : les paiements étant fermés,
+   * rien n'a été encaissé, et le montant est dû à l'arrivée. Une offre
+   * réellement gratuite n'affiche aucune ligne de montant.</p>
+   */
+  const payableOnSite = amountDue(offer.kind, offer.unitPrice, partySize, offer.depositRate);
   const pending = booking?.status === 'PENDING' || booking?.paymentStatus === 'AUTHORIZATION_PENDING';
   const failed = booking?.status === 'CANCELLED' || booking?.paymentStatus === 'FAILED';
 
@@ -304,22 +312,46 @@ export default function BookOfferScreen() {
           </View>
         ) : null}
 
-        {confirmed && booking ? (
-          <View>
-            <Status
-              color="#22C55E"
-              title="Réservation confirmée"
-              detail={`Référence ${booking.reference}. Présentez votre QR à l’entrée.`}
-            />
-            <View className="mt-3">
-              <Button
-                label="Voir ma réservation"
-                onPress={() => router.replace(`/(bookings)/reservation/${booking.id}`)}
-              />
+      </ScrollView>
+
+      {/* T2-B 3.2. La confirmation est une MODALE, et non plus un bloc au bas
+          d'un formulaire.
+
+          Le serveur confirmait pourtant bien : quand aucun paiement n'est dû —
+          c'est-à-dire toujours, puisque les paiements sont fermés —
+          `BookingApplicationService` appelle `booking.confirm()` dans la même
+          transaction et rend un statut `CONFIRMED`. Mais l'application affichait
+          cette confirmation EN BAS d'un écran défilant, après les blocs de
+          paiement : sur un formulaire rempli, rien ne changeait à l'endroit où
+          la personne regardait. D'où « aucune confirmation visible ».
+
+          Aucune modale si le serveur refuse : les blocs d'erreur ci-dessus
+          restent inchangés, et portent le message du serveur. */}
+      <Modal visible={Boolean(confirmed && booking)} transparent animationType="fade" onRequestClose={() => router.replace('/(profile)/reservations')}>
+        <View className="flex-1 items-center justify-center px-6" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <View className="w-full p-5" style={{ borderRadius: 12, backgroundColor: colors.surface }}>
+            <View className="items-center">
+              <Icon library="feather" name="check-circle" size={34} color="#22C55E" />
+            </View>
+            <Text className="mt-3 text-center text-xl font-extrabold" style={{ color: colors.text }}>Réservation confirmée</Text>
+            {booking ? (
+              <View className="mt-4 gap-2">
+                <Line label="Offre" value={offer.title} />
+                {slot ? <Line label="Date" value={`${formatDoualaDateTime(slot.startsAt)} → ${formatDoualaTime(slot.endsAt)}`} /> : null}
+                <Line label="Quantité" value={String(partySize)} />
+                {/* Règle de CP : les paiements sont fermés, donc une offre payante
+                    se règle sur place. Une offre réellement gratuite ne dit rien. */}
+                {payableOnSite > 0 ? <Line label="Montant à régler sur place" value={formatPrice(payableOnSite)} /> : null}
+                <Line label="Référence" value={booking.reference} />
+              </View>
+            ) : null}
+            <View className="mt-5 gap-3">
+              <Button label="Voir mes réservations" onPress={() => router.replace('/(profile)/reservations')} />
+              <Button label="Fermer" variant="secondary" onPress={() => router.back()} />
             </View>
           </View>
-        ) : null}
-      </ScrollView>
+        </View>
+      </Modal>
     </SafeScreen>
   );
 }

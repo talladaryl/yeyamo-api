@@ -20,9 +20,16 @@ import type {
  * conditions.</p>
  */
 export const offersApi = {
-  list: (kind: OfferKind | null, page = 0, size = 20) =>
+  /**
+   * Les offres publiées.
+   *
+   * <p>T2-B 3.1 : `placeId` est ajouté, facultatif, pour la fiche d'un lieu. Les
+   * conditions de visibilité restent celles du serveur — publiée, partenaire
+   * approuvé, au moins un créneau futur ouvert et non complet.</p>
+   */
+  list: (kind: OfferKind | null, page = 0, size = 20, placeId?: string) =>
     apiGet<SpringPage<PublicOffer>>('/offers', {
-      params: { ...(kind ? { kind } : {}), page, size },
+      params: { ...(kind ? { kind } : {}), ...(placeId ? { placeId } : {}), page, size },
     }),
 
   detail: (offerId: string) => apiGet<PublicOffer>(`/offers/${offerId}`),

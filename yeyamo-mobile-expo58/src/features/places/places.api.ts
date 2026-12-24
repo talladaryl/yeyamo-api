@@ -2,6 +2,7 @@ import { apiDelete, apiGet, apiPost } from '@/services/api/client';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
 import { normalizeDiscoveryId } from '@/features/discovery/discovery.navigation';
+import { nearbyRadiusKm } from './distance';
 import { createIdempotencyKey, toPaginatedResponse, type SpringPage } from '@/services/api/contracts';
 import type { EntityId, PaginatedResponse } from '@/types/api.types';
 import type {
@@ -20,6 +21,8 @@ interface BackendPlaceSummary {
   longitude: number | null;
   address: string | null;
   categoryName: string | null;
+  /** Renseigné par `GET /places/nearby` seulement : ailleurs, pas de point de référence (T2-B 5.1). */
+  distanceKm?: number | null;
 }
 
 interface BackendPlace extends BackendPlaceSummary {
@@ -52,7 +55,16 @@ export interface PlaceCityReference {
   latitude?: number | null;
   longitude?: number | null;
 }
-export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; status: 'DRAFT' | 'PENDING'; }
+/**
+ * Un établissement créé par un partenaire approuvé (T2-B 1.2).
+ *
+ * <p>`status` a été RETIRÉ. L'application envoyait `'DRAFT'` en dur, et le type
+ * n'autorisait même pas `'PUBLISHED'` : l'établissement restait donc brouillon,
+ * invisible partout, et absent de la file de validation de la console. C'est le
+ * serveur qui décide désormais — un partenaire approuvé publie chez lui — et un
+ * client n'a plus aucun moyen de décider de la visibilité d'un contenu.</p>
+ */
+export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; }
 export interface PlaceSuggestionInput {
   name: string;
   address: string;
@@ -156,6 +168,7 @@ function basePlace(item: BackendPlaceSummary): Place {
     lng: item.longitude ?? null,
     cover_image_url: null,
     category: item.categoryName,
+    distance_km: item.distanceKm ?? null,
     rating: null,
     reviews_count: null,
     events_count: null,
@@ -175,6 +188,18 @@ export const placesApi = {
    * n'aurait aucun sens, c'est elle que l'on cherche.</p>
    */
   allCities: () => apiGet<PlaceCityReference[]>('/cities'),
+  /**
+   * Les lieux publiés d'une ville (T2-B 5.1).
+   *
+   * <p>C'est le repli de « Près de vous » quand la position n'est pas
+   * disponible : la ville du profil est une information que la personne a
+   * elle-même donnée, et `GET /places?cityId=` ne rend que des lieux
+   * `PUBLISHED`. Aucune position n'est envoyée ni journalisée dans ce cas.</p>
+   */
+  placesInCity: async (cityId: string, size = 12): Promise<Place[]> => {
+    const page = await apiGet<SpringPage<BackendPlaceSummary>>('/places', { params: { cityId, page: 0, size } });
+    return (page.content ?? []).map(basePlace);
+  },
   myPlaces: () => apiGet<PartnerPlacePage>('/places/me?page=0&size=20'),
   createPlace: async (input: CreatePlaceInput) => {
     try {
@@ -208,7 +233,11 @@ export const placesApi = {
       const params = new URLSearchParams({
         lat: String(query.lat),
         lng: String(query.lng),
-        radiusKm: String(query.radius_km ?? 5),
+        // Le rayon vient du profil (`local_radius_km`) via `nearbyRadiusKm`, qui
+        // le borne à ce que le serveur accepte. Le défaut de 25 km est celui de
+        // l'écran de préférences ; 5 km, l'ancienne valeur, n'était choisie
+        // nulle part (T2-B 5.1).
+        radiusKm: String(nearbyRadiusKm(query.radius_km)),
         limit: '20',
       });
       const items = await apiGet<BackendPlaceSummary[]>(`/places/nearby?${params}`);

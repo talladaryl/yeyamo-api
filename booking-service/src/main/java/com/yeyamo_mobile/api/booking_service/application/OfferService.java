@@ -243,10 +243,24 @@ public class OfferService {
     /** La liste publique : offres publiées de partenaires approuvés, avec un créneau. */
     @Transactional(readOnly = true)
     public Page<PublicOfferView> published(OfferKind kind, Pageable pageable) {
+        return published(kind, null, pageable);
+    }
+
+    /**
+     * Les offres publiques, eventuellement restreintes a un lieu (T2-B 3.1).
+     *
+     * <p>Le filtre par lieu est AJOUTE : la fiche d'un lieu n'avait aucun moyen
+     * de montrer ses offres. Les conditions de visibilite ne changent pas --
+     * publiee, partenaire approuve, au moins un creneau futur ouvert et non
+     * complet -- donc une offre expiree ou epuisee reste invisible ici aussi.</p>
+     */
+    public Page<PublicOfferView> published(OfferKind kind, java.util.UUID placeId, Pageable pageable) {
         Instant now = Instant.now();
         // C7 1.3. Sans filtre de type, la requete n'envoie plus de parametre a
         // typer : c'est la meme correction que pour la liste des partenaires.
-        Page<BookableOfferEntity> page = kind == null
+        Page<BookableOfferEntity> page = placeId != null
+                ? offers.findPublishedWithOpenSlotsOfPlace(OfferStatus.PUBLISHED, placeId, now, pageable)
+                : kind == null
                 ? offers.findPublishedWithOpenSlots(OfferStatus.PUBLISHED, now, pageable)
                 : offers.findPublishedWithOpenSlotsOfKind(OfferStatus.PUBLISHED, kind, now, pageable);
         return page.map(offer -> publicView(offer, List.of()));

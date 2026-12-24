@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { ListStateMessage } from '@/components/explore/ListStateMessage';
 import { useCultureContents } from '../culture.hooks';
 import type { CultureContentType } from '../culture.types';
 import { CultureContentCard } from './CultureContentCard';
@@ -28,7 +29,7 @@ export function CultureListScreen({ title, type }: { title: string; type: Cultur
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ padding: 16 }}
           renderItem={({ item }) => <View className="mb-3"><CultureContentCard content={item} onPress={() => router.push(`/(explore)/culture/${item.id}`)} /></View>}
-          ListEmptyComponent={<Text className="p-8 text-center" style={{ color: colors.textSecondary }}>Aucun contenu publié pour le moment.</Text>}
+          ListEmptyComponent={<ListStateMessage isError={contents.isError} onRetry={() => void contents.refetch()} emptyLabel="Aucun contenu publié pour le moment." errorLabel="Ces contenus ne peuvent pas être chargés pour le moment." icon="book-outline" />}
         />
       )}
     </SafeScreen>

@@ -70,6 +70,15 @@ public interface PlaceRepository extends JpaRepository<Place, UUID>, org.springf
             @Param("limit") int limit
     );
 
+    /**
+     * Les lieux dans ce statut, pour le rattrapage de publication (T2-B 1.6).
+     *
+     * <p>Non pagine : le rattrapage ne part qu'une fois, et le nombre de
+     * brouillons est de l'ordre de quelques unites -- la production en comptait
+     * un seul au moment du lot.</p>
+     */
+    List<Place> findByStatus(PlaceStatus status);
+
     boolean existsBySlug(String slug);
     boolean existsByRegionId(Long id);
     boolean existsByCityId(UUID id);

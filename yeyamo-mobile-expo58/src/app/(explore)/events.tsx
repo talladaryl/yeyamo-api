@@ -1,4 +1,4 @@
-import { View, TouchableOpacity, FlatList } from 'react-native';
+import { ActivityIndicator, View, Text, TouchableOpacity, FlatList } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { EventCard } from '@/components/events/EventCard';
@@ -8,7 +8,8 @@ import { useUpcomingEvents } from '@/features/events/useEvents';
 export default function EventsListScreen() {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
-  const { data: events = [] } = useUpcomingEvents();
+  const eventsQuery = useUpcomingEvents();
+  const events = eventsQuery.data ?? [];
 
   return (
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
@@ -50,6 +51,34 @@ export default function EventsListScreen() {
             />
           );
         }}
+        ListEmptyComponent={
+          /*
+           * T2-B 4.2. Cet ecran n'avait AUCUN etat vide : sans evenement il
+           * restait entierement blanc, et un echec reseau etait indiscernable
+           * d'un agenda vide. C'est desormais la destination du filtre rapide
+           * « Evenements » (T2-B 4.1), donc la vraie raison doit s'afficher.
+           */
+          eventsQuery.isLoading ? (
+            <View className="items-center py-16"><ActivityIndicator color={colors.primary} /></View>
+          ) : eventsQuery.isError ? (
+            <View className="items-center px-8 py-16">
+              <Icon library="ionicons" name="cloud-offline-outline" size={36} color={colors.textMuted} />
+              <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
+                Les événements ne peuvent pas être chargés pour le moment.
+              </Text>
+              <TouchableOpacity onPress={() => void eventsQuery.refetch()} className="mt-4" accessibilityRole="button">
+                <Text className="font-bold text-[#EF4444]">Réessayer</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View className="items-center px-8 py-16">
+              <Icon library="ionicons" name="calendar-outline" size={36} color={colors.textMuted} />
+              <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
+                Aucun événement publié pour le moment.
+              </Text>
+            </View>
+          )
+        }
       />
     </View>
   );

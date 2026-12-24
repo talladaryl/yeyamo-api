@@ -31,8 +31,15 @@ import { useRecommendations } from '@/features/recommendations/recommendations.h
 import { useExplorerFeedback, useRemoveExplorerFeedback } from '@/features/interactions/generic-interactions.hooks';
 import type { ExplorerFeedbackTarget, FeedbackType } from '@/features/interactions/generic-interactions.api';
 import { useUpcomingEvents } from '@/features/events/useEvents';
+import { usePublicOffers } from '@/features/offers/useOffers';
 import type { Event } from '@/features/events/types';
 import { useExploreLocationStore } from '@/features/explore/explore-location.store';
+import { useAdventureAvailability } from '@/features/explore/adventure.availability';
+import { useNearbyPlaces, usePlacesInCity } from '@/features/places/usePlaces';
+import { nearbyRadiusKm } from '@/features/places/distance';
+import { useCountryProfile, useCountryCities } from '@/features/country/country.hooks';
+import { useLocation } from '@/hooks/useLocation';
+import type { Place } from '@/features/places/types';
 
 const HERO_FALLBACK_COLORS = ['#7F1D1D', '#EF4444', '#F59E0B'] as const;
 
@@ -81,13 +88,114 @@ export default function ExploreHomeScreen() {
   const trendArtworks = useDiscoveryTrending({ type: 'ARTWORK', countryCode, size: 6 });
   const trendArtisans = useDiscoveryTrending({ type: 'ARTISAN', countryCode, regionCode, size: 6 });
   const trendNearby = useDiscoveryTrending({ type: 'PLACE', countryCode, regionCode, size: 6 });
+  /**
+   * « Pres de vous », pour de vrai (T2-B 5.1).
+   *
+   * <p><strong>Le defaut corrige.</strong> Ce rail s'appelait « Pres de vous »
+   * et son sous-titre disait « Les lieux a decouvrir dans votre pays » : il
+   * lisait les lieux en vogue du PAYS, jamais la position. Le rayon
+   * `local_radius_km` du profil, reglable de 1 a 500 km dans les preferences,
+   * n'etait transmis a aucune requete.</p>
+   *
+   * <p>Trois sources, dans cet ordre, et le sous-titre dit toujours laquelle :
+   * la position du telephone avec le rayon du profil ; a defaut la ville du
+   * profil ; a defaut les lieux en vogue de la zone choisie. La position n'est
+   * jamais demandee d'office — seul un geste sur « Utiliser ma position »
+   * l'obtient.</p>
+   */
+  const { availability: adventureAvailability } = useAdventureAvailability();
+  const location = useLocation();
+  const countryProfile = useCountryProfile();
+  const localRadiusKm = countryProfile.data?.localRadiusKm ?? null;
+  const profileCityId = countryProfile.data?.cityId ?? null;
+  const profileCities = useCountryCities(countryProfile.data?.countryCode ?? countryCode ?? null);
+  const profileCityName = useMemo(
+    () => (profileCities.data ?? []).find((city) => String(city.id) === String(profileCityId))?.name ?? null,
+    [profileCities.data, profileCityId],
+  );
+  const nearbyPlacesQuery = useNearbyPlaces(location.location, localRadiusKm);
+  const cityPlacesQuery = usePlacesInCity(location.location ? null : profileCityId);
+  const nearbyPlaces: Place[] = useMemo(
+    () => (location.location ? nearbyPlacesQuery.data ?? [] : cityPlacesQuery.data ?? []),
+    [cityPlacesQuery.data, location.location, nearbyPlacesQuery.data],
+  );
+  const nearbyCards = useMemo(
+    () => nearbyPlaces.slice(0, 8).map((place) => ({
+      id: place.id,
+      name: place.name,
+      city: place.address ?? '',
+      region_id: '',
+      category: place.category ?? '',
+      distance_km: place.distance_km ?? null,
+      image_url: place.cover_image_url,
+      rating: place.rating,
+    })),
+    [nearbyPlaces],
+  );
+  const nearbySubtitle = location.location
+    ? `Dans un rayon de ${nearbyRadiusKm(localRadiusKm)} km autour de vous`
+    : profileCityName
+      ? `Les lieux publiés à ${profileCityName}`
+      : selectedRegion
+        ? `Les lieux à découvrir dans ${selectedRegion.name}`
+        : 'Les lieux à découvrir dans votre pays';
   const trendEvents = useDiscoveryTrending({ type: 'EVENT', countryCode, regionCode, size: 6 });
   const recommendations = useRecommendations({ languageCodes: preferredLanguageCode ? [preferredLanguageCode] : [], size: 6 });
+  /**
+   * Les offres publiées, lues chez booking-service (T2-B 3.1).
+   *
+   * <p>`GET /offers` rend les offres `PUBLISHED` qui ont encore un créneau
+   * futur ouvert et non complet. Une offre expirée ou épuisée en sort donc
+   * d'elle-même, sans filtre côté application.</p>
+   */
+  const offersQuery = usePublicOffers(null);
+  const offers = useMemo(
+    () => (offersQuery.data?.pages ?? []).flatMap((page) => page.content).slice(0, 6),
+    [offersQuery.data?.pages],
+  );
 
   const recommendationItems = useMemo(
     () => (recommendations.data?.items ?? []).map(recommendationAsDiscoveryItem),
     [recommendations.data?.items],
   );
+  /**
+   * PROVISOIRE (T2-B 5.2) — « Pour vous » quand recommendation-service est absent.
+   *
+   * <p><strong>Le constat.</strong> Le conteneur recommendation-service n'a
+   * jamais ete cree en production ; son profil Docker est `advanced` et les
+   * deploiements se font service par service. `GET /recommendations` repond donc
+   * 503, que `recommendations.api.ts` absorbe en page vide : le rail restait
+   * vide, sans erreur et sans explication.</p>
+   *
+   * <p><strong>Le repli.</strong> Tant que le service n'a pas repondu
+   * (`degraded`), le rail est alimente par l'index de decouverte deja charge
+   * pour les autres rails — lieux, culture, oeuvres, artisans — et le
+   * sous-titre dit la verite : ce sont les decouvertes du moment, pas des
+   * recommandations personnelles. Aucune donnee n'est inventee : chaque carte
+   * vient d'un document indexe.</p>
+   *
+   * <p>A RETIRER des que recommendation-service tourne : `degraded` sera
+   * toujours faux et ce bloc deviendra du code mort. Voir le bloc
+   * « Demarrer recommendation-service » du rapport T2-B.</p>
+   */
+  const recommendationsDegraded = recommendations.data?.degraded === true;
+  const forYouFallbackItems = useMemo(
+    () => [
+      ...(trendNearby.data?.items ?? []),
+      ...(trendCulture.data?.items ?? []),
+      ...(trendArtworks.data?.items ?? []),
+      ...(trendArtisans.data?.items ?? []),
+    ].slice(0, 8),
+    [trendArtisans.data?.items, trendArtworks.data?.items, trendCulture.data?.items, trendNearby.data?.items],
+  );
+  const forYouItems = recommendationItems.length > 0 ? recommendationItems : forYouFallbackItems;
+  const forYouSubtitle = recommendationItems.length > 0
+    ? 'Selon vos préférences et vos découvertes'
+    : recommendationsDegraded
+      // Le service n'a pas repondu : on le dit sans jargon, et le rail reste plein.
+      ? 'Les découvertes du moment, en attendant vos recommandations'
+      // Le service a repondu, mais n'a encore rien a proposer a ce compte.
+      : 'Les découvertes du moment';
   const cultureAndCreatorItems = useMemo(
     () => [
       ...(trendCulture.data?.items ?? []),
@@ -110,17 +218,24 @@ export default function ExploreHomeScreen() {
     });
   };
 
-  const openCategory = (id: string) => {
-    if (id === 'events') return router.push({ pathname: '/(explore)/events', params: { region: selectedRegion?.name, regionCode } });
-    if (id === 'experiences') return router.push({ pathname: '/(explore)/experiences', params: { region: selectedRegion?.name, regionCode } });
-    if (id === 'offers') return router.push('/(offers)');
-    if (id === 'culture') return router.push('/(explore)/culture');
-    if (id === 'languages') return router.push('/(explore)/languages');
-    if (id === 'artworks') return router.push('/(explore)/artworks');
-    if (id === 'artisans') return router.push('/(explore)/artisans');
-    if (id === 'challenges') return router.push('/(explore)/challenges');
-    return openPlacesForRegion(id);
-  };
+  /**
+   * Ouvre la liste des lieux d'une catégorie (T2-B 3.1 et 4.2).
+   *
+   * <p><strong>Le défaut corrigé.</strong> Cette fonction aiguillait sur huit
+   * identifiants — `events`, `experiences`, `offers`, `culture`, `languages`,
+   * `artworks`, `artisans`, `challenges` — alors que la grille qui l'appelle est
+   * construite UNIQUEMENT à partir de `GET /categories`, c'est-à-dire des
+   * catégories de LIEUX de place-service : `hotel`, `restaurant`, `culture`,
+   * `loisir`, `commerce`, `nature`. Sept de ces huit branches étaient donc du
+   * code mort, et la huitième était un piège : `culture` est un slug de
+   * catégorie de lieu, donc appuyer sur la catégorie « Culture » ouvrait le
+   * module culturel au lieu de la liste des lieux culturels.</p>
+   *
+   * <p>C'est aussi l'explication de B4 : « Offres » n'existait pas dans la
+   * grille, donc aucun chemin d'Explorer ne menait aux offres. Elles ont
+   * désormais leur propre rail, alimenté par `GET /offers`.</p>
+   */
+  const openCategory = (id: string) => openPlacesForRegion(id);
 
   const openDiscovery = (item: DiscoveryItem) => {
     const href = discoveryHref(item);
@@ -138,7 +253,30 @@ export default function ExploreHomeScreen() {
     });
   };
 
+  /**
+   * Ouvre le filtre rapide choisi (T2-B 4.1).
+   *
+   * <p><strong>Le défaut corrigé.</strong> Tous les filtres menaient à la
+   * recherche, qui interroge l'index de découverte. Or cet index ne contient
+   * AUCUN document `EVENT` — `DiscoveryEventConsumer` ne consomme que
+   * `catalog.events`, `content.events` et `interaction.events`. Le filtre
+   * « Événements » rendait donc toujours « aucun événement », pendant que le rail
+   * « Événements à venir », qui lit event-service en direct, en affichait. C'est
+   * exactement l'asymétrie mesurée.</p>
+   *
+   * <p>Le filtre « Événements » va désormais à l'écran qui lit event-service :
+   * une seule source, un seul critère — publié, public, non terminé, du pays du
+   * compte. Les autres types restent sur la recherche, dont l'index les
+   * contient.</p>
+   */
   const openQuickFilter = ({ type, nearby }: { type?: DiscoveryType; nearby: boolean }) => {
+    if (!nearby && type === 'EVENT') {
+      router.push({
+        pathname: '/(explore)/events',
+        params: selectedRegion ? { region: selectedRegion.name, regionCode } : {},
+      });
+      return;
+    }
     router.push({
       pathname: '/(explore)/search',
       params: nearby ? { nearby: '1', regionCode } : type ? { type } : {},
@@ -241,16 +379,89 @@ export default function ExploreHomeScreen() {
           ))}
         </ScrollView>
 
+        {/* T2-B 3, non-régression. La liste des expériences n'avait plus aucune
+            entrée : son seul accès était la branche `if (id === 'experiences')`
+            de `openCategory`, qui ne pouvait jamais s'exécuter. Elle retrouve un
+            accès explicite, à côté des offres — ce sont deux choses à réserver,
+            et non des catégories de lieux. */}
+        <View className="mt-5 px-4">
+          <TouchableOpacity
+            onPress={() => router.push({ pathname: '/(explore)/experiences', params: selectedRegion ? { region: selectedRegion.name, regionCode } : {} })}
+            className="flex-row items-center justify-between p-3"
+            style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
+            accessibilityRole="button"
+            accessibilityLabel="Voir les expériences"
+          >
+            <View className="flex-1">
+              <Text className="text-sm font-bold" style={{ color: colors.text }}>Expériences</Text>
+              <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Activités guidées et ateliers</Text>
+            </View>
+            <Icon library="ionicons" name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+
+        {/* T2-B 3.1. Les offres ont enfin une entrée dans Explorer.
+            Elles n'en avaient AUCUNE : la grille des catégories ne contient que
+            les catégories de lieux, et la branche `offers` de `openCategory`
+            était du code mort. L'offre publiée de Daryl existait bien, avec ses
+            quatre créneaux à venir — rien ne menait jusqu'à elle. */}
+        <View className="mt-7 px-4">
+          <View className="mb-3 flex-row items-end justify-between">
+            <View className="flex-1">
+              <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Offres</Text>
+              <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Tables et activités à réserver</Text>
+            </View>
+            <TouchableOpacity onPress={() => router.push('/(offers)')} accessibilityRole="button" accessibilityLabel="Voir toutes les offres">
+              <Text className="text-xs font-semibold" style={{ color: colors.primary }}>Voir tout</Text>
+            </TouchableOpacity>
+          </View>
+          {offersQuery.isLoading ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : offersQuery.isError ? (
+            isServiceUnavailable(offersQuery.error)
+              ? <Text className="text-xs" style={{ color: colors.textSecondary }}>Cette section est momentanément indisponible.</Text>
+              : <RetryRailItem label="Offres indisponibles" onPress={() => void offersQuery.refetch()} />
+          ) : offers.length === 0 ? (
+            <EmptyRailItem label="Aucune offre publiée pour le moment" />
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {offers.map((offer) => (
+                <TouchableOpacity
+                  key={offer.id}
+                  onPress={() => router.push(`/(offers)/${offer.id}` as never)}
+                  className="mr-3 w-56 overflow-hidden rounded-2xl border"
+                  style={{ borderColor: colors.border, backgroundColor: colors.card }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ouvrir l’offre ${offer.title}`}
+                >
+                  {offer.coverMediaId ? (
+                    <Image source={{ uri: mediaThumbnailUrl(offer.coverMediaId) }} style={{ width: '100%', height: 96 }} contentFit="cover" />
+                  ) : null}
+                  <View className="p-3">
+                    <Text numberOfLines={1} className="text-sm font-bold" style={{ color: colors.text }}>{offer.title}</Text>
+                    <Text numberOfLines={1} className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
+                      {offer.locationName ?? 'Lieu à préciser'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
         <View className="mt-7">
           <TrendRail
             title="Pour vous"
-            subtitle="Selon vos préférences et vos découvertes"
-            items={recommendationItems}
+            subtitle={forYouSubtitle}
+            items={forYouItems}
             isDemo={isDemo}
             isLoading={recommendations.isLoading}
-            isError={recommendations.isError}
-            error={recommendations.error}
-            onRetry={() => void recommendations.refetch()}
+            // PROVISOIRE (T2-B 5.2) : un service de recommandation absent n'est
+            // pas une erreur pour la personne — le repli decouverte prend le
+            // relais. Seule une panne des DEUX sources s'affiche en erreur.
+            isError={recommendations.isError && trendNearby.isError}
+            error={recommendations.error ?? trendNearby.error}
+            onRetry={() => { void recommendations.refetch(); void trendNearby.refetch(); }}
             onViewAll={() => router.push('/(explore)/search')}
             onPress={openDiscovery}
             onFeedback={applyRecommendationFeedback}
@@ -259,21 +470,47 @@ export default function ExploreHomeScreen() {
 
           <TrendRail
             title="Près de vous"
-            subtitle={selectedRegion ? `Les lieux à découvrir dans ${selectedRegion.name}` : 'Les lieux à découvrir dans votre pays'}
-            items={trendNearby.data?.items}
+            subtitle={nearbySubtitle}
+            items={nearbyCards.length === 0 ? trendNearby.data?.items : undefined}
             isDemo={isDemo}
-            isLoading={trendNearby.isLoading || trendingPlacesQuery.isLoading}
-            isError={trendNearby.isError && trendingPlacesQuery.isError}
-            error={trendNearby.error ?? trendingPlacesQuery.error}
-            onRetry={() => { void trendNearby.refetch(); void trendingPlacesQuery.refetch(); }}
+            isLoading={nearbyPlacesQuery.isLoading || cityPlacesQuery.isLoading || location.isLoading}
+            isError={(nearbyPlacesQuery.isError || cityPlacesQuery.isError) && trendNearby.isError}
+            error={nearbyPlacesQuery.error ?? cityPlacesQuery.error ?? trendNearby.error}
+            onRetry={() => { void nearbyPlacesQuery.refetch(); void cityPlacesQuery.refetch(); void trendNearby.refetch(); }}
             onViewAll={() => openPlacesForRegion()}
             onPress={openDiscovery}
             actionLabel="Voir sur la carte"
           >
-            {filteredTrendingPlaces.slice(0, 8).map((place) => (
+            {(nearbyCards.length > 0 ? nearbyCards : filteredTrendingPlaces.slice(0, 8)).map((place) => (
               <TrendingPlaceCard key={place.id} place={place} onPress={() => router.push(`/(places)/${place.id}`)} />
             ))}
           </TrendRail>
+
+          {/*
+            T2-B 5.1. La position n'est jamais demandee d'office : tant qu'elle
+            n'est pas accordee, le rail ci-dessus dit d'ou viennent ses lieux et
+            cette ligne propose, elle, d'utiliser la position. Un refus
+            definitif n'offre plus « Reessayer », qui ne ferait rien, mais les
+            reglages systeme.
+          */}
+          {!isDemo && !location.location ? (
+            <TouchableOpacity
+              onPress={() => (location.settingsRequired ? location.openSettings() : void location.requestLocation())}
+              className="mx-4 -mt-2 mb-2 flex-row items-center rounded-xl border px-4 py-3"
+              style={{ borderColor: colors.border, backgroundColor: colors.card }}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={location.settingsRequired ? 'Ouvrir les réglages de localisation' : 'Utiliser ma position pour les lieux proches'}
+            >
+              <Icon library="ionicons" name="location-outline" size={18} color={colors.primary} />
+              <Text className="ml-3 flex-1 text-xs" style={{ color: colors.textSecondary }}>
+                {location.error ?? 'Utilisez votre position pour voir les lieux les plus proches.'}
+              </Text>
+              <Text className="text-xs font-bold" style={{ color: colors.primary }}>
+                {location.settingsRequired ? 'Réglages' : 'Utiliser ma position'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           <EventRail
             events={upcomingEvents.slice(0, 8)}
@@ -324,6 +561,7 @@ export default function ExploreHomeScreen() {
           setIsCreateMenuOpen(false);
           router.push('/(create)/suggest-place-step1');
         }}
+        adventureAvailable={adventureAvailability !== 'absent'}
       />
       {undoFeedback ? <View className="absolute bottom-5 left-4 right-20 flex-row items-center rounded-2xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="flex-1 text-xs" style={{ color: colors.text }}>Suggestion masquée</Text><TouchableOpacity disabled={undoFeedbackMutation.isPending} onPress={() => void undoFeedbackMutation.mutateAsync(undoFeedback).then(() => setUndoFeedback(null)).catch(() => Alert.alert('Annulation impossible', 'Le feedback n’a pas pu être annulé.'))} accessibilityRole="button" accessibilityLabel="Annuler le masquage"><Text className="text-xs font-extrabold" style={{ color: undoFeedbackMutation.isPending ? colors.textMuted : colors.primary }}>Annuler</Text></TouchableOpacity></View> : null}
 
@@ -337,12 +575,15 @@ function ExploreCreateMenu({
   onClose,
   onCreateAdventure,
   onSuggestPlace,
+  adventureAvailable,
 }: {
   visible: boolean;
   bottomInset: number;
   onClose: () => void;
   onCreateAdventure: () => void;
   onSuggestPlace: () => void;
+  /** Faux quand recommendation-service ne repond pas : l'entree disparait (T2-B 5.2). */
+  adventureAvailable: boolean;
 }) {
   const colors = useThemeStore((state) => state.colors);
   return (
@@ -352,8 +593,14 @@ function ExploreCreateMenu({
         <View className="rounded-t-[30px] border-t px-4 pt-3" style={{ backgroundColor: colors.card, borderColor: colors.border, paddingBottom: bottomInset + 20 }}>
           <View className="mb-4 h-1 w-10 self-center rounded-full" style={{ backgroundColor: colors.textMuted }} />
           <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Créer dans Explorer</Text>
-          <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>Préparez une aventure ou contribuez avec un nouveau lieu.</Text>
-          <CreateMenuAction icon="compass-outline" title="Créer une nouvelle aventure" description="Choisissez vos dates, votre budget et vos centres d’intérêt." onPress={onCreateAdventure} />
+          <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>{adventureAvailable ? 'Préparez une aventure ou contribuez avec un nouveau lieu.' : 'Contribuez avec un nouveau lieu.'}</Text>
+          {/*
+            T2-B 5.2. Tant que recommendation-service ne repond pas, cette
+            entree menait a un ecran qui echouait : elle disparait au lieu de
+            promettre ce qui n'existe pas. Elle revient d'elle-meme des que le
+            service repond, sans changement de code.
+          */}
+          {adventureAvailable ? <CreateMenuAction icon="compass-outline" title="Créer une nouvelle aventure" description="Choisissez vos dates, votre budget et vos centres d’intérêt." onPress={onCreateAdventure} /> : null}
           <CreateMenuAction icon="location-outline" title="Créer un lieu" description="Suggérez un lieu pour enrichir Yeyamo." onPress={onSuggestPlace} />
         </View>
       </View>

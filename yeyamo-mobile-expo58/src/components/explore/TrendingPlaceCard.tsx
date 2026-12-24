@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import type { TrendingPlace } from '@/features/explore/types';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { formatDistanceFr } from '@/features/places/distance';
 
 type TrendingPlaceCardProps = {
   place: TrendingPlace;
@@ -39,7 +40,11 @@ export function TrendingPlaceCard({ place, onPress }: TrendingPlaceCardProps) {
           {place.rating != null ? (
             <View className="flex-row items-center gap-1"><Icon library="ionicons" name="star" size={14} color="#F59E0B" /><Text className="text-xs" style={{ color: colors.text }}>{place.rating}</Text></View>
           ) : <Text className="text-xs" style={{ color: colors.textSecondary }}>Informations à découvrir</Text>}
-          {place.distance_km != null ? <Text className="text-xs" style={{ color: colors.textSecondary }}>{place.distance_km < 1 ? `${(place.distance_km * 1000).toFixed(0)}m` : `${place.distance_km}km`}</Text> : null}
+          {/* T2-B 5.1 : la distance s'ecrit en francais — « a 850 m », « a 2,4 km » —
+              et non « 850m » ou « 2.4km », ce que la mise en forme ad hoc
+              d'avant produisait. Une seule fonction la met en forme dans toute
+              l'application. */}
+          {formatDistanceFr(place.distance_km) ? <Text className="text-xs" style={{ color: colors.textSecondary }}>{formatDistanceFr(place.distance_km)}</Text> : null}
         </View>
       </View>
     </TouchableOpacity>

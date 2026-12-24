@@ -30,7 +30,9 @@ export const recommendationsApi = {
         reason: apiError.isNetworkError ? 'network' : apiError.code ?? 'server',
         status: apiError.status ?? null,
       });
-      return { page, size, hasNext: false, items: [], generatedAt: new Date().toISOString() };
+      // PROVISOIRE (T2-B 5.2) : `degraded` dit a l'ecran que le service n'a pas
+      // repondu, pour qu'il affiche le repli decouverte au lieu d'un rail vide.
+      return { page, size, hasNext: false, items: [], generatedAt: new Date().toISOString(), degraded: true };
     }
   },
 };

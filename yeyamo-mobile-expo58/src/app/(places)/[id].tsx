@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePlaceDetail } from '@/features/places/usePlaces';
+import { usePlaceOffers } from '@/features/offers/useOffers';
 import { usePlaceActivities } from '@/features/places/usePlaceActivities';
 import { useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
@@ -19,6 +20,8 @@ export default function PlaceDetailScreen() {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const { data: place, isLoading, refetch: refetchPlace } = usePlaceDetail(id);
+  /** T2-B 3.1. Les offres publiées rattachées à ce lieu. */
+  const placeOffers = usePlaceOffers(id ? String(id) : undefined);
   const activities = usePlaceActivities(id);
   const favorite = useInteractionStatus('PLACE', id);
   const toggleFavorite = useToggleInteraction('PLACE', id);
@@ -219,6 +222,39 @@ export default function PlaceDetailScreen() {
               </View>
             ))}
           </View>
+
+          {/* T2-B 3.1. Les offres de ce lieu.
+              La fiche n'en montrait aucune : `GET /offers` n'acceptait que le
+              type d'offre, donc rien ne permettait de les retrouver par lieu. Le
+              serveur applique les mêmes conditions que la liste publique — une
+              offre expirée ou épuisée n'apparaît pas ici non plus. */}
+          {placeOffers.data && placeOffers.data.content.length > 0 ? (
+            <View className="mb-5">
+              <View className="mb-3 flex-row items-center justify-between">
+                <Text style={{ color: colors.text }} className="text-lg font-bold">Offres</Text>
+                <TouchableOpacity onPress={() => router.push('/(offers)')} accessibilityRole="button" accessibilityLabel="Voir toutes les offres">
+                  <Text className="text-[#EF4444] text-sm font-semibold">Voir tout</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4 px-4">
+                {placeOffers.data.content.map((offer) => (
+                  <TouchableOpacity
+                    key={offer.id}
+                    onPress={() => router.push(`/(offers)/${offer.id}` as never)}
+                    className="mr-3 w-56 p-3"
+                    style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ouvrir l’offre ${offer.title}`}
+                  >
+                    <Text numberOfLines={1} className="text-sm font-bold" style={{ color: colors.text }}>{offer.title}</Text>
+                    <Text numberOfLines={2} className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
+                      {offer.description ?? 'À réserver sur place'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
 
           {/* Événements liés Section */}
           <View className="mb-5">

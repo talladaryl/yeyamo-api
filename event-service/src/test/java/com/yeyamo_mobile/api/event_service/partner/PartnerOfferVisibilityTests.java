@@ -83,7 +83,7 @@ class PartnerOfferVisibilityTests {
     }
 
     private java.util.List<UUID> visibleIds() {
-        return events.findVisibleUpcoming(EventStatus.PUBLISHED, EventVisibility.PUBLIC, NOON.minusSeconds(3600))
+        return events.findVisibleUpcoming(EventStatus.PUBLISHED, EventVisibility.PUBLIC, NOON.minusSeconds(3600), null)
                 .stream().map(Event::getId).toList();
     }
 

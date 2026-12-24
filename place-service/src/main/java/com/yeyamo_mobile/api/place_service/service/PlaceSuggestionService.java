@@ -80,7 +80,12 @@ public class PlaceSuggestionService {
         }
 
         PlaceSuggestion suggestion = PlaceSuggestion.pending(actor, request.name().trim(), name, request.address().trim(),
-                address, blankToNull(request.description()), blankToNull(request.category()), blankToNull(request.placeType()),
+                address, blankToNull(request.description()), blankToNull(request.category()),
+                // T2-B 2.1. Le type est DEDUIT de la categorie, jamais demande.
+                // Les formulaires demandaient les deux, et le second n'ajoutait
+                // rien : c'est la meme information, dite deux fois.
+                com.yeyamo_mobile.api.place_service.domain.PlaceTypes.resolve(
+                        blankToNull(request.category()), blankToNull(request.placeType())),
                 blankToNull(request.region()), countryCode, dedupeKey(countryCode, name, address, request.latitude(), request.longitude()),
                 request.administrativeAreaId(), request.cityId(), request.localityId(),
                 request.latitude(), request.longitude());

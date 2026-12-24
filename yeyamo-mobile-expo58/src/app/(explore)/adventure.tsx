@@ -13,6 +13,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useCountries } from '@/features/country/country.hooks';
 import { useCountryStore } from '@/features/country/country.store';
 import { usePreviewAdventurePlan } from '@/features/explore/adventure.hooks';
+import { useAdventureAvailability } from '@/features/explore/adventure.availability';
 import { useAdventureStore } from '@/features/explore/adventure.store';
 import type { AdventureBudgetTier, AdventurePartyType, AdventurePlanRequest } from '@/features/explore/adventure.types';
 import { useCategories } from '@/features/explore/useExplore';
@@ -55,6 +56,7 @@ export default function CreateAdventureScreen() {
   const categories = useCategories();
   const setPreviewDraft = useAdventureStore((state) => state.setPreviewDraft);
   const previewAdventurePlan = usePreviewAdventurePlan();
+  const { availability: adventureAvailability } = useAdventureAvailability();
   const [step, setStep] = useState(1);
   const [countryCode, setCountryCode] = useState(profileCountryCode);
   const [startDate, setStartDate] = useState('');
@@ -137,6 +139,33 @@ export default function CreateAdventureScreen() {
     }
     setStep((current) => current - 1);
   };
+
+  /*
+   * T2-B 5.2. Cet ecran ne peut rien faire sans recommendation-service : la
+   * previsualisation comme l'enregistrement passent par
+   * `/explore/adventure-plans`. L'entree d'Explorer disparait deja quand le
+   * service est absent, mais un lien direct ou un retour arriere y menent
+   * encore : on le dit ici une fois, au lieu de laisser remplir quatre etapes
+   * pour echouer a la derniere.
+   */
+  if (adventureAvailability === 'absent') {
+    return (
+      <SafeAreaView className="flex-1" edges={['top']} style={{ backgroundColor: colors.background }}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
+          <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity>
+          <Text className="ml-1 text-lg font-extrabold" style={{ color: colors.text }}>Aventures</Text>
+        </View>
+        <View className="flex-1 items-center justify-center px-8">
+          <Icon name="compass-outline" size={44} color={colors.textMuted} />
+          <Text className="mt-4 text-center text-base font-bold" style={{ color: colors.text }}>Aventures indisponibles</Text>
+          <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>
+            La préparation d’aventures n’est pas encore ouverte. Revenez bientôt.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView className="flex-1" edges={['top']} style={{ backgroundColor: colors.background }}>

@@ -21,7 +21,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RestController @RequestMapping("/api/v1/catalog/assets") @Tag(name="Catalog assets")
 public class CatalogAssetController {
     private final CatalogAssetService service;private final AdminCatalogAssetService adminService;
-    public CatalogAssetController(CatalogAssetService service,AdminCatalogAssetService adminService){this.service=service;this.adminService=adminService;}
+    /** T2-B, STRIDE de la phase 1 : qui a le droit d'ecrire sur quel actif. */
+    private final com.yeyamo_mobile.api.catalog_service.application.CatalogAssetOwnership ownership;
+    public CatalogAssetController(CatalogAssetService service,AdminCatalogAssetService adminService,
+            com.yeyamo_mobile.api.catalog_service.application.CatalogAssetOwnership ownership){this.service=service;this.adminService=adminService;this.ownership=ownership;}
     @GetMapping("/manage") @PreAuthorize("hasAnyRole('EDITOR','ADMIN','SUPER_ADMIN')") public Page<AdminCatalogAssetResponse>manageList(@RequestParam(required=false)String search,@RequestParam(required=false)AssetType type,@RequestParam(required=false)AssetStatus status,@RequestParam(required=false)String regionId,@RequestParam(required=false)String categoryId,@RequestParam(required=false)String source,@RequestParam(required=false)Instant createdFrom,@RequestParam(required=false)Instant createdTo,Pageable pageable){return adminService.search(search,type,status,regionId,categoryId,source,createdFrom,createdTo,pageable);}
     @GetMapping("/{id}") public CatalogAssetResponse get(@PathVariable UUID id){return CatalogAssetResponse.from(service.get(id));}
     @GetMapping("/manage/{id}") @Operation(summary="Read any asset status for management",security=@SecurityRequirement(name="bearerAuth")) public CatalogAssetResponse manage(@PathVariable UUID id){return CatalogAssetResponse.from(service.getForManagement(id));}
@@ -65,11 +68,28 @@ public class CatalogAssetController {
                 r.mediaIds(),r.durationMinutes(),r.difficultyLevel(),r.price(),r.currency(),r.capacityMin(),r.capacityMax(),
                 r.includedItems(),r.excludedItems(),r.placeId(),correlationId,auth.getName()));
     }
+    /**
+     * Change l'etat d'un actif du catalogue.
+     *
+     * <p><strong>T2-B, STRIDE de la phase 1.</strong> Cette route ne portait
+     * AUCUN controle : ni annotation, ni verification de propriete dans le
+     * service. Et le {@code SecurityConfig} ouvre {@code /api/v1/catalog/**} au
+     * role {@code PARTNER} : n'importe quel partenaire pouvait donc archiver ou
+     * republier l'actif de n'importe quel autre -- faire disparaitre d'Explorer
+     * l'etablissement d'un concurrent, puisque l'index de decouverte suit le
+     * statut de l'actif. Le defaut precede ce lot ; il devient critique avec la
+     * phase 1, qui publie l'etablissement d'un partenaire des sa creation.</p>
+     */
     @PatchMapping("/{id}/status") @Operation(summary="Change catalog workflow status",security=@SecurityRequirement(name="bearerAuth")) public CatalogAssetResponse status(@PathVariable UUID id,
             @Valid @RequestBody StatusChangeRequest r,
             @RequestHeader(value="X-Correlation-Id",required=false) String correlationId,Authentication auth){
+        ownership.requireAdminOrOwner(auth, service.forOwnershipCheck(id).getOwnerId());
         return CatalogAssetResponse.from(service.changeStatus(id,r.status(),correlationId,auth.getName()));
     }
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @Operation(summary="Soft-delete a catalog asset",security=@SecurityRequirement(name="bearerAuth"))
-    public void delete(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlationId,Authentication auth){service.delete(id,correlationId,auth.getName());}
+    public void delete(@PathVariable UUID id,@RequestHeader(value="X-Correlation-Id",required=false)String correlationId,Authentication auth){
+        // Supprimer un actif qui n'est pas le sien etait aussi ouvert que d'en
+        // changer le statut : meme regle, meme endroit.
+        ownership.requireAdminOrOwner(auth, service.forOwnershipCheck(id).getOwnerId());
+        service.delete(id,correlationId,auth.getName());}
 }

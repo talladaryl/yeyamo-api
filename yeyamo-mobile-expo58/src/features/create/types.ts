@@ -1,6 +1,14 @@
 // ─── Create Types ───────────────────────────────────────────────────────────
 
-export type CreationType = 'publication' | 'story' | 'event' | 'place' | 'culture' | 'artwork' | 'challenge';
+/**
+ * Ce qu'un compte peut créer depuis l'onglet « Créer ».
+ *
+ * <p>T2-B 1.1 : `place` et `establishment` sont DEUX produits distincts, et une
+ * seule des deux entrées est visible à la fois. `place` soumet une suggestion à
+ * modération ; `establishment` publie immédiatement le lieu d'un partenaire
+ * approuvé, rattaché à ce partenaire.</p>
+ */
+export type CreationType = 'publication' | 'story' | 'event' | 'place' | 'establishment' | 'culture' | 'artwork' | 'challenge';
 
 export interface CreationOption {
   id: CreationType;

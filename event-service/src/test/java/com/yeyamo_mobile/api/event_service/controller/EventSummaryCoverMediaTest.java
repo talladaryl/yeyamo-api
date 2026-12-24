@@ -28,6 +28,13 @@ import com.yeyamo_mobile.api.event_service.service.EventService;
  * {@code /upcoming} with a value when the event has a cover, and as an explicit
  * {@code null} when it has none — never as a missing key or an error.</p>
  */
+/*
+ * T2-B 4.1 : {@code /upcoming} accepte desormais un {@code countryCode}
+ * optionnel, et le service n'expose plus qu'une seule methode. Sans parametre
+ * dans l'URL le controleur appelle {@code findUpcoming(null)} : les doublures
+ * ci-dessous suivent ce contrat. Le corps de la reponse, lui, est inchange --
+ * c'est ce que verifie {@code theExistingSummaryShapeIsUnchanged}.
+ */
 class EventSummaryCoverMediaTest {
 
     private final EventService eventService = mock(EventService.class);
@@ -36,7 +43,7 @@ class EventSummaryCoverMediaTest {
     @Test
     void upcomingCarriesTheCoverMediaIdWhenTheEventHasOne() throws Exception {
         UUID cover = UUID.randomUUID();
-        when(eventService.findUpcoming()).thenReturn(List.of(EventSummaryResponse.from(event(cover))));
+        when(eventService.findUpcoming(null)).thenReturn(List.of(EventSummaryResponse.from(event(cover))));
 
         mvc.perform(get("/api/v1/events/upcoming"))
                 .andExpect(status().isOk())
@@ -45,7 +52,7 @@ class EventSummaryCoverMediaTest {
 
     @Test
     void upcomingCarriesAnExplicitNullWhenTheEventHasNoCover() throws Exception {
-        when(eventService.findUpcoming()).thenReturn(List.of(EventSummaryResponse.from(event(null))));
+        when(eventService.findUpcoming(null)).thenReturn(List.of(EventSummaryResponse.from(event(null))));
 
         mvc.perform(get("/api/v1/events/upcoming"))
                 .andExpect(status().isOk())
@@ -58,7 +65,7 @@ class EventSummaryCoverMediaTest {
     /** Every field present before B4 is still there, in the same shape. */
     @Test
     void theExistingSummaryShapeIsUnchanged() throws Exception {
-        when(eventService.findUpcoming()).thenReturn(List.of(EventSummaryResponse.from(event(UUID.randomUUID()))));
+        when(eventService.findUpcoming(null)).thenReturn(List.of(EventSummaryResponse.from(event(UUID.randomUUID()))));
 
         mvc.perform(get("/api/v1/events/upcoming"))
                 .andExpect(jsonPath("$[0].id").exists())

@@ -61,9 +61,18 @@ public class EventController {
         return eventService.create(request, correlationId, authentication.getName(), idempotencyKey);
     }
 
+    /**
+     * Les evenements a venir, du pays demande (T2-B 4.1).
+     *
+     * <p>{@code countryCode} est AJOUTE, facultatif : un appel sans parametre
+     * rend exactement la meme liste qu'avant. L'application envoie le pays du
+     * compte, pour que le filtre « Evenements » et le rail
+     * « Evenements a venir » montrent la meme chose.</p>
+     */
     @GetMapping("/upcoming")
-    public List<EventSummaryResponse> upcoming() {
-        return eventService.findUpcoming();
+    public List<EventSummaryResponse> upcoming(
+            @RequestParam(required = false) String countryCode) {
+        return eventService.findUpcoming(countryCode);
     }
 
     /**

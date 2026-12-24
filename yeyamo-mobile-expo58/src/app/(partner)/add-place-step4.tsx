@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { Stepper } from '@/components/ui/Stepper';
 import { CTAButton } from '@/components/ui/CTAButton';
+import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { usePartnerStore } from '@/features/partner/partner.store';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { partnerApi } from '@/features/partner/partner.api';
@@ -52,10 +53,14 @@ export default function AddPlaceStep4Screen() {
         address: placeForm.exact_address,
         phone: placeForm.phone || undefined,
         website: placeForm.website || undefined,
-        status: 'DRAFT',
       });
       resetPlaceForm();
-      Alert.alert('Lieu envoyé', 'Votre lieu a été enregistré comme brouillon et sera vérifié avant publication.', [
+      /*
+       * T2-B 1.2. Un partenaire approuvé PUBLIE. Le message annonçait un
+       * brouillon « vérifié avant publication » — ce qui n'arrivait jamais,
+       * puisque rien ne vérifiait les brouillons.
+       */
+      Alert.alert('Établissement publié', 'Votre établissement est en ligne. Il apparaît dans votre profil, dans Explorer et dans la recherche.', [
         { text: 'Continuer', onPress: () => router.replace('/(tabs)/explore') },
       ]);
     } catch (error) {
@@ -65,17 +70,20 @@ export default function AddPlaceStep4Screen() {
     }
   };
 
-  return <View className="flex-1" style={{ backgroundColor: colors.background }}>{/* T2-A 3.2. L'en-tête est déclaré dans `(partner)/_layout.tsx` : le poser
-          depuis l'écran le change après le montage, et React Navigation remonte
-          alors l'écran — la saisie en cours part avec lui. */}
-    <ScrollView className="flex-1" showsVerticalScrollIndicator={false}><View className="px-4 py-6"><Stepper currentStep={4} totalSteps={4} /><View className="mb-6 mt-4 items-center"><View className="mb-4 h-24 w-24 items-center justify-center rounded-full bg-[#EF4444]/20"><Icon library="ionicons" name="checkmark-circle" size={48} color={colors.primary} /></View><Text className="mb-2 text-lg font-bold" style={{ color: colors.text }}>Aperçu</Text><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>Vérifiez les informations avant envoi</Text></View>
+  /*
+   * T2-A 3.2 : l'en-tête est déclaré dans `(partner)/_layout.tsx`.
+   * T2-B 2.2 : le pied partagé remplace la barre `absolute bottom-0`.
+   */
+  return <YeyamoFormScreen
+    footer={<View className="flex-row gap-3 px-4 py-3"><View className="flex-1"><CTAButton title="Retour" variant="secondary" onPress={() => router.back()} disabled={isPublishing} /></View><View className="flex-1"><CTAButton title={isDemo ? 'Publier le lieu' : 'Enregistrer le lieu'} onPress={handlePublish} loading={isPublishing} /></View></View>}
+  >
+    <View><View className="px-4 py-6"><Stepper currentStep={4} totalSteps={4} /><View className="mb-6 mt-4 items-center"><View className="mb-4 h-24 w-24 items-center justify-center rounded-full bg-[#EF4444]/20"><Icon library="ionicons" name="checkmark-circle" size={48} color={colors.primary} /></View><Text className="mb-2 text-lg font-bold" style={{ color: colors.text }}>Aperçu</Text><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>Vérifiez les informations avant envoi</Text></View>
       <View className="mb-6 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="p-4"><Text className="mb-1 text-lg font-bold" style={{ color: colors.text }}>{placeForm.name || 'Lieu non renseigné'}</Text><Text className="text-sm" style={{ color: colors.textSecondary }}>{placeForm.category || 'Catégorie non renseignée'}</Text>
         <Detail label="Adresse" value={placeForm.exact_address} /><Detail label="Ville" value={[placeForm.city, placeForm.region].filter(Boolean).join(', ')} /><Detail label="Téléphone" value={placeForm.phone} /><Detail label="E-mail" value={placeForm.contact_email} /><Detail label="Site web" value={placeForm.website} />
       </View></View>
       <View className="flex-row rounded-xl border p-4" style={{ backgroundColor: colors.accentSoft, borderColor: colors.border }}><Icon library="ionicons" name="information-circle" size={20} color={colors.primary} /><Text className="ml-3 flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>En mode réel, seuls les champs reconnus par le contrat de création sont envoyés. Les informations éditoriales supplémentaires restent dans le brouillon local.</Text></View>
-    </View><View className="h-24" /></ScrollView>
-    <View className="absolute bottom-0 left-0 right-0 border-t px-4 py-4" style={{ backgroundColor: colors.background, borderColor: colors.border }}><View className="flex-row gap-3"><View className="flex-1"><CTAButton title="Retour" variant="secondary" onPress={() => router.back()} disabled={isPublishing} /></View><View className="flex-1"><CTAButton title={isDemo ? 'Publier le lieu' : 'Enregistrer le lieu'} onPress={handlePublish} loading={isPublishing} /></View></View></View>
-  </View>;
+    </View></View>
+  </YeyamoFormScreen>;
 }
 
 function Detail({ label, value }: { label: string; value?: string }) {

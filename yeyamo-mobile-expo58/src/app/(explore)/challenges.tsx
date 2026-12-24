@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { ListStateMessage } from '@/components/explore/ListStateMessage';
 import { CultureChallengeCard } from '@/features/culture/components/CultureChallengeCard';
 import { useChallenges } from '@/features/culture/culture.hooks';
 
@@ -20,7 +21,7 @@ export default function ChallengesScreen() {
       keyExtractor={(item) => item.id}
       contentContainerStyle={{ padding: 16 }}
       renderItem={({ item }) => <View className="mb-3"><CultureChallengeCard challenge={item} onPress={() => router.push(`/(explore)/challenges/${item.id}`)} /></View>}
-      ListEmptyComponent={<Text className="p-8 text-center" style={{ color: colors.textSecondary }}>Aucun défi en ce moment.</Text>}
+      ListEmptyComponent={<ListStateMessage isError={challenges.isError} onRetry={() => void challenges.refetch()} emptyLabel="Aucun défi publié pour le moment." errorLabel="Les défis ne peuvent pas être chargés pour le moment." icon="trophy-outline" />}
     />}
   </SafeScreen>;
 }

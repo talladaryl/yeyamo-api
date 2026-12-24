@@ -69,6 +69,25 @@ public interface BookableOfferRepository extends JpaRepository<BookableOfferEnti
     Page<BookableOfferEntity> findPublishedWithOpenSlotsOfKind(@Param("status") OfferStatus status,
             @Param("kind") OfferKind kind, @Param("after") Instant after, Pageable pageable);
 
+    /**
+     * Les offres publiees RATTACHEES a un lieu (T2-B 3.1).
+     *
+     * <p>Memes conditions que la liste publique -- partenaire approuve, creneau
+     * futur ouvert et non complet -- restreintes au lieu. La fiche d'un lieu
+     * n'avait aucun moyen de montrer ses offres : {@code GET /offers} n'acceptait
+     * que le type d'offre.</p>
+     */
+    @Query("select o from BookableOfferEntity o where o.status = :status "
+            + "and o.placeId = :placeId "
+            + "and not exists (select 1 from PartnerStatusProjection p "
+            + "  where p.ownerUserId = o.ownerUserId and p.status <> 'APPROVED') "
+            + "and exists (select 1 from ActivitySlotEntity s where s.offerId = o.id "
+            + "  and s.startsAt > :after and s.status = com.yeyamo_mobile.api.booking_service.domain.SlotStatus.OPEN "
+            + "  and s.reservedCount < s.capacity) "
+            + "order by o.publishedAt desc")
+    Page<BookableOfferEntity> findPublishedWithOpenSlotsOfPlace(@Param("status") OfferStatus status,
+            @Param("placeId") UUID placeId, @Param("after") Instant after, Pageable pageable);
+
     @Query("select o from BookableOfferEntity o where o.id = :id and o.status = :status "
             + "and not exists (select 1 from PartnerStatusProjection p "
             + "  where p.ownerUserId = o.ownerUserId and p.status <> 'APPROVED')")

@@ -10,6 +10,7 @@ import type {
 } from './offers.types';
 
 export const offerKeys = {
+  all: ['offers'] as const,
   list: (kind: OfferKind | null) => ['offers', kind ?? 'all'] as const,
   detail: (offerId: string) => ['offer', offerId] as const,
   booking: (bookingId: string) => ['booking', bookingId] as const,
@@ -23,6 +24,21 @@ export function usePublicOffers(kind: OfferKind | null) {
     queryFn: ({ pageParam }) => offersApi.list(kind, Number(pageParam), 20),
     getNextPageParam: (last) => (last.last ? undefined : last.number + 1),
     staleTime: 60_000,
+  });
+}
+
+/**
+ * Les offres publiées d'un lieu (T2-B 3.1).
+ *
+ * <p>La fiche d'un lieu n'avait aucun moyen de les montrer : `GET /offers`
+ * n'acceptait que le type d'offre.</p>
+ */
+export function usePlaceOffers(placeId: string | undefined) {
+  return useQuery({
+    queryKey: [...offerKeys.all, 'by-place', placeId ?? ''],
+    enabled: Boolean(placeId),
+    staleTime: 60_000,
+    queryFn: () => offersApi.list(null, 0, 10, placeId),
   });
 }
 

@@ -1,0 +1,183 @@
+/**
+ * T2-B 5.1 et 5.2 — « Près de vous », et « Pour vous » sans recommendation-service.
+ *
+ * <p><strong>Cause de 5.1.</strong> Le rail « Près de vous » n'utilisait aucune
+ * proximité : il lisait `useDiscoveryTrending({type:'PLACE', countryCode,
+ * regionCode})`, soit les lieux en vogue du pays, et son propre sous-titre le
+ * disait — « Les lieux à découvrir dans votre pays ». Le rayon
+ * `local_radius_km` du profil, réglable de 1 à 500 km, n'était transmis à
+ * aucune requête ; l'aide de l'écran de préférences l'écrivait noir sur blanc
+ * (« BACKEND_REQUIRED »). Et côté serveur, `PlaceSummaryResponse.from` posait
+ * TOUJOURS `distanceKm` à `null`, y compris sur `GET /places/nearby` où la
+ * requête venait de trier par distance : aucune distance n'était affichable.</p>
+ *
+ * <p><strong>Cause de 5.2.</strong> Le conteneur recommendation-service n'a
+ * jamais été créé en production. `GET /recommendations` répond donc 503, que le
+ * client absorbait en page vide : « Pour vous » restait vide, sans erreur et
+ * sans explication. Et les écrans d'aventure, servis par le même service,
+ * proposaient « Créer une aventure » avant d'échouer à l'étape suivante.</p>
+ *
+ * Exécution :  node scripts/tests/_test_nearby_and_recommendations.js
+ */
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const PROJECT_ROOT = path.join(__dirname, '..', '..');
+const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
+const { createRunner } = require('./_test_bootstrap');
+
+const { scenario, runAll } = createRunner();
+
+const {
+  formatDistanceFr,
+  nearbyRadiusKm,
+  DEFAULT_LOCAL_RADIUS_KM,
+  MAX_NEARBY_RADIUS_KM,
+} = require(PROJECT_ROOT + '/src/features/places/distance.ts');
+
+function read(relative) {
+  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
+}
+function strip(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
+    .join('\n');
+}
+const code = (relative) => strip(read(relative));
+const serverCode = (relative) =>
+  strip(fs.readFileSync(path.join(SERVER_ROOT, relative), 'utf8').replace(/\r\n/g, '\n'));
+
+// ---------------------------------------------------------------------------
+// 5.1 — la distance existe, et elle s'écrit en français
+// ---------------------------------------------------------------------------
+
+scenario('Le serveur renseigne enfin la distance sur l\'appel de proximité', (check) => {
+  const dto = serverCode('place-service/src/main/java/com/yeyamo_mobile/api/place_service/dto/PlaceSummaryResponse.java');
+  check('la fabrique accepte une distance', /public static PlaceSummaryResponse from\(Place place, Double distanceKm\)/.test(dto));
+  check('et la pose dans la réponse', /place\.getCategory\(\) != null \? place\.getCategory\(\)\.getName\(\) : null,\n\s+distanceKm/.test(dto));
+  check('sans point de référence, elle reste nulle', /from\(Place place\) \{\n\s+return from\(place, null\);/.test(dto));
+
+  const service = serverCode('place-service/src/main/java/com/yeyamo_mobile/api/place_service/service/PlaceService.java');
+  check('seul l\'appel de proximité la calcule', /findNearby[\s\S]{0,400}PlaceSummaryResponse\.from\(place, distanceKm\(latitude, longitude, place\)\)/.test(service));
+  check('avec la formule de Haversine déjà présente', /PlaceMatching\.distanceMetres\(latitude, longitude,/.test(service));
+  check('arrondie au dixième de kilomètre', /Math\.round\(metres \/ 100\.0\) \/ 10\.0/.test(service));
+});
+
+scenario('La distance s\'écrit comme on la dit', (check) => {
+  check('sous le kilomètre, des mètres', formatDistanceFr(0.85) === 'à 850 m');
+  check('arrondis à 50 m, jamais au mètre près', formatDistanceFr(0.847) === 'à 850 m');
+  check('jamais zéro mètre', formatDistanceFr(0.01) === 'à 50 m');
+  check('au-dessus, une virgule décimale', formatDistanceFr(2.4) === 'à 2,4 km');
+  check('et un point jamais', !String(formatDistanceFr(2.4)).includes('.'));
+  check('à partir de dix kilomètres, pas de décimale', formatDistanceFr(23.7) === 'à 24 km');
+  check('une distance absente ne s\'affiche pas', formatDistanceFr(null) === null && formatDistanceFr(undefined) === null);
+  check('une valeur aberrante non plus', formatDistanceFr(-3) === null && formatDistanceFr(Number.NaN) === null);
+});
+
+scenario('Le rayon vient du profil, borné à ce que le serveur accepte', (check) => {
+  check('sans valeur enregistrée, 25 km', nearbyRadiusKm(null) === DEFAULT_LOCAL_RADIUS_KM && nearbyRadiusKm(undefined) === 25);
+  check('la valeur du profil est respectée', nearbyRadiusKm(8) === 8);
+  // `GET /places/nearby` déclare @DecimalMax("100") : au-delà, la requête
+  // échouerait en 400 au lieu d'afficher des lieux.
+  check('au-delà de 100 km, elle est ramenée à 100', nearbyRadiusKm(400) === MAX_NEARBY_RADIUS_KM);
+  check('une valeur absurde retombe sur le défaut', nearbyRadiusKm(0) === 25 && nearbyRadiusKm(Number.NaN) === 25);
+
+  const controller = serverCode('place-service/src/main/java/com/yeyamo_mobile/api/place_service/controller/PlaceController.java');
+  check('la borne du serveur est bien celle-là', /@DecimalMax\("100"\) Double radiusKm/.test(controller));
+});
+
+scenario('« Près de vous » est vraiment près de vous', (check) => {
+  const explore = code('src/app/(tabs)/explore.tsx');
+  check('la position est lue', /useNearbyPlaces\(location\.location, localRadiusKm\)/.test(explore));
+  check('le rayon du profil est transmis', /countryProfile\.data\?\.localRadiusKm/.test(explore));
+  check('le sous-titre nomme le rayon', /Dans un rayon de \$\{nearbyRadiusKm\(localRadiusKm\)\} km autour de vous/.test(explore));
+  check('sans position, la ville du profil prend le relais', /Les lieux publiés à \$\{profileCityName\}/.test(explore));
+  check('la position n\'est jamais demandée d\'office', /location\.requestLocation\(\)/.test(explore) && !/useEffect[\s\S]{0,80}requestLocation/.test(explore));
+  check('un refus définitif renvoie aux réglages', /location\.settingsRequired \? location\.openSettings\(\)/.test(explore));
+
+  const hook = code('src/features/places/usePlaces.ts');
+  check('le hook reste inactif sans position', /enabled: !isDemo && position != null/.test(hook));
+  check('le repli ville n\'est actif que sans position', /usePlacesInCity\(/.test(code('src/app/(tabs)/explore.tsx')));
+
+  const places = code('src/app/(explore)/places.tsx');
+  check('le filtre « Près de moi » n\'est plus figé à 25 km', !/radius_km: 25/.test(places) && /radius_km: nearbyRadiusKm\(localRadiusKm\)/.test(places));
+
+  // L'aide du SEUL champ « Rayon local ». Les deux autres mentions
+  // BACKEND_REQUIRED de cet écran — pays de contenu et contenus africains —
+  // restent vraies : ces préférences-là ne sont toujours transmises à aucune
+  // requête, et le dire reste exact.
+  const radiusHelper = /helperText="([^"]*)"/.exec(code('src/app/(profile)/preferences.tsx'));
+  check('l\'aide du rayon ne dit plus qu\'il est inutilisé',
+    radiusHelper != null && !radiusHelper[1].includes('BACKEND_REQUIRED'));
+  check('elle dit où le rayon sert', radiusHelper != null && radiusHelper[1].includes('Près de vous'));
+});
+
+scenario('Aucune coordonnée n\'est journalisée', (check) => {
+  const api = read('src/features/places/places.api.ts');
+  check('l\'appel de proximité ne trace rien', !/trace[A-Za-z]*Runtime\([^)]*lat/.test(api));
+
+  const service = serverCode('place-service/src/main/java/com/yeyamo_mobile/api/place_service/service/PlaceService.java');
+  const logs = service.split('\n').filter((line) => /log(ger)?\.(info|warn|debug|error)/.test(line));
+  check('le serveur ne journalise ni latitude ni longitude',
+    logs.every((line) => !/latitude|longitude|\blat\b|\blng\b/.test(line)));
+});
+
+// ---------------------------------------------------------------------------
+// 5.2 — recommendation-service absent : rien ne casse, rien ne ment
+// ---------------------------------------------------------------------------
+
+scenario('« Pour vous » n\'est jamais vide ni en erreur', (check) => {
+  const api = code('src/features/recommendations/recommendations.api.ts');
+  check('un service absent est marqué comme tel', /degraded: true/.test(api));
+
+  const explore = code('src/app/(tabs)/explore.tsx');
+  check('le repli vient de l\'index de découverte', /forYouFallbackItems/.test(explore));
+  check('le rail n\'est jamais vide', /const forYouItems = recommendationItems\.length > 0 \? recommendationItems : forYouFallbackItems;/.test(explore));
+  check('le sous-titre dit la vérité', /Les découvertes du moment, en attendant vos recommandations/.test(explore));
+  check('seule une panne des deux sources est une erreur', /isError=\{recommendations\.isError && trendNearby\.isError\}/.test(explore));
+  check('le repli est signalé comme provisoire', /PROVISOIRE \(T2-B 5\.2\)/.test(read('src/app/(tabs)/explore.tsx')));
+});
+
+scenario('Les aventures disparaissent proprement quand le service est absent', (check) => {
+  const probe = code('src/features/explore/adventure.availability.ts');
+  check('une seule sonde, partagée et mise en cache', /queryKey: \['adventure-plans', 'availability'\]/.test(probe) && /staleTime: 300_000/.test(probe));
+  check('un 503 vaut « absent »', /isServiceUnavailable\(probe\.error\)/.test(probe));
+  check('un 401 ou un 403 ne dit rien du service', /absent \? 'absent' : 'available'/.test(probe));
+
+  const explore = code('src/app/(tabs)/explore.tsx');
+  check('l\'entrée « Créer une aventure » disparaît', /adventureAvailable \? <CreateMenuAction icon="compass-outline"/.test(explore));
+  check('et le menu ne la promet plus', /adventureAvailable \? 'Préparez une aventure/.test(explore));
+
+  const adventure = code('src/app/(explore)/adventure.tsx');
+  check('un lien direct est arrêté avant les quatre étapes', /if \(adventureAvailability === 'absent'\)/.test(adventure));
+  check('avec un message, pas une erreur', /Aventures indisponibles/.test(adventure));
+
+  const plannings = code('src/app/(profile)/plannings.tsx');
+  check('« Réessayer » disparaît quand il ne peut rien changer',
+    /plansQuery\.isError && adventureAvailability === 'absent'/.test(plannings)
+    && /plansQuery\.isError && adventureAvailability !== 'absent' \? <ErrorState/.test(plannings));
+});
+
+scenario('Le contrat de recommendation-service est celui que l\'application attend', (check) => {
+  const controller = serverCode('recommendation-service/src/main/java/com/yeyamo_mobile/api/recommendation_service/infrastructure/web/RecommendationController.java');
+  check('la route est bien celle appelée', /@RequestMapping\("\/api\/v1\/recommendations"\)/.test(controller));
+  check('les paramètres portent les noms envoyés', /name = "lat"/.test(controller) && /name = "lng"/.test(controller) && /name = "ctx"/.test(controller));
+  check('les langues voyagent en une seule chaîne', /languageCodes\.split\(","\)/.test(controller));
+
+  const page = serverCode('recommendation-service/src/main/java/com/yeyamo_mobile/api/recommendation_service/application/RecommendationPage.java');
+  check('la page a la forme déclarée côté application',
+    /record RecommendationPage\(int page,int size,boolean hasNext,List<RecommendationItem>items,Instant generatedAt\)/.test(page));
+
+  const kinds = serverCode('recommendation-service/src/main/java/com/yeyamo_mobile/api/recommendation_service/domain/CandidateKind.java');
+  const discovery = code('src/features/discovery/discovery.types.ts');
+  ['DESTINATION', 'PLACE', 'EXPERIENCE', 'EVENT', 'CONTENT', 'ARTWORK', 'ARTISAN', 'CULTURE', 'LANGUAGE', 'TRADITION'].forEach((kind) => {
+    check(`${kind} existe des deux côtés`, kinds.includes(kind) && discovery.includes(`'${kind}'`));
+  });
+});
+
+runAll();

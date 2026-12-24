@@ -58,15 +58,43 @@ public interface EventRepository extends JpaRepository<Event, UUID>,org.springfr
      * sortie, et par {@code ownerUserId} quand c'est le partenaire lui-meme : une
      * sortie creee depuis le mobile ne porte pas de {@code partnerId}.</p>
      */
+    /*
+     * T2-B 4.1. LE critere de visibilite d'un evenement, ecrit une seule fois.
+     *
+     * <p>Trois changements, et chacun corrige un defaut mesure :</p>
+     *
+     * <p><strong>1. {@code e.endAt >= :now} remplace {@code e.startAt > :after}.</strong>
+     * Un evenement COMMENCE mais pas termine disparaissait : un festival de trois
+     * jours cessait d'etre « a venir » des sa premiere heure. Ce qui compte pour
+     * quelqu'un qui cherche, c'est qu'il ne soit pas FINI.</p>
+     *
+     * <p><strong>2. Le pays du compte.</strong> La requete n'en tenait aucun
+     * compte : un explorateur camerounais voyait les evenements de tous les pays.
+     * Un evenement SANS pays reste visible partout -- c'est delibere, et c'est le
+     * seul choix qui ne fait disparaitre aucun evenement existant ; les
+     * evenements concernes sont listes par la requete d2 de
+     * {@code deploy/diagnostics/T2B.md}, a completer depuis la console.</p>
+     *
+     * <p><strong>3. Le tri suit {@code startAt}</strong>, inchange : ce qui
+     * commence le plus tot vient en premier, y compris ce qui a deja commence.</p>
+     *
+     * <p>Le fuseau n'entre pas dans la requete : {@code endAt} est un
+     * {@code Instant}, donc un point absolu dans le temps. {@code Africa/Douala}
+     * ne sert qu'a l'AFFICHAGE, cote mobile
+     * ({@code features/partner-shared/douala-time}).</p>
+     */
     @org.springframework.data.jpa.repository.Query("select e from Event e "
-            + "where e.status = :status and e.visibility = :visibility and e.startAt > :after "
+            + "where e.status = :status and e.visibility = :visibility and e.endAt >= :now "
+            + "and (:countryCode is null or e.geography.countryCode is null "
+            + "     or upper(e.geography.countryCode) = upper(:countryCode)) "
             + "and not exists (select 1 from PartnerStatusProjection p "
             + "  where (p.partnerId = e.partnerId or p.ownerUserId = e.ownerUserId) and p.status <> 'APPROVED') "
             + "order by e.startAt asc")
     List<Event> findVisibleUpcoming(
             @org.springframework.data.repository.query.Param("status") EventStatus status,
             @org.springframework.data.repository.query.Param("visibility") EventVisibility visibility,
-            @org.springframework.data.repository.query.Param("after") Instant after);
+            @org.springframework.data.repository.query.Param("now") Instant now,
+            @org.springframework.data.repository.query.Param("countryCode") String countryCode);
 
     /** Les sorties publiees d'un lieu, hors partenaires non approuves. */
     @org.springframework.data.jpa.repository.Query("select e from Event e "

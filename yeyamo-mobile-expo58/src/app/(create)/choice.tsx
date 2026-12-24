@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { CreationOptionCard } from '@/components/create/CreationOptionCard';
 import { LoadingState } from '@/components/ui/ViewStates';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { usePartnerAccess } from '@/features/partner-dashboard/usePartnerAccess';
 import { useCountryFeature } from '@/features/country/country.hooks';
 import { useCountryStore } from '@/features/country/country.store';
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -16,6 +17,9 @@ const commonOptions: CreationOption[] = [
   { id: 'story', title: 'Créer une story', description: 'Partagez un moment qui disparaît après 24h', icon: 'book', iconLibrary: 'ionicons', color: '#F59E0B' },
   { id: 'event', title: 'Créer une sortie', description: 'Invitez la communauté à une activité', icon: 'calendar', iconLibrary: 'ionicons', color: '#10B981' },
   { id: 'place', title: 'Suggérer un lieu', description: 'Proposez un lieu à découvrir sur Yeyamo', icon: 'location', iconLibrary: 'ionicons', color: '#3B82F6' },
+  // T2-B 1.1. Ne figure que pour un partenaire APPROUVÉ. `commonOptions` les
+  // contient toutes les deux ; le filtre ci-dessous n'en garde qu'une.
+  { id: 'establishment', title: 'Ajouter un établissement', description: 'Publiez votre lieu, visible immédiatement', icon: 'business', iconLibrary: 'ionicons', color: '#3B82F6' },
   { id: 'culture', title: 'Transmettre un savoir', description: 'Proposez un récit, une tradition ou une expression', icon: 'leaf', iconLibrary: 'ionicons', color: '#B45309' },
 ];
 const artworkOption: CreationOption = { id: 'artwork', title: 'Ajouter une œuvre', description: 'Présentez une création de votre atelier', icon: 'color-palette', iconLibrary: 'ionicons', color: '#7C3AED' };
@@ -23,6 +27,17 @@ const artworkOption: CreationOption = { id: 'artwork', title: 'Ajouter une œuvr
 export default function CreateChoiceScreen() {
   const router = useRouter();
   const userType = useAuthStore((state) => state.user?.user_type);
+  /**
+   * T2-B 1.1. Le droit de PUBLIER un établissement, lu sur l'état serveur.
+   *
+   * <p>`canUsePartnerFeatures` exige le dossier `APPROVED` **et** le rôle
+   * `PARTNER` dans le jeton : les deux, parce qu'après une approbation le statut
+   * passe immédiatement alors que le rôle n'entre dans le jeton qu'au
+   * rafraîchissement suivant. `enabled` est faux pour un explorateur, qui ne
+   * déclenche donc aucune requête.</p>
+   */
+  const partnerAccess = usePartnerAccess(userType === 'partner');
+  const canPublishEstablishment = partnerAccess.canUsePartnerFeatures;
   const cultureEnabled = useCountryFeature('cultureModuleEnabled');
   const commerceEnabled = useCountryFeature('artisanCommerceEnabled');
   const contentPublishingEnabled = useCountryFeature('contentPublishingEnabled');
@@ -58,14 +73,32 @@ export default function CreateChoiceScreen() {
     ...commonOptions.filter((option) => {
       if (option.id === 'publication' || option.id === 'story') return contentPublishingEnabled;
       if (option.id === 'event') return contentPublishingEnabled && eventFeatureEnabled;
-      if (option.id === 'place') return contentPublishingEnabled || placePublishingEnabled;
+      /*
+       * T2-B 1.1. Deux parcours de lieu, deux produits, et UNE seule entrée
+       * visible à la fois — décision de Daryl.
+       *
+       * <p>« Ajouter un établissement » publie immédiatement, et n'est offerte
+       * qu'à un partenaire dont le dossier est APPROUVÉ. « Suggérer un lieu »
+       * soumet à modération, et reste offerte à tous les autres : explorateur,
+       * et partenaire non vérifié — la règle serveur de
+       * `POST /place-suggestions` ne demande aucun rôle, seulement un compte
+       * connecté, donc un partenaire en attente peut suggérer comme n'importe
+       * qui. C'est ce que j'ai retenu, et c'est vérifié dans le code du serveur.</p>
+       *
+       * <p>Le choix repose sur l'ÉTAT SERVEUR du compte — le statut du dossier
+       * lu par `usePartnerAccess`, pas sur le seul `user_type` du magasin
+       * local : un compte peut se dire partenaire alors que son dossier ne
+       * l'autorise à rien.</p>
+       */
+      if (option.id === 'establishment') return canPublishEstablishment && (contentPublishingEnabled || placePublishingEnabled);
+      if (option.id === 'place') return !canPublishEstablishment && (contentPublishingEnabled || placePublishingEnabled);
       return cultureEnabled && contentPublishingEnabled;
     }),
     ...(userType === 'partner' && commerceEnabled ? [artworkOption] : []),
   ];
   const close = () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); };
   const open = (id: CreationOption['id']) => {
-    const routes: Partial<Record<CreationOption['id'], string>> = { publication: '/(create)/publication', story: '/(create)/story', event: '/(create)/event', place: '/(create)/suggest-place-step1', culture: '/(create)/culture-contribution', artwork: '/(create)/artwork/basic-information' };
+    const routes: Partial<Record<CreationOption['id'], string>> = { publication: '/(create)/publication', story: '/(create)/story', event: '/(create)/event', place: '/(create)/suggest-place-step1', establishment: '/(partner)/add-place-step1', culture: '/(create)/culture-contribution', artwork: '/(create)/artwork/basic-information' };
     const route = routes[id]; if (route) router.push(route as never);
   };
   const retry = () => {

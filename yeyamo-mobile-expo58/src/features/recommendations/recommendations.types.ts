@@ -20,6 +20,18 @@ export interface RecommendationPage {
   hasNext: boolean;
   items: RecommendationItem[];
   generatedAt: string;
+  /**
+   * PROVISOIRE (T2-B 5.2) — vrai quand recommendation-service n'a pas repondu.
+   *
+   * <p>Le serveur ne renvoie jamais ce champ : il est pose par le client quand
+   * il absorbe une panne du service de recommandation. Sans lui, une absence de
+   * service et une absence de recommandations se ressemblaient — les deux
+   * donnaient une liste vide — et « Pour vous » restait vide sans rien dire.</p>
+   *
+   * <p>A RETIRER une fois recommendation-service demarre et stable : il n'aura
+   * alors plus jamais de raison d'etre vrai.</p>
+   */
+  degraded?: boolean;
 }
 
 export interface RecommendationRequest {

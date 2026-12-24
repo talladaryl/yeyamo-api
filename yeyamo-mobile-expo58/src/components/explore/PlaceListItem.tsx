@@ -2,6 +2,7 @@ import { TouchableOpacity, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { formatDistanceFr } from '@/features/places/distance';
 
 export type PlaceListItemModel = {
   id: string | number;
@@ -44,7 +45,8 @@ export function PlaceListItem({ place, onPress, onBookmark }: PlaceListItemProps
 
         <View className="flex-row items-center justify-between">
           {place.rating != null ? <View className="flex-row items-center gap-1"><Icon library="ionicons" name="star" size={16} color="#F59E0B" /><Text className="text-sm font-semibold" style={{ color: colors.text }}>{place.rating}</Text>{place.reviews_count != null ? <Text className="text-xs" style={{ color: colors.textSecondary }}>({place.reviews_count} avis)</Text> : null}</View> : <Text className="text-xs" style={{ color: colors.textSecondary }}>Informations à découvrir</Text>}
-          {place.distance_km != null ? <Text className="text-[#EF4444] text-sm font-semibold">{place.distance_km}km</Text> : null}
+          {/* T2-B 5.1 : « a 2,4 km », pas « 2.4km ». Meme fonction partout. */}
+          {formatDistanceFr(place.distance_km) ? <Text className="text-[#EF4444] text-sm font-semibold">{formatDistanceFr(place.distance_km)}</Text> : null}
         </View>
       </View>
 

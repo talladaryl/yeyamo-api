@@ -14,6 +14,7 @@ import org.springframework.data.jpa.domain.Specification;
 import com.yeyamo_mobile.api.place_service.dto.PlaceRequest;
 import com.yeyamo_mobile.api.place_service.dto.PlaceResponse;
 import com.yeyamo_mobile.api.place_service.dto.PlaceSummaryResponse;
+import com.yeyamo_mobile.api.place_service.proposal.PlaceMatching;
 import com.yeyamo_mobile.api.place_service.dto.AdminPlaceResponse;
 import com.yeyamo_mobile.api.place_service.dto.PartnerPlaceResponse;
 import com.yeyamo_mobile.api.place_service.dto.PlaceStatusRequest;
@@ -111,8 +112,29 @@ public class PlaceService {
         int effectiveLimit = limit == null || limit <= 0 ? DEFAULT_NEARBY_LIMIT : Math.min(limit, 100);
         double radiusMeters = radiusKm * 1000;
         return placeRepository.findNearby(latitude, longitude, radiusMeters, categoryId, effectiveLimit).stream()
-                .map(PlaceSummaryResponse::from)
+                .map(place -> PlaceSummaryResponse.from(place, distanceKm(latitude, longitude, place)))
                 .toList();
+    }
+
+    /**
+     * La distance en kilometres entre le point demande et un lieu (T2-B 5.1).
+     *
+     * <p>La requete de proximite trie deja par {@code ST_Distance} mais ne
+     * ramene pas la valeur ; on la recalcule ici avec la meme formule de
+     * Haversine que {@link PlaceMatching}, sur les memes coordonnees. Arrondi au
+     * dixieme de kilometre : c'est la precision que l'affichage utilise, et cela
+     * evite de publier une position au metre pres.</p>
+     *
+     * <p>Aucune coordonnee n'est journalisee ici, ni la position demandee ni
+     * celle du lieu.</p>
+     */
+    private Double distanceKm(double latitude, double longitude, Place place) {
+        if (place.getLatitude() == null || place.getLongitude() == null) {
+            return null;
+        }
+        double metres = PlaceMatching.distanceMetres(latitude, longitude,
+                place.getLatitude(), place.getLongitude());
+        return Math.round(metres / 100.0) / 10.0;
     }
 
     @Transactional(readOnly = true)
@@ -146,6 +168,33 @@ public class PlaceService {
         }
         Place place = new Place();
         applyRequest(place, request);
+        if (actorId != null) {
+            /*
+             * T2-B 1.2. Un etablissement cree par un partenaire APPROUVE est PUBLIE,
+             * et c'est le SERVEUR qui le decide.
+             *
+             * <p><strong>Le defaut corrige.</strong> L'application envoyait
+             * {@code status: 'DRAFT'} en dur, et le type qu'elle expose
+             * n'autorisait meme pas {@code PUBLISHED}. Le lieu restait donc
+             * brouillon : invisible des listes publiques, qui filtrent toutes sur
+             * {@code PUBLISHED} ; jamais recopie en document de decouverte, parce
+             * que l'indexeur n'active que ce qui est publie ; et absent de la file
+             * de validation de la console, qui regarde {@code PENDING}. D'ou
+             * « enregistre en brouillon, en attente de validation » suivi de rien
+             * du tout, nulle part.</p>
+             *
+             * <p>Le statut demande par le client est IGNORE sur ce chemin : un
+             * partenaire approuve n'a pas a demander la permission de publier chez
+             * lui, et un client ne doit pas pouvoir decider de la visibilite d'un
+             * contenu. Les trois controles qui precedent -- le partenaire existe,
+             * il vous appartient, il est approuve -- restent la seule porte.</p>
+             *
+             * <p>La route d'administration, elle, continue d'honorer le statut
+             * demande : c'est {@code create(request)} sans acteur.</p>
+             */
+            place.setStatus(PlaceStatus.PUBLISHED);
+            place.setClaimed(true);
+        }
         String slug = resolveSlug(request.getSlug(), request.getName());
         if (placeRepository.existsBySlug(slug)) {
             throw new ApiException("PLACE_SLUG_EXISTS", "Ce slug de lieu existe deja", HttpStatus.CONFLICT);

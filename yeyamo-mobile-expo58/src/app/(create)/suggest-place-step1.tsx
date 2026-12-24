@@ -23,11 +23,10 @@ export default function SuggestPlaceStep1Screen() {
   const categories = usePlaceCategories();
   const [name, setName] = useState(initial.name ?? '');
   const [category, setCategory] = useState(initial.category ?? '');
-  const [type, setType] = useState(initial.type ?? '');
 
   const continueToLocation = () => {
     if (!name.trim()) return;
-    setPlaceForm({ name: name.trim(), category, type: type.trim() });
+    setPlaceForm({ name: name.trim(), category });
     setPlaceStep(2);
     router.push('/(create)/suggest-place-step2');
   };
@@ -39,7 +38,8 @@ export default function SuggestPlaceStep1Screen() {
         <Input label="Nom du lieu *" value={name} onChangeText={setName} placeholder="Ex. Jardin botanique de Limbé" maxLength={120} autoCapitalize="words" returnKeyType="next" />
         <FormSelect label="Catégorie" value={category} options={toActivePlaceCategoryOptions(categories.data ?? []).map((item) => ({ ...item, value: item.label }))} onChange={setCategory} placeholder={categories.isLoading ? 'Chargement des catégories…' : 'Choisir une catégorie'} />
         {categories.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.textSecondary }}>Les catégories sont momentanément indisponibles. Elles sont facultatives pour l’envoi de la suggestion.</Text> : null}
-        <Input label="Type de lieu (facultatif)" value={type} onChangeText={setType} placeholder="Ex. Jardin, restaurant, musée…" maxLength={80} autoCapitalize="sentences" returnKeyType="done" />
+        {/* T2-B 2.1. Retiré : c'est la même information que la catégorie, et le
+            serveur la déduit désormais (`PlaceTypes`, place-service). */}
         <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.accentSoft }}>
           <Text className="text-sm font-semibold" style={{ color: colors.text }}>Pays : {countryCode ?? 'non défini dans votre profil'}</Text>
           <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>Vous préciserez ensuite la région, la ville et l’adresse. Une suggestion publique est distincte d’un lieu personnalisé créé pour une sortie.</Text>

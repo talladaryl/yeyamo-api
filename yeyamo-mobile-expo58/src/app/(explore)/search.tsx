@@ -89,7 +89,23 @@ export default function SearchScreen() {
     );
   };
 
+  /**
+   * Applique un filtre rapide (T2-B 4.1 et 4.2).
+   *
+   * <p><strong>Meme defaut qu'Explorer.</strong> Le filtre « Evenements »
+   * interrogeait l'index de decouverte, qui ne contient aucun document issu de
+   * event-service : `DiscoveryEventConsumer` ne consomme que `catalog.events`,
+   * `content.events` et `interaction.events`. La recherche rendait donc
+   * toujours « aucun resultat » alors que le rail « Evenements a venir » en
+   * affichait. Le filtre mene maintenant a l'ecran qui lit event-service,
+   * exactement comme dans l'onglet Explorer : une seule source pour les
+   * evenements.</p>
+   */
   const selectQuickFilter = ({ type: nextType, nearby: nextNearby }: { type?: DiscoveryType; nearby: boolean }) => {
+    if (nextType === 'EVENT' && !nextNearby) {
+      router.push('/(explore)/events');
+      return;
+    }
     setType(nextType);
     setNearby(nextNearby);
     setAdvancedFilters((current) => ({ ...current, type: nextType }));
@@ -154,7 +170,24 @@ export default function SearchScreen() {
               <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>{[item.city, item.regionCode, item.countryCode].filter(Boolean).join(' · ')}</Text>
             </TouchableOpacity>
           ))}
-          {(results.data?.items ?? []).length === 0 ? <View className="items-center py-16"><Text style={{ color: colors.textSecondary }}>{i18n.t('explore.noSearchResults')}</Text></View> : null}
+          {/* T2-B 4.2 : l'etat vide dit la vraie raison. Le type EVENT reste
+              proposable par les filtres avances alors que l'index ne contient
+              pas les evenements de event-service ; on l'ecrit, et on offre le
+              chemin qui, lui, aboutit. */}
+          {(results.data?.items ?? []).length === 0 ? (
+            <View className="items-center px-8 py-16">
+              <Text className="text-center" style={{ color: colors.textSecondary }}>
+                {activeType === 'EVENT'
+                  ? "Les événements ne figurent pas dans la recherche."
+                  : i18n.t('explore.noSearchResults')}
+              </Text>
+              {activeType === 'EVENT' ? (
+                <TouchableOpacity onPress={() => router.push('/(explore)/events')} className="mt-4 h-11 justify-center" accessibilityRole="button">
+                  <Text className="font-bold" style={{ color: colors.primary }}>Voir les événements à venir</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
         </ScrollView>
       )}
 

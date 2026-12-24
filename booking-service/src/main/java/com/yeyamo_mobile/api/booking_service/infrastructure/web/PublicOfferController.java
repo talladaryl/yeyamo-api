@@ -40,11 +40,19 @@ public class PublicOfferController {
         this.offers = offers;
     }
 
+    /**
+     * Les offres publiques.
+     *
+     * <p>T2-B 3.1 : {@code placeId} est AJOUTE, facultatif, pour que la fiche
+     * d'un lieu puisse montrer ses offres. Un parametre absent rend exactement la
+     * meme liste qu'avant.</p>
+     */
     @GetMapping
     public Page<PublicOfferView> list(
             @RequestParam(required = false) OfferKind kind,
+            @RequestParam(required = false) java.util.UUID placeId,
             @PageableDefault(size = 20) Pageable pageable) {
-        return offers.published(kind, pageable);
+        return offers.published(kind, placeId, pageable);
     }
 
     /** Le détail, avec les créneaux ouverts des 30 prochains jours. */

@@ -1,14 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { useCountryStore } from '@/features/country/country.store';
 import type { EntityId } from '@/types/api.types';
 import { mockEvents } from './mockData';
 import { eventsApi } from './events.api';
 
+/**
+ * Les événements à venir, du pays du compte (T2-B 4.1).
+ *
+ * <p>UNE source pour le rail « Événements à venir » ET pour le filtre
+ * « Événements » d'Explorer : le filtre lisait auparavant l'index de découverte,
+ * qui ne contient aucun document `EVENT`, d'où « aucun événement » pendant que le
+ * rail en affichait. Le pays entre dans la clé de cache : changer de pays
+ * recharge la liste.</p>
+ */
 export function useUpcomingEvents() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  const countryCode = useCountryStore((state) => state.selectedCountryCode ?? undefined);
   return useQuery({
-    queryKey: ['events', isDemo ? 'demo' : 'backend', 'upcoming'],
-    queryFn: () => isDemo ? Promise.resolve(mockEvents) : eventsApi.upcoming(),
+    queryKey: ['events', isDemo ? 'demo' : 'backend', 'upcoming', countryCode ?? 'all'],
+    queryFn: () => isDemo ? Promise.resolve(mockEvents) : eventsApi.upcoming(countryCode),
   });
 }
 
