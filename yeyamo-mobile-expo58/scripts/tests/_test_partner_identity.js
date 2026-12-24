@@ -42,18 +42,28 @@ function read(relative) {
 // 3.1 — le badge
 // ---------------------------------------------------------------------------
 
-scenario('Le badge est bleu plat, rond, Feather, et c\'est un seul composant', (check) => {
+/*
+ * T2-D D1 a REMPLACÉ la forme et le libellé de ce badge, sur décision de Daryl :
+ * le disque lisse dessiné à l'icône Feather devient un sceau à bords festonnés
+ * tracé en SVG, et le libellé « Partenaire certifié » devient « Compte
+ * partenaire certifié ». Les trois assertions correspondantes ont donc changé
+ * de cible — elles ne sont pas affaiblies : la forme est vérifiée plus
+ * précisément qu'avant (douze lobes, rayon alterné), et le placement après le
+ * nom est vérifié par `_test_certified_badge_placement.js`.
+ */
+scenario('Le badge est bleu plat, en sceau festonné, et c\'est un seul composant', (check) => {
   const badge = read('src/components/ui/CertifiedBadge.tsx');
   check('le bleu demandé est posé en constante', badge.includes("'#2563EB'"));
   // La couleur TELLE QU'ELLE EST ECRITE, et non telle qu'un commentaire la cite.
   check('il ne suit plus la couleur de marque (rouge, réservée au destructif)',
     !badge.includes('backgroundColor: colors.primary') && !badge.includes("from '@/features/theme/theme.store'"));
-  check('et c\'est bien le bleu qui peint le disque',
-    badge.includes('backgroundColor: CERTIFIED_BLUE'));
+  check('et c\'est bien le bleu qui remplit le sceau',
+    badge.includes('fill={CERTIFIED_BLUE}'));
   check('aucun dégradé', !/LinearGradient|gradient/i.test(badge));
-  check('icône Feather', badge.includes("library=\"feather\"") && badge.includes('name="check"'));
-  check('forme ronde', badge.includes('borderRadius: diameter / 2'));
-  check('il est annoncé aux lecteurs d\'écran', badge.includes("accessibilityLabel=\"Partenaire certifié\""));
+  check('tracé en SVG, plus en icône', badge.includes("from 'react-native-svg'"));
+  check('forme de sceau festonné, plus un disque',
+    badge.includes('const lobes = 12;') && !badge.includes('borderRadius: diameter / 2'));
+  check('il est annoncé aux lecteurs d\'écran', badge.includes("accessibilityLabel=\"Compte partenaire certifié\""));
 });
 
 scenario('Le badge s\'affiche partout où une identité de partenaire se lit', (check) => {
@@ -70,9 +80,12 @@ scenario('Le badge s\'affiche partout où une identité de partenaire se lit', (
     ['les abonnés et abonnements', 'src/components/social/UserListItem.tsx'],
     ['les listes de personnes', 'src/components/profile/PersonRow.tsx'],
   ];
+  // T2-D D1 : deux écrans passent désormais par `NameWithBadge`, le composant
+  // unique qui garantit l'ordre « nom puis badge ». Le badge s'y affiche donc
+  // toujours — par ce composant, et non plus en direct.
   for (const [label, file] of surfaces) {
     const source = read(file);
-    check(label, source.includes('CertifiedBadge'), file);
+    check(label, source.includes('CertifiedBadge') || source.includes('NameWithBadge'), file);
   }
 });
 

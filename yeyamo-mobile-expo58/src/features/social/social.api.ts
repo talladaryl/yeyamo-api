@@ -23,6 +23,13 @@ interface BackendProfileSummary {
   certified?: boolean;
   /** T2-A 1.3. Si le contenu de ce profil est ouvert. Absent vaut vrai. */
   contentVisible?: boolean;
+  /**
+   * T2-D 1.2. L'identifiant public, posé par le serveur.
+   *
+   * <p>Absent d'une réponse d'avant T2-D, et nul tant que le rattrapage n'est
+   * pas passé : le repli reste le calcul local de `fallbackUser`.</p>
+   */
+  username?: string | null;
 }
 
 export interface ContentAuthorIdentity {
@@ -84,6 +91,16 @@ function mapFollowUser(profile: BackendProfileSummary): FollowUser {
     certified: profile.certified === true,
     // T2-A 1.3. Un compte prive est nomme ; seul son contenu reste ferme.
     content_visible: profile.contentVisible !== false,
+    /*
+     * T2-D 1.2. L'identifiant du SERVEUR, quand il existe.
+     *
+     * `fallbackUser` le calcule à partir du nom d'affichage
+     * (`contracts.ts:92`) : deux comptes du même nom obtiennent le même, et un
+     * changement de nom le change en silence. Surtout, un identifiant local ne
+     * peut pas résoudre un ALIAS — un ancien identifiant n'est le nom
+     * d'affichage de personne. C'est ce qui rend un lien partagé fiable.
+     */
+    username: profile.username ?? fallbackUser(profile.id, profile.displayName).username,
   };
 }
 

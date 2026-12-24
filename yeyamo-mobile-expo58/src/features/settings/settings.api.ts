@@ -9,6 +9,13 @@ export interface BackendUserProfile {
    * vaut faux -- aucun badge, jamais un badge a tort.</p>
    */
   certified?: boolean;
+  /**
+   * T2-D 1.2 : l'identifiant public, posé par le serveur.
+   *
+   * <p>Absent d'une réponse d'avant T2-D, et nul tant que le rattrapage n'est
+   * pas passé : l'application retombe alors sur le calcul local d'avant.</p>
+   */
+  username?: string | null;
   displayName: string;
   avatarUrl: string | null;
   bio: string | null;

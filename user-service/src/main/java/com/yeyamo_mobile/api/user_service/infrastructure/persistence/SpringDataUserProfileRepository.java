@@ -16,6 +16,16 @@ import com.yeyamo_mobile.api.user_service.domain.model.ProfileStatus;
 
 public interface SpringDataUserProfileRepository extends JpaRepository<UserProfileEntity, UUID> {
     Optional<UserProfileEntity> findByAuthUserId(String authUserId);
+
+    /** Le profil que porte cet identifiant public, sans tenir compte de la casse (T2-D 1.2). */
+    @org.springframework.data.jpa.repository.Query(
+            "select p from UserProfileEntity p where lower(p.publicHandle) = lower(:handle)")
+    Optional<UserProfileEntity> findByPublicHandle(
+            @org.springframework.data.repository.query.Param("handle") String handle);
+
+    /** Les profils sans identifiant public : exactement ce que le rattrapage parcourt. */
+    @org.springframework.data.jpa.repository.Query("select p from UserProfileEntity p where p.publicHandle is null")
+    List<UserProfileEntity> findWithoutPublicHandle();
     boolean existsByAuthUserId(String authUserId);
     List<UserProfileEntity> findByAuthUserIdIn(List<String> authUserIds);
 

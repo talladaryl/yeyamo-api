@@ -49,6 +49,7 @@ public class PartnerStatusConsumer {
         PartnerStatusProjection projection = partners.findById(partnerId).orElse(null);
         if (projection == null) {
             partners.save(new PartnerStatusProjection(partnerId, owner, status, occurredAt));
+            renameHandleOnApproval(owner, status, payload);
             return;
         }
         // Un evenement plus ancien, ou rejoue, ne doit pas revenir en arriere.
@@ -57,6 +58,62 @@ public class PartnerStatusConsumer {
         }
         projection.apply(owner, status, occurredAt);
         partners.save(projection);
+        renameHandleOnApproval(owner, status, payload);
+    }
+
+    /**
+     * A l'approbation, l'identifiant public devient celui du nom commercial (T2-D 1.2).
+     *
+     * <p>C'est LE SERVEUR qui le fait, a la reception de l'evenement d'approbation
+     * que ce consommateur traite deja -- jamais le mobile. Le nom commercial vient
+     * du meme message : {@code tradeName} si le partenaire en a un, sinon
+     * {@code legalName}, que la charge utile portait deja.</p>
+     *
+     * <p>{@code renameGenerated} refuse de lui-meme un identifiant CHOISI
+     * explicitement : seul un « @explorateur… » genere cede la place. Et il
+     * conserve l'ancien identifiant en alias, donc les liens deja partages
+     * continuent d'aboutir.</p>
+     *
+     * <p>Un echec ici ne doit pas faire echouer la projection de statut, qui est
+     * la raison d'etre de ce consommateur : le role PARTNER et la certification
+     * priment sur un identifiant plus joli.</p>
+     */
+    private void renameHandleOnApproval(String owner, String status, JsonNode payload) {
+        if (handles == null || !"APPROVED".equals(status)) {
+            return;
+        }
+        String tradeName = text(payload, "tradeName");
+        String legalName = text(payload, "legalName");
+        String preferred = tradeName != null && !tradeName.isBlank() ? tradeName : legalName;
+        if (preferred == null || preferred.isBlank()) {
+            return;
+        }
+        try {
+            profiles.findByAuthUserId(owner)
+                    .ifPresent(profile -> handles.renameGenerated(profile, preferred));
+        } catch (RuntimeException failure) {
+            log.warn("event=PUBLIC_HANDLE_RENAME_FAILED reason={}", failure.getClass().getSimpleName());
+        }
+    }
+
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(PartnerStatusConsumer.class);
+
+    /**
+     * Injectes par mutateur et {@code required = false} : absents, le statut
+     * continue d'etre projete exactement comme avant, et seul le renommage de
+     * l'identifiant est inactif.
+     */
+    private com.yeyamo_mobile.api.user_service.handle.PublicHandleService handles;
+    private com.yeyamo_mobile.api.user_service.infrastructure.persistence.SpringDataUserProfileRepository profiles;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setHandles(com.yeyamo_mobile.api.user_service.handle.PublicHandleService value) { this.handles = value; }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProfiles(
+            com.yeyamo_mobile.api.user_service.infrastructure.persistence.SpringDataUserProfileRepository value) {
+        this.profiles = value;
     }
 
     private Instant instant(String first, String fallback) {

@@ -256,7 +256,7 @@ export default function PostDetailScreen() {
                 <View className="flex-row items-center gap-1.5">
                   <Text className="font-semibold text-base" style={{ color: colors.text }}>{post.author.display_name}</Text>
                   {/* C5 K2. Le meme badge qu'au fil, le meme composant. */}
-                  {post.author.certified ? <CertifiedBadge size={15} /> : null}
+                  {post.author.certified ? <CertifiedBadge size="md" /> : null}
                 </View>
                 {post.author.is_verified && (
                   <Ionicons name="checkmark-circle" size={16} color="#3B82F6" />

@@ -27,6 +27,25 @@ public class UserProfileEntity {
     @Id private UUID id;
     @Column(name = "auth_user_id", nullable = false, unique = true, length = 100) private String authUserId;
     @Column(name = "display_name", nullable = false, length = 100) private String displayName;
+    /**
+     * L'identifiant public, « @nom-du-partenaire » (T2-D 1.2).
+     *
+     * <p>Nullable : la colonne est ajoutee sur une table peuplee et c'est le
+     * rattrapage au demarrage qui la remplit. Tant qu'elle est nulle, l'API rend
+     * {@code null} et l'application retombe sur son calcul d'avant -- aucune
+     * regression.</p>
+     */
+    @Column(name = "public_handle", length = 30) private String publicHandle;
+    /**
+     * {@code GENERATED} ou {@code CHOSEN} : c'est ce qui protege un identifiant
+     * choisi explicitement d'etre reecrit par l'approbation d'un partenaire.
+     */
+    @Column(name = "handle_source", length = 20) private String handleSource;
+
+    public String getPublicHandle() { return publicHandle; }
+    public void setPublicHandle(String value) { this.publicHandle = value; }
+    public String getHandleSource() { return handleSource; }
+    public void setHandleSource(String value) { this.handleSource = value; }
     @Column(name = "avatar_url", length = 2048) private String avatarUrl;
     @Column(length = 500) private String bio;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Language language;

@@ -71,7 +71,7 @@ export function StoryViewersSheet({ visible, storyId, onClose }: StoryViewersShe
               <Text numberOfLines={1} className="text-sm font-semibold" style={{ color: colors.text }}>
                 {viewer.displayName}
               </Text>
-              {viewer.certified ? <CertifiedBadge size={11} /> : null}
+              {viewer.certified ? <CertifiedBadge size="sm" /> : null}
             </View>
             <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
               {formatRelativeDuration(viewer.viewedAt)}

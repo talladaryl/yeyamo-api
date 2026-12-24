@@ -72,7 +72,7 @@ export function PersonRow({
             <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: reachable ? colors.text : colors.textSecondary }}>
               {name}
             </Text>
-            {certified && !deleted ? <CertifiedBadge size={14} /> : null}
+            {certified && !deleted ? <CertifiedBadge size="sm" /> : null}
           </View>
         </Pressable>
       </View>

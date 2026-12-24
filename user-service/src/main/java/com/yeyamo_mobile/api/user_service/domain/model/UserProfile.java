@@ -12,6 +12,10 @@ public class UserProfile {
     private UUID id;
     private String authUserId;
     private String displayName;
+    /** L'identifiant public, ou {@code null} tant que le rattrapage n'est pas passe (T2-D 1.2). */
+    private String publicHandle;
+    /** {@code GENERATED} ou {@code CHOSEN} : un identifiant choisi n'est jamais reecrit. */
+    private String handleSource;
     private String avatarUrl;
     private String bio;
     private Language language;
@@ -327,6 +331,23 @@ public class UserProfile {
     public void setAuthUserId(String authUserId) { this.authUserId = authUserId; }
     public String getDisplayName() { return displayName; }
     public void setDisplayName(String displayName) { this.displayName = displayName; }
+
+    public String getPublicHandle() { return publicHandle; }
+    public void setPublicHandle(String value) { this.publicHandle = value; }
+    public String getHandleSource() { return handleSource; }
+    public void setHandleSource(String value) { this.handleSource = value; }
+
+    /**
+     * Vrai si l'identifiant a ete CHOISI par la personne (T2-D 1.2).
+     *
+     * <p>Un identifiant choisi n'est jamais remplace par l'approbation d'un
+     * partenaire : seul un identifiant GENERE cede la place au nom commercial.
+     * Un identifiant absent n'est pas « choisi » -- il n'existe simplement pas
+     * encore.</p>
+     */
+    public boolean hasChosenHandle() {
+        return "CHOSEN".equals(handleSource);
+    }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public String getBio() { return bio; }

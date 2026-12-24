@@ -159,4 +159,46 @@ public class UserProfileController {
     public Page<PublicProfileResponse> search(@RequestParam(defaultValue = "") String q, Pageable pageable) {
         return service.search(q, pageable).map(PublicProfileResponse::from);
     }
+
+    /**
+     * Le profil que designe un identifiant public, alias compris (T2-D 1.2).
+     *
+     * <p><strong>Pourquoi une route a part.</strong> L'application resolvait un
+     * « @identifiant » par la RECHERCHE, en gardant la correspondance exacte sur
+     * un identifiant qu'elle avait elle-meme calcule
+     * ({@code (profile)/[username].tsx:92}). Cela ne peut pas marcher pour un
+     * ALIAS -- un ancien identifiant n'est le nom d'affichage de personne, donc
+     * la recherche ne le trouve pas -- et cela faisait dependre un lien d'un
+     * index de recherche.</p>
+     *
+     * <p>Cette route lit l'identifiant COURANT, puis les alias. Un lien vers un
+     * ancien identifiant mene donc au profil, et la reponse porte l'identifiant
+     * courant : c'est la redirection demandee, faite par le serveur.</p>
+     *
+     * <p>404 quand l'identifiant ne designe personne, comme {@code /{id}} pour un
+     * identifiant inconnu -- et non une liste vide, qui laisserait croire a un
+     * resultat de recherche.</p>
+     */
+    @GetMapping("/handle/{handle}")
+    public PublicProfileResponse byHandle(@PathVariable String handle, Authentication authentication) {
+        if (handles == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND, "Profil introuvable");
+        }
+        var entity = handles.resolve(handle).orElseThrow(() ->
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Profil introuvable"));
+        return byId(entity.getId(), authentication);
+    }
+
+    /**
+     * Injecte par mutateur et {@code required = false} : absent, la route rend 404
+     * et le reste du controleur ne change pas.
+     */
+    private com.yeyamo_mobile.api.user_service.handle.PublicHandleService handles;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setHandles(com.yeyamo_mobile.api.user_service.handle.PublicHandleService value) {
+        this.handles = value;
+    }
 }

@@ -17,7 +17,21 @@ function mapProfile(profile: BackendUserProfile, username: string, interests: st
   return {
     avatar_url: profile.avatarUrl,
     display_name: profile.displayName,
-    username,
+    /*
+     * T2-D 1.2. L'identifiant du SERVEUR d'abord.
+     *
+     * Le `username` passé en argument est celui que `auth.service.ts:22-25`
+     * calcule sur le téléphone à partir du nom d'affichage, avec le repli
+     * littéral « Explorateur » — d'où « @explorateur ». Un identifiant calculé
+     * localement ne peut être ni unique, ni stable, ni servir de lien : deux
+     * comptes du même nom obtenaient le même, et un changement de nom le
+     * changeait en silence.
+     *
+     * Le calcul local reste le repli tant qu'un compte n'a pas encore reçu son
+     * identifiant du rattrapage : aucune régression, et l'écran n'affiche jamais
+     * de vide.
+     */
+    username: profile.username ?? username,
     bio: profile.bio,
     country_code: profile.countryCode,
     city_id: profile.cityId,

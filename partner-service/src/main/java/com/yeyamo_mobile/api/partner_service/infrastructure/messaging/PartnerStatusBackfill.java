@@ -36,7 +36,14 @@ public class PartnerStatusBackfill implements ApplicationRunner {
      * recevoir son role. Ce second rejeu republie l'etat de chaque dossier et
      * repare le role de tous ceux-la, en une fois.</p>
      */
-    static final String RUN_ID = "partner.status_changed.v2";
+    /**
+     * {@code v3} : T2-D 1.2 ajoute {@code legalName} et {@code tradeName} a la
+     * charge utile, dont user-service derive l'identifiant public d'un
+     * partenaire approuve. Les partenaires deja approuves n'ont jamais recu
+     * d'evenement portant leur nom commercial -- le rejeu le leur apporte, une
+     * seule fois.
+     */
+    static final String RUN_ID = "partner.status_changed.v3";
 
     private static final Logger log = LoggerFactory.getLogger(PartnerStatusBackfill.class);
 
@@ -69,6 +76,11 @@ public class PartnerStatusBackfill implements ApplicationRunner {
             payload.put("status", partner.getStatus().name());
             payload.put("previousStatus", null);
             payload.put("reason", partner.getStatusReason());
+            // T2-D 1.2 : les deux noms, pour que user-service puisse deriver
+            // l'identifiant public. `tradeName` d'abord, `legalName` en repli --
+            // c'est la regle ecrite dans `PartnerStatusConsumer`.
+            payload.put("legalName", partner.getLegalName());
+            payload.put("tradeName", partner.getTradeName());
             Instant occurredAt = partner.getStatusChangedAt() == null ? partner.getUpdatedAt() : partner.getStatusChangedAt();
             payload.put("occurredAt", (occurredAt == null ? Instant.now() : occurredAt).toString());
             /*

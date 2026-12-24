@@ -48,7 +48,15 @@ public record MyProfileResponse(
          * le controleur injectait pourtant deja le service de certification, pour
          * ses autres routes.</p>
          */
-        boolean certified) {
+        boolean certified,
+        /**
+         * Son propre identifiant public, « @nom-du-partenaire » (T2-D 1.2).
+         *
+         * <p>Ajout de champ OPTIONNEL, en fin de record. {@code null} tant que le
+         * rattrapage n'est pas passe : l'application retombe alors sur le calcul
+         * local d'avant, donc aucune regression.</p>
+         */
+        String username) {
     /** La forme d'avant CP 3.1 : aucun appelant ne sait encore la certification. */
     public static MyProfileResponse from(UserProfile p) {
         return from(p, false);
@@ -62,6 +70,6 @@ public record MyProfileResponse(
                 p.getPreferredCurrencyCode(), Set.copyOf(p.getContentCountries()), Set.copyOf(p.getContentLanguages()),
                 p.getLocalRadiusKm(), p.isDiscoverAfricanContent(), Set.copyOf(p.getInterestCodes()),
                 p.isInterestsOnboardingCompleted(), p.getLastLoginAt(), p.getLastActiveAt(), p.getCreatedAt(),
-                p.getUpdatedAt(), certified);
+                p.getUpdatedAt(), certified, p.getPublicHandle());
     }
 }

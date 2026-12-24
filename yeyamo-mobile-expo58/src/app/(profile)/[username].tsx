@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { PublicationGrid } from '@/components/profile/PublicationGrid';
-import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
+import { NameWithBadge } from '@/components/ui/NameWithBadge';
 import { PartnerRoleTag } from '@/components/ui/PartnerRoleTag';
 import { ProfileSafetySheet } from '@/components/profile/ProfileSafetySheet';
 import { StoryRing } from '@/components/story/StoryRing';
@@ -177,7 +177,11 @@ export default function PublicProfileScreen() {
       <View className="h-14 flex-row items-center px-3"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={27} color={colors.text} /></TouchableOpacity><Text className="flex-1 text-center text-base font-extrabold" style={{ color: colors.text }} numberOfLines={1}>{profile.display_name}</Text><TouchableOpacity onPress={() => void shareProfile()} className="h-11 w-11 items-center justify-center" accessibilityLabel="Partager ce profil"><Icon name="arrow-redo-outline" size={26} color={colors.text} /></TouchableOpacity><TouchableOpacity onPress={() => setSafetySheetOpen(true)} className="h-11 w-11 items-center justify-center" accessibilityLabel="Plus d’options"><Icon name="ellipsis-horizontal" size={25} color={colors.text} /></TouchableOpacity></View>
       <View className="items-center px-5 pb-5 pt-3">
         {profileStory ? <StoryRing uri={profile.avatar_url} displayName={profile.display_name} size={102} isViewed={profileStory.viewed} onPress={() => { traceStoryRuntime('STORY_RING_RESOLUTION', { flow: 'public-profile', storyId: String(profileStory.id), profileId: String(profile.id), active: true }); router.push({ pathname: '/(story)/[id]', params: { id: String(profileStory.id), storyIds: profileStories.map((story) => String(story.id)).join(',') } }); }} /> : <Avatar uri={profile.avatar_url} displayName={profile.display_name} size={96} />}
-        <View className="mt-3 flex-row items-center gap-1.5"><Text className="text-xl font-extrabold" style={{ color: colors.text }}>{profile.display_name}</Text>{profile.is_verified ? <Icon name="checkmark-circle" size={18} color="#1689FF" /> : null}{profile.certified ? <CertifiedBadge size={18} /> : null}{/* CP 3.2. L'etiquette de role, a cote du nom. */}{profile.certified ? <PartnerRoleTag /> : null}</View>{profile.bio ? <Text className="mt-3 max-w-[330px] text-center text-sm leading-5" style={{ color: colors.text }}>{profile.bio}</Text> : null}
+        <View className="mt-3"><NameWithBadge name={profile.display_name} certified={profile.certified} verified={profile.is_verified} size="lg" textClassName="text-xl font-extrabold" textStyle={{ color: colors.text }} /></View>
+        {/* T2-D D2. « Partenaire » est un TYPE DE COMPTE, pas un suffixe du nom :
+            il se lit sous le nom, jamais accolé à l'identifiant. */}
+        {profile.certified ? <View className="mt-2 flex-row items-center"><PartnerRoleTag /></View> : null}
+        {profile.bio ? <Text className="mt-3 max-w-[330px] text-center text-sm leading-5" style={{ color: colors.text }}>{profile.bio}</Text> : null}
         {/* T2-A, contrôle de la phase 1. Contenu fermé, aucun compteur : le serveur
             ne les rend plus (`UserProfileSummaryResponse` les met à zéro), et
             afficher « 0 abonné » pour un compte qui en a quarante serait une

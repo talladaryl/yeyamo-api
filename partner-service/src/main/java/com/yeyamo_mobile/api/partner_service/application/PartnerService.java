@@ -235,6 +235,11 @@ public class PartnerService {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("partnerId", partner.getId()); payload.put("ownerUserId", partner.getOwnerUserId());
         payload.put("status", partner.getStatus().name()); payload.put("legalName", partner.getLegalName());
+        // T2-D 1.2 : le nom COMMERCIAL, dont user-service derive l'identifiant
+        // public du partenaire a l'approbation. Ajout de champ optionnel : un
+        // consommateur qui l'ignore se comporte comme avant, et `legalName` reste
+        // le repli quand le partenaire n'a pas de nom commercial.
+        payload.put("tradeName", partner.getTradeName());
         payload.put("countryCode", partner.getPrimaryCountryCode());
         payload.put("reason", partner.getStatusReason());
         // Le client ouvre l'ecran du dossier depuis la notification.

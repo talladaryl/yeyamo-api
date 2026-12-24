@@ -31,7 +31,19 @@ public record UserProfileSummaryResponse(
          *
          * <p>Vrai pour tout profil public, et pour son propre titulaire.</p>
          */
-        boolean contentVisible) {
+        boolean contentVisible,
+        /**
+         * T2-D 1.2. L'identifiant public, « @nom-du-partenaire ».
+         *
+         * <p>Champ AJOUTE en fin de record. {@code null} tant que le rattrapage
+         * n'est pas passe : l'application retombe alors sur son calcul local
+         * d'avant, donc aucune regression.</p>
+         *
+         * <p>Rendu MEME quand le contenu est ferme : l'identifiant est ce qui
+         * permet d'atteindre le profil, au meme titre que le nom, l'avatar et le
+         * badge -- la regle T2-A 1.3 les garde tous les trois.</p>
+         */
+        String username) {
 
     /**
      * Sans information de certification.
@@ -75,7 +87,8 @@ public record UserProfileSummaryResponse(
                 contentVisible ? followersCount : 0,
                 contentVisible ? followingCount : 0,
                 certified,
-                contentVisible);
+                contentVisible,
+                p.getPublicHandle());
     }
 
     public static UserProfileSummaryResponse fromBasic(UserProfile p) {
@@ -89,6 +102,7 @@ public record UserProfileSummaryResponse(
                 0,
                 0,
                 false,
-                true);
+                true,
+                p.getPublicHandle());
     }
 }

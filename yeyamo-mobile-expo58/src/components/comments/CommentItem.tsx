@@ -61,7 +61,7 @@ export function CommentItem({ comment, onPressAuthor, onReply, onLike, onShowRep
           {/* CP 3.1. La donnee etait deja la -- `mapAuthor` resout
               `certified` pour chaque auteur de commentaire --, seul le
               badge manquait a l'affichage. */}
-          {comment.user.certified ? <CertifiedBadge size={14} /> : null}
+          {comment.user.certified ? <CertifiedBadge size="sm" /> : null}
         </Pressable>
         <Text className="mb-2 text-sm leading-5" style={{ color: colors.text }}>{comment.content}</Text>
         <View className="flex-row items-center gap-4">

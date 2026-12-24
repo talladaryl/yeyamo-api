@@ -112,7 +112,9 @@ scenario('La liste affiche enfin un nom, un avatar et le badge', (check) => {
 
   const row = read('src/components/profile/NotificationItem.tsx');
   check('l\'avatar rond est affiché quand il existe', row.includes('<Avatar'));
-  check('le badge certifié est devant le nom', row.includes('<CertifiedBadge size={13} />'));
+  // T2-D D1 : le badge suit le nom, et sa taille est nommée (`sm` = 14) plutôt
+  // qu'un nombre libre — six valeurs différentes circulaient avant.
+  check('le badge certifié suit le nom', row.includes('<CertifiedBadge size="sm" />'));
 });
 
 // ---------------------------------------------------------------------------

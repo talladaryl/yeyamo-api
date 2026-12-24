@@ -51,6 +51,7 @@ public class JpaUserProfileRepositoryAdapter implements UserProfileRepository {
     private UserProfileEntity toEntity(UserProfile p) {
         UserProfileEntity e = new UserProfileEntity();
         e.setId(p.getId()); e.setAuthUserId(p.getAuthUserId()); e.setDisplayName(p.getDisplayName());
+        e.setPublicHandle(p.getPublicHandle()); e.setHandleSource(p.getHandleSource());
         e.setAvatarUrl(p.getAvatarUrl()); e.setBio(p.getBio()); e.setLanguage(p.getLanguage());
         e.setVisibility(p.getVisibility()); e.setStatus(p.getStatus());
         e.setNotificationsEnabled(p.isNotificationsEnabled());
@@ -76,6 +77,7 @@ public class JpaUserProfileRepositoryAdapter implements UserProfileRepository {
     private UserProfile toDomain(UserProfileEntity e) {
         UserProfile p = new UserProfile();
         p.setId(e.getId()); p.setAuthUserId(e.getAuthUserId()); p.setDisplayName(e.getDisplayName());
+        p.setPublicHandle(e.getPublicHandle()); p.setHandleSource(e.getHandleSource());
         p.setAvatarUrl(e.getAvatarUrl()); p.setBio(e.getBio()); p.setLanguage(e.getLanguage());
         p.setVisibility(e.getVisibility()); p.setStatus(e.getStatus());
         p.setNotificationsEnabled(e.isNotificationsEnabled());

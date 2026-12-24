@@ -356,7 +356,7 @@ export default function StoryViewerScreen() {
             <View className="flex-row items-center gap-1">
               <Text className="text-base font-semibold text-white">{currentStory.author.display_name}</Text>
               {/* CP 3.1. Le badge dans l'en-tete de la story. */}
-              {currentStory.author.certified ? <View className="ml-1"><CertifiedBadge size={13} /></View> : null}
+              {currentStory.author.certified ? <View className="ml-1"><CertifiedBadge size="sm" /></View> : null}
               {currentStory.author.is_verified ? <Ionicons name="checkmark-circle" size={14} color="#60A5FA" /> : null}
             </View>
             <Text className="text-xs text-white/80">{formatCreatedAt(currentStory.created_at)}</Text>

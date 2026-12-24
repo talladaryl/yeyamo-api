@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Avatar } from '@/components/ui/Avatar';
-import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
+import { NameWithBadge } from '@/components/ui/NameWithBadge';
 import { PartnerRoleTag } from '@/components/ui/PartnerRoleTag';
 import { usePartnerAccess } from '@/features/partner-dashboard/usePartnerAccess';
 import { usePartnerRoleSync } from '@/features/auth/usePartnerRoleSync';
@@ -215,17 +215,30 @@ export default function ProfileScreen() {
         </View>
         <View className="items-center px-5 pb-5 pt-4">
           {ownStory ? <StoryRing uri={data.avatar_url} displayName={data.display_name} size={100} isViewed={ownStory.viewed} showAddButton addButtonSize={32} onAddPress={openStoryCreator} onPress={openOwnStoryChooser} /> : <View><Avatar uri={data.avatar_url} displayName={data.display_name} size={100} /><TouchableOpacity onPress={openStoryCreator} className="absolute -bottom-1 -right-1 h-8 w-8 items-center justify-center rounded-full border-2" style={{ borderColor: colors.background, backgroundColor: colors.primary }} accessibilityLabel="Ajouter une story"><Icon name="add" size={22} color="#FFFFFF" /></TouchableOpacity></View>}
-          {/* CP 3.1 et 3.2. Le badge devant le nom, l'etiquette a cote du pseudo.
-              Le pseudo lui-meme n'est jamais reecrit : il porte les mentions, la
-              recherche et l'adresse de partage. */}
-          <View className="mt-4 flex-row items-center gap-1.5">
-            {data.certified ? <CertifiedBadge size={17} /> : null}
-            <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{data.display_name}</Text>
+          {/* T2-D D1. Le badge APRÈS le nom, et par le composant unique : c'était
+              le seul des treize appels à le placer avant, et son commentaire
+              l'assumait. Plus aucun écran ne décide de ce placement. */}
+          <View className="mt-4">
+            <NameWithBadge
+              name={data.display_name}
+              certified={data.certified}
+              size="lg"
+              textClassName="text-xl font-extrabold"
+              textStyle={{ color: colors.text }}
+            />
           </View>
-          <View className="mt-1 flex-row items-center gap-2">
+          {/* T2-D D2. Le pseudo SEUL. « @explorateur » accolé à « Partenaire »
+              était la contradiction visible de E1 : l'étiquette descend dans les
+              informations du profil, où elle dit un type de compte plutôt que de
+              contredire l'identifiant juste à côté. */}
+          <View className="mt-1">
             <Text className="text-sm" style={{ color: colors.textSecondary }}>@{data.username}</Text>
-            {data.certified ? <PartnerRoleTag /> : null}
           </View>
+          {data.certified ? (
+            <View className="mt-2 flex-row items-center">
+              <PartnerRoleTag />
+            </View>
+          ) : null}
           {data.bio ? <Text className="mt-3 text-center leading-6" style={{ color: colors.textSecondary }}>{data.bio}</Text> : null}
           <View className="mt-5 w-full flex-row items-center justify-center"><Stat value={stats.data?.following_count} label="Abonnements" onPress={() => router.push('/(profile)/following')} /><Divider /><Stat value={stats.data?.followers_count} label="Abonnés" onPress={() => router.push('/(profile)/followers')} /><Divider /><Stat value={publicationCount} label="Publications" /></View>
           <View className="mt-5 flex-row gap-2"><TouchableOpacity onPress={() => router.push('/(profile)/edit-profile')} className="min-w-36 items-center rounded-lg border px-5 py-2.5" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>Modifier le profil</Text></TouchableOpacity><TouchableOpacity onPress={share} className="h-10 w-11 items-center justify-center rounded-lg border" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Partager le profil"><Icon name="share-outline" size={20} color={colors.text} /></TouchableOpacity></View>

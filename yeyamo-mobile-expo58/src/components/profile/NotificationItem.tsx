@@ -92,7 +92,7 @@ export function NotificationItem({ notification, onPress }: NotificationItemProp
           <Text className="flex-1 text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>
             {notification.title ?? notification.user?.display_name ?? 'Yeyamo'}
           </Text>
-          {notification.user?.certified ? <CertifiedBadge size={13} /> : null}
+          {notification.user?.certified ? <CertifiedBadge size="sm" /> : null}
         </View>
         <Text className="text-sm" style={{ color: colors.textSecondary }} numberOfLines={2}>
           {notification.content}

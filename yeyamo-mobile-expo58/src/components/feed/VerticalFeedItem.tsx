@@ -227,7 +227,7 @@ function VerticalFeedItemComponent({
 
       {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + 8 }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
         {reachable
-          ? <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={15} /> : null}{post.author.certified ? <CertifiedBadge size={15} /> : null}</Pressable>
+          ? <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={16} /> : null}{post.author.certified ? <CertifiedBadge size="md" /> : null}</Pressable>
           : <View className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white/70" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text></View>}
         {description ? <>
           <Text
