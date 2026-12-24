@@ -140,7 +140,10 @@ public class OAuthTokenVerifier {
             default -> Set.of();
         };
 
-        List<String> audiences = jwt.getAudience();
+        // H1.3 - getAudience() rend null quand la revendication est absente. Sans
+        // cette garde, un jeton de fournisseur sans audience levait une
+        // NullPointerException, rendue en 500, au lieu du refus 401 attendu.
+        List<String> audiences = jwt.getAudience() == null ? List.of() : jwt.getAudience();
         boolean containsExpectedAudience = audiences.stream().anyMatch(expectedAudiences::contains);
         if (!containsExpectedAudience) {
             throw new ApiException(providerCode(provider, "AUDIENCE_INVALID"), "Audience OAuth invalide", HttpStatus.UNAUTHORIZED);

@@ -25,6 +25,16 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // H1.1 - Les appels de service a service portent l'en-tete X-Internal-Token et
+                        // PAS de jeton JWT. Sans cette regle, /internal/** tombait dans
+                        // .anyRequest().authenticated() et Spring Security repondait 401 avant meme que
+                        // InternalServiceTokenFilter puisse lire l'en-tete : le fil etait indisponible.
+                        // permitAll ouvre la CHAINE DE SECURITE, pas la route : le filtre partage
+                        // (HardeningAutoConfiguration:66, ordre HIGHEST_PRECEDENCE + 5) s'execute avant
+                        // et refuse toute requete sans jeton interne valide. C'est la regle que portent
+                        // deja les neuf autres services exposant des routes internes
+                        // (event-service/SecurityConfig:27). La passerelle, elle, n'expose pas /internal/**.
+                        .requestMatchers("/internal/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users").permitAll()
                         .requestMatchers(RegexRequestMatcher.regexMatcher(HttpMethod.GET,
                                 "^/api/v1/users/[0-9a-fA-F-]{36}$")).permitAll()

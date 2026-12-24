@@ -238,7 +238,7 @@ public class SocialGraphService {
     @Transactional
     public void block(String blockerAuthId, UUID blockedId, String correlationId) {
         UUID blockerId = getProfileId(blockerAuthId);
-        requireProfile(blockedId);
+        UserProfile blocked = requireProfile(blockedId);
         if (blockerId.equals(blockedId)) {
             throw new UserProfileException("CANNOT_BLOCK_YOURSELF", "Vous ne pouvez pas vous bloquer vous-même", HttpStatus.BAD_REQUEST);
         }
@@ -259,21 +259,53 @@ public class SocialGraphService {
         blockRepository.save(BlockEntity.from(block));
 
         outbox.append("social.blocked", blockedId, blockerAuthId, correlationId,
-                java.util.Map.of("blockerId", blockerId.toString(), "blockedId", blockedId.toString()));
+                blockPayload(blockerId, blockedId, blockerAuthId, blocked.getAuthUserId()));
     }
 
     @Transactional
     public void unblock(String blockerAuthId, UUID blockedId, String correlationId) {
         UUID blockerId = getProfileId(blockerAuthId);
-        requireProfile(blockedId);
+        UserProfile blocked = requireProfile(blockedId);
 
         BlockEntity.BlockId id = new BlockEntity.BlockId(blockerId, blockedId);
         if (blockRepository.existsById(id)) {
             blockRepository.deleteById(id);
-            
+
             outbox.append("social.unblocked", blockedId, blockerAuthId, correlationId,
-                    java.util.Map.of("blockerId", blockerId.toString(), "blockedId", blockedId.toString()));
+                    blockPayload(blockerId, blockedId, blockerAuthId, blocked.getAuthUserId()));
         }
+    }
+
+    /**
+     * Le contenu d'un evenement de blocage (H1.2).
+     *
+     * <p><strong>Pourquoi les identifiants d'authentification s'y ajoutent.</strong>
+     * Les deux identifiants de profil ne disent rien aux autres services, qui ne
+     * connaissent que les identifiants d'authentification : feed-service classe
+     * ses publications par {@code authorId}, qui est un identifiant
+     * d'authentification. Un consommateur ne pouvait donc rien faire d'un
+     * {@code social.blocked}, et ne savait rien des blocages tant que la route
+     * interne de user-service repondait -- c'est exactement ce qui a rendu le fil
+     * indisponible pendant trente heures. {@code social.muted} porte ces deux
+     * champs depuis le debut ; les evenements de blocage s'alignent dessus.</p>
+     *
+     * <p>Ce sont des AJOUTS : {@code blockerId} et {@code blockedId} restent en
+     * place et au meme format, donc aucun consommateur existant ne change. Un
+     * identifiant absent n'est pas ecrit plutot que d'etre ecrit vide, pour que le
+     * consommateur distingue « inconnu » de « vide ».</p>
+     */
+    private java.util.Map<String, Object> blockPayload(
+            UUID blockerId, UUID blockedId, String blockerAuthUserId, String blockedAuthUserId) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("blockerId", blockerId.toString());
+        payload.put("blockedId", blockedId.toString());
+        if (blockerAuthUserId != null && !blockerAuthUserId.isBlank()) {
+            payload.put("blockerAuthUserId", blockerAuthUserId);
+        }
+        if (blockedAuthUserId != null && !blockedAuthUserId.isBlank()) {
+            payload.put("blockedAuthUserId", blockedAuthUserId);
+        }
+        return payload;
     }
 
     @Transactional(readOnly = true)

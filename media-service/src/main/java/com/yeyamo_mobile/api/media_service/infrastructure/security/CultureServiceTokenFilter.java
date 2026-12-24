@@ -47,7 +47,11 @@ public final class CultureServiceTokenFilter extends OncePerRequestFilter {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(
                 new SecretKeySpec(value.getBytes(StandardCharsets.UTF_8), "HmacSHA256")).build();
         OAuth2TokenValidator<Jwt> issuer = JwtValidators.createDefaultWithIssuer("culture-service");
-        OAuth2TokenValidator<Jwt> audience = jwt -> jwt.getAudience().contains("media-service")
+        // H1.3 - getAudience() rend null quand la revendication est absente : sans
+        // cette garde, un jeton de service sans audience levait une
+        // NullPointerException que rien ne traduisait, donc 500 au lieu d'un refus.
+        OAuth2TokenValidator<Jwt> audience = jwt -> jwt.getAudience() != null
+                && jwt.getAudience().contains("media-service")
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Invalid service-token audience", null));
         JwtTimestampValidator timestamp = new JwtTimestampValidator(Duration.ofSeconds(30));

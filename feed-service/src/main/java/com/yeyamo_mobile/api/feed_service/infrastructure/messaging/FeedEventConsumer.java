@@ -163,6 +163,22 @@ public class FeedEventConsumer {
             commands.mute(required(payload, "muterAuthUserId"), required(payload, "mutedAuthUserId"),
                     "social.muted".equals(eventType));
         }
+        // H1.2 - Les blocages sont desormais connus localement, pour que le fil
+        // continue de les appliquer quand la route interne de user-service ne
+        // repond plus. Les identifiants d'authentification sont des AJOUTS de
+        // user-service : un evenement plus ancien n'en porte pas, et il est
+        // ignore sans bruit plutot que de faire echouer la consommation --
+        // l'echec renverrait l'evenement en boucle et bloquerait la partition.
+        if ("social.blocked".equals(eventType) || "social.unblocked".equals(eventType)) {
+            String blocker = text(payload, "blockerAuthUserId", null);
+            String blocked = text(payload, "blockedAuthUserId", null);
+            if (blocker != null && !blocker.isBlank() && blocked != null && !blocked.isBlank()) {
+                commands.block(blocker, blocked, "social.blocked".equals(eventType));
+                log.info("event=FEED_BLOCK_PROJECTED blocked={}", "social.blocked".equals(eventType));
+            } else {
+                log.warn("event=FEED_BLOCK_WITHOUT_AUTH_IDS eventType={}", eventType);
+            }
+        }
         receipt(eventId, eventType);
     }
 

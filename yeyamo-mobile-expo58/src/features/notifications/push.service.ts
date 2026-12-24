@@ -1,7 +1,8 @@
 import * as Device from 'expo-device';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { openDetail } from '@/features/navigation/modal-stack';
 import { secureStore } from '@/services/storage/secure-store';
 import { randomUuid } from '@/utils/id';
 import { notificationsApi } from './notifications.api';
@@ -164,7 +165,11 @@ export function handleNotificationNavigation(data: Record<string, unknown> | und
     COMMENT_REPLIED: postId ? (`/(post)/${postId}${commentId ? `?commentId=${commentId}` : ''}` as Href) : undefined,
   };
   const route = routes[type];
-  if (route) router.push(route);
+  // H1.4. `openDetail` et non `router.push` : si une modale est ouverte -- la
+  // fiche d'une publication, une story -- empiler une fiche la placerait SOUS
+  // elle, chargee et invisible. C'est ce qui cachait la page d'un evenement
+  // ouverte depuis un rappel J-2.
+  if (route) openDetail(route);
 }
 
 export function flushPendingNotificationNavigation() {

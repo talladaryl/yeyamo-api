@@ -72,10 +72,29 @@ public final class StrictJwtDecoders {
         }
         JwtTimestampValidator timestamps = new JwtTimestampValidator(Duration.ofSeconds(60));
         OAuth2TokenValidator<Jwt> issuerValidator = JwtValidators.createDefaultWithIssuer(issuer.trim());
-        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience.trim())
-                ? OAuth2TokenValidatorResult.success()
-                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
-                        "Required JWT audience is missing", null));
+        /*
+         * H1.3 - Un jeton SANS revendication « aud » rendait 500 au lieu de 401.
+         *
+         * getAudience() rend NULL quand la revendication est absente, et non une
+         * liste vide : l'appel a contains(...) levait donc une
+         * NullPointerException. Elle n'est pas une JwtException, donc
+         * decodeWithRotation ne la rattrapait pas, et ce n'est pas davantage une
+         * AuthenticationException, donc ExceptionTranslationFilter ne la
+         * traduisait pas : elle remontait jusqu'au conteneur en 500. Comme ce
+         * validateur est pose sur TOUS les JwtDecoder de TOUS les services par
+         * strictJwtDecoderPostProcessor, n'importe quel jeton sans audience
+         * rendait 500 sur n'importe quelle route authentifiee -- c'est le 500
+         * observe sur /api/v1/recommendations.
+         *
+         * Une audience absente est un jeton invalide, donc un refus propre.
+         */
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> {
+            List<String> audiences = jwt.getAudience();
+            return audiences != null && audiences.contains(audience.trim())
+                    ? OAuth2TokenValidatorResult.success()
+                    : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
+                            "Required JWT audience is missing", null));
+        };
         OAuth2TokenValidator<Jwt> subjectValidator = jwt -> hasText(jwt.getSubject())
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",

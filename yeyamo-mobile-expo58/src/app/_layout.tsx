@@ -29,6 +29,7 @@ import {
   synchronizePushToken,
   flushPendingNotificationNavigation,
 } from '@/features/notifications/push.service';
+import { rememberCurrentSegments } from '@/features/navigation/modal-stack';
 import { AppErrorScreen } from '@/components/ui/AppErrorScreen';
 import { FEED_QUERY_KEY } from '@/features/feed/useFeed';
 import { STORIES_QUERY_KEY } from '@/features/story/useStory';
@@ -118,6 +119,14 @@ function RootNavigator() {
     checkOnboardingStatus,
   } = useOnboardingStore();
   const hydrateCountry = useCountryStore((state) => state.hydrate);
+
+  // H1.4. La route affichee est publiee pour `openDetail`, qui doit savoir si
+  // l'on se trouve dans une modale avant d'empiler une fiche. La navigation
+  // declenchee par une notification se fait hors de React : elle n'a aucun
+  // crochet a sa disposition.
+  useEffect(() => {
+    rememberCurrentSegments(segments as readonly string[]);
+  }, [segments]);
   const isCountryHydrated = useCountryStore((state) => state.isHydrated);
   const countryResolutionStatus = useCountryStore((state) => state.resolutionStatus);
   const selectedCountryCode = useCountryStore((state) => state.selectedCountryCode);

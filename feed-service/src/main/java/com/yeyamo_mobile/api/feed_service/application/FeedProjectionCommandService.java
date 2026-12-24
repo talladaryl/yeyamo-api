@@ -1,8 +1,27 @@
 package com.yeyamo_mobile.api.feed_service.application;import java.time.Instant;import java.util.*;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import com.yeyamo_mobile.api.feed_service.application.port.*;import com.yeyamo_mobile.api.feed_service.domain.model.*;
-@Service public class FeedProjectionCommandService{private final FeedProjectionPort projections;private final FeedCachePort cache;private final FeedOutboxPort outbox;public FeedProjectionCommandService(FeedProjectionPort p,FeedCachePort c,FeedOutboxPort o){projections=p;cache=c;outbox=o;}
+@Service public class FeedProjectionCommandService{private final FeedProjectionPort projections;private final FeedCachePort cache;private final FeedOutboxPort outbox;private final HiddenAuthorCachePort hidden;
+ @org.springframework.beans.factory.annotation.Autowired
+ public FeedProjectionCommandService(FeedProjectionPort p,FeedCachePort c,FeedOutboxPort o,HiddenAuthorCachePort hidden){projections=p;cache=c;outbox=o;this.hidden=hidden;}
+ /**
+  * Sans cache de comptes masques : rien a oublier.
+  *
+  * <p>Les tests de projection n'en ont pas, et une projection n'a aucune raison
+  * d'exiger un client HTTP pour s'executer.</p>
+  */
+ public FeedProjectionCommandService(FeedProjectionPort p,FeedCachePort c,FeedOutboxPort o){this(p,c,o,HiddenAuthorCachePort.NO_OP);}
  @Transactional public void content(String eventType,FeedPost post,String correlation){projections.savePost(post);cache.invalidate();outbox.append("feed.post.projected",post.postId().toString(),correlation,Map.of("postId",post.postId(),"available",post.available(),"sourceEvent",eventType));}
  @Transactional public void culture(CultureContentLink content,String correlation){projections.saveCultureContent(content);cache.invalidate();outbox.append("feed.culture_content.projected",content.contentId().toString(),correlation,Map.of("contentId",content.contentId(),"type",content.type(),"active",content.active()));}
  @Transactional public void mute(String viewer,String author,boolean muted){if(muted)projections.muteAuthor(viewer,author);else projections.unmuteAuthor(viewer,author);cache.invalidate();}
+ /**
+  * Projette un blocage, ou sa levee (H1.2).
+  *
+  * <p>Le cache du fil est invalide comme pour une mise en sourdine : une page
+  * deja en cache contiendrait encore les publications du compte bloque.</p>
+  */
+ @Transactional public void block(String blocker,String blocked,boolean blockedOn){if(blockedOn)projections.blockAuthor(blocker,blocked);else projections.unblockAuthor(blocker,blocked);cache.invalidate();
+  // La liste des deux comptes vient de changer : la servir encore montrerait
+  // les publications d'un compte qu'ils viennent de bloquer (H1.2).
+  hidden.forget(blocker);hidden.forget(blocked);}
  /**
   * Enregistre l'avis du porteur sur une publication.
   *

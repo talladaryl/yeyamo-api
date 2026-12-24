@@ -7,6 +7,11 @@ import org.springframework.security.oauth2.server.resource.authentication.*;impo
 public class SecurityConfig{
  @Bean SecurityFilterChain security(HttpSecurity http)throws Exception{return http.csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
   .authorizeHttpRequests(a->a.requestMatchers("/actuator/health/**","/actuator/info","/v3/api-docs/**","/swagger-ui/**","/swagger-ui.html").permitAll()
+   // H1.1 - meme defaut qu'en user-service : /internal/posts (InternalPostController) tombait
+   // dans .anyRequest().authenticated(), donc 401 pour les appels de service a service, qui
+   // portent X-Internal-Token et pas de JWT. permitAll ouvre la chaine de securite, pas la
+   // route : InternalServiceTokenFilter s'execute avant et refuse sans jeton interne valide.
+   .requestMatchers("/internal/**").permitAll()
    .requestMatchers(HttpMethod.GET,"/api/v1/posts/hashtags/**","/api/v1/posts/catalog/**").permitAll()
    .requestMatchers(RegexRequestMatcher.regexMatcher(HttpMethod.GET,"^/api/v1/posts/[0-9a-fA-F-]{36}$")).permitAll()
    .requestMatchers("/api/v1/posts/**").authenticated().anyRequest().authenticated())

@@ -64,6 +64,30 @@ class StrictJwtDecodersTests {
                         Instant.now().plusSeconds(60))));
     }
 
+    /**
+     * H1.3 - Un jeton SANS revendication « aud » est refuse, pas une panne.
+     *
+     * <p><strong>Ce que ce test manquait.</strong>
+     * {@link #rejectsWrongAudienceAndExpiredTokens} verifiait une MAUVAISE
+     * audience, jamais une audience ABSENTE. Or {@code Jwt.getAudience()} rend
+     * {@code null} dans ce cas, et non une liste vide : le validateur levait une
+     * {@code NullPointerException}, qui n'est ni une {@code JwtException} ni une
+     * {@code AuthenticationException} et traversait donc toute la chaine de
+     * securite -- 500 au lieu de 401, sur n'importe quelle route authentifiee de
+     * n'importe quel service, puisque ce decodeur est pose sur tous.</p>
+     *
+     * <p>L'assertion porte sur {@code JwtException} precisement parce que c'est
+     * ce qui distingue un refus d'une panne : {@code assertThrows} aurait passe
+     * avec la {@code NullPointerException} si le type attendu etait
+     * {@code RuntimeException}.</p>
+     */
+    @Test
+    void rejectsATokenWithoutAnyAudience() throws Exception {
+        var decoder = StrictJwtDecoders.create(CURRENT, "", "", ISSUER, AUDIENCE);
+
+        assertThrows(JwtException.class, () -> decoder.decode(tokenWithoutAudience(CURRENT, ISSUER)));
+    }
+
     @Test
     void refusesWeakSecretsAndIncompleteTrustConfiguration() {
         assertThrows(IllegalArgumentException.class,
@@ -96,6 +120,19 @@ class StrictJwtDecodersTests {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .audience(List.of(audience))
+                .issueTime(Date.from(Instant.now().minusSeconds(1)))
+                .expirationTime(Date.from(Instant.now().plusSeconds(60)))
+                .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(secret.getBytes(StandardCharsets.UTF_8)));
+        return jwt.serialize();
+    }
+
+    /** Un jeton complet, sauf la revendication « aud » (H1.3). */
+    private String tokenWithoutAudience(String secret, String issuer) throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .subject("42")
+                .issuer(issuer)
                 .issueTime(Date.from(Instant.now().minusSeconds(1)))
                 .expirationTime(Date.from(Instant.now().plusSeconds(60)))
                 .build();

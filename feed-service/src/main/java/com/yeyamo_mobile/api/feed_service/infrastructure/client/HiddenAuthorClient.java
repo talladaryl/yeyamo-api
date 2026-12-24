@@ -27,11 +27,16 @@ import java.util.List;
  * {@code GET /internal/users/social/hidden}, deja utilisee par content-service
  * et par messaging-service. Un appel par page, jamais par publication.</p>
  *
- * <p><strong>Refus ferme, et ce n'est pas une nouvelle dependance.</strong> Une
- * panne rend 503, comme le fait deja
- * {@link UserServiceFollowingAuthorClient} pour le fil « Abonnements ». Le fil ne
- * s'affiche de toute facon pas sans user-service : le mobile resout l'identite
- * de chaque auteur a chaque page, et sans elle aucune carte n'a de nom.</p>
+ * <p><strong>Ce client ne decide plus de l'echec (H1.2).</strong> Il leve quand
+ * user-service ne repond pas, et c'est
+ * {@link com.yeyamo_mobile.api.feed_service.application.HiddenAuthorResolver} qui
+ * decide quoi en faire : derniere reponse connue, puis blocages connus
+ * localement. Le refus ferme de la version precedente -- 503 pour toute la page --
+ * a rendu le fil indisponible plus de trente heures quand les routes internes de
+ * user-service se sont mises a refuser. Le raisonnement d'alors etait faux : le
+ * mobile affiche parfaitement un fil dont les auteurs restent sans nom, et une
+ * lecture qui ne sert qu'a RETIRER des publications ne doit jamais pouvoir vider
+ * l'ecran d'accueil.</p>
  */
 @Component
 public class HiddenAuthorClient {

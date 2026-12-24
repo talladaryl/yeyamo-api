@@ -23,4 +23,18 @@ public interface FeedProjectionPort{void savePost(FeedPost p);Optional<FeedPost>
  default int deleteViewerSignals(String viewerId){return 0;}
  /** Les avis de ce spectateur sur des publications, supprimes a l'effacement. */
  default int deleteViewerFeedback(String viewerId){return 0;}
- Map<String,Double>authorAffinities(String user);default void saveCultureContent(CultureContentLink content){}default Optional<CultureContentLink> findCultureContent(UUID contentId){return Optional.empty();}default void muteAuthor(String viewerId,String authorId){}default void unmuteAuthor(String viewerId,String authorId){}default Set<String> mutedAuthors(String viewerId){return Set.of();}}
+ Map<String,Double>authorAffinities(String user);default void saveCultureContent(CultureContentLink content){}default Optional<CultureContentLink> findCultureContent(UUID contentId){return Optional.empty();}default void muteAuthor(String viewerId,String authorId){}default void unmuteAuthor(String viewerId,String authorId){}default Set<String> mutedAuthors(String viewerId){return Set.of();}
+ /**
+  * Les blocages connus localement (H1.2).
+  *
+  * <p>Dernier echelon de repli du fil : quand la route interne de user-service
+  * ne repond plus et que le cache est vide, le fil ferme au moins ces
+  * comptes-la plutot que de rendre 503 et de ne rien afficher du tout.</p>
+  *
+  * <p>Methodes par defaut inoffensives : les doubles de test qui ne connaissent
+  * pas les blocages gardent leur comportement.</p>
+  */
+ default void blockAuthor(String blockerId,String blockedId){}
+ default void unblockAuthor(String blockerId,String blockedId){}
+ /** Les deux sens du blocage, reunis pour ce spectateur. */
+ default Set<String> locallyBlockedAuthors(String viewerId){return Set.of();}}

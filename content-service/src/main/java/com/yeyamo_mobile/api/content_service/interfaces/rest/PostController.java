@@ -102,9 +102,10 @@ public class PostController{
   *
   * <p>Une LISTE VIDE, et non un 403 : c'est la convention de cette route, qui
   * rend une liste, et l'ecran affiche deja « Ce compte est prive » a partir de
-  * {@code contentVisible}. Un refus impossible a trancher remonte en
-  * {@code 503 UPSTREAM_UNAVAILABLE} : le contenu n'est jamais rendu par
-  * defaut.</p>
+  * {@code contentVisible}. Un refus impossible a trancher rend lui aussi une
+  * liste vide (H1.2) : le contenu n'est jamais rendu par defaut, mais la page de
+  * profil, dont l'en-tete est nomme et complet, ne tombe plus en 503 pour
+  * autant.</p>
   */
  @Operation(summary="List public posts by content author",security=@SecurityRequirement(name="bearerAuth"))@GetMapping("/authors/{authorId}")public List<PostResponse> publicByAuthor(@PathVariable String authorId,@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){
   String viewer=auth==null?null:auth.getName();

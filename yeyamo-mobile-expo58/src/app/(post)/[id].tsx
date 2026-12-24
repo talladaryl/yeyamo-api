@@ -1,5 +1,6 @@
 import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { openDetail } from '@/features/navigation/modal-stack';
 import { Avatar } from '@/components/ui/Avatar';
 import { useCurrentViewerContentIdentity } from '@/features/social/useSocial';
 import { commentAuthorDestination } from '@/features/comments/comment-navigation';
@@ -51,10 +52,10 @@ export default function PostDetailScreen() {
     if (navigation.destination === 'UNRESOLVED_AUTHOR') return undefined;
     return () => {
       if (navigation.destination === 'OWN_PROFILE_TAB') {
-        router.push('/(tabs)/profile');
+        openDetail('/(tabs)/profile');
         return;
       }
-      router.push(profileHref({ id: navigation.profileId, username: String(navigation.profileId ?? '') }));
+      openDetail(profileHref({ id: navigation.profileId, username: String(navigation.profileId ?? '') }));
     };
   };
   const queryClient = useQueryClient();
@@ -344,7 +345,7 @@ export default function PostDetailScreen() {
           </Text>
           {post.place_tag && (
             <TouchableOpacity 
-              onPress={() => router.push(`/(places)/${post.place_tag?.id}`)}
+              onPress={() => openDetail(`/(places)/${post.place_tag?.id}` as Href)}
               className="flex-row items-center gap-1 mt-2"
             >
               <Ionicons name="location-outline" size={14} color={colors.textSecondary} />

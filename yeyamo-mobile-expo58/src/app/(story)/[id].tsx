@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { openDetail } from '@/features/navigation/modal-stack';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -387,7 +388,7 @@ export default function StoryViewerScreen() {
 
       {sharedPostId && sharedPost.data ? (
         <TouchableOpacity
-          onPress={() => router.push(`/(post)/${sharedPostId}` as never)}
+          onPress={() => openDetail(`/(post)/${sharedPostId}` as never)}
           accessibilityRole="button"
           accessibilityLabel="Voir la publication partagée"
           className="absolute right-4 flex-row items-center gap-2 rounded-xl bg-black/45 px-3 py-2"
