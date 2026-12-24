@@ -53,6 +53,11 @@ export function EventCard({
             onPress={onSavePress}
             className="absolute top-3 right-3 bg-black/60 w-9 h-9 rounded-full items-center justify-center"
             activeOpacity={0.7}
+            // T2-D 2.1. 36 de dessin, 44 de cible : la même règle que le bouton
+            // d'action partagé, appliquée à un contrôle sans libellé.
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}
           >
             <Icon
               library="ionicons"

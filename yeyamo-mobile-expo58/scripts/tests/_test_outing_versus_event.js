@@ -209,9 +209,22 @@ scenario('Une activité terminée n\'accepte plus rien', (check) => {
   const screen = code('src/app/(events)/[id].tsx');
   check('l\'écran dit depuis quand', /depuis le \$\{formatDoualaDay\(event\?\.closed_at \?\? event\?\.end_date\)\}/.test(screen));
   check('à l\'heure de Douala', /formatDoualaDay/.test(screen));
-  check('le bouton du groupe reste visible mais grisé',
-    /disabled=\{resolveOutingGroup\.isPending \|\| closed\}/.test(screen));
-  check('et son opacité le montre', /resolveOutingGroup\.isPending \|\| closed \? 0\.5 : 1/.test(screen));
+  /*
+   * MISE A JOUR T2-D 2.1 : l'etat grise a DEMENAGE dans `PostActionButton`.
+   *
+   * L'ecran composait lui-meme `disabled` et `opacity` sur la ligne du bouton.
+   * Il passe desormais `disabled={closed}` et `isLoading` au composant partage,
+   * qui attenue a 0,55 sans faire disparaitre. La regle T2-C 5.3 ne change pas :
+   * une fois la sortie terminee, le bouton reste VISIBLE et refuse l'appui.
+   */
+  check('le bouton du groupe reste visible mais grisé quand la sortie est terminée',
+    /label="Accéder au groupe"[\s\S]{0,400}disabled=\{closed\}/.test(screen));
+  check('et le chargement est distinct de la fermeture',
+    /label="Accéder au groupe"[\s\S]{0,400}isLoading=\{resolveOutingGroup\.isPending\}/.test(screen));
+  const button = code('src/components/ui/PostActionButton.tsx');
+  check('le composant partagé atténue au lieu d\'effacer',
+    button.includes('opacity: inactive ? 0.55 : 1'));
+  check('et il refuse bien l\'appui', button.includes('disabled={inactive}'));
 });
 
 runAll();

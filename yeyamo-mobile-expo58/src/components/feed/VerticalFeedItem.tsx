@@ -2,7 +2,9 @@ import { forwardRef, memo, useCallback, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { type Href } from 'expo-router';
+import { openDetail } from '@/features/navigation/modal-stack';
+import { PostActionButton } from '@/components/ui/PostActionButton';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
@@ -13,7 +15,6 @@ import { postReferenceCard } from '@/features/post/post-reference';
 import { DoubleTapHeart, type DoubleTapHeartHandle } from './DoubleTapHeart';
 import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
-import { colors as brand } from '@/constants/theme';
 import type { FeedPost } from '@/features/feed/types';
 
 const COLLAPSED_DESCRIPTION_LINES = 5;
@@ -87,7 +88,6 @@ function VerticalFeedItemComponent({
   onLongPress,
   actionRefs,
 }: VerticalFeedItemProps) {
-  const router = useRouter();
   const { width } = useWindowDimensions();
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   // Height of the caption panel, measured so the pagination dots can sit just
@@ -238,7 +238,16 @@ function VerticalFeedItemComponent({
           {descriptionExpandable ? <TouchableOpacity onPress={() => setDescriptionExpanded((value) => !value)} className="min-h-8 self-start justify-center" accessibilityRole="button" accessibilityLabel={descriptionExpanded ? 'Voir moins de description' : 'Voir plus de description'}><Text className="text-sm font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{descriptionExpanded ? 'Voir moins' : 'Voir plus'}</Text></TouchableOpacity> : null}
         </> : null}
 
-        {linkedRoute && linkedId && linkedLabel ? <TouchableOpacity onPress={() => router.push(`${linkedRoute}${linkedId}` as never)} className="mb-2 mt-2 self-start flex-row items-center rounded-full bg-white/15 px-3 py-2" accessibilityRole="button" accessibilityLabel={linkedLabel}><Icon name="book-outline" size={15} color="#FFFFFF" /><Text className="ml-2 text-xs font-bold text-white">{linkedLabel}</Text><Icon name="chevron-forward" size={14} color="#FFFFFF" /></TouchableOpacity> : null}
+        {/* T2-D 2.1. Même bouton, variante posée sur le média : la puce était
+            un troisième dessin, en rayon plein et en texte 12. */}
+        {linkedRoute && linkedId && linkedLabel ? <PostActionButton
+          className="mb-2 mt-2"
+          variant="overlay"
+          label={linkedLabel}
+          icon="book-open"
+          trailingIcon="chevron-right"
+          onPress={() => openDetail(`${linkedRoute}${linkedId}` as Href)}
+        /> : null}
 
         {post.place_tag ? <View className="mb-2 flex-row items-center gap-1"><Icon library="ionicons" name="location" size={14} color="#EF4444" /><Text className="text-xs text-white">{post.place_tag.name}</Text></View> : null}
 
@@ -255,7 +264,17 @@ function VerticalFeedItemComponent({
           />
         ) : null}
 
-        {isOuting ? <TouchableOpacity onPress={() => onOpenOutingGroup(postId)} className="mt-1 min-h-12 flex-row items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: brand.primary }} accessibilityRole="button" accessibilityLabel="Accéder au groupe de cette sortie"><Icon library="ionicons" name="people" size={18} color="#FFFFFF" /><Text className="ml-2 text-sm font-extrabold text-white">Accéder au groupe</Text><Icon library="ionicons" name="chevron-forward" size={18} color="#FFFFFF" /></TouchableOpacity> : null}
+        {/* T2-D 2.1. Le bouton partagé : 36 de haut, zone tactile 44, largeur
+            ajustée au contenu. Il faisait 48 de haut et TOUTE la largeur du
+            panneau, posé sur le média -- plus imposant que la légende. */}
+        {isOuting ? <PostActionButton
+          className="mt-1"
+          label="Accéder au groupe"
+          accessibilityLabel="Accéder au groupe de cette sortie"
+          icon="users"
+          trailingIcon="chevron-right"
+          onPress={() => onOpenOutingGroup(postId)}
+        /> : null}
       </View> : null}
     </View>
   </View>;

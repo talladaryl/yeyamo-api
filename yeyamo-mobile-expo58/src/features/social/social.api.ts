@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/api/client';
+import { normalizeApiError } from '@/services/api/errors';
 import { fallbackUser, fromSpringPage, type SpringPage } from '@/services/api/contracts';
 import type { EntityId, AccountState } from '@/types/api.types';
 import type {
@@ -142,6 +143,37 @@ export const socialApi = {
       `/users/social/profiles/${encodeURIComponent(String(profileId))}`,
     );
     return { ...mapFollowUser(data), mutual_friends_count: 0 };
+  },
+  /**
+   * Le profil que designe un « @identifiant », alias compris (T2-D 1.2).
+   *
+   * <p><strong>Ce qui ne marchait pas.</strong> L'ecran resolvait un
+   * « @identifiant » par la RECHERCHE, en gardant la correspondance exacte sur
+   * un identifiant que l'application avait elle-meme calcule a partir du nom
+   * affiche. Un ALIAS -- l'ancien identifiant d'un partenaire renomme -- n'est le
+   * nom d'affichage de personne : la recherche ne le trouvait pas, et un lien
+   * partage avant le renommage menait a « Profil introuvable ».</p>
+   *
+   * <p>`GET /users/handle/{handle}` lit l'identifiant courant puis les alias, et
+   * rend le profil. Seul son `id` est repris ici : la suite de l'ecran passe par
+   * `getPublicProfile`, deja en place, ce qui evite un second mappage de la
+   * meme personne.</p>
+   *
+   * <p>`null` quand l'identifiant ne designe personne (404), pour que l'appelant
+   * puisse retomber sur son ancien chemin sans traiter d'erreur.</p>
+   */
+  resolveProfileIdByHandle: async (handle: string): Promise<string | null> => {
+    const trimmed = handle.trim().replace(/^@/, '');
+    if (!trimmed) return null;
+    try {
+      const { data } = await apiClient.get<{ id?: string }>(
+        `/users/handle/${encodeURIComponent(trimmed)}`,
+      );
+      return data?.id ?? null;
+    } catch (error) {
+      if (normalizeApiError(error).status === 404) return null;
+      throw error;
+    }
   },
   resolveContentAuthorIdentities: async (authUserIds: string[]): Promise<ContentAuthorIdentity[]> => {
     const unique = [...new Set(authUserIds.filter(Boolean))];

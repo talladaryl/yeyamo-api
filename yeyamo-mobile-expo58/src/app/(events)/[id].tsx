@@ -1,6 +1,7 @@
 import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpacity, Dimensions, Linking, Share } from 'react-native';
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter, Stack, type Href } from 'expo-router';
+import { PostActionButton } from '@/components/ui/PostActionButton';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Icon } from '@/components/ui/Icon';
@@ -339,7 +340,16 @@ export default function EventDetailScreen() {
           {event.proposed_place_status === 'PENDING' ? <Text className="mb-3 text-xs" style={{ color: colors.textMuted }}>
             Ce lieu est en cours de verification par YeYamo.
           </Text> : null}
-          {outingRouteHref ? <TouchableOpacity onPress={() => router.push(outingRouteHref)} className="mb-4 min-h-12 flex-row items-center justify-center rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Voir le trajet vers cette sortie"><Ionicons name="navigate-outline" size={18} color={colors.text} /><Text className="ml-2 text-sm font-extrabold" style={{ color: colors.text }}>Voir le trajet</Text></TouchableOpacity> : null}
+          {/* T2-D 2.1. Action secondaire : contour neutre, et le bouton partagé.
+              Il faisait 48 de haut, soit la même présence que la billetterie. */}
+          {outingRouteHref ? <PostActionButton
+            className="mb-4"
+            variant="secondary"
+            label="Voir le trajet"
+            accessibilityLabel="Voir le trajet vers cette sortie"
+            icon="navigation"
+            onPress={() => router.push(outingRouteHref)}
+          /> : null}
           {!eventPlace && event.latitude != null && event.longitude != null ? <View className="mb-4 overflow-hidden" style={{ height: 160, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
             <NativeMap
               provider={PROVIDER_GOOGLE}
@@ -462,7 +472,20 @@ export default function EventDetailScreen() {
                 mais grise et desactive -- le groupe a existe, et le dire est plus
                 juste que de le faire disparaitre. Sa fermeture automatique
                 releve de T2-E. */}
-            {outingGroup.isSuccess ? <TouchableOpacity onPress={() => void openOutingGroup()} disabled={resolveOutingGroup.isPending || closed} className="min-h-13 flex-row items-center justify-center rounded-xl px-4 py-3.5" style={{ backgroundColor: colors.primary, opacity: resolveOutingGroup.isPending || closed ? 0.5 : 1 }} accessibilityRole="button" accessibilityState={{ disabled: closed }} accessibilityLabel="Accéder au groupe de cette sortie"><Ionicons name="people-outline" size={21} color="#FFFFFF" /><Text className="ml-2 text-base font-bold text-white">Accéder au groupe</Text><Ionicons name="chevron-forward" size={20} color="#FFFFFF" /></TouchableOpacity> : null}
+            {/* T2-D 2.1. Le bouton partagé. « Accéder au groupe » n'est pas
+                l'action principale de cette page -- c'est la billetterie -- et il
+                faisait pourtant 52 de haut sur toute la largeur. Il reste
+                VISIBLE et désactivé une fois la sortie terminée (T2-C 5.3) :
+                le composant atténue sans faire disparaître. */}
+            {outingGroup.isSuccess ? <PostActionButton
+              label="Accéder au groupe"
+              accessibilityLabel="Accéder au groupe de cette sortie"
+              icon="users"
+              trailingIcon="chevron-right"
+              disabled={closed}
+              isLoading={resolveOutingGroup.isPending}
+              onPress={() => void openOutingGroup()}
+            /> : null}
             {/*
               T2-C 1.2. Le message disait « Votre participation est confirmée. Le
               groupe sera accessible dès sa préparation terminée. » QUELLE QUE SOIT
@@ -493,9 +516,15 @@ export default function EventDetailScreen() {
                 <TicketingMetric label="Types" value={String(ticketing.tickets.filter((ticket) => ticket.available).length)} />
                 <TicketingMetric label="Places restantes" value={ticketing.tickets.reduce((total, ticket) => total + (ticket.available ? ticket.remaining : 0), 0).toLocaleString('fr-FR')} />
               </View>
-              <TouchableOpacity onPress={() => router.push(`/(events)/${id}/tickets` as Href)} className="items-center rounded-xl bg-[#EF4444] py-3.5">
-                <Text className="text-base font-bold text-white">Acheter un billet</Text>
-              </TouchableOpacity>
+              {/* T2-D 2.2. L'action PRINCIPALE d'une page de détail garde sa
+                  pleine largeur, mais dans la même famille visuelle que les
+                  boutons compacts : même rayon, même fond plat, même texte. */}
+              <PostActionButton
+                label="Acheter un billet"
+                icon="credit-card"
+                fullWidth
+                onPress={() => router.push(`/(events)/${id}/tickets` as Href)}
+              />
             </View>
           ) : null}
 

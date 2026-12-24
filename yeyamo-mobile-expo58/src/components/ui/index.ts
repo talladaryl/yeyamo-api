@@ -1,6 +1,7 @@
 export { Icon } from './Icon';
 export { VerifiedBadge } from './VerifiedBadge';
 export { ActionButton } from './ActionButton';
+export { PostActionButton, POST_ACTION_BUTTON_HEIGHT, POST_ACTION_MIN_TOUCH_SIZE, POST_ACTION_ICON_SIZE } from './PostActionButton';
 export { CTAButton } from './CTAButton';
 export { StatsRow } from './StatsRow';
 export { Avatar } from './Avatar';

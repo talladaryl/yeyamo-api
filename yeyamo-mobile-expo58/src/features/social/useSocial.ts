@@ -157,6 +157,30 @@ export function useUserSearch(query: string) {
   });
 }
 
+/**
+ * L'identifiant de profil que designe un « @identifiant » (T2-D 1.2).
+ *
+ * <p>Une resolution par le SERVEUR, et non par la recherche : un alias n'est le
+ * nom d'affichage de personne, donc la recherche ne le trouve pas. `null`
+ * signifie « cet identifiant ne designe personne », ce qui est une reponse et
+ * non une erreur -- l'appelant retombe alors sur l'ancien chemin.</p>
+ *
+ * <p>Un identifiant public ne change pour ainsi dire jamais : la resolution est
+ * gardee une heure, pour qu'ouvrir deux fois le meme profil ne la redemande
+ * pas.</p>
+ */
+export function useProfileIdByHandle(handle: string | undefined) {
+  const isDemo = useDemoMode();
+  const value = (handle ?? '').trim();
+  return useQuery({
+    queryKey: ['social', 'handle', value],
+    enabled: value.length > 0 && !isDemo,
+    queryFn: () => socialApi.resolveProfileIdByHandle(value),
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+}
+
 export function usePublicSocialProfile(profileId: EntityId | undefined) {
   const isDemo = useDemoMode();
   const viewerKey = useViewerKey();

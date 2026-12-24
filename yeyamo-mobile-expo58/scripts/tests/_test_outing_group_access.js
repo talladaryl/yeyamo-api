@@ -138,7 +138,19 @@ scenario('Un echec du lot d\'identites n\'empeche pas d\'ouvrir le groupe', asyn
   identitiesFailure = null;
 });
 
-scenario('Les deux boutons portent le rouge de marque, plus une valeur en dur', (check) => {
+/**
+ * MISE A JOUR T2-D 2.1 : la couleur a DEMENAGE, elle n'a pas disparu.
+ *
+ * <p>Cette verification lisait la ligne qui rend le bouton et exigeait d'y
+ * trouver `colors.primary` ou `brand.primary`. Les deux surfaces passent
+ * desormais par `PostActionButton`, et c'est LUI qui porte la couleur : chercher
+ * un jeton sur la ligne du libelle reviendrait a exiger que chaque ecran
+ * redessine son bouton -- exactement ce que la phase 2 a supprime.</p>
+ *
+ * <p>La regle, elle, ne change pas : le bouton existe toujours sur les deux
+ * surfaces, et sa couleur vient d'un jeton, jamais d'une valeur en dur.</p>
+ */
+scenario('Les deux boutons portent le rouge de marque, par le composant partage', (check) => {
   check('le jeton de marque est le rouge YeYamo', brand.primary === '#EF4444', brand.primary);
   check('le jeton secondaire reste distinct', brand.yeyamo.secondary === '#DC2626', brand.yeyamo.secondary);
 
@@ -148,16 +160,19 @@ scenario('Les deux boutons portent le rouge de marque, plus une valeur en dur', 
   ];
   for (const relative of sources) {
     const source = fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8');
-    // La ligne qui REND le bouton, et non la premiere qui cite son libelle : un
-    // commentaire qui le mentionne (C6c L3 en ajoute un) n'est pas le bouton.
-    const line = source.split('\n').find((candidate) =>
-      candidate.includes('Accéder au groupe') && candidate.includes('onPress'));
-    check(`${relative} : le bouton existe toujours`, Boolean(line));
-    check(`${relative} : aucune couleur en dur sur ce bouton`,
-      Boolean(line) && !line.includes('#DC2626') && !line.includes('bg-[#'), String(line && line.slice(0, 120)));
-    check(`${relative} : la couleur vient d'un jeton`,
-      Boolean(line) && (line.includes('colors.primary') || line.includes('brand.primary')));
+    check(`${relative} : le bouton existe toujours`,
+      source.includes('label="Accéder au groupe"'));
+    check(`${relative} : il passe par le bouton d'action partage`,
+      source.includes('<PostActionButton'));
+    check(`${relative} : aucune couleur en dur a cet endroit`,
+      !/label="Accéder au groupe"[\s\S]{0,400}(#DC2626|bg-\[#)/.test(source));
   }
+
+  const button = fs.readFileSync(
+    path.join(PROJECT_ROOT, 'src/components/ui/PostActionButton.tsx'), 'utf8');
+  check('le composant prend sa couleur dans le theme', button.includes('colors.primary'));
+  check('et n\'ecrit aucune couleur de marque en dur',
+    !button.includes('#EF4444') && !button.includes('#DC2626'));
 });
 
 runAll();

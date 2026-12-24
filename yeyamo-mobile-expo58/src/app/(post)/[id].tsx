@@ -344,9 +344,16 @@ export default function PostDetailScreen() {
             {post.caption}
           </Text>
           {post.place_tag && (
-            <TouchableOpacity 
+            <TouchableOpacity
               onPress={() => openDetail(`/(places)/${post.place_tag?.id}` as Href)}
               className="flex-row items-center gap-1 mt-2"
+              // T2-D 2.1. Ce n'est pas un bouton d'action -- c'est le lieu associé,
+              // écrit comme une métadonnée -- mais il s'appuie, et sa ligne ne fait
+              // qu'une vingtaine de points. `hitSlop` porte la cible à 44 sans rien
+              // changer au dessin.
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Voir le lieu ${post.place_tag.name}`}
             >
               <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
               <Text className="text-xs" style={{ color: colors.textSecondary }}>{post.place_tag.name}</Text>

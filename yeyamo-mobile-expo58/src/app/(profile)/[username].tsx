@@ -16,7 +16,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useCreateConversation } from '@/features/chat/useChat';
 import type { UserProfile } from '@/features/profile/types';
 import { usePublicProfilePublications } from '@/features/profile/useProfile';
-import { useFollowActions, usePublicSocialProfile, useSocialSafetyActions, useUserSearch } from '@/features/social/useSocial';
+import { useFollowActions, useProfileIdByHandle, usePublicSocialProfile, useSocialSafetyActions, useUserSearch } from '@/features/social/useSocial';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useStories } from '@/features/story/useStory';
 import { traceProfileRuntime, traceStoryRuntime } from '@/features/social/social.runtime-trace';
@@ -84,16 +84,50 @@ export default function PublicProfileScreen() {
   const [safetySheetOpen, setSafetySheetOpen] = useState(false);
   const [selectedTab, setSelectedTab] = useState<PublicProfileTab>('posts');
   const routeIsProfileUuid = isProfileUuid(username);
-  const directProfile = usePublicSocialProfile(routeIsProfileUuid ? username : undefined);
-  const search = useUserSearch(routeIsProfileUuid ? '' : username);
-  const profileQuery = routeIsProfileUuid ? directProfile : search;
+  /**
+   * T2-D 1.2. Un « @identifiant » est resolu par le SERVEUR.
+   *
+   * <p>L'ecran le resolvait par la recherche, sur un identifiant que
+   * l'application avait elle-meme calcule a partir du nom affiche. Un ALIAS --
+   * l'ancien identifiant d'un partenaire renomme -- n'est le nom d'affichage de
+   * personne : la recherche ne le trouvait pas, et un lien partage avant le
+   * renommage menait a « Profil introuvable ». `GET /users/handle/{handle}` lit
+   * l'identifiant courant puis les alias.</p>
+   *
+   * <p>La recherche reste en DERNIER recours, et seulement si la resolution n'a
+   * designe personne : le mode demo n'a pas de serveur, et un compte dont le
+   * rattrapage n'est pas encore passe n'a pas encore d'identifiant public. Aucun
+   * profil atteignable avant cette correction ne cesse donc de l'etre.</p>
+   */
+  const handleResolution = useProfileIdByHandle(routeIsProfileUuid ? undefined : username);
+  const resolvedProfileId = routeIsProfileUuid ? username : handleResolution.data ?? undefined;
+  const directProfile = usePublicSocialProfile(resolvedProfileId);
+  /**
+   * La resolution a REFUSE, elle n'a pas rendu « personne ».
+   *
+   * <p>`/users/handle/{handle}` rend 403 pour un profil efface ou masque pendant
+   * le delai de suppression. Ce refus doit s'afficher tel quel : chercher le nom
+   * ensuite reviendrait a dire « introuvable » d'un compte dont le serveur vient
+   * de dire autre chose. Un blocage, lui, ne passe pas par la -- il est rendu par
+   * `/users/social/profiles/{id}`, donc apres resolution, et
+   * `PROFILE_BLOCKED_BY_VIEWER` arrive bien jusqu'a l'ecran.</p>
+   */
+  const handleRefused = !routeIsProfileUuid && handleResolution.isError;
+  const handleResolvedNobody = !routeIsProfileUuid
+    && !handleResolution.isLoading
+    && !handleResolution.isError
+    && !resolvedProfileId;
+  const search = useUserSearch(handleResolvedNobody ? username : '');
   // Une seule correspondance exacte, sinon rien : suivre, bloquer ou signaler
   // viserait le compte d'une autre personne.
   const exactMatches = (search.data ?? []).filter((item) => item.username === username);
-  const searchResult = routeIsProfileUuid
+  const profileQuery = resolvedProfileId ? directProfile : handleRefused ? handleResolution : search;
+  const searchResult = resolvedProfileId
     ? directProfile.data
     : exactMatches.length === 1 ? exactMatches[0] : undefined;
-  const isLoading = profileQuery.isLoading;
+  // Tant que l'identifiant n'est pas resolu, l'ecran charge : afficher
+  // « Profil introuvable » entre-temps serait un faux refus.
+  const isLoading = (!routeIsProfileUuid && handleResolution.isLoading) || profileQuery.isLoading;
   const publicPosts = usePublicProfilePublications(searchResult?.content_author_id);
   const { follow, unfollow } = useFollowActions();
   // T2-A 2.3. Pour retirer son propre blocage depuis l'ecran de refus.
@@ -150,7 +184,7 @@ export default function PublicProfileScreen() {
     await authService.clearLocalSession();
     router.replace('/(auth)/login');
   };
-  if (!profile) return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><View className="flex-row items-center px-3 py-2"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity></View><View className="flex-1 items-center justify-center px-8"><Icon name="person-circle-outline" size={64} color={colors.textMuted} /><Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{FAILURE_TEXT[failure].title}</Text>{FAILURE_TEXT[failure].message ? <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{FAILURE_TEXT[failure].message}</Text> : null}{failure === 'session' ? <View className="mt-5"><Button label="Se reconnecter" onPress={() => void reconnect()} /></View> : failure === 'blocked-by-viewer' ? <View className="mt-5"><Button label="Débloquer" isLoading={unblock.isPending} disabled={unblock.isPending} onPress={() => unblock.mutate(username, { onSuccess: () => void profileQuery.refetch() })} /></View> : failure !== 'not-found' ? <View className="mt-5"><Button label="Réessayer" onPress={() => void profileQuery.refetch()} /></View> : null}</View></SafeScreen>;
+  if (!profile) return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><View className="flex-row items-center px-3 py-2"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity></View><View className="flex-1 items-center justify-center px-8"><Icon name="person-circle-outline" size={64} color={colors.textMuted} /><Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{FAILURE_TEXT[failure].title}</Text>{FAILURE_TEXT[failure].message ? <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{FAILURE_TEXT[failure].message}</Text> : null}{failure === 'session' ? <View className="mt-5"><Button label="Se reconnecter" onPress={() => void reconnect()} /></View> : failure === 'blocked-by-viewer' ? <View className="mt-5"><Button label="Débloquer" isLoading={unblock.isPending} disabled={unblock.isPending} onPress={() => unblock.mutate(resolvedProfileId ?? username, { onSuccess: () => void profileQuery.refetch() })} /></View> : failure !== 'not-found' ? <View className="mt-5"><Button label="Réessayer" onPress={() => void profileQuery.refetch()} /></View> : null}</View></SafeScreen>;
 
   const toggleFollow = () => {
     const next = !isFollowing;
