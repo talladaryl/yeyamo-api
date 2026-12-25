@@ -18,12 +18,31 @@ import org.springframework.web.client.RestClient;
 import com.yeyamo_mobile.api.event_service.exception.ApiException;
 
 /**
- * Vérifie, auprès de media-service, que les images d'un événement existent, qu'elles
- * appartiennent bien à l'appelant, qu'elles sont des images et qu'elles sont
+ * Vérifie, auprès de media-service, que les médias d'un événement existent, qu'ils
+ * appartiennent bien à l'appelant, qu'ils sont d'un type affichable et qu'ils sont
  * utilisables.
  *
  * <p>Sans ce contrôle, un partenaire pouvait référencer l'identifiant d'un média
  * appartenant à quelqu'un d'autre : rien ne l'en empêchait à l'écriture.</p>
+ *
+ * <p><strong>T2-D 4.1 : une VIDÉO est désormais acceptée.</strong> Ce client
+ * refusait tout média dont {@code mediaType} n'était pas {@code IMAGE}
+ * ({@code MediaOwnershipClient:55}) : c'était la cause du refus E4, et le refus
+ * venait d'ici, pas de media-service, qui accepte les vidéos depuis toujours.
+ * Un événement peut maintenant être présenté par une vidéo, dont media-service
+ * tire une miniature qui sert de couverture.</p>
+ *
+ * <p><strong>Ce qui reste refusé.</strong> Le son seul, un document, un
+ * certificat : une page d'événement les afficherait comme un rectangle vide. Et
+ * tout média qui n'appartient pas à l'appelant ou qui n'est pas prêt.</p>
+ *
+ * <p><strong>Pourquoi l'état de la miniature n'est PAS une condition.</strong>
+ * La vignette d'une vidéo est produite après la réponse d'envoi
+ * ({@code MediaApplicationService}, {@code deferThumbnail}) : l'exiger ici
+ * refuserait un événement créé juste après le téléversement, pour une raison que
+ * l'organisateur ne peut ni comprendre ni corriger. L'état est rendu dans le
+ * résumé pour que l'application sache quoi afficher en attendant, et c'est à
+ * elle de le faire.</p>
  */
 @Component
 public class MediaOwnershipClient {
@@ -38,12 +57,15 @@ public class MediaOwnershipClient {
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory()).build();
     }
 
+    /** Les types qu'une page d'evenement sait afficher (T2-D 4.1). */
+    private static final java.util.Set<String> DISPLAYABLE_TYPES = java.util.Set.of("IMAGE", "VIDEO");
+
     /**
      * Leve 422 {@code EVENT_MEDIA_INVALID} avec les identifiants refuses, ou 503
      * {@code DEPENDENCY_UNAVAILABLE} si media-service ne repond pas. Une liste vide
      * ou nulle ne declenche aucun appel.
      */
-    public void requireOwnedImages(List<UUID> mediaIds, String ownerUserId) {
+    public void requireOwnedMedia(List<UUID> mediaIds, String ownerUserId) {
         if (mediaIds == null || mediaIds.isEmpty()) {
             return;
         }
@@ -52,14 +74,14 @@ public class MediaOwnershipClient {
             Summary summary = summary(mediaId).orElse(null);
             if (summary == null
                     || !ownerUserId.equals(summary.ownerId())
-                    || !"IMAGE".equals(summary.mediaType())
+                    || !DISPLAYABLE_TYPES.contains(summary.mediaType())
                     || !"PUBLIC".equals(summary.visibility())) {
                 refused.add(mediaId);
             }
         }
         if (!refused.isEmpty()) {
             throw new ApiException("EVENT_MEDIA_INVALID",
-                    "Une des images ne peut pas etre utilisee", HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Un des medias ne peut pas etre utilise", HttpStatus.UNPROCESSABLE_ENTITY,
                     Map.of("mediaIds", refused.stream().map(UUID::toString).toList()));
         }
     }
@@ -95,5 +117,10 @@ public class MediaOwnershipClient {
         return factory;
     }
 
-    public record Summary(UUID id, String ownerId, String status, String visibility, String mediaType) {}
+    /**
+     * {@code thumbnailStatus} est un AJOUT de media-service, en fin de record :
+     * {@code null} quand la reponse ne le porte pas, ce qui n'est pas un refus.
+     */
+    public record Summary(UUID id, String ownerId, String status, String visibility, String mediaType,
+            String thumbnailStatus) {}
 }

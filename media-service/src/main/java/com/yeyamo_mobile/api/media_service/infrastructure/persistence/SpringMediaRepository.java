@@ -35,6 +35,19 @@ public interface SpringMediaRepository extends JpaRepository<MediaEntity,UUID>{b
    +"and (m.usageType is null or m.usageType <> com.yeyamo_mobile.api.media_service.domain.model.MediaUsageType.CERTIFICATE_DOCUMENT)")
  List<MediaEntity> findErasableByOwner(@org.springframework.data.repository.query.Param("ownerId")String ownerId);
 
+ /**
+  * T2-D 3.1. Les medias d'un type auxquels il manque une dimension ou la duree.
+  *
+  * <p>Les plus anciens d'abord : ce sont ceux qui ont ete televerses avant que
+  * la chaine ne sache les mesurer.</p>
+  */
+ @org.springframework.data.jpa.repository.Query("select m from MediaEntity m where m.type = :type and m.status = :status "
+   +"and (m.width is null or m.height is null or m.durationMs is null) order by m.createdAt asc")
+ List<MediaEntity> findMissingDimensions(
+   @org.springframework.data.repository.query.Param("type")MediaType type,
+   @org.springframework.data.repository.query.Param("status")MediaStatus status,
+   Pageable pageable);
+
  /** Les documents a valeur legale de cette personne : comptes, jamais effaces. */
  @org.springframework.data.jpa.repository.Query("select count(m) from MediaEntity m where m.ownerId = :ownerId "
    +"and m.usageType = com.yeyamo_mobile.api.media_service.domain.model.MediaUsageType.CERTIFICATE_DOCUMENT")

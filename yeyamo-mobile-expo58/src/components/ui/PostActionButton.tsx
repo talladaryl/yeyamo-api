@@ -92,8 +92,10 @@ export function PostActionButton({
       onPress={onPress}
       disabled={inactive}
       activeOpacity={0.85}
-      // La zone tactile passe de 36 a 44 sans changer le dessin.
-      hitSlop={{ top: VERTICAL_SLOP, bottom: VERTICAL_SLOP, left: 8, right: 8 }}
+      // La zone tactile passe de 36 a 44 sans changer le dessin. Verticalement
+      // seulement : sur Android, un debord qui sort du cadre du parent n'atteint
+      // pas l'enfant (T2-D 3.0), et la largeur est garantie par `minWidth`.
+      hitSlop={{ top: VERTICAL_SLOP, bottom: VERTICAL_SLOP }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: isLoading }}
@@ -101,6 +103,9 @@ export function PostActionButton({
       style={[
         {
           height: POST_ACTION_BUTTON_HEIGHT,
+          // La cible horizontale, garantie sans debord : un libelle tres court
+          // ne doit pas produire un bouton plus etroit que 44.
+          minWidth: POST_ACTION_MIN_TOUCH_SIZE,
           backgroundColor: tones.background,
           borderColor: tones.border,
           // Désactivé : le bouton RESTE visible et lisible, simplement atténué.

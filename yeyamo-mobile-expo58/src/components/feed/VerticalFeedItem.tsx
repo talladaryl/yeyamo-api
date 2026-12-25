@@ -268,7 +268,11 @@ function VerticalFeedItemComponent({
             ajustée au contenu. Il faisait 48 de haut et TOUTE la largeur du
             panneau, posé sur le média -- plus imposant que la légende. */}
         {isOuting ? <PostActionButton
-          className="mt-1"
+          /* T2-D 3.0. `mb-1` n'est pas de l'esthetique : le bouton est le DERNIER
+             enfant du panneau, et sans ces 4 points le debord vertical du bas
+             tomberait hors du cadre du parent -- sur Android, un appui y serait
+             perdu. `mt-1` fait de meme au-dessus. */
+          className="mt-1 mb-1"
           label="Accéder au groupe"
           accessibilityLabel="Accéder au groupe de cette sortie"
           icon="users"

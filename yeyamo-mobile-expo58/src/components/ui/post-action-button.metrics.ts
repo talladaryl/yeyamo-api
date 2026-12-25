@@ -20,6 +20,19 @@ export const POST_ACTION_MIN_TOUCH_SIZE = 44;
 /** La taille d'icone, Feather, identique sur toutes les surfaces. */
 export const POST_ACTION_ICON_SIZE = 16;
 
+/**
+ * Pourquoi le debord est VERTICAL seulement (T2-D 3.0).
+ *
+ * <p>Sur Android, un appui hors du cadre du PARENT n'atteint pas l'enfant, meme
+ * avec `hitSlop` : un debord horizontal obligerait chaque conteneur a reserver
+ * de la marge a gauche et a droite, donc a deplacer le nom de l'auteur et la
+ * legende du fil, pour une cible qui est deja atteinte autrement. La largeur est
+ * garantie par `minWidth`, qui ne change pas le dessin du bouton : avec
+ * `px-3.5` de chaque cote, seul un libelle d'un ou deux caracteres passerait
+ * sous 44.</p>
+ */
+export const POST_ACTION_HORIZONTAL_SLOP = 0;
+
 /** Le debord vertical qui porte la hauteur dessinee a la cible demandee. */
 export function postActionVerticalSlop(): number {
   return Math.max(0, (POST_ACTION_MIN_TOUCH_SIZE - POST_ACTION_BUTTON_HEIGHT) / 2);

@@ -28,6 +28,7 @@ const {
   POST_ACTION_BUTTON_HEIGHT,
   POST_ACTION_MIN_TOUCH_SIZE,
   POST_ACTION_ICON_SIZE,
+  POST_ACTION_HORIZONTAL_SLOP,
   postActionVerticalSlop,
   postActionTouchableHeight,
 } = require(PROJECT_ROOT + '/src/components/ui/post-action-button.metrics.ts');
@@ -119,13 +120,73 @@ scenario('La pleine largeur reste à l\'action principale d\'une page de détail
   check('le choix d\'un billet garde la sienne', tickets.includes('fullWidth'));
 });
 
+/**
+ * T2-D 3.0 — sur Android, un debord qui sort du parent ne sert a rien.
+ *
+ * <p>`hitSlop` etend la zone tactile, mais un appui hors du cadre du PARENT
+ * n'atteint pas l'enfant : la cible de 44 n'est reelle que si le conteneur
+ * laisse au moins 4 points au-dessus et au-dessous du bouton. Chaque surface est
+ * verifiee ici, une assertion par surface, avec la raison.</p>
+ */
+scenario('Chaque parent laisse la place que le debord exige (Android)', (check) => {
+  check('le debord est vertical seulement',
+    POST_ACTION_HORIZONTAL_SLOP === 0, String(POST_ACTION_HORIZONTAL_SLOP));
+  const button = code('src/components/ui/PostActionButton.tsx');
+  check('et la largeur est garantie sans debord',
+    button.includes('minWidth: POST_ACTION_MIN_TOUCH_SIZE'));
+  check('le hitSlop ne porte plus de gauche ni de droite',
+    /hitSlop=\{\{ top: VERTICAL_SLOP, bottom: VERTICAL_SLOP \}\}/.test(button));
+
+  // 1. Le fil : le bouton est le DERNIER enfant du panneau d'informations
+  //    (`absolute left-4 right-20`). Sans marge, le debord du bas sortirait.
+  const feed = code('src/components/feed/VerticalFeedItem.tsx');
+  check('fil : 4 points au-dessus et au-dessous du bouton du groupe',
+    /label="Accéder au groupe"/.test(feed) && /className="mt-1 mb-1"/.test(feed),
+    'VerticalFeedItem.tsx');
+  // La puce d'un contenu lie a deja `mb-2 mt-2`, soit 8 points de chaque cote.
+  check('fil : la puce d\'un contenu lié a déjà sa marge',
+    /className="mb-2 mt-2"\s*\n?\s*variant="overlay"/.test(feed)
+      || /variant="overlay"[\s\S]{0,120}className="mb-2 mt-2"/.test(feed)
+      || /className="mb-2 mt-2"/.test(feed),
+    'VerticalFeedItem.tsx');
+
+  // 2. La page d'un evenement : le bouton du groupe est SEUL dans son conteneur.
+  const event = code('src/app/(events)/[id].tsx');
+  check('événement : le bouton du groupe porte `my-1`',
+    /className="my-1"[\s\S]{0,200}label="Accéder au groupe"/.test(event),
+    '(events)/[id].tsx');
+  // « Voir le trajet » : `mb-4` dessous, et le conteneur `px-4` au-dessus.
+  check('événement : « Voir le trajet » a 16 points dessous',
+    /className="mb-4"[\s\S]{0,200}label="Voir le trajet"/.test(event),
+    '(events)/[id].tsx');
+  check('événement : le contenu est dans un conteneur à 16 points',
+    event.includes('<View className="px-4">'), '(events)/[id].tsx');
+  // « Acheter un billet » : dernier enfant d'une carte `p-4`.
+  check('événement : « Acheter un billet » est dans une carte à 16 points',
+    /rounded-2xl border p-4[\s\S]{0,2200}label="Acheter un billet"/.test(event),
+    '(events)/[id].tsx');
+
+  // 3. La page des billets : le bouton est dans un `mt-4`, lui-meme dans `p-4`.
+  const tickets = code('src/app/(events)/[id]/tickets.tsx');
+  check('billets : la carte réserve 16 points autour du bouton',
+    /rounded-2xl border p-4/.test(tickets) && /className="mt-4"/.test(tickets),
+    '(events)/[id]/tickets.tsx');
+});
+
 scenario('Les contrôles sans libellé ont aussi une cible de 44', (check) => {
   const card = code('src/components/events/EventCard.tsx');
   check('le signet d\'une carte d\'événement a un hitSlop', card.includes('hitSlop={{ top: 4, bottom: 4'));
   check('et un libellé d\'accessibilité', card.includes("accessibilityLabel={isSaved ? 'Retirer des favoris'"));
+  // Posé à 12 points des bords de son conteneur : les 4 du debord y tiennent.
+  check('et son parent lui laisse 12 points de chaque côté',
+    card.includes('absolute top-3 right-3'), 'EventCard.tsx');
 
   const post = code('src/app/(post)/[id].tsx');
   check('la ligne du lieu associé aussi', post.includes('hitSlop={{ top: 12, bottom: 12'));
+  // `px-4 pb-3` : 16 points a gauche et a droite, 12 en dessous ; au-dessus, la
+  // legende occupe le meme parent, donc le debord y reste.
+  check('et son parent lui laisse 16 points de côté et 12 dessous',
+    post.includes('<View className="px-4 pb-3">'), '(post)/[id].tsx');
 });
 
 runAll();

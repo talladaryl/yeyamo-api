@@ -24,4 +24,20 @@ public interface MediaRepository{MediaAsset save(MediaAsset media);Optional<Medi
   * deleted media neither blocks a new upload nor may be handed back.</p>
   */
  Optional<MediaAsset> findActiveByChecksumAndOwnerId(String checksum,String ownerId);
+
+ /**
+  * Les medias d'un type dont la largeur, la hauteur ou la duree manque (T2-D 3.1).
+  *
+  * <p>Le tri se fait en SQL : les lignes completes sont la grande majorite, et
+  * les lire toutes pour en ecarter la quasi-totalite couterait une lecture
+  * entiere de la table a chaque demarrage.</p>
+  *
+  * <p>Seuls les medias {@code READY} : un envoi echoue n'a pas de fichier
+  * relisible, donc ffprobe n'aurait rien a sonder.</p>
+  *
+  * <p>Methode par defaut inoffensive : les doublures de test qui ne connaissent
+  * pas ce chemin de reparation gardent leur comportement, et le rattrapage n'a
+  * alors simplement rien a faire.</p>
+  */
+ default List<MediaAsset> findMissingDimensions(MediaType type,int limit){return List.of();}
 }

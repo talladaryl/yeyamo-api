@@ -10,6 +10,10 @@ import com.yeyamo_mobile.api.media_service.domain.model.MediaType;
  * <p>The frame is taken one second in, because the very first frame of a phone
  * recording is often black. A clip shorter than one second yields nothing at
  * that offset, so the extraction is retried from the start before giving up.</p>
+ *
+ * <p>T2-D 3.1 : la vignette porte desormais les dimensions et la duree de la
+ * VIDEO, lues par {@code ffprobe}. Elles valaient {@code null} depuis toujours,
+ * ce qui privait le fil de tout moyen de cadrer une video.</p>
  */
 @Component
 public class VideoThumbnailStrategy implements ThumbnailStrategy{
@@ -21,6 +25,18 @@ public class VideoThumbnailStrategy implements ThumbnailStrategy{
  public VideoThumbnailStrategy(@Value("${media.video.ffmpeg-path:ffmpeg}")String executable,@Value("${media.video.ffmpeg-timeout-seconds:20}")long seconds){this.executable=executable;timeout=Duration.ofSeconds(seconds);}
 
  public boolean supports(MediaType type){return type==MediaType.VIDEO;}
+
+ /**
+  * La sonde ffprobe, injectee par mutateur (T2-D 3.1).
+  *
+  * <p>Par mutateur et {@code required = false} pour ne pas changer le
+  * constructeur, dont les tests heritent. Absente, le comportement est celui
+  * d'avant : une vignette sans dimensions, que le rattrapage completera.</p>
+  */
+ private com.yeyamo_mobile.api.media_service.application.VideoProbe probe;
+
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setProbe(com.yeyamo_mobile.api.media_service.application.VideoProbe value){this.probe=value;}
 
  public Thumbnail generate(byte[] original,String contentType){
   Path input=null;
@@ -88,7 +104,18 @@ public class VideoThumbnailStrategy implements ThumbnailStrategy{
   if(process.exitValue()!=0||size==0L){
    return Attempt.failed(seek,process.exitValue(),size,stderr);
   }
-  return Attempt.succeeded(new Thumbnail(Files.readAllBytes(output),"image/jpeg",null,null,null));
+  // T2-D 3.1. Les dimensions de la VIDEO, pas celles de la vignette.
+  //
+  // C'est ici que `null, null, null` se trouvait : aucune video n'avait donc
+  // jamais ni largeur, ni hauteur, ni duree en base, et le fil ne pouvait pas
+  // calculer son cadre. La sonde lit le fichier d'entree -- celui de la video --
+  // et tient compte de sa rotation, comme l'orientation EXIF d'une photo.
+  Integer width=null,height=null;Long durationMs=null;
+  if(probe!=null){
+   var measured=probe.probe(input);
+   if(measured.isPresent()){width=measured.get().width();height=measured.get().height();durationMs=measured.get().durationMs();}
+  }
+  return Attempt.succeeded(new Thumbnail(Files.readAllBytes(output),"image/jpeg",width,height,durationMs));
  }
 
  /** Seam for tests: overridden to simulate ffmpeg without installing it. */

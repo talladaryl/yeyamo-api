@@ -220,7 +220,7 @@ public class EventService {
             // Le serveur decide du partenaire : un partnerId envoye par le client est ignore.
             resolvedPartnerId = partnerStatus.approvedPartnerId(actorId);
             validatePartnerEvent(request.getTitle(), request.getDescription(), request.getMediaIds());
-            requireOwnedImages(request.getMediaIds(), actorId);
+            requireOwnedMedia(request.getMediaIds(), actorId);
             requireExactlyOnePlace(request.getPlaceId(), request.getProposedPlace(),
                     request.getLocationName(), request.getLocationAddress());
         } else if (request.getCapacity() == null) {
@@ -333,7 +333,7 @@ public class EventService {
         }
 
         if (event.getOrganizerType() == OrganizerType.PARTNER) {
-            requireOwnedImages(request.getMediaIds(), event.getOwnerUserId());
+            requireOwnedMedia(request.getMediaIds(), event.getOwnerUserId());
             applyPlaceChange(event, request);
         }
         replaceGallery(event, request.getMediaIds());
@@ -686,15 +686,16 @@ public class EventService {
     }
 
     /**
-     * Chaque image doit exister, appartenir a l'appelant, etre une image et etre
-     * utilisable. Sans client configure, aucun controle n'est fait : c'est le cas des
-     * tests unitaires qui construisent le service a la main.
+     * Chaque media doit exister, appartenir a l'appelant, etre d'un type
+     * affichable -- image ou VIDEO depuis T2-D 4.1 -- et etre utilisable. Sans
+     * client configure, aucun controle n'est fait : c'est le cas des tests
+     * unitaires qui construisent le service a la main.
      */
-    private void requireOwnedImages(java.util.List<UUID> mediaIds, String ownerUserId) {
+    private void requireOwnedMedia(java.util.List<UUID> mediaIds, String ownerUserId) {
         if (mediaOwnership == null || mediaIds == null || mediaIds.isEmpty()) {
             return;
         }
-        mediaOwnership.requireOwnedImages(mediaIds, ownerUserId);
+        mediaOwnership.requireOwnedMedia(mediaIds, ownerUserId);
     }
 
     /**
@@ -727,8 +728,13 @@ public class EventService {
 
     /**
      * Publie un evenement de partenaire. Exige au moins un type de billet actif et
-     * au moins une image : sans l'un ou l'autre, la page publique serait vide ou
+     * au moins un MEDIA : sans l'un ou l'autre, la page publique serait vide ou
      * invendable.
+     *
+     * <p>T2-D 4.4 : une VIDEO compte comme media. Le comptage porte sur les lignes
+     * de {@code event_media}, sans regarder leur type, donc cette regle etait
+     * deja juste -- c'est l'ACCEPTATION d'une video qui manquait, et elle etait
+     * refusee par {@code MediaOwnershipClient}.</p>
      */
     @Transactional
     public EventResponse publish(UUID id, String actorId, String correlationId) {
@@ -750,9 +756,9 @@ public class EventService {
                     "Il manque des elements pour publier cet evenement",
                     HttpStatus.UNPROCESSABLE_ENTITY, java.util.Map.of("missing", missing));
         }
-        // Une image retiree de media-service entre le brouillon et la publication ne
+        // Un media retire de media-service entre le brouillon et la publication ne
         // doit pas se retrouver sur une page publique.
-        requireOwnedImages(gallery(id), event.getOwnerUserId());
+        requireOwnedMedia(gallery(id), event.getOwnerUserId());
         if (!event.getStartAt().isAfter(Instant.now())) {
             throw new ApiException("EVENT_START_IN_PAST",
                     "La date de debut doit etre dans le futur", HttpStatus.BAD_REQUEST);

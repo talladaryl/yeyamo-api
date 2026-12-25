@@ -13,7 +13,10 @@ import { useCountryStore } from '@/features/country/country.store';
 import { eventsApi } from '@/features/events/events.api';
 import type { Event } from '@/features/events/types';
 import { postApi } from '@/features/post/post.api';
-import { toMediaFormData } from '@/features/media/media.utils';
+import { toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
+import { compressVideoForUpload } from '@/features/media/video-compression';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { usePausableMediaPlayback } from '@/features/media/usePlaybackGate';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage } from '@/services/api/errors';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
@@ -64,14 +67,29 @@ export default function EventReviewScreen() {
       if (eventForm.cover_image_url) {
         if (eventForm.cover_media_uri !== eventForm.cover_image_url) coverMediaId = undefined;
         if (!coverMediaId) {
-          coverMediaId = String((await postApi.uploadMedia(await toMediaFormData({
+          /*
+           * T2-D 4.1. La couverture peut être une VIDÉO.
+           *
+           * Le type et le nom de fichier étaient écrits en dur (`'image'`,
+           * `'event-cover.jpg'`) : une vidéo serait partie annoncée comme une
+           * image, et media-service l'aurait refusée sur son nombre magique.
+           *
+           * La compression passe par `compressVideoForUpload`, la même que pour
+           * une publication : 720p, métadonnées retirées -- position GPS
+           * comprise --, et les deux limites appliquées même sans module natif.
+           */
+          const mimeType = eventForm.cover_image_mime_type ?? 'image/jpeg';
+          const isVideo = mimeType.startsWith('video/');
+          const picked: PickedMediaAsset = {
             uri: eventForm.cover_image_url,
-            type: 'image',
-            mimeType: eventForm.cover_image_mime_type,
-            fileName: 'event-cover.jpg',
+            type: isVideo ? 'video' : 'image',
+            mimeType,
+            fileName: isVideo ? 'event-cover.mp4' : 'event-cover.jpg',
             width: 0,
             height: 0,
-          }, 'outing'))).data.id);
+          };
+          const prepared = isVideo ? await compressVideoForUpload(picked, { flow: 'outing-cover' }) : picked;
+          coverMediaId = String((await postApi.uploadMedia(await toMediaFormData(prepared, 'outing'))).data.id);
           setEventForm({ cover_media_id: coverMediaId, cover_media_uri: eventForm.cover_image_url });
         }
       }
@@ -125,7 +143,14 @@ export default function EventReviewScreen() {
     <YeyamoFormProgress currentStep={5} totalSteps={5} label="Créer une sortie" />
     <YeyamoFormStep title="Vérifiez votre sortie" description="Vous pouvez revenir sur chaque section pour la modifier avant de créer la sortie.">
       <View className="gap-4">
-        {eventForm.cover_image_url ? <Image source={{ uri: eventForm.cover_image_url }} style={{ width: '100%', height: 180, borderRadius: 16 }} contentFit="cover" /> : null}
+        {/* T2-D 4.1. La couverture peut être une vidéo : un composant image
+            n'en montrerait rien. Le fichier est encore local -- il n'est
+            téléversé qu'à la création -- donc l'aperçu le lit tel quel. */}
+        {eventForm.cover_image_url
+          ? (eventForm.cover_image_mime_type ?? '').startsWith('video/')
+            ? <CoverVideoPreview uri={eventForm.cover_image_url} />
+            : <Image source={{ uri: eventForm.cover_image_url }} style={{ width: '100%', height: 180, borderRadius: 16 }} contentFit="cover" />
+          : null}
         {/* Shown by the fixed InlineErrorBanner above the scroll area. */}
         <SummaryCard title="Activité" editLabel="Modifier l’activité" onPress={() => router.push('/(create)/event')}>
           <SummaryRow label="Titre" value={eventForm.title || '—'} /><SummaryRow label="Description" value={eventForm.description || 'Aucune description'} />
@@ -161,4 +186,21 @@ function SummaryCard({ title, editLabel, onPress, children }: { title: string; e
 function SummaryRow({ label, value }: { label: string; value: string }) {
   const colors = useThemeStore((state) => state.colors);
   return <View className="mb-2"><Text className="text-xs" style={{ color: colors.textMuted }}>{label}</Text><Text className="text-sm" style={{ color: colors.text }}>{value}</Text></View>;
+}
+
+/**
+ * L'aperçu d'une vidéo de couverture avant création (T2-D 4.1).
+ *
+ * <p>Le même que sur l'écran de saisie, et pour la même raison : un crochet ne
+ * peut pas être conditionnel. CP 1.2 : la lecture passe par le contrôleur
+ * unique, donc elle s'arrête en quittant l'écran.</p>
+ */
+function CoverVideoPreview({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (current) => { current.pause(); });
+  usePausableMediaPlayback(`create-event-review-cover:${uri}`, player);
+  return (
+    <View className="overflow-hidden" style={{ borderRadius: 16 }}>
+      <VideoView player={player} style={{ width: '100%', height: 180 }} contentFit="cover" nativeControls accessibilityLabel="Aperçu de la vidéo de couverture" />
+    </View>
+  );
 }

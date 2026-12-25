@@ -2,6 +2,7 @@ import { ActivityIndicator, View, Text, TouchableOpacity, FlatList } from 'react
 import { useRouter, Stack } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { EventCard } from '@/components/events/EventCard';
+import { mediaThumbnailUrl } from '@/services/api/contracts';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useUpcomingEvents } from '@/features/events/useEvents';
 
@@ -45,7 +46,9 @@ export default function EventsListScreen() {
               date={formattedDate}
               location={item.location}
               city={item.city}
-              imageUrl={item.cover_image_url}
+              // T2-D 4.2. La vignette générée, pas l'original : une couverture
+              // vidéo n'est pas une image, et la carte afficherait un vide.
+              imageUrl={item.cover_media_id ? mediaThumbnailUrl(item.cover_media_id) : item.cover_image_url}
               isSaved={item.is_saved}
               onPress={() => router.push(`/(events)/${item.id}`)}
             />

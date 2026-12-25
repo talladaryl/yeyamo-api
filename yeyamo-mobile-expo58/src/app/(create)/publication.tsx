@@ -19,11 +19,9 @@ import {
   isVideoAsset,
   shrinkImageForUpload,
   toMediaFormData,
-  MAX_VIDEO_UPLOAD_BYTES,
   type PickedMediaAsset,
 } from '@/features/media/media.utils';
 import {
-  VIDEO_TOO_LONG_MESSAGE,
   VideoLimitError,
   compressVideoForUpload,
 } from '@/features/media/video-compression';
@@ -33,13 +31,11 @@ import { PostPublicationError } from '@/features/post/post.api';
 import { createIdempotencyKey } from '@/services/api/contracts';
 
 import { useSubmitChallenge } from '@/features/culture/culture.hooks';
+import { MAX_VIDEO_SECONDS, rejectUnusableVideo } from '@/features/media/video-limits';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
 const MAX_MEDIA = 10; // PostRequest.mediaIds is @Size(max = 10).
-
-/** La duree maximale d'une video, cote serveur comme cote selection. */
-const MAX_VIDEO_SECONDS = 60;
 
 /** Le delai avant l'unique nouvel essai automatique (R1). */
 const AUTO_RETRY_DELAY_MS = 2_000;
@@ -214,30 +210,6 @@ export default function CreatePublicationScreen() {
     persistDraft(next);
     setFailure(null);
     invalidateAttempt();
-  };
-
-  /**
-   * Refuse une vidéo que le serveur refuserait, ou qui ne passerait pas.
-   *
-   * <p>`videoMaxDuration` n'est honoré que par la caméra ; une vidéo prise dans la
-   * galerie doit donc être vérifiée après coup. Mieux vaut le dire ici que laisser
-   * téléverser 80 Mo pour finir sur un 413.</p>
-   */
-  const rejectUnusableVideo = (assets: PickedMediaAsset[]): string | null => {
-    for (const asset of assets) {
-      if (!isVideoAsset(asset)) continue;
-      const seconds = asset.duration == null ? null : Math.round(asset.duration / 1000);
-      if (seconds != null && seconds > MAX_VIDEO_SECONDS) {
-        // C3 M2.1. Le message exact de la consigne, suivi de la duree mesuree :
-        // la regle d'abord, la raison du refus ensuite.
-        return `${VIDEO_TOO_LONG_MESSAGE} Celle-ci en dure ${seconds}.`;
-      }
-      if (typeof asset.fileSize === 'number' && asset.fileSize > MAX_VIDEO_UPLOAD_BYTES) {
-        const megabytes = Math.round(asset.fileSize / 1024 / 1024);
-        return `Cette vidéo pèse ${megabytes} Mo. La limite est de ${MAX_VIDEO_UPLOAD_BYTES / 1024 / 1024} Mo.`;
-      }
-    }
-    return null;
   };
 
   const selectMedia = async (kind: 'images' | 'videos' | 'mixed') => {

@@ -21,6 +21,19 @@ export interface MediaCarouselProps {
   items: CarouselMediaItem[];
   width: number;
   height: number;
+  /**
+   * Comment le média occupe le cadre (T2-D 3.2).
+   *
+   * <p>`cover` remplit, quitte à recadrer : c'est juste quand le cadre a le
+   * ratio du média. `contain` l'affiche EN ENTIER sur le fond plat du cadre, et
+   * c'est ce que la règle R-a3 impose dès que le ratio réel sort des bornes ou
+   * que le plafond de hauteur a joué -- sans quoi un panorama perdrait son sujet
+   * et un portrait très haut serait coupé.</p>
+   *
+   * <p>`cover` par défaut : le détail d'une publication et la visionneuse de
+   * stories gardent leur comportement.</p>
+   */
+  contentFit?: 'cover' | 'contain';
   /** true quand la publication est l'élément actif du Feed */
   isActive: boolean;
   onIndexChange?: (index: number) => void;
@@ -111,6 +124,7 @@ function MediaCarouselComponent({
   items,
   width,
   height,
+  contentFit = 'cover',
   isActive,
   onIndexChange,
   children,
@@ -166,6 +180,7 @@ function MediaCarouselComponent({
           item={items[0]}
           width={width}
           height={height}
+          contentFit={contentFit}
           isCurrentPage={isActive}
           shouldPlay={isActive && !paused}
           playbackRate={playbackRate}
@@ -189,6 +204,7 @@ function MediaCarouselComponent({
             item={item}
             width={width}
             height={height}
+            contentFit={contentFit}
             isCurrentPage={isActive && pageIndex === index}
             shouldPlay={isActive && pageIndex === index && !paused}
             playbackRate={playbackRate}
@@ -255,6 +271,8 @@ type CarouselPageProps = {
   item: CarouselMediaItem;
   width: number;
   height: number;
+  /** Voir {@link MediaCarouselProps.contentFit}. */
+  contentFit: 'cover' | 'contain';
   /**
    * This page is the one on screen of an active post. It owns the video source
    * and the progress bar, whether or not playback is currently running.
@@ -269,11 +287,11 @@ type CarouselPageProps = {
 };
 
 /** Dispatches to the image or the video renderer; hooks cannot be conditional. */
-function CarouselPage({ item, width, height, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
+function CarouselPage({ item, width, height, contentFit, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
   if (item.type === 'video') {
-    return <CarouselVideoPage item={item} width={width} height={height} isCurrentPage={isCurrentPage} shouldPlay={shouldPlay} playbackRate={playbackRate} muted={muted} progressBarBottomInset={progressBarBottomInset} progressBarSideInset={progressBarSideInset} />;
+    return <CarouselVideoPage item={item} width={width} height={height} contentFit={contentFit} isCurrentPage={isCurrentPage} shouldPlay={shouldPlay} playbackRate={playbackRate} muted={muted} progressBarBottomInset={progressBarBottomInset} progressBarSideInset={progressBarSideInset} />;
   }
-  return <CarouselImagePage item={item} width={width} height={height} />;
+  return <CarouselImagePage item={item} width={width} height={height} contentFit={contentFit} />;
 }
 
 /**
@@ -361,7 +379,7 @@ function VideoPoster({ width, height }: { width: number; height: number }) {
  * {@link MediaImage} indexe son etat sur le media et repart de zero des qu'il
  * change ; si l'original echoue, la vignette prend le relais.</p>
  */
-function CarouselImagePage({ item, width, height }: { item: CarouselMediaItem; width: number; height: number }) {
+function CarouselImagePage({ item, width, height, contentFit }: { item: CarouselMediaItem; width: number; height: number; contentFit: 'cover' | 'contain' }) {
   return (
     <MediaImage
       mediaId={String(item.id)}
@@ -372,7 +390,7 @@ function CarouselImagePage({ item, width, height }: { item: CarouselMediaItem; w
       // au lieu d'un rectangle noir.
       placeholderUri={item.thumbnailUrl ?? null}
       style={{ width, height }}
-      contentFit="cover"
+      contentFit={contentFit}
       icon="image"
       label="Image indisponible"
     />
@@ -386,7 +404,7 @@ function CarouselImagePage({ item, width, height }: { item: CarouselMediaItem; w
  * active post. Giving a source to every mounted page would hold several
  * decoders open at once on an iPhone, for pages the viewer may never reach.</p>
  */
-function CarouselVideoPage({ item, width, height, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
+function CarouselVideoPage({ item, width, height, contentFit, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
   /**
@@ -495,7 +513,7 @@ function CarouselVideoPage({ item, width, height, isCurrentPage, shouldPlay, pla
 
   return (
     <View style={{ width, height }}>
-      <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />
+      <VideoView player={player} style={{ width, height }} contentFit={contentFit} nativeControls={false} />
       {/* C3 M3.4. Pendant le chargement : la miniature et un indicateur, jamais
           un rectangle noir muet. */}
       {loading ? (

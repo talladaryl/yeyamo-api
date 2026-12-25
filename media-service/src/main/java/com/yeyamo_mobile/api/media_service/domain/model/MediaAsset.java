@@ -58,6 +58,26 @@ public class MediaAsset{
  public void readyWithPendingThumbnail(){
   thumbnailStatus=ThumbnailStatus.PENDING;status=MediaStatus.READY;updatedAt=Instant.now();}
 
+ /**
+  * Complete les dimensions MANQUANTES, sans jamais en ecraser une (T2-D 3.1).
+  *
+  * <p>Le rattrapage ffprobe passe par ici, et par ici seulement : une valeur
+  * deja enregistree est la verite du moment du televersement, et ffprobe sur un
+  * fichier re-telecharge n'a aucune raison d'etre plus juste. Ni l'etat du
+  * media, ni celui de sa vignette ne bougent -- un media sans dimensions reste
+  * parfaitement lisible, il est seulement mal cadre.</p>
+  *
+  * @return vrai si au moins un champ a ete rempli
+  */
+ public boolean completeDimensions(Integer newWidth,Integer newHeight,Long newDurationMs){
+  boolean changed=false;
+  if(width==null&&newWidth!=null&&newWidth>0){width=newWidth;changed=true;}
+  if(height==null&&newHeight!=null&&newHeight>0){height=newHeight;changed=true;}
+  if(durationMs==null&&newDurationMs!=null&&newDurationMs>0){durationMs=newDurationMs;changed=true;}
+  if(changed)updatedAt=Instant.now();
+  return changed;
+ }
+
  public void readyWithoutThumbnail(String reason,Long duration){thumbnailStatus=ThumbnailStatus.FAILED;failureReason=abbreviate(reason);durationMs=duration;status=MediaStatus.READY;updatedAt=Instant.now();}
  public void fail(String reason){status=MediaStatus.FAILED;thumbnailStatus=ThumbnailStatus.FAILED;failureReason=abbreviate(reason);updatedAt=Instant.now();}
  public void delete(){if(status==MediaStatus.DELETED)return;status=MediaStatus.DELETED;deletedAt=Instant.now();updatedAt=deletedAt;}
