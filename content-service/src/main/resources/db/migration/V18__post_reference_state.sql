@@ -23,7 +23,20 @@
 -- etat est ACTIVE, et aucune valeur n'est ecrasee. La valeur par defaut n'est pas
 -- posee en base pour que « jamais touchee » reste distinguable de « active ».
 --
+-- LE NOM DE LA TABLE
+-- `content_posts`, et non `posts`. La premiere ecriture de ce fichier visait
+-- `posts` : content-service redemarrait en boucle sur
+-- « relation "posts" does not exist », parce que Flyway echoue et que le
+-- contexte Spring ne demarre pas. Le vrai nom est etabli par trois sources
+-- concordantes : `V1__create_content_schema.sql:1` qui cree la table,
+-- `V16__add_post_reference_title.sql` et `V17__post_reference_subtype.sql` qui
+-- l'ont modifiee avec succes, et `PostEntity:4` -- `@Table(name="content_posts")`.
+--
+-- Ce fichier n'avait JAMAIS ete applique : `flyway_schema_history` s'arrete a la
+-- ligne 17, il n'y a aucune ligne 18, donc aucune somme de controle n'est
+-- enregistree et il peut etre corrige sur place.
+--
 -- Idempotente, sans DELETE ni TRUNCATE. TIMESTAMP WITH TIME ZONE, pas
 -- TIMESTAMPTZ : H2 refuse le second.
-ALTER TABLE posts ADD COLUMN IF NOT EXISTS reference_state VARCHAR(20);
-ALTER TABLE posts ADD COLUMN IF NOT EXISTS reference_updated_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE content_posts ADD COLUMN IF NOT EXISTS reference_state VARCHAR(20);
+ALTER TABLE content_posts ADD COLUMN IF NOT EXISTS reference_updated_at TIMESTAMP WITH TIME ZONE;
