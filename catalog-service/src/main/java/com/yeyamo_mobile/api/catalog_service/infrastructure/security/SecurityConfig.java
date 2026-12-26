@@ -31,6 +31,19 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        /*
+                         * 3b.2. Meme declaration qu'en H1.1 pour content-service et
+                         * user-service : {@code /internal/**} tombait sinon sur
+                         * {@code anyRequest().authenticated()} et recevait 401,
+                         * parce que ces appels portent {@code X-Internal-Token} et
+                         * AUCUN jeton JWT.
+                         *
+                         * {@code permitAll} ouvre la chaine de securite, pas la
+                         * route : {@code InternalServiceTokenFilter} s'execute
+                         * avant et refuse sans jeton interne valide. Ces chemins
+                         * sont par ailleurs absents des routes de la passerelle.
+                         */
+                        .requestMatchers("/internal/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/catalog/assets/manage/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "PARTNER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/**", "/api/v1/artisans/*/artworks").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artwork-materials/**", "/api/v1/artwork-techniques/**").permitAll()

@@ -23,23 +23,37 @@ import com.yeyamo_mobile.api.recommendation_service.application.RecommendationQu
 /**
  * 3b.1 f - La route des recommandations ne rend jamais 500.
  *
- * <p><strong>La cause mesuree.</strong> Le journal Expo du 26/12 porte trois fois
- * {@code HTTP_ERROR {"status":500,"method":"GET","path":"/recommendations"}}.
- * {@code PreferenceEntity} declare trois {@code @ElementCollection} --
- * {@code contentCountries}, {@code contentLanguages}, {@code interestCodes} -- et
- * {@code @ElementCollection} est {@code LAZY} par defaut ;
- * {@code JpaRecommendationProjectionAdapter.profile} n'avait AUCUNE transaction.
- * L'entite etait donc detachee quand ses collections etaient lues, d'ou
- * {@code LazyInitializationException} et 500.</p>
+ * <p><strong>La cause reelle, etablie par le journal du SERVEUR.</strong> C'est
+ * bien la NPE de H1.3, et non ce que j'avais d'abord deduit du code :</p>
  *
- * <p><strong>Ce n'est pas la NPE de H1.</strong> Celle-ci venait de
- * {@code ExceptionTranslationFilter}, dans la chaine de securite, avant le
- * controleur. Ici le controleur est atteint et l'authentification est valide : la
- * rupture est a la lecture de la base.</p>
+ * <pre>
+ * NullPointerException
+ *   at ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:126)
+ * </pre>
  *
- * <p>Deux garanties verifiees : la transaction est posee (la cause), et un echec
- * imprevu rend une page VIDE plutot qu'un 500 (la garantie, pour la panne
- * suivante).</p>
+ * <p>{@code jwt.getAudience()} rend {@code null} quand la revendication
+ * {@code aud} est absente, et {@code contains(...)} levait donc une NPE : ni
+ * {@code JwtException} ni {@code AuthenticationException}, donc remontee jusqu'au
+ * conteneur en 500. H1.3 l'a corrigee dans {@code StrictJwtDecoders}, applique a
+ * TOUS les services par {@code strictJwtDecoderPostProcessor}, et ce correctif est
+ * dans l'arbre deploye. L'image de ce service qui tourne est donc ANTERIEURE a
+ * H1 : la correction est une reconstruction, pas un changement de code.</p>
+ *
+ * <p><strong>Ce que j'avais conclu a tort.</strong> J'avais ecrit que la cause
+ * etait une {@code LazyInitializationException} et que « ce n'est pas la NPE de
+ * H1 ». C'etait faux : je l'avais deduit d'une lecture du code, sans journal.</p>
+ *
+ * <p><strong>Ce que ce lot ajoute quand meme, et pourquoi.</strong> Deux choses
+ * qui tiennent independamment de la NPE :</p>
+ * <ul>
+ *   <li>{@code JpaRecommendationProjectionAdapter.profile} n'avait aucune
+ *       transaction alors qu'il lit trois {@code @ElementCollection}, {@code LAZY}
+ *       par defaut. C'est un defaut LATENT : il se serait manifeste des la NPE
+ *       levee. La transaction le ferme ;</li>
+ *   <li>un repli qui rend une page VIDE au lieu d'un 500, quelle que soit la panne
+ *       suivante. Un rail de recommandations est un agrement : une page vide se
+ *       degrade proprement cote mobile, un 500 casse l'accueil.</li>
+ * </ul>
  */
 class RecommendationsNeverReturn500Test {
 
@@ -48,7 +62,7 @@ class RecommendationsNeverReturn500Test {
     private final Authentication auth = new UsernamePasswordAuthenticationToken("4", null, List.of());
 
     @Test
-    @DisplayName("Un echec de la base rend une page vide, jamais une 500")
+    @DisplayName("Un echec, quel qu'il soit, rend une page vide et jamais une 500")
     void adatabaseFailureReturnsAnEmptyPageNotA500() {
         org.mockito.Mockito.doThrow(new org.hibernate.LazyInitializationException("collection non initialisee"))
                 .when(service).recommend(anyString(), any(), anyInt(), anyInt(), any());

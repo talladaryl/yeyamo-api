@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,6 +13,23 @@ import org.springframework.data.repository.query.Param;
 
 public interface SpringDiscoveryDocumentRepository extends JpaRepository<DiscoveryDocumentEntity, UUID> {
     Optional<DiscoveryDocumentEntity> findBySourceId(String id);
+
+    /**
+     * Les documents du CATALOGUE dont l'identifiant d'origine manque (3b.2).
+     *
+     * <p>Seuls ceux dont le {@code source_id} commence par {@code catalog:} :
+     * eux seuls ont un proprietaire chez catalog-service. Un document de contenu
+     * ou de culture n'a pas d'identifiant d'origine, et ne doit pas etre relu.</p>
+     *
+     * <p>Trie par identifiant pour que la pagination soit stable.</p>
+     */
+    @Query("""
+            select d from DiscoveryDocumentEntity d
+            where d.externalId is null
+              and d.sourceId like 'catalog:%'
+            order by d.id
+            """)
+    List<DiscoveryDocumentEntity> findCatalogDocumentsWithoutExternalId(Pageable pageable);
 
     @Modifying
     @Query("update DiscoveryDocumentEntity d set d.trendScore=case when d.trendScore+:delta<0 then 0 else d.trendScore+:delta end,d.updatedAt=:now where d.sourceId=:id")
