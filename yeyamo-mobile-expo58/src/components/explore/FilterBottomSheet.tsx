@@ -55,65 +55,65 @@ export const FilterBottomSheet = forwardRef<FilterBottomSheetHandle, FilterBotto
           </View>
 
           {/* Catégorie */}
-          <View className="py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
+          <View className="py-4 border-b" style={{ borderColor: colors.border }}>
             <Text style={{ color: colors.text }} className=" font-semibold mb-3">Catégorie</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between py-3"
               activeOpacity={0.7}
             >
               <Text style={{ color: colors.textSecondary }} className="">Toutes les catégories</Text>
-              <Icon library="ionicons" name="chevron-forward" size={20} color="#A1A1AA" />
+              <Icon library="ionicons" name="chevron-forward" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {/* Région */}
-          <View className="py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
+          <View className="py-4 border-b" style={{ borderColor: colors.border }}>
             <Text style={{ color: colors.text }} className=" font-semibold mb-3">Région</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between py-3"
               activeOpacity={0.7}
             >
               <Text style={{ color: colors.textSecondary }} className="">Toutes les régions</Text>
-              <Icon library="ionicons" name="chevron-forward" size={20} color="#A1A1AA" />
+              <Icon library="ionicons" name="chevron-forward" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {/* Note minimale */}
-          <View className="py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
+          <View className="py-4 border-b" style={{ borderColor: colors.border }}>
             <Text style={{ color: colors.text }} className=" font-semibold mb-3">Note minimale</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between py-3"
               activeOpacity={0.7}
             >
               <Text style={{ color: colors.textSecondary }} className="">Toutes</Text>
-              <Icon library="ionicons" name="chevron-forward" size={20} color="#A1A1AA" />
+              <Icon library="ionicons" name="chevron-forward" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {/* Distance */}
-          <View className="py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
+          <View className="py-4 border-b" style={{ borderColor: colors.border }}>
             <View className="flex-row items-center justify-between mb-3">
               <Text style={{ color: colors.text }} className=" font-semibold">Distance</Text>
               <Text style={{ color: colors.textSecondary }} className=" text-sm">Max : {filters.max_distance_km} km</Text>
             </View>
             {/* Slider placeholder - implement with @react-native-community/slider */}
-            <View className="bg-[#F4F4F5] dark:bg-[#27272A] h-1 rounded-full" />
+            <View className="h-1 rounded-full" style={{ backgroundColor: colors.elevated }} />
           </View>
 
           {/* Trier les résultats */}
-          <View className="py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
+          <View className="py-4 border-b" style={{ borderColor: colors.border }}>
             <Text style={{ color: colors.text }} className=" font-semibold mb-3">Trier les résultats</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between py-3"
               activeOpacity={0.7}
             >
               <Text style={{ color: colors.textSecondary }} className="">Pertinence</Text>
-              <Icon library="ionicons" name="chevron-forward" size={20} color="#A1A1AA" />
+              <Icon library="ionicons" name="chevron-forward" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {/* Date */}
-          <View className="py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
+          <View className="py-4 border-b" style={{ borderColor: colors.border }}>
             <Text style={{ color: colors.text }} className=" font-semibold mb-3">Date</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between rounded-xl px-4 py-3"
@@ -121,7 +121,7 @@ export const FilterBottomSheet = forwardRef<FilterBottomSheetHandle, FilterBotto
               activeOpacity={0.7}
             >
               <Text style={{ color: colors.textSecondary }} className="">Choisir une date</Text>
-              <Icon library="ionicons" name="calendar-outline" size={20} color="#A1A1AA" />
+              <Icon library="ionicons" name="calendar-outline" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 

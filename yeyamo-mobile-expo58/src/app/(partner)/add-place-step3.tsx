@@ -59,21 +59,21 @@ export default function AddPlaceStep3Screen() {
           </View>
 
           {/* Section: Détails du lieu */}
-          <Text className="text-[#18181B] dark:text-white text-lg font-bold mb-4">
+          <Text className="text-lg font-bold mb-4" style={{ color: colors.text }}>
             Détails du lieu
           </Text>
 
           {/* Téléphone */}
           <View className="mb-4">
-            <Text className="text-[#18181B] dark:text-white text-sm font-medium mb-2">
+            <Text className="text-sm font-medium mb-2" style={{ color: colors.text }}>
               Téléphone <Text className="text-[#EF4444]">*</Text>
             </Text>
-            <View className="flex-row items-center bg-white dark:bg-[#161616] rounded-xl px-4 py-3 border border-[#E4E4E7] dark:border-[#27272A]">
-              <Icon library="ionicons" name="call-outline" size={20} color="#A1A1AA" />
+            <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <Icon library="ionicons" name="call-outline" size={20} color={colors.textSecondary} />
               <TextInput
-                className="flex-1 text-[#18181B] dark:text-white text-sm ml-3"
+                className="flex-1 text-sm ml-3" style={{ color: colors.text }}
                 placeholder="+237 6 74 38 50 76"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={colors.textSecondary}
                 value={phone}
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
@@ -83,15 +83,15 @@ export default function AddPlaceStep3Screen() {
 
           {/* Email */}
           <View className="mb-4">
-            <Text className="text-[#18181B] dark:text-white text-sm font-medium mb-2">
+            <Text className="text-sm font-medium mb-2" style={{ color: colors.text }}>
               Email
             </Text>
-            <View className="flex-row items-center bg-white dark:bg-[#161616] rounded-xl px-4 py-3 border border-[#E4E4E7] dark:border-[#27272A]">
-              <Icon library="ionicons" name="mail-outline" size={20} color="#A1A1AA" />
+            <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <Icon library="ionicons" name="mail-outline" size={20} color={colors.textSecondary} />
               <TextInput
-                className="flex-1 text-[#18181B] dark:text-white text-sm ml-3"
+                className="flex-1 text-sm ml-3" style={{ color: colors.text }}
                 placeholder="contact@lafalaiseresort.com"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={colors.textSecondary}
                 value={email}
                 onChangeText={setEmail}
                 keyboardType="email-address"
@@ -102,15 +102,15 @@ export default function AddPlaceStep3Screen() {
 
           {/* Site web */}
           <View className="mb-4">
-            <Text className="text-[#18181B] dark:text-white text-sm font-medium mb-2">
+            <Text className="text-sm font-medium mb-2" style={{ color: colors.text }}>
               Site web (optionnel)
             </Text>
-            <View className="flex-row items-center bg-white dark:bg-[#161616] rounded-xl px-4 py-3 border border-[#E4E4E7] dark:border-[#27272A]">
-              <Icon library="ionicons" name="globe-outline" size={20} color="#A1A1AA" />
+            <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <Icon library="ionicons" name="globe-outline" size={20} color={colors.textSecondary} />
               <TextInput
-                className="flex-1 text-[#18181B] dark:text-white text-sm ml-3"
+                className="flex-1 text-sm ml-3" style={{ color: colors.text }}
                 placeholder="www.lafalaiseresort.com"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={colors.textSecondary}
                 value={website}
                 onChangeText={setWebsite}
                 keyboardType="url"
@@ -120,21 +120,21 @@ export default function AddPlaceStep3Screen() {
           </View>
 
           {/* Section: Réseaux sociaux */}
-          <Text className="text-[#18181B] dark:text-white text-base font-semibold mb-3 mt-4">
+          <Text className="text-base font-semibold mb-3 mt-4" style={{ color: colors.text }}>
             Site web et réseaux sociaux
           </Text>
-          <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs mb-4">
+          <Text className="text-xs mb-4" style={{ color: colors.textSecondary }}>
             Ex: www.exemple.com ou @exemple
           </Text>
 
           {/* Facebook */}
           <View className="mb-4">
-            <View className="flex-row items-center bg-white dark:bg-[#161616] rounded-xl px-4 py-3 border border-[#E4E4E7] dark:border-[#27272A]">
+            <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
               <Icon library="ionicons" name="logo-facebook" size={20} color="#1877F2" />
               <TextInput
-                className="flex-1 text-[#18181B] dark:text-white text-sm ml-3"
+                className="flex-1 text-sm ml-3" style={{ color: colors.text }}
                 placeholder="Facebook"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={colors.textSecondary}
                 value={facebook}
                 onChangeText={setFacebook}
                 autoCapitalize="none"
@@ -144,12 +144,12 @@ export default function AddPlaceStep3Screen() {
 
           {/* Instagram */}
           <View className="mb-4">
-            <View className="flex-row items-center bg-white dark:bg-[#161616] rounded-xl px-4 py-3 border border-[#E4E4E7] dark:border-[#27272A]">
+            <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
               <Icon library="ionicons" name="logo-instagram" size={20} color="#E4405F" />
               <TextInput
-                className="flex-1 text-[#18181B] dark:text-white text-sm ml-3"
+                className="flex-1 text-sm ml-3" style={{ color: colors.text }}
                 placeholder="Instagram"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={colors.textSecondary}
                 value={instagram}
                 onChangeText={setInstagram}
                 autoCapitalize="none"
@@ -159,12 +159,12 @@ export default function AddPlaceStep3Screen() {
 
           {/* Twitter */}
           <View className="mb-4">
-            <View className="flex-row items-center bg-white dark:bg-[#161616] rounded-xl px-4 py-3 border border-[#E4E4E7] dark:border-[#27272A]">
+            <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
               <Icon library="ionicons" name="logo-twitter" size={20} color="#1DA1F2" />
               <TextInput
-                className="flex-1 text-[#18181B] dark:text-white text-sm ml-3"
+                className="flex-1 text-sm ml-3" style={{ color: colors.text }}
                 placeholder="Twitter"
-                placeholderTextColor="#A1A1AA"
+                placeholderTextColor={colors.textSecondary}
                 value={twitter}
                 onChangeText={setTwitter}
                 autoCapitalize="none"

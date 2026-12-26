@@ -1,4 +1,5 @@
 import { View, Text, TouchableOpacity } from 'react-native';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 type StatItem = {
   label: string;
@@ -11,13 +12,14 @@ type StatsRowProps = {
 };
 
 export function StatsRow({ stats }: StatsRowProps) {
+  const colors = useThemeStore((state) => state.colors);
   return (
     <View className="flex-row items-center justify-around py-4">
       {stats.map((stat, index) => {
         const content = (
           <View className="items-center" key={index}>
-            <Text className="text-[#18181B] dark:text-white text-lg font-bold">{stat.value}</Text>
-            <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs mt-1">{stat.label}</Text>
+            <Text className="text-lg font-bold" style={{ color: colors.text }}>{stat.value}</Text>
+            <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{stat.label}</Text>
           </View>
         );
 

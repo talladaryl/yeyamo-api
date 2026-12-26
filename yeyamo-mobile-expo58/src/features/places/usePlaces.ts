@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { placesApi } from './places.api';
 import { mockPlaces } from './mockData';
+import { coarsePosition } from '@/features/places/coarse-position';
 import { nearbyRadiusKm } from './distance';
 import type { PlacesQuery } from './types';
 import type { EntityId } from '@/types/api.types';
@@ -62,14 +63,28 @@ export function usePlaces(query: Omit<PlacesQuery, 'page'>) {
 export function useNearbyPlaces(position: { latitude: number; longitude: number } | null, localRadiusKm: number | null | undefined) {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const radiusKm = nearbyRadiusKm(localRadiusKm);
+  /*
+   * H2 3.5. La position est ARRONDIE avant de quitter le telephone.
+   *
+   * <p>Elle partait brute, a la precision du capteur : une requete « lieux
+   * proches » situait donc quelqu'un dans sa rue, alors que le rayon de
+   * recherche se compte en kilometres. `coarsePosition` la ramene a un carre
+   * d'environ 1,1 km de cote -- assez pour trier par distance, trop grossier
+   * pour designer une adresse.</p>
+   *
+   * <p>La cle de cache suit la position ARRONDIE, et non la brute : deux
+   * releves du meme carre partagent donc leur reponse, au lieu de relancer une
+   * requete a chaque metre parcouru.</p>
+   */
+  const coarse = coarsePosition(position);
   return useQuery({
-    queryKey: ['places', isDemo ? 'demo' : 'backend', 'nearby', position?.latitude ?? null, position?.longitude ?? null, radiusKm],
-    enabled: !isDemo && position != null,
+    queryKey: ['places', isDemo ? 'demo' : 'backend', 'nearby', coarse?.latitude ?? null, coarse?.longitude ?? null, radiusKm],
+    enabled: !isDemo && coarse != null,
     staleTime: 60_000,
     queryFn: async () => {
       const response = await placesApi.getPlaces({
-        lat: position!.latitude,
-        lng: position!.longitude,
+        lat: coarse!.latitude,
+        lng: coarse!.longitude,
         radius_km: radiusKm,
       });
       return response.data;

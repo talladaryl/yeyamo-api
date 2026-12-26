@@ -2,6 +2,7 @@
 import { View, Text, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { UserReview } from '@/features/profile/types';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 interface UserReviewCardProps {
   review: UserReview;
@@ -10,6 +11,7 @@ interface UserReviewCardProps {
 }
 
 export function UserReviewCard({ review, onPress, onDelete }: UserReviewCardProps) {
+  const colors = useThemeStore((state) => state.colors);
   const formattedDate = new Date(review.created_at).toLocaleDateString('fr-FR', {
     day: 'numeric',
     month: 'short',
@@ -19,7 +21,7 @@ export function UserReviewCard({ review, onPress, onDelete }: UserReviewCardProp
   return (
     <TouchableOpacity
       onPress={onPress}
-      className="bg-white dark:bg-[#161616] rounded-xl p-4 mb-3"
+      className="rounded-xl p-4 mb-3" style={{ backgroundColor: colors.card }}
       activeOpacity={0.7}
     >
       <View className="flex-row items-start mb-3">
@@ -30,7 +32,7 @@ export function UserReviewCard({ review, onPress, onDelete }: UserReviewCardProp
         />
 
         <View className="flex-1 ml-3">
-          <Text className="text-[#18181B] dark:text-white font-semibold text-base" numberOfLines={1}>
+          <Text className="font-semibold text-base" style={{ color: colors.text }} numberOfLines={1}>
             {review.place.name}
           </Text>
           <View className="flex-row items-center mt-1">
@@ -39,7 +41,7 @@ export function UserReviewCard({ review, onPress, onDelete }: UserReviewCardProp
                 key={star}
                 name={star <= review.rating ? 'star' : 'star-outline'}
                 size={14}
-                color={star <= review.rating ? '#F59E0B' : '#52525B'}
+                color={star <= review.rating ? '#F59E0B' : colors.textSecondary}
               />
             ))}
             <Text className="text-[#F59E0B] text-sm ml-2 font-semibold">
@@ -49,16 +51,16 @@ export function UserReviewCard({ review, onPress, onDelete }: UserReviewCardProp
         </View>
       </View>
 
-      <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm" numberOfLines={3}>
+      <Text className="text-sm" style={{ color: colors.textSecondary }} numberOfLines={3}>
         {review.comment}
       </Text>
 
       <View className="flex-row items-center justify-between mt-3">
-        <Text className="text-[#52525B] text-xs">{formattedDate}</Text>
+        <Text className="text-xs" style={{ color: colors.textSecondary }}>{formattedDate}</Text>
         {review.helpful_count > 0 && (
           <View className="flex-row items-center">
-            <Ionicons name="thumbs-up-outline" size={12} color="#52525B" />
-            <Text className="text-[#52525B] text-xs ml-1">
+            <Ionicons name="thumbs-up-outline" size={12} color={colors.textSecondary} />
+            <Text className="text-xs ml-1" style={{ color: colors.textSecondary }}>
               {review.helpful_count} utile{review.helpful_count > 1 ? 's' : ''}
             </Text>
           </View>

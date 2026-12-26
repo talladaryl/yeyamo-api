@@ -99,7 +99,13 @@ scenario('Aucune surface ne redessine son bouton d\'action', (check) => {
 
 scenario('Dans le fil, aucun bouton d\'action ne prend toute la largeur', (check) => {
   const feed = code('src/components/feed/VerticalFeedItem.tsx');
-  check('le bouton du groupe est compact', /<PostActionButton[\s\S]{0,400}label="Accéder au groupe"/.test(feed));
+  // MISE A JOUR H2 2.3 : les DEUX boutons d'activite passent par le composant
+  // partage, donc aucun ne prend toute la largeur. Le libelle vient de
+  // `feedActionLabel` et n'est plus ecrit en dur ici.
+  check('le bouton de la sortie est compact',
+    /<PostActionButton[\s\S]{0,600}label=\{feedActionLabel\('OUTING'\)\}/.test(feed));
+  check('celui de l\'evenement aussi',
+    /<PostActionButton[\s\S]{0,600}label=\{feedActionLabel\('EVENT'\)\}/.test(feed));
   check('et il ne demande pas la pleine largeur',
     !/<PostActionButton[\s\S]{0,400}fullWidth[\s\S]{0,200}label="Accéder au groupe"/.test(feed)
       && !/label="Accéder au groupe"[\s\S]{0,300}fullWidth/.test(feed));
@@ -140,9 +146,18 @@ scenario('Chaque parent laisse la place que le debord exige (Android)', (check) 
   // 1. Le fil : le bouton est le DERNIER enfant du panneau d'informations
   //    (`absolute left-4 right-20`). Sans marge, le debord du bas sortirait.
   const feed = code('src/components/feed/VerticalFeedItem.tsx');
-  check('fil : 4 points au-dessus et au-dessous du bouton du groupe',
-    /label="Accéder au groupe"/.test(feed) && /className="mt-1 mb-1"/.test(feed),
-    'VerticalFeedItem.tsx');
+  /*
+   * MISE A JOUR H2 2.3 : il y a DEUX boutons d'activite dans le fil, et chacun
+   * peut etre le dernier enfant du panneau -- « Acceder au groupe » pour une
+   * sortie, « Voir l'evenement » pour un evenement. La regle de debord vaut donc
+   * pour les deux. Le libelle n'est plus ecrit en dur : il vient de
+   * `feedActionLabel`, qui tranche entre les deux cas.
+   */
+  const activityButtons = feed.match(/<PostActionButton\s+className="mt-1 mb-1"/g) ?? [];
+  check('fil : 4 points au-dessus et au-dessous des DEUX boutons d\'activite',
+    activityButtons.length === 2 && /feedActionLabel\('OUTING'\)/.test(feed)
+      && /feedActionLabel\('EVENT'\)/.test(feed),
+    `VerticalFeedItem.tsx — ${activityButtons.length} bouton(s) avec la marge`);
   // La puce d'un contenu lie a deja `mb-2 mt-2`, soit 8 points de chaque cote.
   check('fil : la puce d\'un contenu lié a déjà sa marge',
     /className="mb-2 mt-2"\s*\n?\s*variant="overlay"/.test(feed)

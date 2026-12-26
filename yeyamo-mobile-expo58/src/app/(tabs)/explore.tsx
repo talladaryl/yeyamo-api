@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -40,6 +40,7 @@ import { nearbyRadiusKm } from '@/features/places/distance';
 import { useCountryProfile, useCountryCities } from '@/features/country/country.hooks';
 import { useLocation } from '@/hooks/useLocation';
 import type { Place } from '@/features/places/types';
+import { hasAskedForLocation, nearbyScope, nearbyScopeLabel, rememberLocationAsked } from '@/features/explore/location-consent';
 
 const HERO_FALLBACK_COLORS = ['#7F1D1D', '#EF4444', '#F59E0B'] as const;
 
@@ -113,6 +114,33 @@ export default function ExploreHomeScreen() {
     () => (profileCities.data ?? []).find((city) => String(city.id) === String(profileCityId))?.name ?? null,
     [profileCities.data, profileCityId],
   );
+  /*
+   * H2 3.5. « Pres de vous » se charge SEUL, sans appui.
+   *
+   * <p>La permission etait demandee par un bandeau qu'il fallait toucher : une
+   * personne qui ne le remarquait pas n'avait jamais de lieux proches, alors
+   * qu'elle avait ouvert Explorer pour cela. Elle est desormais demandee a la
+   * premiere ouverture, UNE SEULE FOIS -- `location-consent.ts` garde la trace
+   * de la question posee, jamais de la reponse, qui appartient au systeme.</p>
+   *
+   * <p>Le bandeau reste pour qui a refuse : il devient discret et mene aux
+   * reglages, comme avant. La liste, elle, se replie sur la region puis sur le
+   * pays du profil.</p>
+   */
+  const askedForLocation = useRef(false);
+  useEffect(() => {
+    if (isDemo || askedForLocation.current) return;
+    askedForLocation.current = true;
+    void (async () => {
+      if (await hasAskedForLocation()) return;
+      await rememberLocationAsked();
+      await location.requestLocation();
+    })();
+    // `location` change a chaque releve : la garde par reference suffit, et la
+    // relire ici relancerait la demande en boucle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDemo]);
+
   const nearbyPlacesQuery = useNearbyPlaces(location.location, localRadiusKm);
   const cityPlacesQuery = usePlacesInCity(location.location ? null : profileCityId);
   const nearbyPlaces: Place[] = useMemo(
@@ -132,13 +160,28 @@ export default function ExploreHomeScreen() {
     })),
     [nearbyPlaces],
   );
-  const nearbySubtitle = location.location
+  /*
+   * H2 3.5. Le repli : la position, puis la REGION, puis le PAYS.
+   *
+   * <p>Il n'y avait que la ville du profil. Un compte sans ville -- et la
+   * colonne n'existe meme pas cote lieux -- n'avait donc aucun repli, et la
+   * section restait vide sans rien dire.</p>
+   */
+  const scope = nearbyScope({
+    hasPosition: Boolean(location.location),
+    regionCode: selectedRegion ? regionCode : null,
+    countryCode: countryProfile.data?.countryCode ?? countryCode ?? null,
+  });
+  const scopeLabel = nearbyScopeLabel(scope, nearbyRadiusKm(localRadiusKm));
+  const nearbySubtitle = scope.kind === 'position'
     ? `Dans un rayon de ${nearbyRadiusKm(localRadiusKm)} km autour de vous`
+    // La ville reste le libelle le plus precis quand le profil en a une.
     : profileCityName
       ? `Les lieux publiés à ${profileCityName}`
       : selectedRegion
         ? `Les lieux à découvrir dans ${selectedRegion.name}`
-        : 'Les lieux à découvrir dans votre pays';
+        // Le repli nomme : la region, puis le pays, puis rien de precis.
+        : scopeLabel ?? 'Les lieux à découvrir dans votre pays';
   const trendEvents = useDiscoveryTrending({ type: 'EVENT', countryCode, regionCode, size: 6 });
   const recommendations = useRecommendations({ languageCodes: preferredLanguageCode ? [preferredLanguageCode] : [], size: 6 });
   /**

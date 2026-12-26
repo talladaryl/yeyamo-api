@@ -56,8 +56,8 @@ function getTimeAgo(date: string) {
 }
 
 export function NotificationItem({ notification, onPress }: NotificationItemProps) {
-  const icon = iconConfig[notification.type] ?? { name: 'notifications-outline', color: '#71717A' };
   const colors = useThemeStore((state) => state.colors);
+  const icon = iconConfig[notification.type] ?? { name: 'notifications-outline', color: colors.textMuted };
 
   return (
     <TouchableOpacity

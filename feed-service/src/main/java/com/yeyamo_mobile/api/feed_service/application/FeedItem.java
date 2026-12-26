@@ -56,6 +56,20 @@ public record FeedItem(
      * actions -- la publication, elle, reste visible.</p>
      */
     ,String referenceState
+    /**
+     * H2 2.3 : {@code OUTING} ou {@code EVENT}, pour une reference {@code EVENT}.
+     *
+     * <p>Ce champ MANQUAIT. Une sortie et un evenement partagent le meme
+     * {@code referenceType}, et c'est lui qui les distingue : sans lui, le fil
+     * portait « Acceder au groupe » sur TOUTE publication d'activite, evenements
+     * compris -- alors qu'un evenement n'a pas de groupe en V1 (decision T2-C).
+     * content-service le posait pourtant depuis T2-C 2.4, mais ne l'emettait pas.
+     * Le detail d'une publication, qui lit content-service directement, appliquait
+     * donc la regle ; le fil, non.</p>
+     *
+     * <p>Ajout de champ, jamais obligatoire : nul garde le libelle d'avant.</p>
+     */
+    ,String referenceSubtype
 ) {
     public record FeedLinkedContent(String type, UUID id, String title) { }
     
@@ -91,7 +105,8 @@ public record FeedItem(
             "ORGANIC",
             postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId, mediaIds, hashtags,
             publishedAt, likes, comments, shares, rankingScore,
-            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle, null
+            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle, null,
+            null
         );
     }
 
@@ -101,7 +116,19 @@ public record FeedItem(
             "ORGANIC",
             postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId, mediaIds, hashtags,
             publishedAt, likes, comments, shares, rankingScore,
-            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle, referenceState
+            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle, referenceState,
+            null
+        );
+    }
+
+    /** Meme element, avec le sous-type de l'association (H2 2.3). */
+    public static FeedItem organic(UUID postId,String authorId,String caption,UUID catalogAssetId,String cardType,String referenceType,String referenceId,List<UUID> mediaIds,List<String> hashtags,Instant publishedAt,long likes,long comments,long shares,double rankingScore,Instant editedAt,String referenceTitle,String referenceState,String referenceSubtype){
+        return new FeedItem(
+            "ORGANIC",
+            postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId, mediaIds, hashtags,
+            publishedAt, likes, comments, shares, rankingScore,
+            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle, referenceState,
+            referenceSubtype
         );
     }
     
@@ -149,7 +176,9 @@ public record FeedItem(
             "SPONSORED",
             null, null, null, null, null, null, null, null, null, null, 0, 0, 0, 0,
             deliveryId, campaignId, sponsorId, promotedEntityType, promotedEntityId,
-            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null, null, null, null
+            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null, null, null, null,
+            // H2 2.3 : un encart sponsorise n'a pas de sous-type d'association.
+            null
         );
     }
 
@@ -157,7 +186,8 @@ public record FeedItem(
         return new FeedItem(itemType, postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId,
             mediaIds, hashtags, publishedAt, likes, comments, shares, rankingScore, deliveryId, campaignId, sponsorId,
             promotedEntityType, promotedEntityId, creative, bidAmount, trackingToken,
-            impressionTrackingToken, clickTrackingToken, content, editedAt, referenceTitle, referenceState);
+            impressionTrackingToken, clickTrackingToken, content, editedAt, referenceTitle, referenceState,
+            referenceSubtype);
     }
     
     public boolean isSponsored() {

@@ -2,6 +2,7 @@
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import type { EventParticipation } from '@/features/profile/types';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 interface EventParticipantItemProps {
   participation: EventParticipation;
@@ -9,6 +10,7 @@ interface EventParticipantItemProps {
 }
 
 export function EventParticipantItem({ participation, onPress }: EventParticipantItemProps) {
+  const colors = useThemeStore((state) => state.colors);
   const { event, status } = participation;
   const participantsPreview = participation.participants_preview ?? [];
   const totalParticipants = participation.total_participants ?? participation.participants_count;
@@ -19,22 +21,22 @@ export function EventParticipantItem({ participation, onPress }: EventParticipan
   return (
     <TouchableOpacity
       onPress={onPress}
-      className="bg-white dark:bg-[#161616] rounded-xl p-4 mb-3"
+      className="rounded-xl p-4 mb-3" style={{ backgroundColor: colors.card }}
       activeOpacity={0.7}
     >
       <View className="flex-row">
         {/* Badge date */}
-        <View className="bg-[#EF4444] rounded-xl w-14 h-14 items-center justify-center mr-4">
-          <Text className="text-white text-xl font-bold">{day}</Text>
-          <Text className="text-white text-xs font-semibold">{month}</Text>
+        <View className="rounded-xl w-14 h-14 items-center justify-center mr-4" style={{ backgroundColor: colors.primary }}>
+          <Text className="text-xl font-bold" style={{ color: colors.onPrimary }}>{day}</Text>
+          <Text className="text-xs font-semibold" style={{ color: colors.onPrimary }}>{month}</Text>
         </View>
 
         {/* Informations */}
         <View className="flex-1">
-          <Text className="mb-1 text-base font-semibold text-[#18181B] dark:text-white" numberOfLines={1}>
+          <Text className="mb-1 text-base font-semibold" style={{ color: colors.text }} numberOfLines={1}>
             {event.title}
           </Text>
-          <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm mb-2" numberOfLines={1}>
+          <Text className="text-sm mb-2" style={{ color: colors.textSecondary }} numberOfLines={1}>
             {event.place.name} • {eventDate.toLocaleDateString('fr-FR')}
           </Text>
 
@@ -44,13 +46,16 @@ export function EventParticipantItem({ participation, onPress }: EventParticipan
               {/* C6b A2. Le cercle vient du style, et plus aucune image de
                   remplacement n'est appelee sur Internet : sans photo, <Avatar>
                   affiche les initiales sur un fond plat. */}
+              {/* H2 3.1. L'anneau separe deux avatars qui se chevauchent : il
+                  porte donc la couleur de la CARTE, et non un gris fige --
+                  l'ancien gris fige etait invisible sur une carte claire. */}
               {participantsPreview.slice(0, 4).map((participant) => (
-                <View key={participant.id} className="rounded-full border-2 border-[#161616]">
+                <View key={participant.id} className="rounded-full border-2" style={{ borderColor: colors.card }}>
                   <Avatar uri={participant.avatar_url} size="xs" />
                 </View>
               ))}
             </View>
-            <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs">
+            <Text className="text-xs" style={{ color: colors.textSecondary }}>
               {totalParticipants}+ participants
             </Text>
           </View>
@@ -58,8 +63,8 @@ export function EventParticipantItem({ participation, onPress }: EventParticipan
 
         {/* Statut */}
         {status === 'confirmed' && (
-          <View className="bg-[#10B981]/20 px-3 py-1 rounded-full self-start">
-            <Text className="text-[#10B981] text-xs font-semibold">Confirmée</Text>
+          <View className="px-3 py-1 rounded-full self-start" style={{ backgroundColor: colors.successSoft }}>
+            <Text className="text-xs font-semibold" style={{ color: colors.success }}>Confirmée</Text>
           </View>
         )}
       </View>

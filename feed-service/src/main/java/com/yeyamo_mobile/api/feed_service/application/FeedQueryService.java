@@ -207,7 +207,11 @@ public class FeedQueryService {
             p.referenceTitle(),
             // T2-D 5.2. Idem pour son etat : c'est lui qui fait dire
             // « Evenement annule » a la carte, sans aucune lecture non plus.
-            p.referenceState()
+            p.referenceState(),
+            // H2 2.3. Et son sous-type : c'est lui, et lui seul, qui distingue
+            // une SORTIE d'un EVENEMENT sous un meme referenceType, donc qui
+            // decide entre « Acceder au groupe » et « Voir l'evenement ».
+            p.referenceSubtype()
         );
         if (!"CULTURE_CONTENT".equals(p.referenceType()) || p.referenceId() == null) return item;
         try {

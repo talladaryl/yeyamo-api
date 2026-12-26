@@ -28,9 +28,9 @@ export default function SuggestionsScreen() {
       />
 
       {/* Header Info */}
-      <View className="px-4 py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
-        <Text className="text-[#18181B] dark:text-white font-bold text-lg mb-1">Pour vous</Text>
-        <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm">
+      <View className="px-4 py-4 border-b" style={{ borderColor: colors.border }}>
+        <Text className="font-bold text-lg mb-1" style={{ color: colors.text }}>Pour vous</Text>
+        <Text className="text-sm" style={{ color: colors.textSecondary }}>
           Découvrez des personnes selon vos centres d'intérêt
         </Text>
       </View>
@@ -49,8 +49,8 @@ export default function SuggestionsScreen() {
         )}
         ListEmptyComponent={
           <View className="items-center justify-center py-12">
-            <Icon library="ionicons" name="people-outline" size={64} color="#27272A" />
-            <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm mt-4">Aucune suggestion disponible</Text>
+            <Icon library="ionicons" name="people-outline" size={64} color={colors.elevated} />
+            <Text className="text-sm mt-4" style={{ color: colors.textSecondary }}>Aucune suggestion disponible</Text>
           </View>
         }
       />

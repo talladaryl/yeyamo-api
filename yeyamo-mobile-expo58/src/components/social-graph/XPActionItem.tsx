@@ -3,25 +3,27 @@ import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { XPAction } from '@/features/social-graph/types';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 interface XPActionItemProps {
   action: XPAction;
 }
 
 export function XPActionItem({ action }: XPActionItemProps) {
+  const colors = useThemeStore((state) => state.colors);
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   if (!isDemo) return null;
   return (
-    <View className="flex-row items-center py-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
+    <View className="flex-row items-center py-4 border-b" style={{ borderColor: colors.border }}>
       {/* Icône */}
-      <View className="w-10 h-10 rounded-full bg-[#F4F4F5] dark:bg-[#27272A] items-center justify-center mr-4">
+      <View className="w-10 h-10 rounded-full items-center justify-center mr-4" style={{ backgroundColor: colors.elevated }}>
         <Ionicons name={action.icon as any} size={20} color="#EF4444" />
       </View>
 
       {/* Description */}
       <View className="flex-1">
-        <Text className="text-[#18181B] dark:text-white font-medium text-base">{action.action}</Text>
-        <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm mt-0.5">{action.description}</Text>
+        <Text className="font-medium text-base" style={{ color: colors.text }}>{action.action}</Text>
+        <Text className="text-sm mt-0.5" style={{ color: colors.textSecondary }}>{action.description}</Text>
       </View>
 
       {/* Récompense XP */}

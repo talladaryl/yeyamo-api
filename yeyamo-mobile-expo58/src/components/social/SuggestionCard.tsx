@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import type { SuggestionUser } from '@/features/social/types';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 interface SuggestionCardProps {
   user: SuggestionUser;
@@ -12,8 +13,9 @@ interface SuggestionCardProps {
 }
 
 export function SuggestionCard({ user, onPress, onDismiss }: SuggestionCardProps) {
+  const colors = useThemeStore((state) => state.colors);
   return (
-    <View className="px-4 py-3 border-b border-[#E4E4E7] dark:border-[#27272A]">
+    <View className="px-4 py-3 border-b" style={{ borderColor: colors.border }}>
       <View className="flex-row items-start">
         <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
           <Avatar uri={user.avatar_url} displayName={user.display_name} size={56} />
@@ -22,22 +24,22 @@ export function SuggestionCard({ user, onPress, onDismiss }: SuggestionCardProps
         <View className="flex-1 ml-3">
           <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
             <View className="flex-row items-center gap-1">
-              <Text className="text-[#18181B] dark:text-white font-semibold text-base">{user.display_name}</Text>
+              <Text className="font-semibold text-base" style={{ color: colors.text }}>{user.display_name}</Text>
               {user.is_verified && <Icon library="ionicons" name="checkmark-circle" size={16} color="#EF4444" />}
             </View>
-            <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm">@{user.username}</Text>
+            <Text className="text-sm" style={{ color: colors.textSecondary }}>@{user.username}</Text>
             {user.bio && (
-              <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs mt-1" numberOfLines={2}>
+              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }} numberOfLines={2}>
                 {user.bio}
               </Text>
             )}
-            <Text className="text-[#52525B] text-xs mt-1">{user.reason}</Text>
+            <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{user.reason}</Text>
           </TouchableOpacity>
         </View>
 
         {onDismiss && (
           <TouchableOpacity onPress={onDismiss} className="ml-2" activeOpacity={0.7}>
-            <Icon library="ionicons" name="close" size={20} color="#52525B" />
+            <Icon library="ionicons" name="close" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
         )}
       </View>
@@ -53,10 +55,10 @@ export function SuggestionCard({ user, onPress, onDismiss }: SuggestionCardProps
         {onDismiss && (
           <TouchableOpacity
             onPress={onDismiss}
-            className="px-4 bg-[#F4F4F5] dark:bg-[#27272A] py-2.5 rounded-full items-center"
+            className="px-4 py-2.5 rounded-full items-center" style={{ backgroundColor: colors.elevated }}
             activeOpacity={0.8}
           >
-            <Text className="text-[#18181B] dark:text-white text-sm font-semibold">Ignorer</Text>
+            <Text className="text-sm font-semibold" style={{ color: colors.text }}>Ignorer</Text>
           </TouchableOpacity>
         )}
       </View>

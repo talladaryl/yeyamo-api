@@ -137,26 +137,26 @@ export default function ReservationDetailScreen() {
         <View className="items-center p-5" style={{ borderRadius: 12, backgroundColor: '#FFFFFF' }}>
           {booking.status !== 'CONFIRMED' ? (
             <>
-              <Icon name="qr-code-outline" size={80} color="#71717A" />
-              <Text className="mt-3 text-center text-xs" style={{ color: '#52525B' }}>
+              <Icon name="qr-code-outline" size={80} color={colors.textMuted} />
+              <Text className="mt-3 text-center text-xs" style={{ color: colors.textSecondary }}>
                 {booking.status === 'PENDING'
                   ? 'Votre QR apparaîtra dès le paiement confirmé.'
                   : 'Aucun QR pour cette réservation.'}
               </Text>
             </>
           ) : qr.isPending ? (
-            <ActivityIndicator color="#18181B" />
+            <ActivityIndicator color={colors.text} />
           ) : qr.data?.token ? (
             <>
-              <QRCode value={qr.data.token} size={230} backgroundColor="#FFFFFF" color="#18181B" />
-              <Text className="mt-4 text-center text-xs font-bold" style={{ color: '#18181B' }}>
+              <QRCode value={qr.data.token} size={230} backgroundColor="#FFFFFF" color={colors.text} />
+              <Text className="mt-4 text-center text-xs font-bold" style={{ color: colors.text }}>
                 {booking.reference}
               </Text>
             </>
           ) : (
             <>
               <Icon name="alert-circle-outline" size={54} color="#EF4444" />
-              <Text className="mt-3 text-center text-xs" style={{ color: '#52525B' }}>
+              <Text className="mt-3 text-center text-xs" style={{ color: colors.textSecondary }}>
                 Le QR n’a pas pu être chargé.
               </Text>
               <TouchableOpacity

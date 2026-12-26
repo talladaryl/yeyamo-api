@@ -2,7 +2,7 @@ import '../../global.css';
 import { i18n } from '@/i18n'; // Initialiser i18n, et traduire l'ecran d'erreur d'amorcage
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Appearance, Platform, TouchableOpacity, View } from 'react-native';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { queryClient } from '@/services/query/query-client';
@@ -94,6 +94,8 @@ export default function RootLayout() {
 function RootNavigator() {
   const router = useRouter();
   const segments = useSegments();
+  /** H2 3.3 : `mode=edit` distingue une visite deliberee d'un atterrissage. */
+  const searchParams = useGlobalSearchParams<{ mode?: string }>();
   const [minimumSplashElapsed, setMinimumSplashElapsed] = useState(false);
   const [maximumSplashElapsed, setMaximumSplashElapsed] = useState(false);
   const setConnected = useNetworkStore((state) => state.setConnected);
@@ -491,6 +493,23 @@ function RootNavigator() {
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboardingGroup = segments[0] === '(onboarding)';
     const inInterests = segments[0] === 'interests';
+    /*
+     * H2 3.3. Les centres d'interet OUVERTS DEPUIS LES PARAMETRES survivent au
+     * garde.
+     *
+     * <p><strong>Le defaut.</strong> La derniere branche de ce garde renvoyait
+     * vers le fil tout compte deja passe par la selection, `inInterests` compris.
+     * Parametres > « Centres d'interet » poussait bien `/interests?mode=edit`,
+     * l'ecran lisait bien ce mode -- mais le garde le remplacait aussitot par
+     * `/(tabs)`. L'entree du menu ouvrait donc le FIL, et rien dans l'ecran ne
+     * pouvait l'empecher : la decision est prise ici, au-dessus de lui.</p>
+     *
+     * <p>La raison d'etre du garde reste entiere : un compte qui n'a PAS encore
+     * choisi ses centres d'interet y est toujours ramene, et le fil reste
+     * inaccessible tant que ce n'est pas fait. Seule la visite deliberee, par le
+     * menu, est desormais distinguee d'un atterrissage accidentel.</p>
+     */
+    const inInterestsEditing = inInterests && searchParams.mode === 'edit';
     // C2 F1. L'etape 5 de l'inscription partenaire doit survivre au garde : c'est
     // lui qui, avant cette correction, ecrasait la redirection posee par
     // `verify-code.tsx` et laissait le partenaire arriver au fil sans piece.
@@ -525,7 +544,7 @@ function RootNavigator() {
     } else if (
       isAuthenticated && backendSessionEligible
       && hasCompletedInterestSelection
-      && (inRootIndex || inAuthGroup || inOnboardingGroup || inInterests)
+      && (inRootIndex || inAuthGroup || inOnboardingGroup || (inInterests && !inInterestsEditing))
     ) {
       // A partner keeps the complete consumer experience. Professional tools are
       // exposed from the Profile tab instead of replacing the main navigation.
@@ -542,6 +561,10 @@ function RootNavigator() {
     hasCompletedInterestSelection,
     user?.user_type,
     segments,
+    // H2 3.3 : le garde doit se rejouer quand `mode` change, sans quoi revenir
+    // des parametres sur l'ecran des centres d'interet garderait la decision
+    // prise pour la visite precedente.
+    searchParams.mode,
     router,
   ]);
 

@@ -1,0 +1,20 @@
+-- H2 2.3 - Le sous-type de l'element associe, dans la projection du fil.
+--
+-- Pourquoi : une SORTIE et un EVENEMENT partagent le meme `reference_type`
+-- (« EVENT »). C'est `reference_subtype` -- « OUTING » ou « EVENT » -- qui les
+-- distingue, et c'est lui qui decide du bouton : « Acceder au groupe » pour une
+-- sortie, « Voir l'evenement » pour un evenement, qui n'a pas de groupe en V1
+-- (decision T2-C). content-service pose ce champ sur la publication depuis T2-C
+-- 2.4 (`PostCommand.referenceSubtype`), mais il ne le transportait ni dans son
+-- outbox ni jusqu'ici : le fil ne l'a donc JAMAIS recu, et toute publication
+-- d'activite y portait « Acceder au groupe », evenements compris.
+--
+-- NULL pour toutes les lignes existantes, et c'est voulu : une publication dont
+-- le sous-type est inconnu garde le libelle d'avant. Aucune valeur n'est ecrasee.
+-- Les publications anterieures reprendront leur vrai libelle a leur prochaine
+-- mise a jour, sans rattrapage de masse.
+--
+-- Idempotente, sans DELETE ni TRUNCATE, sans index partiel. Aucune date, donc la
+-- question de TIMESTAMP WITH TIME ZONE ne se pose pas ; la longueur suit celle de
+-- content-service (`reference_subtype VARCHAR(32)`).
+ALTER TABLE feed_posts ADD COLUMN IF NOT EXISTS reference_subtype VARCHAR(32);

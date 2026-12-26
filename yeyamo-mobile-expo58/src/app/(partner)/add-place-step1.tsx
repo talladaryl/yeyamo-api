@@ -14,6 +14,7 @@ import { usePartnerStore } from '@/features/partner/partner.store';
 import { toActivePlaceCategoryOptions } from '@/features/places/place.categories';
 import { placesApi } from '@/features/places/places.api';
 import { formValidation } from '@/utils/formValidation';
+import { useDiscardGuard } from '@/features/navigation/use-discard-guard';
 
 const DEMO_CATEGORIES = ['Hôtel', 'Restaurant', 'Culture', 'Loisir', 'Commerce', 'Nature'].map((value) => ({ label: value, value }));
 
@@ -35,6 +36,19 @@ export default function AddPlaceStep1Screen() {
   const [subcategory, setSubcategory] = useState(placeForm.subcategory || '');
   const [contactEmail, setContactEmail] = useState(placeForm.contact_email || '');
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+
+  /*
+   * H2 3.x. Le bouton RETOUR d'Android ne jette plus la saisie en silence.
+   *
+   * Le formulaire du lieu vit dans `usePartnerStore`, donc il survit a un
+   * changement d'etape -- mais pas a une sortie du parcours : le bouton du
+   * telephone quittait l'ecran sans un mot, et la personne retrouvait un
+   * formulaire a moitie rempli sans savoir ce qui avait ete garde.
+   */
+  useDiscardGuard({
+    hasUnsavedWork: Boolean(name.trim() || contactEmail.trim() || categoryValue.trim()),
+    onDiscard: () => router.back(),
+  });
   const categoryOptions = isDemo
     ? DEMO_CATEGORIES
     : toActivePlaceCategoryOptions(categories.data ?? []);

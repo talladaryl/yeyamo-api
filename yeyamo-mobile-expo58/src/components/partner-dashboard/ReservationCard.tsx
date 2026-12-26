@@ -59,19 +59,19 @@ export function ReservationCard({ reservation, onPress }: ReservationCardProps) 
       <View className="flex-row items-center justify-between border-t pt-3" style={{ borderColor: colors.border }}>
         <View className="flex-row items-center gap-4">
           <View className="flex-row items-center gap-1">
-            <Icon library="ionicons" name="calendar-outline" size={14} color="#A1A1AA" />
+            <Icon library="ionicons" name="calendar-outline" size={14} color={colors.textSecondary} />
             <Text className="text-xs" style={{ color: colors.textSecondary }}>
               {reservation.date}
             </Text>
           </View>
           <View className="flex-row items-center gap-1">
-            <Icon library="ionicons" name="time-outline" size={14} color="#A1A1AA" />
+            <Icon library="ionicons" name="time-outline" size={14} color={colors.textSecondary} />
             <Text className="text-xs" style={{ color: colors.textSecondary }}>
               {reservation.time}
             </Text>
           </View>
           <View className="flex-row items-center gap-1">
-            <Icon library="ionicons" name="people-outline" size={14} color="#A1A1AA" />
+            <Icon library="ionicons" name="people-outline" size={14} color={colors.textSecondary} />
             <Text className="text-xs" style={{ color: colors.textSecondary }}>
               {reservation.guests}
             </Text>

@@ -101,7 +101,7 @@ export default function ExperienceDetailScreen() {
           <View className="flex-row flex-wrap mb-5">
             <View className="w-1/2 mb-4">
               <View className="flex-row items-center gap-2">
-                <Ionicons name="time-outline" size={20} color="#A1A1AA" />
+                <Ionicons name="time-outline" size={20} color={colors.textSecondary} />
                 <View>
                   <Text style={{ color: colors.textSecondary }} className=" text-xs">Durée</Text>
                   <Text style={{ color: colors.text }} className=" text-sm font-semibold">{experience.duration_hours}h</Text>
@@ -111,7 +111,7 @@ export default function ExperienceDetailScreen() {
 
             <View className="w-1/2 mb-4">
               <View className="flex-row items-center gap-2">
-                <Ionicons name="speedometer-outline" size={20} color="#A1A1AA" />
+                <Ionicons name="speedometer-outline" size={20} color={colors.textSecondary} />
                 <View>
                   <Text style={{ color: colors.textSecondary }} className=" text-xs">Niveau</Text>
                   <Text style={{ color: colors.text }} className=" text-sm font-semibold">{experience.difficulty_label || experience.difficulty}</Text>
@@ -121,7 +121,7 @@ export default function ExperienceDetailScreen() {
 
             <View className="w-1/2 mb-4">
               <View className="flex-row items-center gap-2">
-                <Ionicons name="walk-outline" size={20} color="#A1A1AA" />
+                <Ionicons name="walk-outline" size={20} color={colors.textSecondary} />
                 <View>
                   <Text style={{ color: colors.textSecondary }} className=" text-xs">Distance</Text>
                   <Text style={{ color: colors.text }} className=" text-sm font-semibold">{experience.distance_km} km</Text>
@@ -131,7 +131,7 @@ export default function ExperienceDetailScreen() {
 
             <View className="w-1/2 mb-4">
               <View className="flex-row items-center gap-2">
-                <Ionicons name="cash-outline" size={20} color="#A1A1AA" />
+                <Ionicons name="cash-outline" size={20} color={colors.textSecondary} />
                 <View>
                   <Text style={{ color: colors.textSecondary }} className=" text-xs">Dépôt requis</Text>
                   <Text style={{ color: colors.text }} className=" text-sm font-semibold">
@@ -183,7 +183,7 @@ export default function ExperienceDetailScreen() {
                         key={i}
                         name={i < Math.floor(experience.rating) ? 'star' : 'star-outline'}
                         size={14}
-                        color={i < Math.floor(experience.rating) ? '#F59E0B' : '#52525B'}
+                        color={i < Math.floor(experience.rating) ? '#F59E0B' : colors.textSecondary}
                       />
                     ))}
                   </View>
@@ -232,7 +232,7 @@ export default function ExperienceDetailScreen() {
                           key={i}
                           name={i < review.rating ? 'star' : 'star-outline'}
                           size={12}
-                          color={i < review.rating ? '#F59E0B' : '#52525B'}
+                          color={i < review.rating ? '#F59E0B' : colors.textSecondary}
                         />
                       ))}
                     </View>

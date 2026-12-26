@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { NativeMap, NativeMarker, PROVIDER_GOOGLE } from '@/components/maps/NativeMap';
@@ -47,7 +47,25 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
   // C7 3.5. Position connue sans adresse : le nom saisi tient lieu d'adresse, et
   // la sortie peut être publiée avec ces coordonnées. Un nom vide ne vaut rien :
   // l'écran refusera de continuer, comme pour une adresse absente.
-  useEffect(() => {
+  /*
+   * H2 3.2. Le nom remonte au parent QUAND LA SAISIE S'ARRETE, pas a chaque
+   * lettre.
+   *
+   * <p><strong>Le defaut.</strong> Cet effet dependait de `manualName`, donc il
+   * partait a chaque frappe et appelait `onChange` avec un objet NEUF. Le parent
+   * ecrivait alors son etat (`setAddress`) a chaque lettre, redessinait toute
+   * l'etape -- carte comprise -- et le champ perdait le focus : le clavier
+   * sautait a chaque caractere, et il fallait le rouvrir pour taper le
+   * suivant.</p>
+   *
+   * <p>La valeur elle-meme n'a jamais ete perdue : elle vit dans `manualName`,
+   * ici, et le champ reste pilote. Seule la REMONTEE est differee.</p>
+   *
+   * <p>`onEndEditing` et un repli au demontage : l'un couvre « Terminer » et la
+   * sortie du champ, l'autre couvre l'utilisateur qui appuie directement sur
+   * « Continuer » sans fermer le clavier.</p>
+   */
+  const pushManualName = useCallback(() => {
     const position = search.manualPosition;
     if (!position) return;
     const name = manualName.trim();
@@ -57,6 +75,19 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
       : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manualName, search.manualPosition]);
+
+  // Une position qui apparait, ou qui change, sans nom saisi : le parent doit
+  // savoir qu'il n'a pas encore d'adresse utilisable.
+  useEffect(() => {
+    if (!search.manualPosition) return;
+    if (manualName.trim()) return;
+    onChange(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.manualPosition]);
+
+  const latestPush = useRef(pushManualName);
+  latestPush.current = pushManualName;
+  useEffect(() => () => { latestPush.current(); }, []);
 
   const items = useMemo<SearchSelectItem[]>(
     () => search.suggestions.map((suggestion) => ({
@@ -127,6 +158,8 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
             placeholder="Ex. Entrée du parc, carrefour Dideros"
             autoCapitalize="sentences"
             returnKeyType="done"
+            onEndEditing={pushManualName}
+            onBlur={pushManualName}
           />
         </View>
         <TouchableOpacity
@@ -188,7 +221,15 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
 }
 
 /** L'aperçu d'une position : une carte figée, un marqueur, rien de cliquable. */
-function PositionPreview({ latitude, longitude }: { latitude: number; longitude: number }) {
+/**
+ * L'apercu de la position (H2 3.2).
+ *
+ * <p>Memoise : une carte native est couteuse a redessiner, et c'est elle qui
+ * reprenait le focus quand le parent se redessinait pendant la saisie. Ses deux
+ * proprietes sont des nombres, donc la comparaison par defaut suffit -- elle ne
+ * se redessine que si la position change vraiment.</p>
+ */
+const PositionPreview = memo(function PositionPreview({ latitude, longitude }: { latitude: number; longitude: number }) {
   const colors = useThemeStore((state) => state.colors);
   return <View className="h-48 overflow-hidden rounded-2xl border" style={{ borderColor: colors.border }}>
     <NativeMap
@@ -204,4 +245,4 @@ function PositionPreview({ latitude, longitude }: { latitude: number; longitude:
       <NativeMarker coordinate={{ latitude, longitude }} pinColor={colors.primary} />
     </NativeMap>
   </View>;
-}
+});

@@ -4,6 +4,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { type Href } from 'expo-router';
 import { openDetail } from '@/features/navigation/modal-stack';
+import { feedActionLabel } from '@/features/events/activity-action';
 import { PostActionButton } from '@/components/ui/PostActionButton';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
@@ -64,6 +65,21 @@ export interface VerticalFeedItemProps {
 }
 
 /** A single full-height Feed card with information overlaid on the media. */
+/**
+ * Ce qui separe le bas du panneau d'information de l'inset du fil (H2 3.x).
+ *
+ * <p><strong>Le calcul, en entier.</strong> L'ecart reellement visible entre le
+ * texte et le bord haut de la barre vaut
+ * {@code TAB_BAR_CONTENT_GAP (8) + FEED_OVERLAY_GAP + PANEL_BOTTOM_OFFSET}.
+ * Il valait 8 + 18 + 8 = 34 points : le nom de l'auteur et la legende
+ * flottaient loin au-dessus de la barre. Il vaut desormais 8 + 0 + 4 = 12.</p>
+ *
+ * <p>La marge de securite d'Android et d'iOS n'entre pas dans ce calcul : elle
+ * est comptee SOUS la barre (`tabBarMetrics.ts:74`). Baisser cet ecart ne fait
+ * donc jamais passer le texte sous le menu du telephone.</p>
+ */
+const PANEL_BOTTOM_OFFSET = 4;
+
 function VerticalFeedItemComponent({
   post,
   isActive,
@@ -165,21 +181,55 @@ function VerticalFeedItemComponent({
   const linkedLabel = backendLinked ? backendLinked.title ?? (backendLinked.type === 'PROVERB' ? 'Voir le proverbe' : 'Voir la recette') : legacyLinked?.label;
   const description = post.caption?.trim() ?? '';
   const descriptionExpandable = description.length > 200 || description.split(/\r?\n/).length > COLLAPSED_DESCRIPTION_LINES;
-  const isOuting = post.reference_type === 'EVENT' && Boolean(post.reference_id);
+  const isActivity = post.reference_type === 'EVENT' && Boolean(post.reference_id);
+  /*
+   * H2 2.3. Une SORTIE mene a son groupe, un EVENEMENT a sa page.
+   *
+   * Ce qui n'allait pas : `isOuting` ne regardait que `reference_type`, qui vaut
+   * « EVENT » pour les DEUX. Toute publication d'activite portait donc « Acceder
+   * au groupe », y compris pour un evenement -- qui n'a pas de groupe en V1
+   * (decision T2-C). Le champ qui tranche, `reference_subtype`, etait bien lu
+   * trois lignes plus bas pour la carte d'association, mais pas ici.
+   *
+   * Et il arrivait toujours nul : content-service le posait sur la publication
+   * (T2-C 2.4) sans l'emettre, et `FeedItem` n'avait pas le champ. Corrige dans
+   * le meme lot, de l'outbox jusqu'ici.
+   *
+   * Un sous-type ABSENT vaut sortie, et c'est volontaire : avant T2-C, une
+   * reference « EVENT » ne pouvait etre qu'une sortie -- les evenements de
+   * partenaire n'existaient pas. Une publication d'avant garde donc son libelle,
+   * exactement comme le promet le contrat du champ.
+   */
+  const activityKind = post.reference_subtype === 'EVENT' ? 'EVENT' : 'OUTING';
+  const isOuting = isActivity && activityKind === 'OUTING';
+  const isPartnerEvent = isActivity && activityKind === 'EVENT';
   /*
    * C6c L3. La carte « Associé à », sous le média, pour les types qui n'ont pas
    * déjà leur propre affichage ici :
-   *   - EVENT garde son bouton « Accéder au groupe », qui fait plus qu'ouvrir un
-   *     écran : il rejoint la conversation de la sortie. Une carte « Voir
-   *     l'événement » juste au-dessus serait le même lien deux fois, à deux
-   *     centimètres d'écart ;
+   *   - EVENT a son propre bouton, en bas du panneau : « Accéder au groupe »
+   *     pour une sortie -- qui fait plus qu'ouvrir un écran, il rejoint la
+   *     conversation -- et « Voir l'événement » pour un événement (H2 2.3). Une
+   *     carte au-dessus serait le même lien deux fois, à deux centimètres
+   *     d'écart ;
    *   - un proverbe ou une recette a déjà sa puce (`linkedContent`), posée avant
    *     cette phase : la carte ferait doublon.
    * Les autres types — lieu, œuvre, artisan, défi, leçon — n'affichaient RIEN.
    */
   const hasLinkedChip = Boolean(linkedRoute && linkedId && linkedLabel);
-  const showReferenceCard = !isOuting && !hasLinkedChip;
-  const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isOuting
+  /*
+   * H2 2.3. `isActivity`, et non `isOuting`, dans les deux lignes suivantes.
+   *
+   * Premier piege : la carte « Associe a » porte deja « Voir l'evenement ». En la
+   * laissant sur `!isOuting`, un evenement de partenaire aurait recu la carte ET
+   * le nouveau bouton -- le meme lien deux fois, a deux centimetres d'ecart,
+   * exactement ce que le commentaire de C6c L3 ci-dessus cherche a eviter.
+   *
+   * Second piege : le panneau d'information ne s'affiche que si quelque chose le
+   * remplit. Sur `isOuting`, un evenement sans description et sans lieu n'aurait
+   * rien rempli -- donc pas de panneau, donc pas de bouton du tout.
+   */
+  const showReferenceCard = !isActivity && !hasLinkedChip;
+  const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isActivity
     || (showReferenceCard && postReferenceCard({ referenceType: post.reference_type, referenceId: post.reference_id, activityKind: post.reference_subtype })));
   // Compte supprime ou indisponible (X5) : il n'y a plus de profil a ouvrir ni
   // personne a suivre. L'avatar passe en silhouette grise et le nom cesse
@@ -200,10 +250,36 @@ function VerticalFeedItemComponent({
             items={carouselItems}
             width={width}
             height={itemHeight}
+            /*
+             * H2 2.1. L'image est montree EN ENTIER, dans une page qui reste
+             * plein ecran.
+             *
+             * Ce qui n'allait pas : `cover` agrandit le media jusqu'a ce qu'il
+             * REMPLISSE la page, puis coupe ce qui depasse. Un ecran de telephone
+             * etant bien plus allonge qu'une photo ordinaire, l'agrandissement
+             * etait enorme -- sur 1080x2400, une photo 4:5 etait portee a 1920
+             * points de large pour 1080 disponibles, soit 44 % de la largeur
+             * coupee et un sujet grossi 1,8 fois ; un paysage 16:9 perdait 75 %
+             * de sa largeur. D'ou l'impression, juste, que l'image avait ete
+             * zoomee. Une photo deja verticale, elle, passait bien : c'est
+             * pourquoi le defaut ne touchait que « certaines » images.
+             *
+             * Ce qui ne change PAS : la page garde toute la hauteur de l'ecran
+             * (`height: itemHeight`) et le fil reste un defilement page par page.
+             * C'est la difference avec la phase 3.3 de T2-D, qui avait rendu la
+             * HAUTEUR DE LA PAGE variable et transforme le fil en liste -- ce que
+             * Daryl a fait annuler. Ici seul le cadrage du media change.
+             *
+             * Les bandes laissees au-dessus et au-dessous sont le fond uni du fil
+             * (`#0A0A0A`) : ni flou, ni degrade, conformement a la regle de
+             * design. Les videos suivent la meme regle, sur decision de Daryl --
+             * une video paysage etait rognee exactement pareil.
+             */
+            contentFit="contain"
             isActive={isActive}
             paused={isManuallyPaused}
             playbackRate={playbackRate}
-            indicatorBottomInset={bottomOverlayInset + 8 + (hasInformationPanel ? panelHeight + 8 : 0)}
+            indicatorBottomInset={bottomOverlayInset + PANEL_BOTTOM_OFFSET + (hasInformationPanel ? panelHeight + 8 : 0)}
             progressBarBottomInset={progressBarBottom}
             progressBarSideInset={progressBarSideInset}
             onIndexChange={handleCarouselIndexChange}
@@ -225,7 +301,7 @@ function VerticalFeedItemComponent({
         <TouchableOpacity onPress={() => onSave(postId)} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Enregistrer la publication'}><Icon library="ionicons" name={isSaved ? 'bookmark' : 'bookmark-outline'} size={29} color="#FFFFFF" /></TouchableOpacity>
       </View>
 
-      {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + 8 }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
+      {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + PANEL_BOTTOM_OFFSET }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
         {reachable
           ? <Pressable onPress={() => onAuthorPress(postId)} className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text>{post.author.is_verified ? <VerifiedBadge size={16} /> : null}{post.author.certified ? <CertifiedBadge size="md" /> : null}</Pressable>
           : <View className="mb-1 flex-row items-center gap-1.5"><Text className="text-[15px] font-extrabold text-white/70" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{post.author.display_name}</Text></View>}
@@ -276,11 +352,29 @@ function VerticalFeedItemComponent({
              tomberait hors du cadre du parent -- sur Android, un appui y serait
              perdu. `mt-1` fait de meme au-dessus. */
           className="mt-1 mb-1"
-          label="Accéder au groupe"
+          label={feedActionLabel('OUTING')}
           accessibilityLabel="Accéder au groupe de cette sortie"
           icon="users"
           trailingIcon="chevron-right"
           onPress={() => onOpenOutingGroup(postId)}
+        /> : null}
+
+        {/*
+          H2 2.3. L'evenement : sa page, jamais un groupe.
+          Meme emplacement et memes marges que le bouton de la sortie -- dernier
+          enfant du panneau, donc au-dessus de la barre de navigation, dont la
+          marge de securite est deja comprise dans `bottomOverlayInset`
+          (`tabBarMetrics.ts:74`, qui additionne `useSafeAreaInsets().bottom`).
+          Il est frere de la legende dans une colonne : il ne peut pas la
+          chevaucher.
+        */}
+        {isPartnerEvent ? <PostActionButton
+          className="mt-1 mb-1"
+          label={feedActionLabel('EVENT')}
+          accessibilityLabel={`Voir l’événement${post.reference_title ? ` ${post.reference_title}` : ''}`}
+          icon="calendar"
+          trailingIcon="chevron-right"
+          onPress={() => openDetail(`/(events)/${post.reference_id}` as Href)}
         /> : null}
       </View> : null}
     </View>

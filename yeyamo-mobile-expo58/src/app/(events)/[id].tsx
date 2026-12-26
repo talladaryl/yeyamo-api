@@ -343,8 +343,8 @@ export default function EventDetailScreen() {
           <Text style={{ color: colors.text }} className=" text-2xl font-bold mt-4 mb-2">{event.title}</Text>
           
           {/* Location */}
-          {eventPlace ? <TouchableOpacity onPress={() => event.place_id && router.push(`/(places)/${event.place_id}`)} className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color="#A1A1AA" /><Text style={{ color: colors.textSecondary }} className=" text-sm">{[eventPlace.name, eventPlace.address, eventPlace.city].filter(Boolean).join(' · ')}</Text></TouchableOpacity> : null}
-          {!eventPlace && locationLabel ? <View className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color="#A1A1AA" /><Text style={{ color: colors.textSecondary }} className=" text-sm">{locationLabel}</Text></View> : null}
+          {eventPlace ? <TouchableOpacity onPress={() => event.place_id && router.push(`/(places)/${event.place_id}`)} className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color={colors.textSecondary} /><Text style={{ color: colors.textSecondary }} className=" text-sm">{[eventPlace.name, eventPlace.address, eventPlace.city].filter(Boolean).join(' · ')}</Text></TouchableOpacity> : null}
+          {!eventPlace && locationLabel ? <View className="flex-row items-center gap-2 mb-3"><Ionicons name="location-outline" size={18} color={colors.textSecondary} /><Text style={{ color: colors.textSecondary }} className=" text-sm">{locationLabel}</Text></View> : null}
 
           {/* C6c X1. L'organisateur, photo et nom cliquables vers son profil.
               Le sien ouvre l'onglet profil ; un compte supprimé n'est pas
@@ -370,7 +370,7 @@ export default function EventDetailScreen() {
           {/* Un evenement de partenaire : son organisateur, son adresse et son point
               sur la carte, meme si le lieu signale attend encore sa verification. */}
           {organisingPartner.data ? <View className="mb-3 flex-row items-center gap-2">
-            <Ionicons name="business-outline" size={18} color="#A1A1AA" />
+            <Ionicons name="business-outline" size={18} color={colors.textSecondary} />
             <Text style={{ color: colors.textSecondary }} className="text-sm">
               Organise par {organisingPartner.data.name}
             </Text>
@@ -401,7 +401,7 @@ export default function EventDetailScreen() {
 
           {/* Date & Time */}
           <View className="flex-row items-center gap-2 mb-4">
-            <Ionicons name="time-outline" size={18} color="#A1A1AA" />
+            <Ionicons name="time-outline" size={18} color={colors.textSecondary} />
             <Text style={{ color: colors.text }} className=" text-sm">
               {new Date(event.start_date).toLocaleDateString('fr-FR', { 
                 weekday: 'short', 
@@ -425,7 +425,7 @@ export default function EventDetailScreen() {
           */}
           {activityKind === 'OUTING' ? (
             <View className="flex-row items-center gap-2 mb-5">
-              <Ionicons name="people-outline" size={18} color="#A1A1AA" />
+              <Ionicons name="people-outline" size={18} color={colors.textSecondary} />
               <Text style={{ color: colors.text }} className=" text-sm">
                 {event.participants_count} inscription(s) confirmée(s){event.remaining_capacity !== undefined ? ` · ${event.remaining_capacity} place(s) restante(s)` : ''}
               </Text>

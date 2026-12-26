@@ -65,6 +65,15 @@ type VerticalFeedListProps = {
   suspended?: boolean;
 };
 
+/**
+ * Ce qui separe le texte du fil du bord haut de la barre de navigation (H2 3.x).
+ *
+ * <p>Nomme pour que ce reglage visuel soit modifiable d'un seul endroit : le
+ * panneau d'information, la colonne d'actions et les points du carrousel s'en
+ * deduisent tous.</p>
+ */
+const FEED_OVERLAY_GAP = 0;
+
 export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = false, isFetchingNextPage = false, nextPageError, onRetryNextPage, firstItemActionRefs, suspended = false }: VerticalFeedListProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -117,7 +126,22 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const resolveOutingGroup = useResolveOutingGroup();
   const trackImpression = useTrackAdImpression();
   const tabBar = useYeyamoTabBarMetrics();
-  const bottomOverlayInset = tabBar.obstruction + 18;
+  /*
+   * H2 3.x. L'ecart entre le panneau d'information et la barre de navigation.
+   *
+   * <p>Il valait 18, auxquels le panneau ajoutait ses propres 8 et la barre sa
+   * respiration de 8 : le nom de l'auteur et la legende flottaient donc 34 points
+   * au-dessus du bord haut de la barre -- trop haut, l'ecran paraissait coupe en
+   * deux. A 0 ici, l'ecart tombe a 12 points (8 du panneau + 4 de respiration de
+   * la barre), et le texte vient se poser pres de la barre sans la toucher.</p>
+   *
+   * <p>La marge de securite des deux plateformes n'entre PAS dans cet ecart :
+   * elle est comptee sous la barre, dans `tabBar.obstruction`
+   * (`tabBarMetrics.ts:74`, qui additionne `useSafeAreaInsets().bottom`). La
+   * baisser ici ne fait donc jamais passer quoi que ce soit sous le menu du
+   * telephone.</p>
+   */
+  const bottomOverlayInset = tabBar.obstruction + FEED_OVERLAY_GAP;
   const visiblePosts = useMemo(
     () => posts.filter((post) => isSponsoredFeedItem(post) || !hiddenPostIds.has(post.id)),
     [hiddenPostIds, posts],

@@ -160,12 +160,23 @@ scenario('Les deux boutons portent le rouge de marque, par le composant partage'
   ];
   for (const relative of sources) {
     const source = fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8');
-    check(`${relative} : le bouton existe toujours`,
-      source.includes('label="Accéder au groupe"'));
+    /*
+     * MISE A JOUR H2 2.3 : le LIBELLE a demenage, le bouton n'a pas disparu.
+     *
+     * Le fil ne l'ecrit plus en dur : il appelle `feedActionLabel('OUTING')`, la
+     * regle partagee qui rend « Acceder au groupe » pour une sortie et « Voir
+     * l'evenement » pour un evenement -- la distinction que le fil ne faisait
+     * pas. Exiger le texte litteral reviendrait desormais a exiger que le fil
+     * reprenne sa decision a son compte, c'est-a-dire a redemander le defaut.
+     * La page d'une sortie, elle, garde le litteral : elle n'a qu'un cas.
+     */
+    const outingButton = source.includes('label="Accéder au groupe"')
+      || source.includes("label={feedActionLabel('OUTING')}");
+    check(`${relative} : le bouton existe toujours`, outingButton);
     check(`${relative} : il passe par le bouton d'action partage`,
       source.includes('<PostActionButton'));
     check(`${relative} : aucune couleur en dur a cet endroit`,
-      !/label="Accéder au groupe"[\s\S]{0,400}(#DC2626|bg-\[#)/.test(source));
+      !/label=(?:"Accéder au groupe"|\{feedActionLabel\('OUTING'\)\})[\s\S]{0,400}(#DC2626|bg-\[#)/.test(source));
   }
 
   const button = fs.readFileSync(

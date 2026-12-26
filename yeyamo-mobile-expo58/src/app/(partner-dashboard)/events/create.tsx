@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { DateTimeField } from '@/components/ui/DateTimeField';
 import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
+import { useDiscardGuard } from '@/features/navigation/use-discard-guard';
 import { DuplicatePlacePanel, PlacePicker, type PlaceSelection } from '@/components/partner-shared/PlacePicker';
 import { TicketTypeSheet } from '@/components/partner-events/TicketTypeSheet';
 import { PhotosEditor } from '@/components/partner-shared/PhotosEditor';
@@ -377,6 +378,24 @@ export default function CreatePartnerEventScreen() {
       report(error);
     }
   };
+
+  /*
+   * H2 3.x. Le bouton RETOUR d'Android pose la meme question que la fleche.
+   *
+   * Sans cela, le bouton du telephone quittait l'ecran sans un mot : a l'etape 1
+   * la saisie etait perdue, et aux etapes suivantes on sortait du parcours sans
+   * savoir que le brouillon etait enregistre. La fleche de l'ecran, elle,
+   * demandait deja confirmation -- deux comportements pour un meme geste.
+   */
+  useDiscardGuard({
+    hasUnsavedWork: Boolean(title.trim() || description.trim() || eventId),
+    enabled: !saving && !publish.isPending,
+    title: eventId ? 'Quitter la création ?' : 'Abandonner cette création ?',
+    message: eventId
+      ? 'Votre brouillon est enregistré. Vous pourrez le reprendre depuis Mes événements.'
+      : 'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+    onDiscard: () => router.replace(eventId ? '/(partner-dashboard)/events' : '/(partner-dashboard)/dashboard'),
+  });
 
   const quit = () => {
     if (!eventId) {

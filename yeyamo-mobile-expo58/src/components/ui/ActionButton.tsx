@@ -1,5 +1,6 @@
 import { TouchableOpacity, Text, View } from 'react-native';
 import { Icon } from './Icon';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 type ActionButtonProps = {
   icon: string;
@@ -24,8 +25,10 @@ export function ActionButton({
   size = 'medium',
   variant = 'default',
 }: ActionButtonProps) {
+  const colors = useThemeStore((state) => state.colors);
   const config = sizeMap[size];
-  const bgClass = variant === 'filled' ? 'bg-[#27272A]' : 'bg-transparent';
+  // H2 3.1 : le fond plein vient du theme, et non d'un gris de l'ancienne palette.
+  const background = variant === 'filled' ? colors.elevated : 'transparent';
 
   return (
     <TouchableOpacity
@@ -34,13 +37,15 @@ export function ActionButton({
       activeOpacity={0.7}
     >
       <View
-        className={`${bgClass} rounded-full items-center justify-center`}
-        style={{ width: config.container, height: config.container }}
+        className="rounded-full items-center justify-center"
+        style={{ backgroundColor: background, width: config.container, height: config.container }}
       >
-        <Icon library={iconLibrary} name={icon} size={config.icon} color="#FFFFFF" />
+        {/* H2 3.1. Ce bouton se pose sur un media sombre : son contenu reste
+            blanc dans les deux themes, par le jeton qui le nomme. */}
+        <Icon library={iconLibrary} name={icon} size={config.icon} color={colors.onPrimary} />
       </View>
       {label && (
-        <Text className={`text-white ${config.text} font-medium`}>{label}</Text>
+        <Text className={`${config.text} font-medium`} style={{ color: colors.onPrimary }}>{label}</Text>
       )}
     </TouchableOpacity>
   );

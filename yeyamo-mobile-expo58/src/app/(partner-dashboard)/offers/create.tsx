@@ -40,6 +40,7 @@ import {
   type UpdateOfferInput,
 } from '@/features/partner-offers/partner-offers.types';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
+import { useDiscardGuard } from '@/features/navigation/use-discard-guard';
 
 const TOTAL_STEPS = 6;
 const STEP_TITLES = ['Type et informations', 'Lieu', 'Tarif et règles', 'Créneaux', 'Photos', 'Aperçu et publication'];
@@ -346,8 +347,41 @@ export default function CreateOfferScreen() {
     }
   };
 
+  /*
+   * H2 3.x. Le bouton RETOUR d'Android demande la meme chose que la fleche.
+   *
+   * Le brouillon n'existe qu'a partir de l'etape 2 : avant, le titre et le type
+   * saisis ne vivent que dans cet ecran, et le bouton du telephone les jetait
+   * sans un mot.
+   */
+  useDiscardGuard({
+    hasUnsavedWork: Boolean(title.trim() || offerId),
+    enabled: !saving && !publish.isPending,
+    title: offerId ? 'Quitter la création ?' : 'Abandonner cette création ?',
+    message: offerId
+      ? 'Votre brouillon est enregistré. Vous pourrez le reprendre depuis Mes activités et tables.'
+      : 'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+    onDiscard: () => router.replace('/(partner-dashboard)/offers'),
+  });
+
   const quit = () => {
     if (!offerId) {
+      /*
+       * H2 3.x. Avant l'enregistrement du brouillon, la saisie n'existe qu'ici :
+       * la fleche de retour ne doit pas la jeter en silence, pas plus que le
+       * bouton du telephone.
+       */
+      if (title.trim()) {
+        Alert.alert(
+          'Abandonner cette création ?',
+          'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+          [
+            { text: 'Continuer la création', style: 'cancel' },
+            { text: 'Abandonner', style: 'destructive', onPress: () => router.back() },
+          ],
+        );
+        return;
+      }
       router.back();
       return;
     }

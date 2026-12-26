@@ -14,7 +14,7 @@ export function TicketTypeCard({ ticket }: { ticket: TicketTypeResponse }) {
   const colors = useThemeStore((state) => state.colors);
   const remaining = Math.max(0, ticket.quantityTotal - ticket.quantityReserved - ticket.quantitySold);
   const progress = ticket.quantityTotal ? ticket.quantitySold / ticket.quantityTotal * 100 : 0;
-  const status = STATUS[ticket.status as keyof typeof STATUS] ?? { label: ticket.status, color: '#71717A' };
+  const status = STATUS[ticket.status as keyof typeof STATUS] ?? { label: ticket.status, color: colors.textMuted };
   return (
     <View className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
       <View className="flex-row items-center justify-between"><Text className="text-base font-extrabold" style={{ color: colors.text }}>{ticket.name}</Text><View className="rounded-full px-2.5 py-1" style={{ backgroundColor: `${status.color}20` }}><Text className="text-[10px] font-bold" style={{ color: status.color }}>{status.label}</Text></View></View>

@@ -492,7 +492,15 @@ function CarouselVideoPage({ item, width, height, contentFit, isCurrentPage, sho
         recyclingKey={item.id}
         cachePolicy="memory-disk"
         style={{ width, height }}
-        contentFit="cover"
+        /*
+         * H2 2.1. L'affiche suit le cadrage de la VIDEO, elle ne le choisit pas.
+         *
+         * Elle etait figee en `cover` : une video paysage s'affichait donc
+         * agrandie et rognee tant qu'elle ne jouait pas, puis sautait a sa taille
+         * reelle des le premier cadre. Deux images differentes de la meme video,
+         * a un dixieme de seconde d'intervalle.
+         */
+        contentFit={contentFit}
         onError={() => setPosterFailed(true)}
       />
     );
@@ -522,7 +530,8 @@ function CarouselVideoPage({ item, width, height, contentFit, isCurrentPage, sho
             <Image
               source={{ uri: item.thumbnailUrl }}
               style={StyleSheet.absoluteFill}
-              contentFit="cover"
+              /* H2 2.1 : meme cadrage que la video, pour la meme raison. */
+              contentFit={contentFit}
               cachePolicy="memory-disk"
             />
           ) : (

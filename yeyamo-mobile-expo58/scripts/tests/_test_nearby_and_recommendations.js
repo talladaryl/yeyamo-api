@@ -97,11 +97,28 @@ scenario('« Près de vous » est vraiment près de vous', (check) => {
   check('le rayon du profil est transmis', /countryProfile\.data\?\.localRadiusKm/.test(explore));
   check('le sous-titre nomme le rayon', /Dans un rayon de \$\{nearbyRadiusKm\(localRadiusKm\)\} km autour de vous/.test(explore));
   check('sans position, la ville du profil prend le relais', /Les lieux publiés à \$\{profileCityName\}/.test(explore));
-  check('la position n\'est jamais demandée d\'office', /location\.requestLocation\(\)/.test(explore) && !/useEffect[\s\S]{0,80}requestLocation/.test(explore));
+    /*
+   * INVERSE PAR H2 3.5, et c'est une DECISION de Daryl, pas une derive.
+   *
+   * Cette verification exigeait que la position ne soit JAMAIS demandee d'office.
+   * Le cahier H2 3.5 demande l'inverse : « a la premiere ouverture d'Explorer,
+   * demande la permission (une seule fois, avec une phrase claire). Si elle est
+   * accordee, la liste se charge seule, sans appui. » La raison du changement est
+   * que le bandeau a toucher laissait sans lieux proches quiconque ne le
+   * remarquait pas.
+   *
+   * Ce qui est verifie a la place : la demande est automatique, mais UNE SEULE
+   * FOIS -- c'est la garde qui remplace l'ancienne interdiction.
+   */
+  check('la position est demandée seule, une seule fois',
+    /hasAskedForLocation\(\)/.test(explore) && /rememberLocationAsked\(\)/.test(explore)
+      && /location\.requestLocation\(\)/.test(explore));
   check('un refus définitif renvoie aux réglages', /location\.settingsRequired \? location\.openSettings\(\)/.test(explore));
 
   const hook = code('src/features/places/usePlaces.ts');
-  check('le hook reste inactif sans position', /enabled: !isDemo && position != null/.test(hook));
+  // H2 3.5 : la garde porte desormais sur la position ARRONDIE -- c'est elle qui
+  // part au serveur, donc c'est elle qui decide si la requete a un sens.
+  check('le hook reste inactif sans position', /enabled: !isDemo && coarse != null/.test(hook));
   check('le repli ville n\'est actif que sans position', /usePlacesInCity\(/.test(code('src/app/(tabs)/explore.tsx')));
 
   const places = code('src/app/(explore)/places.tsx');

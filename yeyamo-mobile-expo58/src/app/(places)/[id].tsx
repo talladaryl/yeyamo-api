@@ -126,13 +126,13 @@ export default function PlaceDetailScreen() {
 
           {/* Address */}
           <View className="flex-row items-start gap-2 mb-4">
-            <Ionicons name="location-outline" size={20} color="#A1A1AA" />
+            <Ionicons name="location-outline" size={20} color={colors.textSecondary} />
             <Text style={{ color: colors.text }} className=" text-sm flex-1">{place.address}</Text>
           </View>
 
           {/* Opening Hours */}
           <View className="flex-row items-center gap-2 mb-5">
-            <Ionicons name="time-outline" size={20} color="#A1A1AA" />
+            <Ionicons name="time-outline" size={20} color={colors.textSecondary} />
             <Text style={{ color: colors.text }} className=" text-sm">Ouvert • {place.opening_hours}</Text>
           </View>
 
@@ -199,7 +199,7 @@ export default function PlaceDetailScreen() {
                           key={i}
                           name={i < review.rating ? 'star' : 'star-outline'}
                           size={12}
-                          color={i < review.rating ? '#F59E0B' : '#52525B'}
+                          color={i < review.rating ? '#F59E0B' : colors.textSecondary}
                         />
                       ))}
                     </View>

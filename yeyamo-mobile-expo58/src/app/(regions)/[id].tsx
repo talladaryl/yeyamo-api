@@ -8,8 +8,10 @@ import { TrendingPlaceCard } from '@/components/explore/TrendingPlaceCard';
 import { EventCard } from '@/components/explore/EventCard';
 import { useRegions, useTrendingPlaces } from '@/features/explore/useExplore';
 import { useUpcomingEvents } from '@/features/events/useEvents';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function RegionDetailScreen() {
+  const colors = useThemeStore((state) => state.colors);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { data: regions = [] } = useRegions();
@@ -29,7 +31,7 @@ export default function RegionDetailScreen() {
   if (!region) return null;
 
   return (
-    <View className="flex-1 bg-white dark:bg-[#0A0A0A]">
+    <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -60,46 +62,46 @@ export default function RegionDetailScreen() {
         <View className="px-4 pt-4">
           {/* Badge */}
           <View className="bg-[#EF4444] self-start px-3 py-1.5 rounded-full mb-3">
-            <Text className="text-[#18181B] dark:text-white text-xs font-semibold">
+            <Text className="text-xs font-semibold" style={{ color: colors.text }}>
               Région de l'Ouest
             </Text>
           </View>
 
           {/* Title */}
-          <Text className="text-[#18181B] dark:text-white text-2xl font-bold mb-2">
+          <Text className="text-2xl font-bold mb-2" style={{ color: colors.text }}>
             {region.name}
           </Text>
 
           {/* Description */}
-          <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm leading-6 mb-4">
+          <Text className="text-sm leading-6 mb-4" style={{ color: colors.textSecondary }}>
             {region.description}
           </Text>
 
           {/* Stats */}
-          <View className="flex-row items-center justify-around bg-white dark:bg-[#161616] rounded-2xl py-4 mb-6">
+          <View className="flex-row items-center justify-around rounded-2xl py-4 mb-6" style={{ backgroundColor: colors.card }}>
             <View className="items-center">
-              <Text className="text-[#18181B] dark:text-white text-2xl font-bold">
+              <Text className="text-2xl font-bold" style={{ color: colors.text }}>
                 {region.places_count}
               </Text>
-              <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs mt-1">Lieux</Text>
+              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>Lieux</Text>
             </View>
 
-            <View className="w-px h-12 bg-[#F4F4F5] dark:bg-[#27272A]" />
+            <View className="w-px h-12" style={{ backgroundColor: colors.elevated }} />
 
             <View className="items-center">
-              <Text className="text-[#18181B] dark:text-white text-2xl font-bold">
+              <Text className="text-2xl font-bold" style={{ color: colors.text }}>
                 {region.events_count}
               </Text>
-              <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs mt-1">Événements</Text>
+              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>Événements</Text>
             </View>
 
-            <View className="w-px h-12 bg-[#F4F4F5] dark:bg-[#27272A]" />
+            <View className="w-px h-12" style={{ backgroundColor: colors.elevated }} />
 
             <View className="items-center">
-              <Text className="text-[#18181B] dark:text-white text-2xl font-bold">
+              <Text className="text-2xl font-bold" style={{ color: colors.text }}>
                 {region.experiences_count}
               </Text>
-              <Text className="text-[#52525B] dark:text-[#A1A1AA] text-xs mt-1">Expériences</Text>
+              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>Expériences</Text>
             </View>
           </View>
         </View>
@@ -107,7 +109,7 @@ export default function RegionDetailScreen() {
         {/* À ne pas manquer */}
         <View className="mb-6">
           <View className="px-4 flex-row items-center justify-between mb-3">
-            <Text className="text-[#18181B] dark:text-white text-lg font-bold">
+            <Text className="text-lg font-bold" style={{ color: colors.text }}>
               À ne pas manquer
             </Text>
             <TouchableOpacity
@@ -136,7 +138,7 @@ export default function RegionDetailScreen() {
         {/* Prochains événements */}
         <View className="mb-6">
           <View className="px-4 flex-row items-center justify-between mb-3">
-            <Text className="text-[#18181B] dark:text-white text-lg font-bold">
+            <Text className="text-lg font-bold" style={{ color: colors.text }}>
               Prochains événements
             </Text>
             <TouchableOpacity
@@ -167,7 +169,7 @@ export default function RegionDetailScreen() {
       </ScrollView>
 
       {/* Fixed Bottom CTA */}
-      <SafeAreaView className="absolute bottom-0 left-0 right-0 bg-white dark:bg-[#0A0A0A] border-t border-[#E4E4E7] dark:border-[#27272A] px-4 py-3">
+      <SafeAreaView className="absolute bottom-0 left-0 right-0 border-t px-4 py-3" style={{ borderColor: colors.border, backgroundColor: colors.background }}>
         <CTAButton
           title="Explorer la région"
           variant="primary"

@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import type { ActivityItem as ActivityItemType } from '@/features/social/types';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 interface ActivityItemProps {
   activity: ActivityItemType;
@@ -39,7 +40,7 @@ function getActivityIcon(type: ActivityItemType['type']) {
     case 'event':
       return { name: 'calendar', color: '#F59E0B' };
     default:
-      return { name: 'notifications', color: '#A1A1AA' };
+      return { name: 'notifications', color: '#52525B' };
   }
 }
 
@@ -61,13 +62,14 @@ function getActivityText(activity: ActivityItemType): string {
 }
 
 export function ActivityItem({ activity, onPress, onUserPress }: ActivityItemProps) {
+  const colors = useThemeStore((state) => state.colors);
   const icon = getActivityIcon(activity.type);
   const activityText = getActivityText(activity);
 
   return (
     <TouchableOpacity
       onPress={onPress}
-      className="flex-row items-start px-4 py-3 border-b border-[#E4E4E7] dark:border-[#27272A]"
+      className="flex-row items-start px-4 py-3 border-b" style={{ borderColor: colors.border }}
       activeOpacity={0.7}
     >
       <View className="relative">
@@ -83,16 +85,16 @@ export function ActivityItem({ activity, onPress, onUserPress }: ActivityItemPro
       </View>
 
       <View className="flex-1 ml-3">
-        <Text className="text-[#18181B] dark:text-white text-sm">
+        <Text className="text-sm" style={{ color: colors.text }}>
           <Text className="font-semibold">{activity.user.display_name}</Text>
-          <Text className="text-[#52525B] dark:text-[#A1A1AA]"> {activityText}</Text>
+          <Text style={{ color: colors.textSecondary }}> {activityText}</Text>
         </Text>
         {activity.content && (
-          <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm mt-1" numberOfLines={2}>
+          <Text className="text-sm mt-1" style={{ color: colors.textSecondary }} numberOfLines={2}>
             {activity.content}
           </Text>
         )}
-        <Text className="text-[#52525B] text-xs mt-1">{getTimeAgo(activity.created_at)}</Text>
+        <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{getTimeAgo(activity.created_at)}</Text>
       </View>
 
       {activity.post && (

@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Avatar } from '@/components/ui/Avatar';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 interface ParticipantItemProps {
   id: string;
@@ -16,6 +17,7 @@ export function ParticipantItem({
   isInvited,
   onInviteToggle,
 }: ParticipantItemProps) {
+  const colors = useThemeStore((state) => state.colors);
   return (
     <View className="flex-row items-center justify-between py-3">
       <View className="flex-row items-center flex-1">
@@ -23,21 +25,23 @@ export function ParticipantItem({
           // C6b A2. Un seul composant d'avatar : le cercle vient du style.
           <View className="mr-3"><Avatar uri={avatar_url} displayName={name} size="md" /></View>
         ) : (
-          <View className="w-10 h-10 rounded-full bg-[#F4F4F5] dark:bg-[#27272A] items-center justify-center mr-3">
-            <Icon library="ionicons" name="person" size={20} color="#A1A1AA" />
+          <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: colors.elevated }}>
+            <Icon library="ionicons" name="person" size={20} color={colors.textSecondary} />
           </View>
         )}
-        <Text className="text-[#18181B] dark:text-white text-sm font-medium">{name}</Text>
+        <Text className="text-sm font-medium" style={{ color: colors.text }}>{name}</Text>
       </View>
       
       <TouchableOpacity
         onPress={onInviteToggle}
-        className={`px-4 py-2 rounded-full ${
-          isInvited ? 'bg-[#F4F4F5] dark:bg-[#27272A]' : 'bg-[#EF4444]'
-        }`}
+        className="px-4 py-2 rounded-full"
+        style={{ backgroundColor: isInvited ? colors.elevated : colors.primary }}
         activeOpacity={0.7}
       >
-        <Text className={`text-xs font-semibold ${isInvited ? 'text-[#18181B] dark:text-white' : 'text-white'}`}>
+        <Text
+          className="text-xs font-semibold"
+          style={{ color: isInvited ? colors.text : colors.onPrimary }}
+        >
           {isInvited ? 'Invité' : 'Inviter'}
         </Text>
       </TouchableOpacity>

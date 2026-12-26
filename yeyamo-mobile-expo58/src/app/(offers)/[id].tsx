@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { Image } from 'expo-image';
+import { ActivityIndicator, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { ErrorState } from '@/components/ui/ViewStates';
-import { mediaContentUrl } from '@/services/api/contracts';
+import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
+import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { mediaFrame } from '@/features/feed/media-frame';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePublicOffer } from '@/features/offers/useOffers';
 import { amountDue } from '@/features/offers/deposit';
@@ -20,9 +21,33 @@ export default function PublicOfferScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const offerId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
+  const { width, height } = useWindowDimensions();
   const colors = useThemeStore((state) => state.colors);
   const query = usePublicOffer(offerId);
   const offer = query.data;
+
+  /*
+   * H2 3.7. Les images de l'offre, et le cadre qui les porte.
+   *
+   * La couverture vient en PREMIER puis les autres, sans doublon : `coverMediaId`
+   * figure aussi dans `mediaIds` pour certaines offres, et la meme image deux
+   * fois dans un carrousel se verrait.
+   */
+  const carouselItems = useMemo<CarouselMediaItem[]>(() => {
+    const ids = [offer?.coverMediaId, ...(offer?.mediaIds ?? [])]
+      .filter((id): id is string => Boolean(id));
+    return [...new Set(ids)].map((mediaId) => ({
+      id: mediaId,
+      type: 'image' as const,
+      url: mediaContentUrl(mediaId),
+      thumbnailUrl: mediaThumbnailUrl(mediaId),
+    }));
+  }, [offer?.coverMediaId, offer?.mediaIds]);
+
+  const coverFrame = useMemo(
+    () => mediaFrame({ frameWidth: width, visibleHeight: height }),
+    [height, width],
+  );
 
   const [day, setDay] = useState<string | null>(null);
   const [slotId, setSlotId] = useState<string | null>(null);
@@ -62,15 +87,48 @@ export default function PublicOfferScreen() {
   return (
     <SafeScreen>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        <View style={{ aspectRatio: 16 / 9, backgroundColor: colors.elevated }}>
-          {offer.coverMediaId ? (
-            <Image
-              source={{ uri: mediaContentUrl(offer.coverMediaId) }}
-              style={{ width: '100%', height: '100%' }}
-              contentFit="cover"
-            />
+        {/*
+          H2 3.7. Toutes les images de l'offre, en un carrousel.
+
+          Avant : une couverture 16:9 recadree, puis une rangee de vignettes de
+          110x78 -- egalement recadrees -- qu'on ne pouvait qu'effleurer du
+          regard. Les images suivantes n'etaient donc jamais vues en grand, et la
+          couverture perdait son sujet des qu'elle n'etait pas en 16:9.
+
+          Le composant partage porte deja le defilement horizontal, la pastille
+          « 2/5 » (`carouselCounterLabel`) et son masquage pour une image unique.
+          Le cadre vient de `mediaFrame`, la meme regle que le fil : borne entre
+          9:16 et 1,91:1, plafonne a 75 % de la hauteur visible.
+
+          `contain` : l'offre ne transporte PAS les dimensions de ses medias --
+          `PublicOffer` n'a ni largeur ni hauteur --, donc le cadre prend le repli
+          documente de la regle. Afficher le media EN ENTIER dans ce cadre est
+          alors la seule facon de ne jamais le recadrer, quel que soit son vrai
+          rapport. Pour que le cadre epouse ce rapport, il faudrait que le serveur
+          rende les dimensions, comme il le fait pour le fil.
+        */}
+        <View style={{ backgroundColor: colors.elevated }}>
+          {carouselItems.length ? (
+            <TouchableOpacity
+              activeOpacity={1}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={carouselItems.length > 1
+                ? `Images de l’offre, ${carouselItems.length} au total`
+                : 'Image de l’offre'}
+              /* La visionneuse plein ecran viendra plus tard : l'appui est deja
+                 capte ici, et ne fait rien d'autre pour l'instant. */
+              onPress={() => undefined}
+            >
+              <MediaCarousel
+                items={carouselItems}
+                width={coverFrame.width}
+                height={coverFrame.height}
+                contentFit="contain"
+                isActive={false}
+              />
+            </TouchableOpacity>
           ) : (
-            <View className="flex-1 items-center justify-center">
+            <View style={{ height: coverFrame.height }} className="items-center justify-center">
               <Icon library="feather" name="image" size={30} color={colors.textMuted} />
             </View>
           )}
@@ -81,22 +139,9 @@ export default function PublicOfferScreen() {
             className="absolute left-4 top-4 h-11 w-11 items-center justify-center rounded-full"
             style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}
           >
-            <Icon name="arrow-back" size={22} color="#FFFFFF" />
+            <Icon name="arrow-back" size={22} color={colors.onPrimary} />
           </TouchableOpacity>
         </View>
-
-        {offer.mediaIds.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 10 }}>
-            {offer.mediaIds.map((mediaId) => (
-              <Image
-                key={mediaId}
-                source={{ uri: mediaContentUrl(mediaId) }}
-                style={{ width: 110, height: 78, borderRadius: 12, backgroundColor: colors.elevated }}
-                contentFit="cover"
-              />
-            ))}
-          </ScrollView>
-        ) : null}
 
         <View className="px-4 pt-4">
           <Text className="text-xs font-bold uppercase" style={{ color: colors.primary }}>

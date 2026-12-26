@@ -103,8 +103,29 @@ export default function ProfileMenuScreen() {
   const staffSection: MenuSection | null = staffEvents.data?.length
     ? ['Contrôle des billets', [['scan-outline', 'Contrôle des billets', '/(profile)/staff-events'] as MenuEntry]]
     : null;
+  /*
+   * H2 3.4. Un partenaire AJOUTE ses outils, il ne perd pas son compte.
+   *
+   * <p><strong>Le defaut.</strong> Cette ligne REMPLACAIT les sections de
+   * l'explorateur par celles du partenaire. Un compte professionnel perdait donc
+   * d'un coup : ses publications, ses archives, ses favoris, ses sorties, ses
+   * avis, ses notifications, la recherche de comptes, les suggestions, ses
+   * billets, ses reservations, ses contributions culturelles, ses plannings --
+   * et surtout « Parametres », qui est la DERNIERE entree de « Acces rapide » et
+   * qui ouvre a elle seule le theme, la langue, les notifications, la
+   * confidentialite, la securite et l'aide. Le partenaire n'avait que
+   * « Parametres partenaire », qui ne contient rien de tout cela.</p>
+   *
+   * <p>L'ordre est deliberé : ses outils d'abord -- c'est pour eux qu'il ouvre ce
+   * menu -- puis tout ce que l'explorateur a, dans le meme ordre que lui, pour
+   * qu'un partenaire et un explorateur retrouvent les memes entrees au meme
+   * endroit relatif.</p>
+   *
+   * <p>La deconnexion, elle, n'a jamais manque : elle est rendue hors des
+   * sections, en bas de l'ecran, pour les deux roles.</p>
+   */
   const baseSections = user?.user_type === 'partner'
-    ? buildPartnerSections(features)
+    ? [...buildPartnerSections(features), explorerPlannerSection, ...explorerSections]
     : [explorerPlannerSection, ...explorerSections];
   const sections: readonly MenuSection[] = staffSection ? [staffSection, ...baseSections] : baseSections;
 

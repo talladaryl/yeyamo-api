@@ -26,6 +26,15 @@ export type ResolvedTheme = 'light' | 'dark';
 export const themeColors = {
   light: {
     primary: '#EF4444',
+    /**
+     * H2 3.1 : ce qui se pose SUR la couleur de marque.
+     *
+     * <p>Le blanc sur le rouge YeYamo est le meme dans les deux themes -- c'est
+     * la lisibilite sur un fond de marque, pas une couleur de surface. Il etait
+     * ecrit `text-white` en dur a une douzaine d'endroits ; un jeton le nomme, et
+     * le harnais n'a plus a l'excepter au cas par cas.</p>
+     */
+    onPrimary: '#FFFFFF',
     accent: '#EF4444',
     accentSoft: '#FDE8E8',
     background: '#F1F5F9',
@@ -49,9 +58,21 @@ export const themeColors = {
     // aurait le meme poids visuel que « Se connecter ».
     danger: '#B91C1C',
     dangerSoft: '#FEE2E2',
+    /**
+     * H2 3.1 : l'etat REUSSI -- un palier atteint, un membre actif.
+     *
+     * <p>Il etait ecrit en dur (`#10B981`, `#22C55E`) selon l'endroit : deux
+     * verts pour un meme etat. Un jeton les reunit, et le theme sombre peut
+     * l'eclaircir sans toucher a l'ecran.</p>
+     */
+    success: '#15803D',
+    /** Son fond doux, comme `dangerSoft` l'est pour `danger`. */
+    successSoft: '#DCFCE7',
   },
   dark: {
     primary: '#EF4444',
+    /** Voir le theme clair : la marque ne change pas, sa lisibilite non plus. */
+    onPrimary: '#FFFFFF',
     accent: '#FB5A5A',
     accentSoft: '#3F1E28',
     background: '#0B1420',
@@ -73,6 +94,9 @@ export const themeColors = {
     // Eclairci pour le fond sombre : #B91C1C y manque de contraste.
     danger: '#F87171',
     dangerSoft: '#3F1E28',
+    /** Eclairci pour le fond sombre, comme `danger` : #15803D y manque de contraste. */
+    success: '#4ADE80',
+    successSoft: '#14331F',
   },
 } as const;
 

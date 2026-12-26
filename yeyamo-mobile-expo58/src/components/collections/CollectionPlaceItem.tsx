@@ -2,6 +2,7 @@
 import { View, Text, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { CollectionPlace } from '@/features/collections/types';
+import { useThemeStore } from '@/features/theme/theme.store';
 
 interface CollectionPlaceItemProps {
   place: CollectionPlace;
@@ -10,10 +11,11 @@ interface CollectionPlaceItemProps {
 }
 
 export function CollectionPlaceItem({ place, onPress, onTogglePriority }: CollectionPlaceItemProps) {
+  const colors = useThemeStore((state) => state.colors);
   return (
     <TouchableOpacity
       onPress={onPress}
-      className="flex-row bg-white dark:bg-[#161616] rounded-xl p-3 mb-3"
+      className="flex-row rounded-xl p-3 mb-3" style={{ backgroundColor: colors.card }}
       activeOpacity={0.7}
     >
       {/* Image */}
@@ -26,26 +28,26 @@ export function CollectionPlaceItem({ place, onPress, onTogglePriority }: Collec
       {/* Informations */}
       <View className="flex-1 ml-3 justify-between">
         <View>
-          <Text className="text-[#18181B] dark:text-white font-semibold text-base" numberOfLines={1}>
+          <Text className="font-semibold text-base" style={{ color: colors.text }} numberOfLines={1}>
             {place.name}
           </Text>
-          <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm" numberOfLines={1}>
+          <Text className="text-sm" style={{ color: colors.textSecondary }} numberOfLines={1}>
             {place.category.name} • {place.city}
           </Text>
         </View>
 
         <View className="flex-row items-center">
           <Ionicons name="star" size={14} color="#F59E0B" />
-          <Text className="text-[#18181B] dark:text-white text-sm ml-1">
+          <Text className="text-sm ml-1" style={{ color: colors.text }}>
             {place.rating.toFixed(1)}
           </Text>
-          <Text className="text-[#52525B] dark:text-[#A1A1AA] text-sm ml-1">
+          <Text className="text-sm ml-1" style={{ color: colors.textSecondary }}>
             ({place.reviews_count} avis)
           </Text>
         </View>
 
         {place.added_at && (
-          <Text className="text-[#52525B] text-xs mt-1">
+          <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>
             Enregistré le {new Date(place.added_at).toLocaleDateString('fr-FR')}
           </Text>
         )}
@@ -57,7 +59,7 @@ export function CollectionPlaceItem({ place, onPress, onTogglePriority }: Collec
           <Ionicons
             name={place.is_priority ? 'flag' : 'flag-outline'}
             size={20}
-            color={place.is_priority ? '#EF4444' : '#A1A1AA'}
+            color={place.is_priority ? '#EF4444' : colors.textSecondary}
           />
         </TouchableOpacity>
       )}

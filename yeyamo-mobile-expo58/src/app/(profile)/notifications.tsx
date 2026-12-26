@@ -51,9 +51,8 @@ export default function NotificationsScreen() {
           }`}
         >
           <Text
-            className={`text-center font-semibold ${
-              activeTab === 'all' ? 'text-[#EF4444]' : 'text-[#52525B] dark:text-[#A1A1AA]'
-            }`}
+            className="text-center font-semibold"
+            style={{ color: activeTab === 'all' ? colors.primary : colors.textSecondary }}
           >
             Toutes
           </Text>
@@ -66,9 +65,8 @@ export default function NotificationsScreen() {
           }`}
         >
           <Text
-            className={`text-center font-semibold ${
-              activeTab === 'unread' ? 'text-[#EF4444]' : 'text-[#52525B] dark:text-[#A1A1AA]'
-            }`}
+            className="text-center font-semibold"
+            style={{ color: activeTab === 'unread' ? colors.primary : colors.textSecondary }}
           >
             Non lues
             {unreadQuery.data && unreadQuery.data.length > 0 && (

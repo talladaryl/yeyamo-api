@@ -151,7 +151,11 @@ class ReferenceTitleInTheFeedTests {
                 .formatted(eventId, postId, referenceType, referenceId, titleField);
     }
 
-    private record StubProjection(List<FeedCandidate> values) implements FeedProjectionPort {
+    /**
+     * Visible dans le paquet : {@code OutingAndEventDifferInTheFeedTest} (H2 2.3)
+     * s'en sert plutot que de recopier le meme montage.
+     */
+    record StubProjection(List<FeedCandidate> values) implements FeedProjectionPort {
         public void savePost(FeedPost post) { }
         public Optional<FeedPost> findPost(UUID id) { return Optional.empty(); }
         public FeedMetric metric(UUID id) { return FeedMetric.empty(id); }
@@ -162,7 +166,7 @@ class ReferenceTitleInTheFeedTests {
         public Map<String, Double> authorAffinities(String user) { return Map.of(); }
     }
 
-    private static class NoCache implements FeedCachePort {
+    static class NoCache implements FeedCachePort {
         public Optional<FeedPage> get(String user, int page, int size) { return Optional.empty(); }
         public void put(FeedPage page) { }
         public void invalidate() { }

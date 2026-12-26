@@ -20,7 +20,7 @@ const statusConfig: Record<Reservation['status'], { label: string; color: string
   confirmed: { label: 'Confirmee', color: '#10B981' },
   pending: { label: 'En attente', color: '#F59E0B' },
   cancelled: { label: 'Annulee', color: '#EF4444' },
-  completed: { label: 'Terminee', color: '#A1A1AA' },
+  completed: { label: 'Terminee', color: '#52525B' },
   checked_in: { label: 'Arrive', color: '#10B981' },
   no_show: { label: 'Absence constatee', color: '#EF4444' },
   cancelled_late: { label: 'Annulee hors delai', color: '#EF4444' },
