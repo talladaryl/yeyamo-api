@@ -38,12 +38,27 @@ export default function EventStaffScreen() {
   const submit = async () => {
     setFailure(null);
     try {
-      const invited = await add.mutateAsync(email.trim());
+      await add.mutateAsync(email.trim());
       setEmail('');
       setAdding(false);
+      /*
+       * T2-D 5.1. Le MÊME message, que le compte existe ou non.
+       *
+       * Il disait « Membre ajouté » suivi du nom du compte trouvé : sa seule
+       * présence apprenait à l'organisateur qu'une adresse a un compte YeYamo,
+       * et une série d'adresses lui donnait la liste des comptes. Le serveur ne
+       * rend plus ni nom ni identifiant d'affectation, et l'écran ne peut donc
+       * plus rien en dire.
+       *
+       * Quand le compte n'existe pas encore, l'invitation est gardée et un
+       * courriel part : la personne rejoint l'équipe en créant son compte avec
+       * cette adresse. La liste ci-dessous ne montre que les membres déjà
+       * affectés — c'est voulu : y faire figurer les invitations en attente
+       * rétablirait la distinction.
+       */
       Alert.alert(
-        'Membre ajouté',
-        `${invited.displayName} peut maintenant contrôler les billets de cet événement.`,
+        'Invitation envoyée',
+        "Si cette adresse a déjà un compte YeYamo, l'accès au scan est immédiat. Sinon, la personne rejoindra l'équipe en créant son compte avec cette adresse.",
       );
     } catch (error) {
       setFailure(getUserMessage(error));

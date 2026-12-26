@@ -33,6 +33,7 @@ interface BackendFeedItem {
    * carte se replie alors sur le libellé du type.
    */
   referenceTitle?: string | null;
+  referenceState?: string | null;
   /** T2-C 2.4 : `OUTING` ou `EVENT` ; absent d'une publication d'avant T2-C. */
   referenceSubtype?: string | null;
   linkedContent?: { type: 'PROVERB' | 'RECIPE'; id: string; title: string | null } | null;
@@ -125,6 +126,7 @@ interface BackendPost {
   referenceId?: string | null;
   /** C6c P3, X3 et L2 : ajouts de champs de content-service, jamais obligatoires. */
   referenceTitle?: string | null;
+  referenceState?: string | null;
   /** T2-C 2.4 : `OUTING` ou `EVENT` ; absent d'une publication d'avant T2-C. */
   referenceSubtype?: string | null;
   pinned?: boolean;
@@ -238,6 +240,7 @@ async function mapFeedItem(
     reference_type: item.referenceType ?? null,
     reference_id: item.referenceId ?? null,
     reference_title: item.referenceTitle ?? null,
+    reference_state: item.referenceState ?? null,
     // T2-C 2.4 : `OUTING` ou `EVENT`. C'est ce qui fait porter à la carte
     // « Accéder au groupe » plutôt que « Voir l'événement » pour une sortie.
     reference_subtype: item.referenceSubtype ?? null,
@@ -348,12 +351,14 @@ export const feedApi = {
       referenceType: post.referenceType ?? null,
       referenceId: post.referenceId ?? null,
       referenceTitle: post.referenceTitle ?? null,
+      referenceState: post.referenceState ?? null,
     }, identityByAuthUserId.get(post.authorId), summary);
     feedPost.comments = comments.map((comment) => mapComment(comment, identityByAuthUserId.get(comment.authorId)));
     // C6c P3 et X3. `GET /posts/{id}` porte l'état exact : l'écran de détail
     // n'a donc rien à deviner. Les cartes du fil, servies par feed-service,
     // laissent ces champs indéfinis — « pas encore lu », pas « faux ».
     feedPost.reference_title = post.referenceTitle ?? null;
+    feedPost.reference_state = post.referenceState ?? null;
     feedPost.pinned = post.pinned;
     feedPost.comments_enabled = post.commentsEnabled;
     feedPost.status = post.status ?? null;

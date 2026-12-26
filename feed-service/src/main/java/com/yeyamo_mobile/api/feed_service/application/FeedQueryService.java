@@ -204,7 +204,10 @@ public class FeedQueryService {
             p.editedAt(),
             // C6 0.3. Fige a l'ecriture, recopie par la projection : la carte du
             // fil nomme l'element associe sans declencher la moindre lecture.
-            p.referenceTitle()
+            p.referenceTitle(),
+            // T2-D 5.2. Idem pour son etat : c'est lui qui fait dire
+            // « Evenement annule » a la carte, sans aucune lecture non plus.
+            p.referenceState()
         );
         if (!"CULTURE_CONTENT".equals(p.referenceType()) || p.referenceId() == null) return item;
         try {

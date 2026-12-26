@@ -24,7 +24,16 @@ public record PostResponse(UUID id,String authorId,String caption,PostStatus sta
   * <p>Ajout de champ OPTIONNEL, en fin de record. Nul pour une publication
   * d'avant T2-C : la carte garde alors le libelle d'avant.</p>
   */
- String referenceSubtype){
+ String referenceSubtype,
+ /**
+  * T2-D 5.2 : l'etat de l'element associe, {@code ACTIVE} ou {@code CANCELLED}.
+  *
+  * <p>Ajout de champ OPTIONNEL, en fin de record. Nul pour toute publication
+  * qu'aucun evenement de cycle de vie n'a touchee -- ce qui vaut ACTIVE pour qui
+  * le lit. Quand il vaut {@code CANCELLED}, la carte dit « Evenement annule » et
+  * desactive ses actions ; la publication, elle, reste visible.</p>
+  */
+ String referenceState){
  public static PostResponse from(Post p){return new PostResponse(p.getId(),p.getAuthorId(),p.getCaption(),p.getStatus(),p.getVisibility(),p.getCatalogAssetId(),p.getReferenceType(),p.getReferenceId(),p.getMediaIds(),p.getHashtags(),
-  p.getGeography()==null?null:p.getGeography().getCountryCode(),p.getGeography()==null?null:p.getGeography().getAdminLevel1Id(),p.getGeography()==null?null:p.getGeography().getAdminLevel2Id(),p.getGeography()==null?null:p.getGeography().getCityId(),p.getGeography()==null?null:p.getGeography().getLocalityId(),p.getGeography()==null?null:p.getGeography().getLatitude(),p.getGeography()==null?null:p.getGeography().getLongitude(),p.getGeography()==null?null:p.getGeography().getLanguageCode(),p.getTargetType(),p.getTargetId(),p.getCreatedAt(),p.getUpdatedAt(),p.getPublishedAt(),p.getArchivedAt(),p.getEditedAt(),p.pinned(),p.isCommentsEnabled(),p.getReferenceTitle(),p.getVersion(),p.getReferenceSubtype());}
+  p.getGeography()==null?null:p.getGeography().getCountryCode(),p.getGeography()==null?null:p.getGeography().getAdminLevel1Id(),p.getGeography()==null?null:p.getGeography().getAdminLevel2Id(),p.getGeography()==null?null:p.getGeography().getCityId(),p.getGeography()==null?null:p.getGeography().getLocalityId(),p.getGeography()==null?null:p.getGeography().getLatitude(),p.getGeography()==null?null:p.getGeography().getLongitude(),p.getGeography()==null?null:p.getGeography().getLanguageCode(),p.getTargetType(),p.getTargetId(),p.getCreatedAt(),p.getUpdatedAt(),p.getPublishedAt(),p.getArchivedAt(),p.getEditedAt(),p.pinned(),p.isCommentsEnabled(),p.getReferenceTitle(),p.getVersion(),p.getReferenceSubtype(),p.getReferenceState());}
 }

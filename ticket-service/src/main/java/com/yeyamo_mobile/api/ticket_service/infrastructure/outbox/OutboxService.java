@@ -189,6 +189,32 @@ public class OutboxService {
     }
 
     /**
+     * L'invitation adressee a quelqu'un qui n'a pas encore de compte (T2-D 5.1).
+     *
+     * <p>Elle porte l'adresse, et doit la porter : il n'y a AUCUN compte a qui
+     * resoudre une preference de notification, donc notification-service n'a
+     * aucun autre moyen de savoir ou ecrire. C'est le meme chemin que
+     * {@code ticket.staff.invited} pour un compte existant.</p>
+     *
+     * <p>Aucun identifiant de compte : il n'y en a pas. Et rien dans ce service
+     * ne journalise l'adresse -- seul l'identifiant de l'invitation l'est.</p>
+     */
+    @Transactional
+    public void publishStaffInvitationPending(String invitationId, String eventId, String email,
+            String role, String eventTitle, Instant eventStartAt, Instant expiresAt) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("invitationId", invitationId);
+        payload.put("eventId", eventId);
+        if (email != null && !email.isBlank()) payload.put("email", email);
+        payload.put("role", role);
+        payload.put("eventTitle", eventTitle == null ? "" : eventTitle);
+        payload.put("eventStartAt", eventStartAt);
+        payload.put("eventDate", frenchDate(eventStartAt));
+        payload.put("expiresAt", expiresAt);
+        publishEvent("PendingStaffInvitation", invitationId, "ticket.staff.invitation_pending", payload);
+    }
+
+    /**
      * Le rappel J-2 d'un billet (T2-C 8.1).
      *
      * <p>La date et l'heure sont mises en forme ICI, a l'heure de Douala : un

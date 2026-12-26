@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +23,8 @@ import com.yeyamo_mobile.api.ticket_service.infrastructure.outbox.OutboxService;
 import com.yeyamo_mobile.api.ticket_service.application.EventDetailsClient;
 
 /**
- * Ajoute un membre d'équipe à partir de l'adresse e-mail de son compte YeYamo.
+ * Ajoute un membre d'équipe à partir de son adresse e-mail, qu'il ait déjà un
+ * compte YeYamo ou non (T2-D 5.1).
  *
  * <p>Trois précautions, et chacune a une raison :</p>
  * <ul>
@@ -60,29 +62,101 @@ public class StaffInvitationService {
         this.users = RestClient.builder().baseUrl(userUrl).requestFactory(requestFactory()).build();
     }
 
+    /**
+     * Invite un membre d'equipe par son adresse (T2-D 5.1).
+     *
+     * <p><strong>Ce qui changeait tout.</strong> Quand aucun compte ne portait
+     * l'adresse, cette methode levait {@code StaffAccountNotFoundException},
+     * rendue en {@code 404 STAFF_ACCOUNT_NOT_FOUND}. Deux consequences : un
+     * organisateur ne pouvait pas inviter son equipe avant qu'elle s'inscrive,
+     * et surtout la reponse DISAIT a qui la demandait si une adresse a un compte
+     * YeYamo ou non -- une liste d'adresses essayees en serie donnait la liste
+     * des comptes, malgre la limite de {@value #LOOKUPS_PER_HOUR} par heure.</p>
+     *
+     * <p><strong>La reponse est desormais la MEME dans les deux cas.</strong>
+     * Compte existant : l'affectation est creee tout de suite. Compte absent :
+     * une invitation en attente est gardee, et un courriel part. Dans les deux
+     * cas l'organisateur lit « Invitation envoyee », et rien dans la reponse ne
+     * permet de distinguer les deux chemins -- ni le code, ni le nom affiche, qui
+     * n'est plus rendu.</p>
+     *
+     * <p>La limite de recherches reste en place : elle ne protege plus un secret
+     * que la reponse trahissait, mais elle borne toujours ce qu'un partenaire
+     * peut demander a auth-service.</p>
+     */
     @Transactional
     public PartnerTicketController.StaffByEmailResponse invite(String partnerId, String email, String eventId) {
         requireLookupAllowance(partnerId);
         attempts.save(new StaffLookupAttempt(partnerId));
 
+        // La recherche d'abord, la fenetre ensuite : les DEUX chemins ont besoin
+        // de la fenetre -- le compte existant pour son droit de controle, le
+        // compte absent pour la date d'expiration de son invitation --, donc
+        // l'ordre ne revele rien. Le garder tel quel preserve en revanche l'ordre
+        // des refus : un jeton interne absent reste une
+        // StaffLookupUnavailableException, et non une dependance indisponible.
         String authUserId = lookup(email);
-        if (authUserId == null) {
-            // Le même refus pour un compte inexistant et pour un compte inactif :
-            // la réponse ne doit pas dire lequel des deux.
+        StaffWindow window = windowFor(eventId);
+
+        if (authUserId != null) {
+            EventStaffAssignmentEntity assignment =
+                    tickets.assign(eventId, partnerId, authUserId, PARTNER_ROLE, window.from(), window.until());
+            log.info("event=STAFF_INVITED partnerId={} assignmentId={} eventId={} validFrom={} validUntil={}",
+                    partnerId, assignment.getId(), eventId, window.from(), window.until());
+            if (outbox != null) {
+                outbox.publishStaffInvited(assignment.getId().toString(), eventId, authUserId, email,
+                        PARTNER_ROLE.name(), window.title(), window.startAt(), window.from(), window.until());
+            }
+            return PartnerTicketController.StaffByEmailResponse.sent(eventId, PARTNER_ROLE);
+        }
+
+        UUID invitationId = rememberForLater(partnerId, eventId, email, window);
+        return PartnerTicketController.StaffByEmailResponse.sent(eventId, PARTNER_ROLE, invitationId);
+    }
+
+    /**
+     * Garde l'invitation jusqu'a ce qu'un compte porte cette adresse.
+     *
+     * <p>Idempotent : reinviter la meme adresse pour le meme evenement renouvelle
+     * la ligne existante -- sa date d'expiration suit l'evenement, qui a pu etre
+     * deplace -- au lieu d'en creer une seconde. L'index unique
+     * {@code (event_id, email_hash)} le garantit de toute facon.</p>
+     *
+     * <p>Le courriel part par la boite d'envoi, comme toute notification : il ne
+     * doit pas dependre de la reussite d'un appel sortant dans la transaction.
+     * Son adresse n'apparait NULLE PART dans le journal.</p>
+     */
+    private UUID rememberForLater(String partnerId, String eventId, String email, StaffWindow window) {
+        if (pending == null) {
+            // Depot absent -- tests unitaires construits a la main : on ne peut
+            // pas garder l'invitation, et la dire envoyee serait mentir.
             throw new StaffAccountNotFoundException();
         }
-        String displayName = displayName(authUserId);
-        StaffWindow window = windowFor(eventId);
-        EventStaffAssignmentEntity assignment =
-                tickets.assign(eventId, partnerId, authUserId, PARTNER_ROLE, window.from(), window.until());
-        log.info("event=STAFF_INVITED partnerId={} assignmentId={} eventId={} validFrom={} validUntil={}",
-                partnerId, assignment.getId(), eventId, window.from(), window.until());
-        if (outbox != null) {
-            outbox.publishStaffInvited(assignment.getId().toString(), eventId, authUserId, email,
-                    PARTNER_ROLE.name(), window.title(), window.startAt(), window.from(), window.until());
+        String emailHash = InvitedEmail.hash(email);
+        /*
+         * L'expiration est la FIN de l'evenement, et non la fin de la fenetre de
+         * controle -- qui court six heures de plus. Passe l'evenement, rejoindre
+         * son equipe n'a plus d'objet : creer un compte a ce moment-la donnerait
+         * un droit de scan sur une soiree deja finie.
+         *
+         * Sans date de fin -- impossible en base, la colonne est NOT NULL --, la
+         * fin de la fenetre sert de repli plutot que de refuser l'invitation.
+         */
+        Instant expiresAt = window.endAt() != null ? window.endAt() : window.until();
+        PendingStaffInvitation invitation = pending.findByEventIdAndEmailHash(eventId, emailHash).orElse(null);
+        if (invitation == null) {
+            invitation = new PendingStaffInvitation(eventId, emailHash, PARTNER_ROLE, partnerId, expiresAt);
+        } else {
+            invitation.renew(PARTNER_ROLE, partnerId, expiresAt);
         }
-        return new PartnerTicketController.StaffByEmailResponse(assignment.getId(), displayName, eventId,
-                PARTNER_ROLE);
+        pending.save(invitation);
+        log.info("event=STAFF_INVITATION_PENDING partnerId={} invitationId={} eventId={} expiresAt={}",
+                partnerId, invitation.getId(), eventId, expiresAt);
+        if (outbox != null) {
+            outbox.publishStaffInvitationPending(invitation.getId().toString(), eventId, email,
+                    PARTNER_ROLE.name(), window.title(), window.startAt(), expiresAt);
+        }
+        return invitation.getId();
     }
 
     /**
@@ -111,7 +185,7 @@ public class StaffInvitationService {
     public static final Duration DOORS_OPEN_BEFORE_START = Duration.ofHours(3);
     public static final Duration GRACE_AFTER_END = Duration.ofHours(6);
 
-    record StaffWindow(Instant from, Instant until, String title, Instant startAt) {}
+    record StaffWindow(Instant from, Instant until, String title, Instant startAt, Instant endAt) {}
 
     private StaffWindow windowFor(String eventId) {
         if (events == null) {
@@ -126,11 +200,15 @@ public class StaffInvitationService {
         Instant from = startAt != null ? startAt.minus(DOORS_OPEN_BEFORE_START) : Instant.now();
         Instant until = endAt != null ? endAt.plus(GRACE_AFTER_END)
                 : from.plus(Duration.ofDays(1));
-        return new StaffWindow(from, until, details.title(), startAt);
+        return new StaffWindow(from, until, details.title(), startAt, endAt);
     }
 
     private OutboxService outbox;
     private EventDetailsClient events;
+    private PendingStaffInvitationRepository pending;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPending(PendingStaffInvitationRepository value) { this.pending = value; }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setOutbox(OutboxService value) { this.outbox = value; }

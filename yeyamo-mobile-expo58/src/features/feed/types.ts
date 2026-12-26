@@ -35,6 +35,13 @@ export interface FeedPost {
    */
   reference_title?: string | null;
   /**
+   * T2-D 5.2 : `ACTIVE` ou `CANCELLED`. Absent se lit comme actif.
+   *
+   * <p>`CANCELLED` fait dire « Événement annulé » à la carte et désactive ses
+   * actions ; la publication, elle, reste visible.</p>
+   */
+  reference_state?: string | null;
+  /**
    * `OUTING` ou `EVENT` pour une référence `EVENT` (T2-C 2.4).
    *
    * <p>Une sortie et un événement partagent le même `reference_type` : c'est ce

@@ -19,6 +19,10 @@ public class PostEntity{
  @Column(name="reference_title",length=200)private String referenceTitle;
  /** T2-C 2.4 : `OUTING` ou `EVENT` pour une reference EVENT ; nul ailleurs. */
  @Column(name="reference_subtype",length=32)private String referenceSubtype;
+ /** T2-D 5.2 : `ACTIVE` ou `CANCELLED`. Nul tant qu'aucun evenement n'a ete applique. */
+ @Column(name="reference_state",length=20)private String referenceState;
+ /** T2-D 5.2 : l'instant du dernier evenement de cycle de vie APPLIQUE. */
+ @Column(name="reference_updated_at")private java.time.Instant referenceUpdatedAt;
  /** Vrai par defaut : fermer les commentaires est un geste explicite (migration V15). */
  @Column(name="comments_enabled",nullable=false)private boolean commentsEnabled=true;
  @Version private long version;
@@ -32,6 +36,8 @@ public class PostEntity{
  public Instant getPinnedAt(){return pinnedAt;}public void setPinnedAt(Instant v){pinnedAt=v;}
  public String getReferenceTitle(){return referenceTitle;}public void setReferenceTitle(String v){referenceTitle=v;}
  public String getReferenceSubtype(){return referenceSubtype;}public void setReferenceSubtype(String v){referenceSubtype=v;}
+ public String getReferenceState(){return referenceState;}public void setReferenceState(String v){referenceState=v;}
+ public java.time.Instant getReferenceUpdatedAt(){return referenceUpdatedAt;}public void setReferenceUpdatedAt(java.time.Instant v){referenceUpdatedAt=v;}
  public boolean isCommentsEnabled(){return commentsEnabled;}public void setCommentsEnabled(boolean v){commentsEnabled=v;}
  public long getVersion(){return version;}public void setVersion(long v){version=v;}
 }

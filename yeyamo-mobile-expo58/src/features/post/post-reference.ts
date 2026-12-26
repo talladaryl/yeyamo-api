@@ -41,6 +41,17 @@ export interface PostReferenceInput {
    * est conservé.</p>
    */
   activityKind?: string | null;
+  /**
+   * L'état de l'élément associé (T2-D 5.2).
+   *
+   * <p>`CANCELLED` quand l'organisateur a annulé l'événement. La publication
+   * reste visible — son texte, ses commentaires et ses mentions j'aime sont
+   * ceux de personnes réelles — mais sa carte le dit et n'ouvre plus rien :
+   * mener à une page d'événement annulé serait une fausse promesse.</p>
+   *
+   * <p>Absent ou `ACTIVE` : rien ne change.</p>
+   */
+  referenceState?: string | null;
 }
 
 export interface PostReferenceCardModel {
@@ -60,9 +71,18 @@ export interface PostReferenceCardModel {
   unavailable: boolean;
   /** Ce que la carte dit à la place du titre quand l'élément est introuvable. */
   unavailableLabel: string;
+  /**
+   * Vrai quand l'élément associé est annulé (T2-D 5.2).
+   *
+   * <p>La carte reste affichée, dit « Événement annulé » et n'ouvre rien.</p>
+   */
+  cancelled: boolean;
 }
 
 const UNAVAILABLE_LABEL = 'Contenu indisponible';
+
+/** Ce que dit la carte d'un événement annulé. */
+export const CANCELLED_EVENT_LABEL = 'Événement annulé';
 
 /** Icône, libellé du type, libellé d'action et type de route, par type. */
 const KINDS: Record<PostReferenceKind, { icon: string; typeLabel: string; action: string; route: string }> = {
@@ -133,14 +153,25 @@ export function postReferenceCard(input: PostReferenceInput): PostReferenceCardM
     ? input.referenceTitle.trim()
     : null;
 
+  /*
+   * T2-D 5.2. Un événement annulé : la carte reste, mais elle n'ouvre plus rien.
+   *
+   * `unavailable` est réutilisé à dessein — c'est déjà l'état « carte sans
+   * action » — et seul le libellé change. Mener à la page d'un événement annulé
+   * serait une fausse promesse, et faire disparaître la carte effacerait ce que
+   * la publication annonce.
+   */
+  const cancelled = normalize(input.referenceState) === 'CANCELLED';
+
   return {
     kind,
     icon: refined.icon,
     action,
     typeLabel: refined.typeLabel,
     title,
-    href: route.href,
-    unavailable: !route.href,
-    unavailableLabel: UNAVAILABLE_LABEL,
+    href: cancelled ? null : route.href,
+    unavailable: cancelled || !route.href,
+    unavailableLabel: cancelled ? CANCELLED_EVENT_LABEL : UNAVAILABLE_LABEL,
+    cancelled,
   };
 }

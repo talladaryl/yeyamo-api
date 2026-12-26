@@ -9,11 +9,21 @@ interface BackendStaff {
   status: string;
 }
 
+/**
+ * La réponse à une invitation (T2-D 5.1).
+ *
+ * <p>`assignmentId` et `displayName` sont TOUJOURS nuls : leur seule présence
+ * disait que l'adresse a un compte YeYamo. La forme du record serveur n'a pas
+ * changé — aucune version de l'application ne casse — mais plus rien n'y
+ * distingue « compte existant » de « invitation en attente ».</p>
+ */
 interface BackendStaffByEmail {
-  assignmentId: string;
-  displayName: string;
+  assignmentId: string | null;
+  displayName: string | null;
   eventId: string;
   role: StaffMember['role'];
+  /** `SENT` dans les deux cas. Ajout en fin de record côté serveur. */
+  status?: string;
 }
 
 /**
@@ -35,10 +45,15 @@ export const eventStaffApi = {
       })),
 
   /**
-   * Ajoute un membre par l'adresse de son compte YeYamo.
+   * Invite un membre par son adresse, qu'il ait un compte YeYamo ou non.
    *
-   * <p>Erreurs : `STAFF_ACCOUNT_NOT_FOUND` (aucun compte), `STAFF_LOOKUP_RATE_LIMITED`
-   * (trop de recherches), `STAFF_ROLE_FORBIDDEN` (rôle réservé à l'administrateur).</p>
+   * <p>T2-D 5.1 : `STAFF_ACCOUNT_NOT_FOUND` n'est plus rendu. Une adresse sans
+   * compte donne une invitation en attente et un courriel, avec exactement la
+   * même réponse qu'une adresse qui en a une — sans quoi l'organisateur
+   * apprendrait qui a un compte.</p>
+   *
+   * <p>Erreurs restantes : `STAFF_LOOKUP_RATE_LIMITED` (trop de recherches),
+   * `STAFF_ROLE_FORBIDDEN` (rôle réservé à l'administrateur).</p>
    */
   addByEmail: (partnerId: string, eventId: string, email: string): Promise<BackendStaffByEmail> =>
     apiPost<BackendStaffByEmail>(`/partners/${partnerId}/tickets/staff/by-email`, { email, eventId }),

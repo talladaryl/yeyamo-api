@@ -48,6 +48,14 @@ public record FeedItem(
      * affiche le libelle du type seul, comme avant.</p>
      */
     ,String referenceTitle
+    /**
+     * T2-D 5.2 : l'etat de l'element associe, {@code ACTIVE} ou {@code CANCELLED}.
+     *
+     * <p>Ajout de champ, jamais obligatoire : nul se lit comme actif. Quand il
+     * vaut {@code CANCELLED}, la carte dit « Evenement annule » et desactive ses
+     * actions -- la publication, elle, reste visible.</p>
+     */
+    ,String referenceState
 ) {
     public record FeedLinkedContent(String type, UUID id, String title) { }
     
@@ -77,13 +85,23 @@ public record FeedItem(
         return organic(postId,authorId,caption,catalogAssetId,cardType,referenceType,referenceId,mediaIds,hashtags,publishedAt,likes,comments,shares,rankingScore,editedAt,null);
     }
 
-    /** Meme element, avec le titre de l'association (C6 0.3). */
+    /** Meme element, avec le titre de l'association (C6 0.3), sans son etat. */
     public static FeedItem organic(UUID postId,String authorId,String caption,UUID catalogAssetId,String cardType,String referenceType,String referenceId,List<UUID>mediaIds,List<String>hashtags,Instant publishedAt,long likes,long comments,long shares,double rankingScore,Instant editedAt,String referenceTitle) {
         return new FeedItem(
             "ORGANIC",
             postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId, mediaIds, hashtags,
             publishedAt, likes, comments, shares, rankingScore,
-            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle
+            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle, null
+        );
+    }
+
+    /** Meme element, avec l'etat de l'association (T2-D 5.2). */
+    public static FeedItem organic(UUID postId,String authorId,String caption,UUID catalogAssetId,String cardType,String referenceType,String referenceId,List<UUID> mediaIds,List<String> hashtags,Instant publishedAt,long likes,long comments,long shares,double rankingScore,Instant editedAt,String referenceTitle,String referenceState){
+        return new FeedItem(
+            "ORGANIC",
+            postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId, mediaIds, hashtags,
+            publishedAt, likes, comments, shares, rankingScore,
+            null, null, null, null, null, null, null, null, null, null, null, editedAt, referenceTitle, referenceState
         );
     }
     
@@ -131,7 +149,7 @@ public record FeedItem(
             "SPONSORED",
             null, null, null, null, null, null, null, null, null, null, 0, 0, 0, 0,
             deliveryId, campaignId, sponsorId, promotedEntityType, promotedEntityId,
-            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null, null, null
+            creative, bidAmount, trackingToken, impressionTrackingToken, clickTrackingToken, null, null, null, null
         );
     }
 
@@ -139,7 +157,7 @@ public record FeedItem(
         return new FeedItem(itemType, postId, authorId, caption, catalogAssetId, cardType, referenceType, referenceId,
             mediaIds, hashtags, publishedAt, likes, comments, shares, rankingScore, deliveryId, campaignId, sponsorId,
             promotedEntityType, promotedEntityId, creative, bidAmount, trackingToken,
-            impressionTrackingToken, clickTrackingToken, content, editedAt, referenceTitle);
+            impressionTrackingToken, clickTrackingToken, content, editedAt, referenceTitle, referenceState);
     }
     
     public boolean isSponsored() {

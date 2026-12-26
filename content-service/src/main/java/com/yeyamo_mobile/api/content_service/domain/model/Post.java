@@ -18,6 +18,23 @@ public class Post{
  private String referenceTitle;
  /** T2-C 2.4 : `OUTING` ou `EVENT` pour une reference EVENT ; nul ailleurs. */
  private String referenceSubtype;
+ /**
+  * L'etat de l'element associe (T2-D 5.2).
+  *
+  * <p>`ACTIVE`, `CANCELLED`, ou nul tant qu'aucun evenement de cycle de vie n'a
+  * ete applique -- ce qui est le cas de toutes les publications anterieures, et
+  * vaut `ACTIVE` pour qui le lit.</p>
+  */
+ private String referenceState;
+ /**
+  * L'instant du dernier evenement de cycle de vie APPLIQUE (T2-D 5.2).
+  *
+  * <p>Kafka ne garantit l'ordre que par partition : une annulation suivie d'une
+  * mise a jour peut arriver dans le desordre, et un message rejoue arrive deux
+  * fois. Cette date est ce qui permet de refuser un message plus ancien que
+  * l'etat deja ecrit.</p>
+  */
+ private Instant referenceUpdatedAt;
  /** Les commentaires sont ouverts, sauf si l'auteur les a fermes (C6c X3). */
  private boolean commentsEnabled=true;
  public static Post draft(String authorId,String caption,PostVisibility visibility,UUID catalogAssetId,Collection<UUID> mediaIds,Collection<String> hashtags){
@@ -27,7 +44,55 @@ public class Post{
   requireStatus(PostStatus.DRAFT,"Only a draft can be edited");apply(caption,visibility,catalogAssetId,mediaIds,hashtags);}
  public void publish(){requireStatus(PostStatus.DRAFT,"Only a draft can be published");if((caption==null||caption.isBlank())&&mediaIds.isEmpty())throw new IllegalStateException("A post requires a caption or media");
   status=PostStatus.PUBLISHED;publishedAt=Instant.now();updatedAt=publishedAt;}
- public void changeVisibility(PostVisibility visibility){if(status!=PostStatus.DRAFT&&status!=PostStatus.PUBLISHED)throw new IllegalStateException("Visibility cannot be changed");
+/**
+  * Un evenement de cycle de vie peut-il etre applique a cette publication ?
+  *
+  * <p>Non si un evenement au moins aussi recent l'a deja ete : c'est la seule
+  * protection contre le desordre et le rejeu, et elle doit etre consultee AVANT
+  * toute ecriture.</p>
+  */
+ public boolean acceptsReferenceEvent(Instant occurredAt){
+  if(occurredAt==null)return false;
+  return referenceUpdatedAt==null||occurredAt.isAfter(referenceUpdatedAt);}
+
+ /**
+  * Le titre et la couverture de l'element associe ont change (T2-D 5.2).
+  *
+  * <p>Le texte ecrit par l'organisateur n'est PAS touche : c'est sa parole, et
+  * un renommage de l'evenement ne la reecrit pas. Les commentaires, les mentions
+  * j'aime et les partages vivent ailleurs et ne sont pas davantage concernes.</p>
+  *
+  * <p>Une couverture nulle ne vide pas la galerie : un evenement mis a jour sans
+  * couverture garde celle de la publication plutot que de n'avoir plus rien a
+  * montrer.</p>
+  *
+  * @return vrai si quelque chose a ete ecrit
+  */
+ public boolean applyReferenceUpdate(String title,UUID coverMediaId,Instant occurredAt){
+  if(!acceptsReferenceEvent(occurredAt))return false;
+  if(title!=null&&!title.isBlank())referenceTitle=title;
+  if(coverMediaId!=null){mediaIds.clear();mediaIds.add(coverMediaId);}
+  if(referenceState==null)referenceState="ACTIVE";
+  referenceUpdatedAt=occurredAt;updatedAt=Instant.now();
+  return true;}
+
+ /**
+  * L'element associe est annule (T2-D 5.2).
+  *
+  * <p>La publication RESTE visible. Son texte, ses commentaires, ses mentions
+  * j'aime et ses partages sont ceux de personnes reelles : les effacer serait
+  * effacer leur parole. C'est sa carte qui le dit et qui desactive ses
+  * actions.</p>
+  *
+  * @return vrai si l'etat a ete ecrit
+  */
+ public boolean applyReferenceCancellation(Instant occurredAt){
+  if(!acceptsReferenceEvent(occurredAt))return false;
+  referenceState="CANCELLED";
+  referenceUpdatedAt=occurredAt;updatedAt=Instant.now();
+  return true;}
+
+  public void changeVisibility(PostVisibility visibility){if(status!=PostStatus.DRAFT&&status!=PostStatus.PUBLISHED)throw new IllegalStateException("Visibility cannot be changed");
   this.visibility=visibility==null?PostVisibility.PUBLIC:visibility;updatedAt=Instant.now();}
 /**
   * Archive une publication publiee, et la desepingle.
@@ -112,6 +177,10 @@ public class Post{
  public Instant getEditedAt(){return editedAt;}public void setEditedAt(Instant v){editedAt=v;}
  public long getVersion(){return version;}public void setVersion(long v){version=v;}
  public Instant getPinnedAt(){return pinnedAt;}public void setPinnedAt(Instant v){pinnedAt=v;}
+ public String getReferenceState(){return referenceState;}
+ public void setReferenceState(String v){referenceState=v;}
+ public Instant getReferenceUpdatedAt(){return referenceUpdatedAt;}
+ public void setReferenceUpdatedAt(Instant v){referenceUpdatedAt=v;}
  public String getReferenceTitle(){return referenceTitle;}
  public String getReferenceSubtype(){return referenceSubtype;}
  public void setReferenceSubtype(String value){this.referenceSubtype=value;}

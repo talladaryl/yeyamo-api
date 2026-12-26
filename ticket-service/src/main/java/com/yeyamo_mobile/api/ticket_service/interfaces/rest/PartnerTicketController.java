@@ -40,7 +40,39 @@ import com.yeyamo_mobile.api.ticket_service.application.*;import com.yeyamo_mobi
  @GetMapping("/events/{eventId}/types")public List<TicketTypeEntity>types(@PathVariable String partnerId,@PathVariable String eventId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,"partner:ticket-view",auth);return service.typesForPartnerEvent(eventId,partnerId);}
  @PostMapping("/staff")public EventStaffAssignmentEntity staff(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffRequest r){allowWrite(partnerId,"partner:staff-manage",auth);staffInvitations.requirePartnerRole(r.role());return service.assign(r.eventId(),partnerId,r.userId(),r.role(),r.validFrom(),r.validUntil());}
  public record StaffByEmailRequest(@NotBlank @jakarta.validation.constraints.Email String email,String eventId){}
- public record StaffByEmailResponse(UUID assignmentId,String displayName,String eventId,StaffRole role){}
+ /**
+  * La reponse a une invitation d'equipe (T2-D 5.1).
+  *
+  * <p><strong>Elle est la MEME que le compte existe ou non.</strong>
+  * {@code assignmentId} et {@code displayName} valaient l'identifiant de
+  * l'affectation creee et le nom du compte trouve : leur seule presence disait a
+  * l'organisateur qu'une adresse a un compte YeYamo. Ils sont desormais
+  * TOUJOURS nuls -- la forme du record ne change pas, donc aucune application ne
+  * casse, et le mobile n'en lisait de toute facon aucun des deux.</p>
+  *
+  * <p>{@code status} est un AJOUT en fin de record, et vaut {@code SENT} dans les
+  * deux cas. {@code pendingInvitationId} n'est renseigne QUE pour les tests du
+  * serveur -- il n'est jamais rendu a l'organisateur, voir
+  * {@link #sent(String, StaffRole, UUID)}.</p>
+  */
+ public record StaffByEmailResponse(UUID assignmentId,String displayName,String eventId,StaffRole role,
+   String status){
+  /** « Invitation envoyee », sans rien qui distingue les deux chemins. */
+  public static StaffByEmailResponse sent(String eventId,StaffRole role){
+   return new StaffByEmailResponse(null,null,eventId,role,"SENT");
+  }
+  /**
+   * La meme reponse, pour le chemin « compte absent ».
+   *
+   * <p>L'identifiant de l'invitation en attente n'est PAS porte par la reponse :
+   * il n'y figure pas, et cette surcharge existe pour que l'appelant interne
+   * puisse le tracer sans qu'il sorte. Le resultat est strictement identique a
+   * {@link #sent(String, StaffRole)}.</p>
+   */
+  public static StaffByEmailResponse sent(String eventId,StaffRole role,UUID pendingInvitationId){
+   return sent(eventId,role);
+  }
+ }
  /**
   * Ajoute un membre d'equipe par l'adresse e-mail de son compte YeYamo.
   *

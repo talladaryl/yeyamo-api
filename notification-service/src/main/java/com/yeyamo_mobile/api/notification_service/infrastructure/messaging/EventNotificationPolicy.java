@@ -216,6 +216,8 @@ public class EventNotificationPolicy {
             case "ticket.staff.invited" -> "EVENT_STAFF_INVITED";
             // T2-C 8.1 : le rappel J-2 d'un billet.
             case "ticket.reminder.due" -> "TICKET_REMINDER";
+            // T2-D 5.1 : l'invitation adressee a quelqu'un qui n'a pas de compte.
+            case "ticket.staff.invitation_pending" -> "EVENT_STAFF_INVITATION_PENDING";
             default -> eventType.startsWith("ArtworkOrder") ? "ARTWORK_ORDER_UPDATED" : null;
         };
     }
@@ -243,6 +245,15 @@ public class EventNotificationPolicy {
             case "event.invitation.created" -> requiredAny(payload, "recipientId", "inviteeUserId", "recipientIds");
             // Le destinataire est le compte ajoute, jamais le partenaire qui ajoute.
             case "ticket.staff.invited", "ticket.reminder.due" -> required(payload, "userId");
+            /*
+             * T2-D 5.1. Il n'y a PAS de compte : l'identifiant de l'invitation
+             * tient lieu de destinataire, et c'est l'adresse portee par
+             * l'evenement qui recoit le courriel -- `NotificationPreference.defaults`
+             * la prend justement de la. La notification dans l'application qui en
+             * resulte n'est lisible par personne, et c'est assume : le canal qui
+             * compte ici est le courriel.
+             */
+            case "ticket.staff.invitation_pending" -> required(payload, "invitationId");
             default -> requiredAny(payload, "buyerUserId", "buyerId", "artisanUserId", "artisanId", "artisanPartnerId");
         };
     }

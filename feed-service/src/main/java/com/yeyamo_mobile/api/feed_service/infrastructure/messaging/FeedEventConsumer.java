@@ -89,7 +89,11 @@ public class FeedEventConsumer {
                 // C6 0.3. Fige a l'ecriture par content-service, absent des
                 // evenements emis avant sa migration V16 : donc nul, et la
                 // carte se replie sur le libelle du type.
-                text(payload, "referenceTitle", null));
+                text(payload, "referenceTitle", null),
+                // T2-D 5.2. Pose par content-service depuis sa migration V18 :
+                // absent d'un message anterieur, donc nul, et la carte le lit
+                // alors comme actif.
+                text(payload, "referenceState", null));
 
         commands.content(eventType, post, text(event, "correlationId", eventId.toString()));
         log.info("event=FEED_POST_PROJECTED postId={} authorId={} eventType={} correlationId={}", postId, post.authorId(), eventType, text(event, "correlationId", eventId.toString()));

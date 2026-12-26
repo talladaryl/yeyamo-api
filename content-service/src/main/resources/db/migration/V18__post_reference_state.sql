@@ -1,0 +1,29 @@
+-- T2-D 5.2 - L'etat de l'element associe a une publication, et la date qui en decide.
+--
+-- CE QUI MANQUAIT
+-- content-service publiait la publication automatique d'un evenement
+-- (`event.published`), puis ne la regardait plus jamais. Un evenement renomme
+-- gardait son ancien titre dans le fil, une couverture remplacee n'y changeait
+-- rien, et un evenement ANNULE y restait comme s'il allait avoir lieu --
+-- avec son bouton d'action toujours actif.
+--
+-- CE QUE CES DEUX COLONNES PORTENT
+-- `reference_state` : ACTIVE, ou CANCELLED quand l'organisateur a annule. La
+-- publication RESTE visible -- son texte, ses commentaires, ses mentions
+-- j'aime et ses partages sont ceux de personnes reelles, et les effacer serait
+-- effacer leur parole. C'est sa carte qui dit « Evenement annule » et desactive
+-- ses actions.
+--
+-- `reference_updated_at` : l'instant du dernier evenement APPLIQUE. Un message
+-- plus ancien, ou rejoue, ne doit pas reecrire un etat plus recent -- Kafka ne
+-- garantit l'ordre que par partition, et une annulation suivie d'une mise a
+-- jour peut arriver dans le desordre. La comparaison se fait sur cette colonne.
+--
+-- NULL pour toutes les lignes existantes, et c'est voulu : une publication sans
+-- etat est ACTIVE, et aucune valeur n'est ecrasee. La valeur par defaut n'est pas
+-- posee en base pour que « jamais touchee » reste distinguable de « active ».
+--
+-- Idempotente, sans DELETE ni TRUNCATE. TIMESTAMP WITH TIME ZONE, pas
+-- TIMESTAMPTZ : H2 refuse le second.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS reference_state VARCHAR(20);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS reference_updated_at TIMESTAMP WITH TIME ZONE;

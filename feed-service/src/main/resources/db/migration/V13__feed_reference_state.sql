@@ -1,0 +1,15 @@
+-- T2-D 5.2 - L'etat de l'element associe, dans la projection du fil.
+--
+-- Sans cette colonne, le fil ne peut pas dire qu'un evenement est ANNULE : la
+-- carte de sa publication automatique continuerait de l'annoncer comme s'il
+-- allait avoir lieu, bouton d'action compris. content-service le porte depuis sa
+-- migration V18 et l'emet dans `content.post.updated` ; il ne restait plus qu'a
+-- le projeter.
+--
+-- NULL pour toutes les lignes existantes, et c'est voulu : une publication sans
+-- etat est active, et aucune valeur n'est ecrasee.
+--
+-- Idempotente, sans DELETE ni TRUNCATE. TIMESTAMP WITH TIME ZONE n'est pas
+-- necessaire ici -- il n'y a pas de date -- mais la convention reste : pas de
+-- TIMESTAMPTZ, pas d'index partiel.
+ALTER TABLE feed_posts ADD COLUMN IF NOT EXISTS reference_state VARCHAR(20);

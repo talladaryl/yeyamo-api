@@ -259,6 +259,9 @@ function VerticalFeedItemComponent({
             referenceId={post.reference_id}
             referenceTitle={post.reference_title}
             activityKind={post.reference_subtype}
+            /* T2-D 5.2. Un événement annulé : la carte le dit et n'ouvre plus
+               rien, la publication reste visible. */
+            referenceState={post.reference_state}
             targetType={post.linkedContent?.type ?? null}
             targetId={post.linkedContent?.id ?? null}
           />
