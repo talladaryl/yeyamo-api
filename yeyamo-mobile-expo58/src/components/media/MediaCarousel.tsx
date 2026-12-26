@@ -34,6 +34,14 @@ export interface MediaCarouselProps {
    * stories gardent leur comportement.</p>
    */
   contentFit?: 'cover' | 'contain';
+  /**
+   * Ce qui separe la pastille « 2/5 » du haut du CADRE (3b.1 h, D5).
+   *
+   * <p>12 par defaut : un ecran dont le cadre commence sous un en-tete n'a rien a
+   * ajouter. Le FIL, dont le cadre est l'ecran entier, y ajoute la marge de
+   * securite du haut, sans quoi la pastille se poserait a cote de l'heure.</p>
+   */
+  counterTopInset?: number;
   /** true quand la publication est l'élément actif du Feed */
   isActive: boolean;
   onIndexChange?: (index: number) => void;
@@ -79,6 +87,9 @@ export interface MediaCarouselProps {
  * <p>Rendue nulle pour un média unique : la page s'affiche alors directement,
  * sans liste ni indicateur, et une pastille « 1/1 » n'apprendrait rien.</p>
  */
+/** Les 12 points de D5 : la pastille est a 12 des bords du cadre. */
+export const COUNTER_INSET = 12;
+
 export function carouselCounterLabel(index: number, total: number): string | null {
   if (total <= 1) return null;
   const page = Math.min(Math.max(index, 0), total - 1);
@@ -125,6 +136,7 @@ function MediaCarouselComponent({
   width,
   height,
   contentFit = 'cover',
+  counterTopInset = COUNTER_INSET,
   isActive,
   onIndexChange,
   children,
@@ -227,9 +239,25 @@ function MediaCarouselComponent({
         removeClippedSubviews={false}
       />
 
+      {/*
+        3b.1 h (decision D5). La pastille « 2/5 » est posee SUR le media, dans son
+        coin haut droit, a 12 points des bords -- et JAMAIS dans la barre d'etat.
+
+        Ce qui n'allait pas : elle etait deja positionnee par rapport au cadre du
+        media (`absolute right-3 top-3` dans la vue racine du carrousel), et c'est
+        correct pour le detail d'une publication ou d'une offre, dont le cadre
+        commence sous un en-tete. Mais dans le FIL, le cadre EST l'ecran entier :
+        ses 12 points du haut tombent donc dans la zone de la barre d'etat, a cote
+        de l'heure et du reseau. D'ou la capture de Daryl.
+
+        `counterTopInset` laisse l'appelant ajouter ce qu'il faut : le fil y met
+        la marge de securite du haut, les ecrans a en-tete n'y touchent pas. La
+        pastille reste mesuree sur le CADRE, jamais sur l'ecran -- c'est ce que le
+        harnais verifie.
+      */}
       <View
-        className="absolute right-3 top-3 rounded-xl px-2 py-1"
-        style={{ backgroundColor: OVERLAY_BACKGROUND }}
+        className="absolute right-3 rounded-xl px-2 py-1"
+        style={{ top: counterTopInset, backgroundColor: OVERLAY_BACKGROUND }}
         pointerEvents="none"
       >
         <Text className="text-xs font-semibold text-white">{carouselCounterLabel(index, items.length)}</Text>

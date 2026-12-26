@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -27,4 +28,59 @@ public class InternalPostController {
         return new PostOwnerResponse(post.getId(), post.getAuthorId(), post.isCommentsEnabled());
     }
     public record PostOwnerResponse(UUID postId, String ownerAuthUserId, boolean commentsEnabled) {}
+
+    /**
+     * Les champs de REFERENCE d'un lot de publications (3b.1 a).
+     *
+     * <p><strong>Pourquoi cette route existe.</strong> Les migrations V13 et V14
+     * de feed-service ont ajoute {@code reference_state} et
+     * {@code reference_subtype} a la projection du fil. Un {@code ADD COLUMN}
+     * laisse les lignes existantes a NUL, et le consommateur ne remplit la colonne
+     * que lorsqu'un NOUVEL evenement arrive : une publication qui n'a pas ete
+     * modifiee depuis la migration garde donc NUL indefiniment. C'est le cas de
+     * « Concert Daryl », modifiee le 22/12 et jamais depuis, qui affichait
+     * « Acceder au groupe » faute de sous-type. feed-service a besoin de relire
+     * ces valeurs chez leur proprietaire : c'est ce que fait cette route.</p>
+     *
+     * <p><strong>Un LOT, et rien que la reference.</strong> Rattraper quelques
+     * milliers de publications une par une ferait autant d'appels ; et la reponse
+     * ne porte que les champs de reference -- ni legende, ni auteur, ni media.
+     * Une projection n'a pas besoin du reste, et le moins une route interne rend,
+     * le moins elle peut fuiter.</p>
+     *
+     * <p>Protegee par {@code InternalServiceTokenFilter}, qui exige
+     * {@code X-Internal-Token} devant tout chemin {@code /internal/**}
+     * ({@code SecurityConfig:14}), et absente des routes de la passerelle.</p>
+     *
+     * <p>Une publication absente ou non publiee ne figure pas dans la reponse :
+     * l'appelant garde alors ses valeurs, et ne remplace rien par du vide.</p>
+     */
+    @GetMapping("/references")
+    public java.util.List<PostReferenceResponse> references(@RequestParam java.util.List<UUID> postIds) {
+        if (postIds == null || postIds.isEmpty()) {
+            return java.util.List.of();
+        }
+        java.util.List<UUID> requested = postIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .limit(MAX_REFERENCES_PER_CALL)
+                .toList();
+        if (requested.isEmpty()) {
+            return java.util.List.of();
+        }
+        return posts.internalReferences(requested).stream()
+                // `getReferenceType` rend une ENUMERATION : son nom, et non elle-meme,
+                // pour que le contrat de la route reste une chaine.
+                .map(post -> new PostReferenceResponse(post.getId(),
+                        post.getReferenceType() == null ? null : post.getReferenceType().name(),
+                        post.getReferenceId(), post.getReferenceSubtype(), post.getReferenceState(),
+                        post.getReferenceTitle()))
+                .toList();
+    }
+
+    /** Au-dela, l'appelant pagine : une requete ne doit pas charger toute la table. */
+    static final int MAX_REFERENCES_PER_CALL = 200;
+
+    public record PostReferenceResponse(UUID postId, String referenceType, String referenceId,
+            String referenceSubtype, String referenceState, String referenceTitle) {}
 }

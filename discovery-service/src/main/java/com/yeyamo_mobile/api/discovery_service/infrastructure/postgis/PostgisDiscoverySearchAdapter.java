@@ -59,6 +59,19 @@ public class PostgisDiscoverySearchAdapter implements DiscoverySearchPort {
         entity.setPopularitySignal(document.popularitySignal());
         entity.setLaunchVisibility(document.launchVisibility() == null ? "PUBLIC" : document.launchVisibility());
         entity.setAliases(document.aliases());
+        /*
+         * 3b. Ces deux champs ne sont ecrits QUE s'ils arrivent renseignes.
+         *
+         * <p>Une synchronisation partielle -- un evenement de culture, par
+         * exemple, qui ne porte ni l'un ni l'autre -- ne doit pas effacer ce
+         * qu'une synchronisation de catalogue a depose.</p>
+         */
+        if (document.externalId() != null) {
+            entity.setExternalId(document.externalId());
+        }
+        if (document.coverMediaId() != null) {
+            entity.setCoverMediaId(document.coverMediaId());
+        }
         entity.setLatitude(document.latitude());
         entity.setLongitude(document.longitude());
         entity.setAuthorId(document.authorId());
@@ -126,7 +139,8 @@ public class PostgisDiscoverySearchAdapter implements DiscoverySearchPort {
                 entity.getLanguageCodes(), entity.getCommunity(), entity.getTags(), entity.getMaterials(),
                 entity.getTechniques(), entity.getArtisanId(), entity.getVerificationStatus(),
                 entity.getAvailabilityStatus(), entity.getPriceMin(), entity.getPriceMax(),
-                entity.getPopularitySignal(), entity.getLaunchVisibility(), entity.getAliases());
+                entity.getPopularitySignal(), entity.getLaunchVisibility(), entity.getAliases(),
+                entity.getExternalId(), entity.getCoverMediaId());
     }
 
     private String blank(String value) {

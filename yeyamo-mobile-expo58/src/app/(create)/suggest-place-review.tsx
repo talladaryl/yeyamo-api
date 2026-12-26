@@ -10,10 +10,8 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useCountryStore } from '@/features/country/country.store';
 import { useCreateStore } from '@/features/create/create.store';
-import { toMediaFormData } from '@/features/media/media.utils';
 import { placeSuggestionKeys } from '@/features/places/placeSuggestions.hooks';
 import { placesApi, type PlaceSuggestion, type PlaceSuggestionDuplicateCandidate } from '@/features/places/places.api';
-import { postApi } from '@/features/post/post.api';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage } from '@/services/api/errors';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
@@ -36,7 +34,6 @@ export default function SuggestPlaceReviewScreen() {
   const [error, setError] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<PlaceSuggestionDuplicateCandidate[]>([]);
   const [createdSuggestion, setCreatedSuggestion] = useState<PlaceSuggestion | null>(null);
-  const [uploadedMediaByUri, setUploadedMediaByUri] = useState<Record<string, string>>({});
 
   const submit = async () => {
     if (isSubmitting) return;
@@ -49,7 +46,6 @@ export default function SuggestPlaceReviewScreen() {
     setDuplicates([]);
     setIsSubmitting(true);
     traceCreateRuntime('PLACE_FORM_OPEN', { flow: 'place_suggestion' });
-    const resolvedMediaIds = { ...uploadedMediaByUri };
     try {
       const duplicateCheck = await placesApi.checkPlaceSuggestionDuplicates({
         name: placeForm.name.trim(),
@@ -69,14 +65,18 @@ export default function SuggestPlaceReviewScreen() {
       }
       setDuplicates(candidates);
 
-      for (const [index, media] of (placeForm.media_assets ?? []).entries()) {
-        if (resolvedMediaIds[media.uri]) continue;
-        const uploaded = await postApi.uploadMedia(await toMediaFormData({ ...media, width: 0, height: 0 }, 'place_suggestion', index));
-        resolvedMediaIds[media.uri] = String(uploaded.data.id);
-        traceCreateRuntime('PLACE_MEDIA_READY', { flow: 'place_suggestion', mediaId: String(uploaded.data.id) });
-        setUploadedMediaByUri((current) => ({ ...current, [media.uri]: String(uploaded.data.id) }));
-      }
-
+      /*
+       * 3b.2 (decision D1). Plus AUCUN televersement depuis ce parcours.
+       *
+       * Une boucle televersait ici chaque media choisi a l'etape 3, puis
+       * `mediaIds` partait avec la suggestion. Daryl a tranche : l'image de
+       * couverture ne concerne que le lieu publie par un PARTENAIRE. Une
+       * suggestion est une proposition a verifier, pas une fiche.
+       *
+       * Ce que ce retrait ferme au passage : un explorateur ne televerse plus
+       * rien depuis ce parcours, donc plus de metadonnees a retirer ni de GPS a
+       * craindre sur ce chemin-la.
+       */
       const created = await placesApi.suggestPlace({
         name: placeForm.name.trim(),
         address: placeForm.address.trim(),
@@ -87,13 +87,15 @@ export default function SuggestPlaceReviewScreen() {
         administrativeAreaId: placeForm.administrative_area_id,
         cityId: placeForm.city_id,
         localityId: placeForm.locality_id,
-        mediaIds: (placeForm.media_assets ?? []).map((media) => resolvedMediaIds[media.uri]).filter(Boolean),
+        // D1 : une suggestion ne porte aucun media. Le champ reste dans le
+        // contrat du serveur -- d'autres appelants peuvent en avoir -- mais ce
+        // parcours-ci n'en envoie plus jamais.
+        mediaIds: [],
         latitude: coordinates.latitude,
         longitude: coordinates.longitude,
       });
       setCreatedSuggestion(created);
       traceCreateRuntime('PLACE_STATUS_RESOLVED', { flow: 'place_suggestion', suggestionId: created.id, status: created.status });
-      setUploadedMediaByUri({});
       resetPlaceForm();
       void queryClient.invalidateQueries({ queryKey: placeSuggestionKeys.all });
     } catch (submissionError) {
@@ -123,7 +125,7 @@ export default function SuggestPlaceReviewScreen() {
         {duplicates.length ? <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><Text className="text-sm font-bold" style={{ color: colors.text }}>Doublons potentiels détectés</Text>{duplicates.map((candidate) => <View key={`${candidate.kind}-${candidate.id}`} className="mt-2"><Text className="text-sm" style={{ color: colors.text }}>{candidate.name}{candidate.certain ? ' · identique' : ' · à vérifier'}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>{candidate.address} · {Math.round(candidate.distanceMeters)} m</Text></View>)}</View> : null}
         <ReviewCard title="Le lieu" onEdit={() => router.push('/(create)/suggest-place-step1')}><ReviewRow label="Nom" value={placeForm.name || '—'} /><ReviewRow label="Catégorie" value={placeForm.category || 'Non précisée'} /></ReviewCard>
         <ReviewCard title="Localisation" onEdit={() => router.push('/(create)/suggest-place-step2')}><ReviewRow label="Pays" value={countryCode ?? 'Non défini'} /><ReviewRow label="Zone administrative" value={placeForm.region || 'Non précisée'} /><ReviewRow label="Ville" value={placeForm.city || 'Non précisée'} /><ReviewRow label="Localité" value={placeForm.locality || 'Non précisée'} /><ReviewRow label="Adresse" value={placeForm.address || '—'} /></ReviewCard>
-        <ReviewCard title="Détails" onEdit={() => router.push('/(create)/suggest-place-details')}><ReviewRow label="Description" value={placeForm.description || 'Aucune description'} /><ReviewRow label="Médias" value={`${placeForm.media_assets?.length ?? 0} sélectionné(s) — uploadés seulement au moment de l’envoi`} /></ReviewCard>
+        <ReviewCard title="Détails" onEdit={() => router.push('/(create)/suggest-place-details')}><ReviewRow label="Description" value={placeForm.description || 'Aucune description'} /></ReviewCard>
       </View>
     </YeyamoFormStep>
   </YeyamoFormScreen>;

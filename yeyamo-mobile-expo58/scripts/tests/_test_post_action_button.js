@@ -102,10 +102,9 @@ scenario('Dans le fil, aucun bouton d\'action ne prend toute la largeur', (check
   // MISE A JOUR H2 2.3 : les DEUX boutons d'activite passent par le composant
   // partage, donc aucun ne prend toute la largeur. Le libelle vient de
   // `feedActionLabel` et n'est plus ecrit en dur ici.
-  check('le bouton de la sortie est compact',
-    /<PostActionButton[\s\S]{0,600}label=\{feedActionLabel\('OUTING'\)\}/.test(feed));
-  check('celui de l\'evenement aussi',
-    /<PostActionButton[\s\S]{0,600}label=\{feedActionLabel\('EVENT'\)\}/.test(feed));
+  // MISE A JOUR 3b (D3) : un seul libelle, rendu par la regle partagee.
+  const compact = feed.match(/<PostActionButton[\s\S]{0,600}?label=\{activityAction\.label\}/g) ?? [];
+  check('les deux boutons d\'activite sont compacts', compact.length === 2, `${compact.length} trouve(s)`);
   check('et il ne demande pas la pleine largeur',
     !/<PostActionButton[\s\S]{0,400}fullWidth[\s\S]{0,200}label="Accéder au groupe"/.test(feed)
       && !/label="Accéder au groupe"[\s\S]{0,300}fullWidth/.test(feed));
@@ -154,9 +153,10 @@ scenario('Chaque parent laisse la place que le debord exige (Android)', (check) 
    * `feedActionLabel`, qui tranche entre les deux cas.
    */
   const activityButtons = feed.match(/<PostActionButton\s+className="mt-1 mb-1"/g) ?? [];
+  // MISE A JOUR 3b (D3) : les deux boutons lisent `activityAction.label`, la
+  // regle unique. Ce qui compte reste la MARGE, pour les deux.
   check('fil : 4 points au-dessus et au-dessous des DEUX boutons d\'activite',
-    activityButtons.length === 2 && /feedActionLabel\('OUTING'\)/.test(feed)
-      && /feedActionLabel\('EVENT'\)/.test(feed),
+    activityButtons.length === 2 && /activityActionFor\(post\.reference_subtype\)/.test(feed),
     `VerticalFeedItem.tsx — ${activityButtons.length} bouton(s) avec la marge`);
   // La puce d'un contenu lie a deja `mb-2 mt-2`, soit 8 points de chaque cote.
   check('fil : la puce d\'un contenu lié a déjà sa marge',

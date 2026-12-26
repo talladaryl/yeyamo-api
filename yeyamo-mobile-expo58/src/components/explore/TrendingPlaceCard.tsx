@@ -4,6 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import type { TrendingPlace } from '@/features/explore/types';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { formatDistanceFr } from '@/features/places/distance';
+import { categoryLabel, placeCoverFallback } from '@/features/places/place-cover';
 
 type TrendingPlaceCardProps = {
   place: TrendingPlace;
@@ -12,6 +13,7 @@ type TrendingPlaceCardProps = {
 
 export function TrendingPlaceCard({ place, onPress }: TrendingPlaceCardProps) {
   const colors = useThemeStore((state) => state.colors);
+  const fallback = placeCoverFallback(place.category, colors);
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -22,8 +24,19 @@ export function TrendingPlaceCard({ place, onPress }: TrendingPlaceCardProps) {
         {place.image_url ? (
           <Image source={{ uri: place.image_url }} style={{ width: '100%', height: 148 }} contentFit="cover" />
         ) : (
-          <View className="h-[148px] items-center justify-center" style={{ backgroundColor: colors.elevated }}>
-            <Icon name="location-outline" size={28} color={colors.textMuted} />
+          /*
+           * 3b.2 c (D2). Sans photo, le repli porte l'icone de la CATEGORIE :
+           * l'epingle grise etait la meme pour un hotel et pour un restaurant,
+           * et ne disait donc rien. Fond plat, jeton du theme, aucune image
+           * telechargee.
+           */
+          <View
+            className="h-[148px] items-center justify-center"
+            style={{ backgroundColor: fallback.backgroundColor }}
+            accessible
+            accessibilityLabel={fallback.accessibilityLabel}
+          >
+            <Icon library="ionicons" name={fallback.icon} size={28} color={fallback.iconColor} />
           </View>
         )}
       </View>
@@ -32,8 +45,11 @@ export function TrendingPlaceCard({ place, onPress }: TrendingPlaceCardProps) {
         <Text className="text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>
           {place.name}
         </Text>
+        {/* D2 : la carte porte le nom, la CATEGORIE et la localite. La
+            categorie manquait : deux lieux de la meme ville etaient
+            indistinguables. */}
         <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>
-          {place.city}
+          {[categoryLabel(place.category), place.city].filter(Boolean).join(' · ') || 'Lieu à découvrir'}
         </Text>
         
         <View className="flex-row items-center justify-between mt-2">

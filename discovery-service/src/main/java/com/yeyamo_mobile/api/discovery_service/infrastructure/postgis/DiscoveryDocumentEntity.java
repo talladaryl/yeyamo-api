@@ -93,6 +93,14 @@ public class DiscoveryDocumentEntity {
     @Column(columnDefinition = "TEXT")
     private String aliases;
 
+    /** 3b.1 b : l'identifiant de l'element chez son proprietaire (migration V5). */
+    @Column(name = "external_id", length = 120)
+    private String externalId;
+
+    /** 3b.2 b : l'identifiant du media de couverture, jamais une URL (migration V5). */
+    @Column(name = "cover_media_id", length = 80)
+    private String coverMediaId;
+
     private Double latitude;
     private Double longitude;
 
@@ -164,6 +172,10 @@ public class DiscoveryDocumentEntity {
     public void setLaunchVisibility(String value) { launchVisibility = value; }
     public String getAliases() { return aliases; }
     public void setAliases(String value) { aliases = value; }
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String value) { externalId = value; }
+    public String getCoverMediaId() { return coverMediaId; }
+    public void setCoverMediaId(String value) { coverMediaId = value; }
     public Double getLatitude() { return latitude; }
     public void setLatitude(Double value) { latitude = value; }
     public Double getLongitude() { return longitude; }

@@ -166,3 +166,39 @@ export function decidePrimaryAction(input: ActivityActionInput): PrimaryAction {
 export function feedActionLabel(kind: ActivityKind): string {
   return kind === 'OUTING' ? 'Accéder au groupe' : "Voir l'événement";
 }
+
+/**
+ * Ce que porte une publication d'activité, à partir de son SOUS-TYPE BRUT (D3).
+ *
+ * <p><strong>Décision de Daryl (3b, D3), qui remplace la mienne.</strong> En
+ * phase 2 j'avais décidé qu'un sous-type absent valait « sortie » : avant T2-C,
+ * une référence {@code EVENT} ne pouvait être qu'une sortie, donc une publication
+ * ancienne gardait son libellé. La production a montré le coût de ce choix : la
+ * publication de « Concert Daryl » — un ÉVÉNEMENT — porte
+ * {@code reference_subtype = NULL} dans la projection du fil, et affichait donc
+ * « Accéder au groupe » vers un groupe qui n'existe pas (un événement n'en a pas
+ * en V1).</p>
+ *
+ * <p><strong>La règle est donc inversée, et elle est plus sûre.</strong> Seul un
+ * {@code OUTING} EXPLICITE mène au groupe. Tout le reste — {@code EVENT}, une
+ * valeur inconnue, {@code null} — mène à la page de l'activité, qui sait déjà
+ * afficher le groupe d'une sortie. Le pire cas devient « un clic de plus pour
+ * rejoindre un groupe » au lieu de « un bouton qui ne mène nulle part ».</p>
+ *
+ * <p><strong>Une seule fonction, trois surfaces.</strong> Le fil, le détail d'une
+ * publication et le profil la lisent : ils ne peuvent plus diverger. C'est
+ * exactement ce qui s'était produit — {@code post-reference.ts} appliquait déjà
+ * cette règle, le fil non.</p>
+ */
+export function activityActionFor(referenceSubtype: string | null | undefined): {
+  kind: ActivityKind;
+  label: string;
+  /** Vrai quand l'action rejoint une conversation, et non une page. */
+  opensGroup: boolean;
+} {
+  const explicitOuting = typeof referenceSubtype === 'string'
+    && referenceSubtype.trim().toUpperCase() === 'OUTING';
+  return explicitOuting
+    ? { kind: 'OUTING', label: feedActionLabel('OUTING'), opensGroup: true }
+    : { kind: 'EVENT', label: feedActionLabel('EVENT'), opensGroup: false };
+}

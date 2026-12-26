@@ -4,19 +4,20 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { type Href } from 'expo-router';
 import { openDetail } from '@/features/navigation/modal-stack';
-import { feedActionLabel } from '@/features/events/activity-action';
+import { activityActionFor } from '@/features/events/activity-action';
 import { PostActionButton } from '@/components/ui/PostActionButton';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
 import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
-import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { MediaCarousel, COUNTER_INSET, type CarouselMediaItem } from '@/components/media/MediaCarousel';
 import { PostReferenceCard } from '@/components/post/PostReferenceCard';
 import { postReferenceCard } from '@/features/post/post-reference';
 import { DoubleTapHeart, type DoubleTapHeartHandle } from './DoubleTapHeart';
 import { traceFeedRuntime } from '@/features/social/social.runtime-trace';
 import { formatCount } from '@/utils/format';
 import type { FeedPost } from '@/features/feed/types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const COLLAPSED_DESCRIPTION_LINES = 5;
 
@@ -109,6 +110,8 @@ function VerticalFeedItemComponent({
   // Height of the caption panel, measured so the pagination dots can sit just
   // above it instead of behind the text.
   const [panelHeight, setPanelHeight] = useState(0);
+  /** 3b.1 h : la marge de securite du haut, pour que la pastille evite l'heure. */
+  const insets = useSafeAreaInsets();
   const heartRef = useRef<DoubleTapHeartHandle>(null);
   const postId = String(post.id);
 
@@ -200,9 +203,22 @@ function VerticalFeedItemComponent({
    * partenaire n'existaient pas. Une publication d'avant garde donc son libelle,
    * exactement comme le promet le contrat du champ.
    */
-  const activityKind = post.reference_subtype === 'EVENT' ? 'EVENT' : 'OUTING';
-  const isOuting = isActivity && activityKind === 'OUTING';
-  const isPartnerEvent = isActivity && activityKind === 'EVENT';
+  /*
+   * 3b D3. La regle vient de `activityActionFor`, et de nulle part ailleurs.
+   *
+   * <p><strong>Ce que la production a montre.</strong> Cette ligne faisait
+   * `post.reference_subtype === 'EVENT' ? 'EVENT' : 'OUTING'` : un sous-type NUL
+   * tombait donc sur « sortie ». Or la projection du fil porte NUL pour toute
+   * publication anterieure a la migration V14 -- « Concert Daryl », un EVENEMENT,
+   * affichait donc « Acceder au groupe » vers un groupe qui n'existe pas.</p>
+   *
+   * <p>D3 inverse la regle : seul un {@code OUTING} EXPLICITE mene au groupe. Le
+   * detail d'une publication l'appliquait deja (`post-reference.ts:149`) ; c'est
+   * cette divergence que la fonction partagee supprime.</p>
+   */
+  const activityAction = activityActionFor(post.reference_subtype);
+  const isOuting = isActivity && activityAction.opensGroup;
+  const isPartnerEvent = isActivity && !activityAction.opensGroup;
   /*
    * C6c L3. La carte « Associé à », sous le média, pour les types qui n'ont pas
    * déjà leur propre affichage ici :
@@ -276,6 +292,12 @@ function VerticalFeedItemComponent({
              * une video paysage etait rognee exactement pareil.
              */
             contentFit="contain"
+            /*
+             * 3b.1 h (D5). Le cadre du fil EST l'ecran : sans cette marge, la
+             * pastille « 2/5 » se posait a 12 points du haut de l'ECRAN, donc
+             * dans la barre d'etat, a cote de l'heure.
+             */
+            counterTopInset={insets.top + COUNTER_INSET}
             isActive={isActive}
             paused={isManuallyPaused}
             playbackRate={playbackRate}
@@ -352,7 +374,7 @@ function VerticalFeedItemComponent({
              tomberait hors du cadre du parent -- sur Android, un appui y serait
              perdu. `mt-1` fait de meme au-dessus. */
           className="mt-1 mb-1"
-          label={feedActionLabel('OUTING')}
+          label={activityAction.label}
           accessibilityLabel="Accéder au groupe de cette sortie"
           icon="users"
           trailingIcon="chevron-right"
@@ -370,7 +392,7 @@ function VerticalFeedItemComponent({
         */}
         {isPartnerEvent ? <PostActionButton
           className="mt-1 mb-1"
-          label={feedActionLabel('EVENT')}
+          label={activityAction.label}
           accessibilityLabel={`Voir l’événement${post.reference_title ? ` ${post.reference_title}` : ''}`}
           icon="calendar"
           trailingIcon="chevron-right"

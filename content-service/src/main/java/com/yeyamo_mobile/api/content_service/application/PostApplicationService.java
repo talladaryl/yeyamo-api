@@ -194,6 +194,15 @@ public class PostApplicationService{
  @Transactional(readOnly=true)public Post publicPost(UUID id){Post p=required(id);
   if(!p.publiclyVisible()||authorDeactivated(p.getAuthorId()))throw new ContentException("POST_NOT_FOUND","Post not found");return p;}
  @Transactional(readOnly=true)public Post internalPost(UUID id){return required(id);}
+ /**
+  * Les publications PUBLIEES d'un lot, pour une projection qui doit se rattraper
+  * (3b.1 a).
+  *
+  * <p>Seules les publiees : une projection de fil ne montre qu'elles, et rendre
+  * un brouillon ouvrirait une fuite sans aucun usage.</p>
+  */
+ @Transactional(readOnly=true)public java.util.List<Post> internalReferences(java.util.List<UUID> ids){
+  return ids==null||ids.isEmpty()?java.util.List.of():repository.findPublishedByIds(ids);}
  @Transactional(readOnly=true)public Post myPost(UUID id,String actorId,boolean admin){return owned(id,actorId,admin);}
  @Transactional(readOnly=true)public List<Post> myPosts(String authorId,int limit){return repository.findByAuthor(authorId,cap(limit));}
  @Transactional(readOnly=true)public List<Post> publicPostsByIds(List<UUID> ids){if(ids==null||ids.isEmpty())return List.of();var ordered=ids.stream().filter(Objects::nonNull).distinct().limit(50).toList();var byId=repository.findPublishedByIds(ordered).stream().collect(java.util.stream.Collectors.toMap(Post::getId,java.util.function.Function.identity()));return ordered.stream().map(byId::get).filter(Objects::nonNull).toList();}

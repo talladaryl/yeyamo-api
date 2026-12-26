@@ -90,14 +90,20 @@ scenario('La règle de libellé existe et tranche dans les deux sens', () => {
 
 scenario('Le fil lit le sous-type, et ne décide plus sur le seul type', () => {
   const item = code('src/components/feed/VerticalFeedItem.tsx');
-  assert.ok(item.includes("post.reference_subtype === 'EVENT' ? 'EVENT' : 'OUTING'"),
-    'c’est le sous-type qui distingue une sortie d’un événement');
+  /*
+   * MISE A JOUR 3b (D3). La règle a été INVERSÉE, et c'est une décision de
+   * Daryl : en phase 2 un sous-type nul valait « sortie » ; la production a
+   * montré « Accéder au groupe » sur un ÉVÉNEMENT, dont la projection du fil
+   * porte NULL. Désormais seul un `OUTING` explicite mène au groupe.
+   */
+  assert.ok(item.includes('activityActionFor(post.reference_subtype)'),
+    'la décision vient de la règle partagée, et plus d’un ternaire local');
   assert.ok(item.includes('const isOuting = isActivity'));
   assert.ok(item.includes('const isPartnerEvent = isActivity'));
   // Plus aucun libellé en dur : le fil passe par la règle partagée.
   assert.ok(!item.includes("label=\"Accéder au groupe\""), 'plus de libellé figé');
-  assert.ok(item.includes("label={feedActionLabel('OUTING')}"));
-  assert.ok(item.includes("label={feedActionLabel('EVENT')}"));
+  assert.ok((item.match(/label=\{activityAction\.label\}/g) ?? []).length === 2,
+    'les deux boutons lisent le même libellé résolu');
 });
 
 scenario('Un événement mène à sa page, jamais à un groupe', () => {

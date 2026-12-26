@@ -37,7 +37,19 @@ public class DiscoveryEventConsumer {
         projections.project(new DiscoveryDocument(stableId(sourceId), sourceId, type, title,
                 current == null ? null : current.description(), text(p,"categoryCode", null), text(p,"regionCode", null), text(p,"city", null),
                 number(p,"latitude"), number(p,"longitude"), text(p,"ownerId", null), current == null ? 0 : current.trendScore(), active,
-                active ? (current == null || current.publishedAt() == null ? occurred(event) : current.publishedAt()) : current == null ? null : current.publishedAt(), Instant.now()));
+                active ? (current == null || current.publishedAt() == null ? occurred(event) : current.publishedAt()) : current == null ? null : current.publishedAt(), Instant.now(),
+                /*
+                 * 3b.1 b. `externalId` est l'identifiant de l'element CHEZ SON
+                 * PROPRIETAIRE -- l'identifiant du lieu dans place-service pour un
+                 * actif de source « place-service ». `sourceId`, lui, vaut
+                 * « catalog:<assetId> » : c'est l'identifiant du CATALOGUE, et
+                 * c'est lui que le mobile envoyait a GET /api/v1/places/{id},
+                 * d'ou les 404. Le champ arrivait dans la charge utile depuis
+                 * toujours ; il n'etait pas conserve.
+                 */
+                text(p, "externalId", current == null ? null : current.externalId()),
+                // 3b.2 b. La couverture, quand le catalogue en porte une.
+                text(p, "coverMediaId", current == null ? null : current.coverMediaId())));
         receipt(eventId, eventType);
     }
 

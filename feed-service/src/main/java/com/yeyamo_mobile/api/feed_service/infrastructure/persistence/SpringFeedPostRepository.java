@@ -35,6 +35,26 @@ public interface SpringFeedPostRepository extends JpaRepository<FeedPostEntity, 
             """)
     List<FeedPostEntity> findAvailableCandidates(Pageable pageable);
 
+    /**
+     * Les publications dont la REFERENCE est incomplete (3b.1 a).
+     *
+     * <p>Une publication qui porte un {@code reference_type} mais dont le
+     * sous-type ou l'etat est NUL : les migrations V13 et V14 ont ajoute ces
+     * colonnes sans remplir les lignes existantes, et le consommateur ne les
+     * remplit qu'a l'arrivee d'un nouvel evenement.</p>
+     *
+     * <p>Triee par identifiant pour que la pagination soit stable : sans ordre
+     * total, deux pages pourraient rendre la meme ligne et en sauter une autre.</p>
+     */
+    @Query("""
+            select p from FeedPostEntity p
+            where p.referenceType is not null
+              and p.referenceType <> 'NONE'
+              and (p.referenceSubtype is null or p.referenceState is null)
+            order by p.postId
+            """)
+    List<FeedPostEntity> findWithIncompleteReference(Pageable pageable);
+
     @Query("""
             select p from FeedPostEntity p
             where p.available = true and p.authorId = :authorId

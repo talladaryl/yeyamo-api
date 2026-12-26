@@ -1,4 +1,5 @@
 import { resolveResourceRoute } from '@/utils/resource-route';
+import { activityActionFor } from '@/features/events/activity-action';
 
 /**
  * La carte « Associé à » d'une publication (C6c L1 et L3).
@@ -144,9 +145,16 @@ export function postReferenceCard(input: PostReferenceInput): PostReferenceCardM
     : (typeof input.targetId === 'string' && input.targetId.trim() ? input.targetId.trim() : null);
 
   const route = id ? resolveResourceRoute({ type: refined.route, id }) : { href: null };
-  // T2-C 2.4 : une SORTIE mène à son groupe, un événement à sa billetterie.
-  // L'écran de l'activité est le même, c'est le libellé de l'action qui change.
-  const action = kind === 'EVENT' && normalize(input.activityKind) === 'OUTING'
+  /*
+   * T2-C 2.4, puis 3b D3 : une SORTIE mène à son groupe, un événement à sa page.
+   *
+   * <p>La décision vient désormais de `activityActionFor`, partagée avec le fil
+   * et le profil. Cette ligne appliquait DÉJÀ la bonne règle — seul un `OUTING`
+   * explicite mène au groupe — mais elle la réécrivait pour son compte, et le
+   * fil, lui, en appliquait une autre. C'est cette divergence qui a produit
+   * « Accéder au groupe » sur un événement.</p>
+   */
+  const action = kind === 'EVENT' && activityActionFor(input.activityKind).opensGroup
     ? 'Accéder au groupe'
     : refined.action;
   const title = typeof input.referenceTitle === 'string' && input.referenceTitle.trim()

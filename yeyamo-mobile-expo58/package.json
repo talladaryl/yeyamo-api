@@ -20,7 +20,6 @@
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.13",
     "expo-crypto": "~58.0.8",
-    "expo-dev-client": "~58.0.21",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.10",
     "expo-gl": "~58.0.4",
@@ -68,6 +67,7 @@
     "babel-preset-expo": "~58.0.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
+    "expo-dev-client": "~58.0.21",
     "typescript": "~6.0.3"
   },
   "overrides": {

@@ -1,6 +1,7 @@
 import { apiGet } from '@/services/api/client';
-import { normalizeDiscoveryId } from '@/features/discovery/discovery.navigation';
+import { targetIdOf } from '@/features/discovery/discovery.navigation';
 import { type Category, type Region, type TrendingPlace } from './types';
+import { mediaThumbnailUrl } from '@/services/api/contracts';
 
 interface BackendRegion {
   id: number;
@@ -21,6 +22,10 @@ interface BackendCategory {
 
 interface DiscoveryDocument {
   sourceId: string;
+  /** 3b.1 b : l'identifiant du lieu chez place-service. Nul avant la migration V5. */
+  externalId?: string | null;
+  /** 3b.2 b : l'identifiant du média de couverture, jamais une URL. */
+  coverMediaId?: string | null;
   title: string;
   categoryCode: string | null;
   regionCode: string | null;
@@ -67,11 +72,16 @@ export const exploreApi = {
   getTrending: async (regionCode?: string): Promise<TrendingPlace[]> =>
     (await apiGet<DiscoveryPage>('/discovery/trending', { params: { type: 'PLACE', size: 20, ...(regionCode ? { regionCode } : {}) } })).items.map(
       (item) => ({
-        id: normalizeDiscoveryId(item.sourceId),
+        // 3b.1 b : l'identifiant du LIEU chez place-service, et non celui du
+        // catalogue -- c'est lui que `GET /api/v1/places/{id}` attend.
+        id: targetIdOf(item),
         name: item.title,
         city: item.city ?? '',
         region_id: item.regionCode ?? '',
         category: item.categoryCode ?? '',
+        // 3b.2 c : la couverture du lieu, quand discovery en porte une. L'URL
+        // est produite ici, jamais stockee -- une URL signee a une duree de vie.
+        image_url: item.coverMediaId ? mediaThumbnailUrl(item.coverMediaId) : null,
       }),
     ),
 };

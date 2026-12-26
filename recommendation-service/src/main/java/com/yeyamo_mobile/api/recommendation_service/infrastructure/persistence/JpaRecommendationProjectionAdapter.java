@@ -111,6 +111,34 @@ public class JpaRecommendationProjectionAdapter implements RecommendationProject
                 .stream().map(this::domain).toList();
     }
 
+    /**
+     * Le profil de recommandation d'un compte (3b.1 f).
+     *
+     * <p><strong>La cause des 500.</strong> {@code PreferenceEntity} porte TROIS
+     * {@code @ElementCollection} -- {@code contentCountries},
+     * {@code contentLanguages} et {@code interestCodes} -- et
+     * {@code @ElementCollection} est {@code LAZY} par defaut. Cette methode n'avait
+     * aucune transaction : l'entite rendue par {@code preferences.findById} etait
+     * donc DETACHEE des que la transaction du depot se fermait, et la premiere
+     * lecture d'une de ces collections levait
+     * {@code LazyInitializationException}, rendue 500.</p>
+     *
+     * <p><strong>Pourquoi cela ne touchait pas tout le monde.</strong> La branche
+     * {@code p == null} rend {@code Set.of()} sans jamais toucher aux collections :
+     * un compte SANS ligne de preference recevait donc ses recommandations
+     * normalement. Seuls les comptes qui en ont une -- ceux passes par le choix des
+     * centres d'interet -- declenchaient le defaut. C'est ce qui le rendait
+     * intermittent a la lecture des journaux.</p>
+     *
+     * <p><strong>Ce n'est PAS la NPE de H1.</strong> Celle-la venait de
+     * {@code ExceptionTranslationFilter}, dans la chaine de securite, et se
+     * declenchait avant d'atteindre le controleur. Ici le controleur est atteint,
+     * l'authentification est bonne, et la rupture est a la lecture de la base.</p>
+     *
+     * <p>{@code readOnly} : cette methode ne fait que lire, et le dire evite a
+     * Hibernate de garder un instantane pour la detection de modifications.</p>
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public RecommendationProfile profile(String user) {
         PreferenceEntity p = preferences.findById(user).orElse(null);
         Map<String, Double> affinities = new HashMap<>();

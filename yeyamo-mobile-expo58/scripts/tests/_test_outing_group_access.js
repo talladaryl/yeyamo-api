@@ -170,13 +170,21 @@ scenario('Les deux boutons portent le rouge de marque, par le composant partage'
      * reprenne sa decision a son compte, c'est-a-dire a redemander le defaut.
      * La page d'une sortie, elle, garde le litteral : elle n'a qu'un cas.
      */
+    /*
+     * MISE A JOUR 3b (D3) : le libelle vient de `activityActionFor`, la regle
+     * unique partagee par le fil, le detail et le profil. Elle ne rend « Acceder
+     * au groupe » que pour un OUTING EXPLICITE -- un sous-type nul mene desormais
+     * a la page de l'evenement. C'est la decision D3, prise apres que la
+     * production a montre « Acceder au groupe » sur un EVENEMENT.
+     */
     const outingButton = source.includes('label="Accéder au groupe"')
-      || source.includes("label={feedActionLabel('OUTING')}");
+      || source.includes("label={feedActionLabel('OUTING')}")
+      || source.includes('label={activityAction.label}');
     check(`${relative} : le bouton existe toujours`, outingButton);
     check(`${relative} : il passe par le bouton d'action partage`,
       source.includes('<PostActionButton'));
     check(`${relative} : aucune couleur en dur a cet endroit`,
-      !/label=(?:"Accéder au groupe"|\{feedActionLabel\('OUTING'\)\})[\s\S]{0,400}(#DC2626|bg-\[#)/.test(source));
+      !/label=(?:"Accéder au groupe"|\{feedActionLabel\('OUTING'\)\}|\{activityAction\.label\})[\s\S]{0,400}(#DC2626|bg-\[#)/.test(source));
   }
 
   const button = fs.readFileSync(

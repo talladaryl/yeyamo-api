@@ -73,4 +73,40 @@ scenario('Jamais hors de la liste', (check) => {
     carouselCounterLabel(99, 3) === '3/3', String(carouselCounterLabel(99, 3)));
 });
 
+// ---- 3b.1 h (D5) : la pastille est posee SUR le media ---------------------
+
+scenario('La pastille est mesuree sur le CADRE, jamais sur l\'ecran', (check) => {
+  const fs = require('fs');
+  const source = fs.readFileSync(
+    path.join(PROJECT_ROOT, 'src/components/media/MediaCarousel.tsx'), 'utf8').replace(/\r\n/g, '\n');
+
+  // Elle vit dans la vue racine du carrousel, dont la taille est le cadre du
+  // media : `width` et `height` recus en proprietes.
+  check('elle est posee en absolu dans le cadre', source.includes('className="absolute right-3 rounded-xl px-2 py-1"'));
+  check('a 12 points du bord droit', source.includes('export const COUNTER_INSET = 12;'));
+  check('et son retrait du haut est pilote', source.includes('style={{ top: counterTopInset, backgroundColor: OVERLAY_BACKGROUND }}'));
+  // Rien dans le composant ne lit la zone de securite : c'est l'appelant qui sait
+  // si son cadre commence au bord de l'ecran.
+  check('le composant ne lit jamais la zone de securite lui-meme',
+    !source.includes('useSafeAreaInsets'));
+
+  const feed = fs.readFileSync(
+    path.join(PROJECT_ROOT, 'src/components/feed/VerticalFeedItem.tsx'), 'utf8').replace(/\r\n/g, '\n');
+  // Le fil, dont le cadre EST l'ecran, ajoute la marge du haut : sans elle la
+  // pastille se posait a cote de l'heure et du reseau.
+  check('le fil ajoute la marge de securite du haut',
+    feed.includes('counterTopInset={insets.top + COUNTER_INSET}'));
+
+  for (const screen of ['src/app/(post)/[id].tsx', 'src/app/(offers)/[id].tsx']) {
+    const code = fs.readFileSync(path.join(PROJECT_ROOT, screen), 'utf8');
+    check(`${screen} garde le retrait par defaut`, !code.includes('counterTopInset'));
+  }
+});
+
+scenario('La pastille disparait pour un media unique', (check) => {
+  // Deja vrai avant ce lot, et verifie ici parce que D5 ne le change pas.
+  check('un seul media : aucune pastille', carouselCounterLabel(0, 1) === null);
+  check('deux medias : une pastille', carouselCounterLabel(0, 2) === '1/2');
+});
+
 runAll();
