@@ -591,6 +591,17 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   EVENT_PLACE_INVALID: 'Ce lieu n’est pas disponible. Choisissez-en un autre.',
   EVENT_PLACE_CONFLICT: 'Choisissez un lieu existant ou un nouveau lieu, pas les deux.',
   EVENT_PLACE_REQUIRED: 'Choisissez un lieu pour votre événement.',
+  /*
+   * H2 1.3. La date d'un brouillon repris, passée depuis.
+   *
+   * Le serveur refuse de publier un événement dont le début est passé
+   * (`EventService:762`). C'est la bonne règle, mais son message partait tel
+   * quel, sans accents, et ne disait pas quoi faire. Le parcours de création
+   * ouvre désormais l'étape « Date et lieu » sur ce code.
+   */
+  EVENT_START_IN_PAST: 'La date de début est passée. Modifiez la date avant de publier.',
+  EVENT_CLOSED: 'Cette activité est terminée.',
+  EVENT_NOT_PARTNER_OWNED: 'Cet événement n’appartient pas à votre compte partenaire.',
   // Un appel interne entre services n'a pas abouti : l'ecriture a ete refusee,
   // donc rien n'a ete enregistre a moitie. Reessayer est la bonne reponse.
   DEPENDENCY_UNAVAILABLE: 'Service momentanément indisponible. Réessayez dans un instant.',

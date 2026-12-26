@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePartnerProfile } from '@/features/partner-dashboard/usePartnerDashboard';
 import { eventStaffApi } from './staff.api';
 import type { StaffEvent, StaffMember } from './partner-events.types';
+import type { TeamInviteTarget } from './team-invite';
 
 export const staffKeys = {
   event: (eventId: string) => ['event-staff', eventId] as const,
@@ -25,6 +26,27 @@ export function useAddStaffByEmail(eventId: string) {
     onSuccess: () => {
       // La reponse ne porte pas le statut de l'affectation : la liste de cet
       // evenement, et elle seule, est relue.
+      void client.invalidateQueries({ queryKey: staffKeys.event(eventId) });
+    },
+  });
+}
+
+/**
+ * Invite par « @identifiant » ou par adresse, selon ce qui a été saisi (H2 1.4).
+ *
+ * <p>Une seule mutation pour les deux chemins : l'écran lit `readTeamInvite`, et
+ * c'est cette lecture-là — et elle seule — qui choisit la route. Deux hooks
+ * auraient laissé chaque écran refaire la distinction à sa façon.</p>
+ */
+export function useInviteToEventTeam(eventId: string) {
+  const client = useQueryClient();
+  const partnerId = usePartnerProfile().data?.id;
+  return useMutation({
+    mutationFn: (target: TeamInviteTarget) =>
+      target.kind === 'HANDLE'
+        ? eventStaffApi.addByHandle(partnerId!, eventId, target.value)
+        : eventStaffApi.addByEmail(partnerId!, eventId, target.value),
+    onSuccess: () => {
       void client.invalidateQueries({ queryKey: staffKeys.event(eventId) });
     },
   });

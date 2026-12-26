@@ -115,6 +115,96 @@ public class StaffInvitationService {
     }
 
     /**
+     * Invite un membre d'equipe par son « @identifiant » (H2 1.4).
+     *
+     * <p><strong>Pourquoi un second chemin.</strong> L'etape « Equipe » du
+     * parcours de creation doit pouvoir inviter quelqu'un que l'organisateur
+     * connait sur YeYamo sans lui demander son adresse e-mail -- qu'il n'a
+     * souvent pas, et qu'il n'a pas a connaitre. Un @identifiant est public : il
+     * figure dans les liens et sur le profil.</p>
+     *
+     * <p><strong>Ce qui differe de l'invitation par adresse.</strong> Un
+     * identifiant qui ne designe personne est dit INTROUVABLE, la ou une adresse
+     * inconnue donne la meme reponse qu'une adresse connue (T2-D 5.1). Ce n'est
+     * pas une incoherence : l'enjeu de T2-D 5.1 etait de ne pas reveler QUI a un
+     * compte YeYamo a partir d'une adresse e-mail, information que le partenaire
+     * n'a pas autrement. Un @identifiant, lui, est deja visible de tous -- il est
+     * meme resolu publiquement par {@code GET /users/handle/&#123;handle&#125;} --
+     * donc le refus ne porte aucun secret. Et il n'y a rien a « garder pour plus
+     * tard » : un identifiant n'existe que s'il a deja un compte.</p>
+     *
+     * <p>Le role est le meme -- {@link #PARTNER_ROLE} -- et la fenetre aussi : le
+     * droit s'eteint de lui-meme apres l'evenement.</p>
+     *
+     * <p>La limite de recherches s'applique comme pour l'adresse : elle borne ce
+     * qu'un partenaire peut demander, ici a user-service.</p>
+     */
+    @Transactional
+    public PartnerTicketController.StaffByEmailResponse inviteByHandle(String partnerId, String handle,
+            String eventId) {
+        requireLookupAllowance(partnerId);
+        attempts.save(new StaffLookupAttempt(partnerId));
+
+        String authUserId = lookupByHandle(handle);
+        if (authUserId == null) {
+            throw new StaffHandleNotFoundException();
+        }
+        StaffWindow window = windowFor(eventId);
+        EventStaffAssignmentEntity assignment =
+                tickets.assign(eventId, partnerId, authUserId, PARTNER_ROLE, window.from(), window.until());
+        log.info("event=STAFF_INVITED_BY_HANDLE partnerId={} assignmentId={} eventId={} validUntil={}",
+                partnerId, assignment.getId(), eventId, window.until());
+        if (outbox != null) {
+            // Aucune adresse : le compte existe, la notification part par son
+            // identifiant -- c'est le chemin ordinaire.
+            outbox.publishStaffInvited(assignment.getId().toString(), eventId, authUserId, null,
+                    PARTNER_ROLE.name(), window.title(), window.startAt(), window.from(), window.until());
+        }
+        return PartnerTicketController.StaffByEmailResponse.sent(eventId, PARTNER_ROLE);
+    }
+
+    /**
+     * L'identifiant du compte que designe ce « @identifiant », ou {@code null}.
+     *
+     * <p>Le « @ » de tete est retire ici : l'organisateur le tape, l'index ne le
+     * porte pas. L'identifiant voyage dans l'URL -- contrairement a une adresse
+     * e-mail -- parce qu'il est public ; il n'apparait pas pour autant dans le
+     * journal de ce service.</p>
+     *
+     * <p>Visible dans le paquet, et non privee : {@code StaffInvitationByHandleTest}
+     * la remplace pour eprouver la regle sans reseau. Le constructeur fabrique ses
+     * propres {@code RestClient} a partir d'URL, donc rien d'autre ne peut etre
+     * substitue.</p>
+     */
+    String lookupByHandle(String handle) {
+        String trimmed = handle == null ? "" : handle.trim();
+        if (trimmed.startsWith("@")) {
+            trimmed = trimmed.substring(1);
+        }
+        if (trimmed.isBlank()) {
+            return null;
+        }
+        if (internalToken == null || internalToken.isBlank()) {
+            throw new StaffLookupUnavailableException();
+        }
+        try {
+            Map<?, ?> body = users.get()
+                    .uri(uriBuilder -> uriBuilder.path("/internal/users/by-handle")
+                            .queryParam("handle", handle.trim().replaceFirst("^@", ""))
+                            .build())
+                    .header("X-Internal-Token", internalToken)
+                    .retrieve()
+                    .body(Map.class);
+            return body == null ? null : Objects.toString(body.get("authUserId"), null);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound notFound) {
+            return null;
+        } catch (RuntimeException failure) {
+            log.warn("event=STAFF_HANDLE_LOOKUP_UNAVAILABLE reason={}", failure.getClass().getSimpleName());
+            throw new StaffLookupUnavailableException();
+        }
+    }
+
+    /**
      * Garde l'invitation jusqu'a ce qu'un compte porte cette adresse.
      *
      * <p>Idempotent : reinviter la meme adresse pour le meme evenement renouvelle
@@ -253,17 +343,71 @@ public class StaffInvitationService {
         }
     }
 
-    private String displayName(String authUserId) {
+    /**
+     * Les noms affiches d'un lot de comptes (H2, correction de la liste d'equipe).
+     *
+     * <p><strong>Le defaut corrige.</strong> {@code PartnerTicketController
+     * .staffResponse} appelait {@code /api/v1/users/{id}} avec
+     * {@code UUID.fromString(x.getUserId())}. Or {@code user_id} d'une affectation
+     * est un identifiant de COMPTE -- numerique en production (« 5 », « 57 ») --,
+     * pas un identifiant de profil : {@code UUID.fromString("57")} levait
+     * {@code IllegalArgumentException}, avalee par le {@code catch
+     * (RuntimeException ignored)}, et la liste affichait donc l'identifiant brut a
+     * la place du nom. Pour TOUS les membres, depuis toujours. Et cette methode-ci
+     * portait la meme erreur sous une autre forme -- l'identifiant passe en
+     * {@code @PathVariable UUID} ne se liait pas, donc 400 -- mais plus personne
+     * ne l'appelait depuis T2-D 5.1.</p>
+     *
+     * <p>La bonne route existait deja : {@code GET /internal/users/display-names}
+     * (CP 8.2) prend des identifiants de COMPTE et ne rend que le nom. Elle prend
+     * un LOT, donc une liste de dix membres fait un appel et non dix.</p>
+     *
+     * <p>Un nom introuvable n'est pas une erreur : la cle est simplement absente
+     * de la table, et l'appelant decide quoi afficher. Un appel qui echoue rend
+     * une table vide -- un nom est un confort, son absence ne doit pas faire
+     * disparaitre la liste de l'equipe.</p>
+     */
+    public Map<String, String> displayNames(java.util.Collection<String> authUserIds) {
+        if (authUserIds == null || authUserIds.isEmpty()) {
+            return Map.of();
+        }
+        java.util.List<String> requested = authUserIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .limit(100)
+                .toList();
+        if (requested.isEmpty() || internalToken == null || internalToken.isBlank()) {
+            return Map.of();
+        }
         try {
-            Map<?, ?> profile = users.get()
-                    .uri("/api/v1/users/{id}", authUserId)
+            java.util.List<?> rows = users.get()
+                    .uri(uriBuilder -> {
+                        uriBuilder.path("/internal/users/display-names");
+                        requested.forEach(id -> uriBuilder.queryParam("authUserIds", id));
+                        return uriBuilder.build();
+                    })
                     .header("X-Internal-Token", internalToken)
                     .retrieve()
-                    .body(Map.class);
-            return profile == null ? authUserId : Objects.toString(profile.get("displayName"), authUserId);
-        } catch (RuntimeException ignored) {
-            // Le nom affiché est un confort : son absence n'empêche pas l'ajout.
-            return authUserId;
+                    .body(java.util.List.class);
+            if (rows == null) {
+                return Map.of();
+            }
+            Map<String, String> names = new java.util.LinkedHashMap<>();
+            for (Object row : rows) {
+                if (!(row instanceof Map<?, ?> entry)) {
+                    continue;
+                }
+                String id = Objects.toString(entry.get("authUserId"), null);
+                String name = Objects.toString(entry.get("displayName"), null);
+                if (id != null && name != null && !name.isBlank()) {
+                    names.put(id, name);
+                }
+            }
+            return names;
+        } catch (RuntimeException failure) {
+            log.warn("event=STAFF_DISPLAY_NAMES_UNAVAILABLE count={} reason={}",
+                    requested.size(), failure.getClass().getSimpleName());
+            return Map.of();
         }
     }
 
@@ -271,6 +415,13 @@ public class StaffInvitationService {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
         factory.setReadTimeout(Duration.ofSeconds(3));
         return factory;
+    }
+
+    /** Aucun compte ne porte ce « @identifiant » (H2 1.4). */
+    public static class StaffHandleNotFoundException extends RuntimeException {
+        StaffHandleNotFoundException() {
+            super("Aucun compte ne porte cet identifiant");
+        }
     }
 
     /** Aucun compte YeYamo actif n'utilise cette adresse. */

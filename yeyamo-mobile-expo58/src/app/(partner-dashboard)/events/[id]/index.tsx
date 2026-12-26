@@ -76,6 +76,21 @@ export default function PartnerEventDetailScreen() {
           : missing.includes('MEDIA') ? 'Ajoutez au moins une photo.' : 'Ajoutez au moins un type de billet.');
         return;
       }
+      /*
+       * H2 1.3. Une date passée se corrige : on y mène.
+       *
+       * Le code n'avait aucune traduction française — le message brut du serveur
+       * s'affichait, sans accents — et rien n'indiquait que la date se change sur
+       * l'écran de modification. Un brouillon dont la date est passée restait
+       * donc DRAFT sans que son organisateur sache pourquoi.
+       */
+      if (normalized.code === 'EVENT_START_IN_PAST') {
+        Alert.alert('Publication impossible', getUserMessage(normalized), [
+          { text: 'Plus tard', style: 'cancel' },
+          { text: 'Modifier la date', onPress: () => router.push(`/(partner-dashboard)/events/${eventId}/edit` as never) },
+        ]);
+        return;
+      }
       Alert.alert('Action impossible', getUserMessage(normalized));
     }
   };

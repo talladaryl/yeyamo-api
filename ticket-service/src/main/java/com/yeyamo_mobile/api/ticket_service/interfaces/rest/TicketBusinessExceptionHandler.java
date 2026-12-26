@@ -96,6 +96,19 @@ public class TicketBusinessExceptionHandler {
                 exception.getMessage(), Map.of(), Instant.now()));
     }
 
+    /**
+     * Un @identifiant inconnu : 404, et c'est voulu (H2 1.4).
+     *
+     * <p>Contrairement a une adresse e-mail, un @identifiant est public. Le dire
+     * introuvable ne revele donc aucun secret, et l'organisateur doit pouvoir
+     * corriger sa saisie plutot que croire son invitation partie.</p>
+     */
+    @ExceptionHandler(StaffInvitationService.StaffHandleNotFoundException.class)
+    ResponseEntity<Problem> staffHandleNotFound(StaffInvitationService.StaffHandleNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new Problem("STAFF_HANDLE_NOT_FOUND",
+                exception.getMessage(), Map.of(), Instant.now()));
+    }
+
     @ExceptionHandler(StaffInvitationService.StaffLookupRateLimitedException.class)
     ResponseEntity<Problem> staffRateLimited(StaffInvitationService.StaffLookupRateLimitedException exception) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(new Problem("STAFF_LOOKUP_RATE_LIMITED",

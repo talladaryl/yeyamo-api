@@ -50,12 +50,54 @@ public class AuthEventOutbox {
         p.put("email", user.getEmail());
         p.put("phone", user.getPhone());
         p.put("status", user.getStatus().name());
+        /*
+         * H2 1.4. Si l'adresse est VERIFIEE a cet instant.
+         *
+         * Champ AJOUTE : aucun consommateur existant ne change. Il existe parce
+         * que `user.created` part AVANT la verification sur le chemin adresse +
+         * mot de passe (`AuthService:204` precede `sendEmailVerificationOtp` en
+         * `:205`), et APRES elle sur le chemin OAuth (`AuthService:497-504`, le
+         * fournisseur l'a deja verifiee). Un consommateur qui accorde un droit
+         * sur la foi d'une adresse -- l'invitation d'equipe de T2-D 5.1 -- ne
+         * peut pas distinguer les deux sans cette information, et accorderait
+         * donc ce droit a qui s'inscrit avec l'adresse d'un autre.
+         *
+         * Un compte sans adresse vaut `false` : il n'y a rien a verifier, et
+         * aucune invitation par adresse ne peut le concerner.
+         */
+        p.put("emailVerified", user.getEmail() != null && user.getEmailVerifiedAt() != null);
         // Add geographic fields
         p.put("countryCode", user.getCountryCode());
         p.put("cityId", user.getCityId() != null ? user.getCityId().toString() : null);
         p.put("preferredLanguageCode", user.getPreferredLanguageCode());
         p.put("timezone", user.getTimezone());
         append("user.created", String.valueOf(user.getId()), String.valueOf(user.getId()), correlationId, p);
+    }
+
+    /**
+     * {@code user.email_verified} : l'adresse de ce compte vient d'etre prouvee
+     * (H2 1.4).
+     *
+     * <p>Il n'existait aucun evenement de verification : un service qui attend
+     * une adresse prouvee -- l'invitation d'equipe de T2-D 5.1 -- n'avait aucun
+     * moyen d'apprendre qu'elle l'etait devenue. Il devait donc, soit accorder
+     * le droit trop tot sur la foi de {@code user.created}, soit ne l'accorder
+     * jamais.</p>
+     *
+     * <p>La charge utile porte l'adresse : c'est elle, et elle seule, qui permet
+     * d'apparier une invitation en attente. Elle ne figure dans aucun journal --
+     * ni ici, ni chez le consommateur.</p>
+     */
+    public void emailVerified(User user, String correlationId) {
+        if (user == null || user.getEmail() == null || user.getEmail().isBlank()) {
+            return;
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("userId", String.valueOf(user.getId()));
+        p.put("email", user.getEmail());
+        p.put("emailVerified", true);
+        p.put("status", user.getStatus() == null ? null : user.getStatus().name());
+        append("user.email_verified", String.valueOf(user.getId()), String.valueOf(user.getId()), correlationId, p);
     }
 
     /**

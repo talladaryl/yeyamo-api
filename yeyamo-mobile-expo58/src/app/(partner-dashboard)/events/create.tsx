@@ -11,6 +11,7 @@ import { DuplicatePlacePanel, PlacePicker, type PlaceSelection } from '@/compone
 import { TicketTypeSheet } from '@/components/partner-events/TicketTypeSheet';
 import { PhotosEditor } from '@/components/partner-shared/PhotosEditor';
 import { EventPreview } from '@/components/partner-events/EventPreview';
+import { EventTeamInvite } from '@/components/partner-events/EventTeamInvite';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePartnerProfile } from '@/features/partner-dashboard/usePartnerDashboard';
 import {
@@ -34,8 +35,19 @@ import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.t
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 import type { PartnerEventInput, PartnerEventUpdateInput, TicketTypeInput } from '@/features/partner-events/partner-events.types';
 
-const TOTAL_STEPS = 5;
-const STEP_TITLES = ['Informations', 'Date et lieu', 'Billets', 'Photos', 'Aperçu et publication'];
+/*
+ * H2 1.4. Une étape « Équipe » s'intercale AVANT l'aperçu.
+ *
+ * Pourquoi là et pas ailleurs : l'affectation se fait sur l'identifiant de
+ * l'événement, qui n'existe qu'à partir de l'étape 2 — le brouillon est
+ * enregistré en quittant « Date et lieu ». Et pourquoi avant la publication :
+ * l'organisateur compose son équipe pendant qu'il prépare son événement, pas en
+ * revenant dans un tableau de bord après coup. L'étape est facultative, elle ne
+ * conditionne jamais la publication, et un échec d'invitation n'y empêche ni de
+ * continuer ni de publier.
+ */
+const TOTAL_STEPS = 6;
+const STEP_TITLES = ['Informations', 'Date et lieu', 'Billets', 'Photos', 'Équipe', 'Aperçu et publication'];
 
 export default function CreatePartnerEventScreen() {
   const router = useRouter();
@@ -115,6 +127,26 @@ export default function CreatePartnerEventScreen() {
       });
     }
     setLoadedDraft(true);
+    /*
+     * H2 1.3. Un brouillon dont la date est PASSEE s'ouvre sur ses dates.
+     *
+     * Ce qui arrivait sinon : le brouillon s'ouvrait directement a l'etape des
+     * billets (3), donc l'etape « Date et lieu » n'etait jamais revue, et sa
+     * validation -- qui refuse un debut passe (`datesValid`) -- ne s'appliquait
+     * pas a la saisie reprise. L'organisateur allait jusqu'au bout, appuyait sur
+     * « Publier », et le serveur refusait avec `EVENT_START_IN_PAST`
+     * (`EventService:762`). Rien ne lui disait que c'etait la date, ni ou la
+     * corriger : le brouillon restait DRAFT indefiniment.
+     *
+     * La date de fin n'est pas regardee : un evenement commence avant de finir,
+     * donc un debut futur suffit a ce que l'etape soit franchissable.
+     */
+    const startsInThePast = new Date(event.startAt).getTime() <= Date.now();
+    if (startsInThePast) {
+      setFailure('La date de début de ce brouillon est passée. Choisissez une nouvelle date avant de publier.');
+      setStep(2);
+      return;
+    }
     // Un brouillon repris s'ouvre a l'etape des billets : les deux premieres sont
     // deja remplies, et c'est la que la creation s'arrete le plus souvent.
     setStep(3);
@@ -145,6 +177,8 @@ export default function CreatePartnerEventScreen() {
     : step === 2 ? datesValid && capacityValid && placeValid
       : step === 3 ? (ticketTypes.data?.length ?? 0) > 0
         : step === 4 ? readyIds.length > 0
+          // L'étape « Équipe » (5) n'exige rien : un événement peut se passer
+          // d'équipe, et son organisateur contrôle lui-même les entrées.
           : true;
 
   const schedule = fees.data ?? DEFAULT_FEE_SCHEDULE;
@@ -191,7 +225,11 @@ export default function CreatePartnerEventScreen() {
       setStep(4);
     }
     if (normalized.code === 'EVENT_PLACE_INVALID' || normalized.code === 'EVENT_PLACE_REQUIRED'
-      || normalized.code === 'EVENT_PLACE_CONFLICT') {
+      || normalized.code === 'EVENT_PLACE_CONFLICT'
+      // H2 1.3 : la date se corrige a l'etape 2, comme le lieu. Sans cette
+      // branche, le refus de publier n'ouvrait aucune etape et l'organisateur
+      // n'avait nulle part ou aller.
+      || normalized.code === 'EVENT_START_IN_PAST') {
       setStep(2);
     }
   };
@@ -269,6 +307,10 @@ export default function CreatePartnerEventScreen() {
       }
       return;
     }
+    // H2 1.4 : l'étape « Équipe » n'enregistre rien. Les invitations sont parties
+    // au fur et à mesure, sur l'identifiant de l'événement, et le brouillon est
+    // déjà à jour depuis l'étape 4.
+
     setStep(step + 1);
   };
 
@@ -338,6 +380,27 @@ export default function CreatePartnerEventScreen() {
 
   const quit = () => {
     if (!eventId) {
+      /*
+       * H2 1.3. Avant l'enregistrement du brouillon, la saisie n'existe que dans
+       * cet écran.
+       *
+       * Le brouillon n'est créé qu'en quittant l'étape 2 : à l'étape 1, un titre
+       * et une description tapés disparaissaient sans un mot dès que la flèche de
+       * retour était touchée — y compris par erreur. Les étapes suivantes, elles,
+       * reviennent en arrière sans rien perdre (`setStep(step - 1)`), et le
+       * brouillon est déjà enregistré.
+       */
+      if (title.trim() || description.trim()) {
+        Alert.alert(
+          'Abandonner cette création ?',
+          'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+          [
+            { text: 'Continuer la création', style: 'cancel' },
+            { text: 'Abandonner', style: 'destructive', onPress: () => router.back() },
+          ],
+        );
+        return;
+      }
       router.back();
       return;
     }
@@ -520,6 +583,23 @@ export default function CreatePartnerEventScreen() {
           ) : null}
 
           {step === 5 ? (
+            /*
+             * Le MÊME composant que le tableau de bord de l'événement : ce que
+             * l'organisateur utilise ici, il le retrouve ensuite à l'identique.
+             * `eventId` est forcément présent — l'étape 2 a enregistré le
+             * brouillon —, et le garde ci-dessous le redit pour que l'écran ne
+             * tente jamais une invitation sans événement.
+             */
+            eventId ? (
+              <EventTeamInvite eventId={eventId} />
+            ) : (
+              <Text className="text-sm" style={{ color: colors.textSecondary }}>
+                Enregistrez d’abord les informations de l’événement pour composer votre équipe.
+              </Text>
+            )
+          ) : null}
+
+          {step === 6 ? (
             <EventPreview
               title={title.trim()}
               description={description.trim()}

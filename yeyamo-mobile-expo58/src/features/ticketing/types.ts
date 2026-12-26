@@ -53,11 +53,29 @@ export interface PublicTicketType {
   category?: string | null;
 }
 
+/**
+ * Pourquoi la billetterie n'a rien à vendre, quand elle n'a rien à vendre
+ * (H2 1.2).
+ *
+ * <p>Une liste vide avait quatre causes, et l'écran les confondait toutes en
+ * « Aucun billet disponible » — y compris pour un billet gratuit avec cinq
+ * cents places libres dont la fenêtre de vente était fermée. Le serveur tranche
+ * désormais, et l'écran se contente de le dire.</p>
+ */
+export type TicketSalesState =
+  | 'ON_SALE'
+  | 'SOLD_OUT'
+  | 'SALES_CLOSED'
+  | 'SALES_NOT_OPEN'
+  | 'NO_TICKETS';
+
 export interface PublicEventTickets {
   eventId: string;
   eventName?: string | null;
   currency: string;
   tickets: PublicTicketType[];
+  /** Absent d'une réponse d'avant H2 1.2 : l'écran retombe alors sur le nombre de billets. */
+  salesState?: TicketSalesState | null;
 }
 
 export type OwnedTicketStatus = 'UPCOMING' | 'USED' | 'PAST';

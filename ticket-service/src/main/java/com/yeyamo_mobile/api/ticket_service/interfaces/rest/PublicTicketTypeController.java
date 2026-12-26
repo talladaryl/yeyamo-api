@@ -43,7 +43,8 @@ public class PublicTicketTypeController {
     public AvailableTicketTypesResponse available(@PathVariable String eventId) {
         TicketSaleConfigurationEntity configuration = service.findConfigurationForEvent(eventId).orElse(null);
         if (configuration == null) {
-            return new AvailableTicketTypesResponse(eventId, null, List.of());
+            return new AvailableTicketTypesResponse(eventId, null, List.of(),
+                    TicketManagementService.SalesState.NO_TICKETS.name());
         }
         // Billetterie d'un partenaire suspendu : l'offre n'existe plus pour le public.
         if (!partnerStatus.isApproved(configuration.getPartnerId())) {
@@ -55,7 +56,19 @@ public class PublicTicketTypeController {
         return new AvailableTicketTypesResponse(eventId, configuration.getCurrency(),
             service.availableTypes(eventId).stream()
                 .sorted(java.util.Comparator.comparingInt(type -> type.category().ordinal()))
-                .map(PublicTicketTypeController::response).toList());
+                .map(PublicTicketTypeController::response).toList(),
+            // H2 1.2 : POURQUOI la liste est vide, quand elle l'est.
+            //
+            // Sans nom plutot qu'un 500 : `salesState` ne rend jamais nul (toutes
+            // ses branches rendent une valeur), mais la route publique de la page
+            // d'un evenement ne doit pas tomber pour un champ d'explication. Le
+            // mobile retombe alors sur l'ancien comportement -- le champ est
+            // optionnel (`ticketing-notice.ts`).
+            nameOf(service.salesState(eventId)));
+    }
+
+    private static String nameOf(TicketManagementService.SalesState state) {
+        return state == null ? null : state.name();
     }
 
     private static TicketTypeResponse response(TicketTypeEntity type) {
@@ -65,7 +78,17 @@ public class PublicTicketTypeController {
             type.getGateInstructions(), type.category().name());
     }
 
-    public record AvailableTicketTypesResponse(String eventId, String currency, List<TicketTypeResponse> tickets) {}
+    /**
+     * {@code salesState} ajoute en dernier par H2 1.2 : ajout de champ OPTIONNEL.
+     *
+     * <p>Une liste vide avait quatre causes -- aucun billet propose, vente pas
+     * encore ouverte, vente terminee, tout vendu -- et l'ecran les confondait en
+     * « Aucun billet disponible ». Un partenaire lisait donc ce message pour un
+     * billet gratuit avec cinq cents places libres. Les quatre valeurs sont
+     * celles de {@code TicketManagementService.SalesState}.</p>
+     */
+    public record AvailableTicketTypesResponse(String eventId, String currency, List<TicketTypeResponse> tickets,
+        String salesState) {}
     /** {@code category} ajoute en dernier par T2-C 4.1 : ajout de champ OPTIONNEL. */
     public record TicketTypeResponse(UUID id, String code, String name, String description,
         BigDecimal price, int quantityTotal, int quantitySold, int quantityAvailable, String status,

@@ -377,12 +377,30 @@ public class AuthService {
             throw new ApiException("OTP_REQUIRED", "Code OTP requis", HttpStatus.BAD_REQUEST);
         }
         boolean wasPending = user.getStatus() == UserStatus.PENDING;
+        boolean wasVerified = user.getEmailVerifiedAt() != null;
         otpService.verify("email-verification", user.getEmail(), request.otp());
         user.setEmailVerifiedAt(Instant.now());
         if (wasPending) {
             user.setStatus(UserStatus.ACTIVE);
         }
         userRepository.save(user);
+        if (!wasVerified) {
+            /*
+             * H2 1.4. La preuve de l'adresse ne sortait d'ici par aucun
+             * evenement : `user.created` part a l'inscription (`:204`), AVANT
+             * l'envoi du code (`:205`), donc un service qui attend une adresse
+             * prouvee ne pouvait jamais l'apprendre. L'invitation d'equipe de
+             * T2-D 5.1 en depend.
+             *
+             * Sous `wasVerified` : une adresse deja prouvee qui repasse par un
+             * code n'est pas une nouvelle preuve, et ne doit pas rejouer la
+             * consommation d'une invitation.
+             *
+             * Dans la meme transaction que le `save` : l'evenement et l'etat
+             * qu'il annonce tombent ou tiennent ensemble.
+             */
+            eventOutbox.emailVerified(user, null);
+        }
         if (!wasPending) {
             return EmailVerificationResponse.confirmed(toResponse(user));
         }
@@ -554,7 +572,15 @@ public class AuthService {
             user.setStatus(UserStatus.ACTIVE);
         }
         if (hasText(user.getEmail()) && user.getEmailVerifiedAt() == null) {
+            /*
+             * H2 1.4. Chemin OAuth : le fournisseur a deja prouve l'adresse
+             * (c'est la raison pour laquelle cette ligne existe), donc la preuve
+             * doit sortir ici aussi -- sans quoi un compte Google cree avant ce
+             * lot resterait indefiniment « non verifie » pour les consommateurs,
+             * et son invitation d'equipe ne serait jamais honoree.
+             */
             user.setEmailVerifiedAt(Instant.now());
+            eventOutbox.emailVerified(user, null);
         }
     }
 

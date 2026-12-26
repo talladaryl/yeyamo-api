@@ -164,13 +164,29 @@ scenario('La réponse ne dit plus si une adresse a un compte', (check) => {
 
   const service = serverCode(
     'ticket-service/src/main/java/com/yeyamo_mobile/api/ticket_service/staff/StaffInvitationService.java');
-  check('les deux chemins rendent la même réponse',
-    (service.match(/StaffByEmailResponse\.sent\(/g) ?? []).length === 2);
+  /*
+   * TROIS depuis H2 1.4, et non plus deux : `inviteByHandle` rend la même
+   * fabrique que les deux chemins de `invite`. Ce que la vérification tient est
+   * inchangé — aucun chemin ne construit sa propre réponse —, et c'est ce que
+   * cette forme exprime désormais, plutôt qu'un compte à figer.
+   */
+  const built = (service.match(/new StaffByEmailResponse\(/g) ?? []).length;
+  check('aucun chemin ne construit sa propre réponse', built === 0, `constructions directes : ${built}`);
+  check('les chemins rendent tous la même fabrique',
+    (service.match(/StaffByEmailResponse\.sent\(/g) ?? []).length === 3);
   check('une adresse sans compte est gardée', service.includes('rememberForLater('));
   check('et un courriel part', service.includes('publishStaffInvitationPending('));
 
+  /*
+   * H2 1.4 : le message a quitté l'écran pour la règle partagée. L'écran du
+   * tableau de bord et l'étape « Équipe » du parcours de création lisent le même
+   * `teamInviteSentMessage`, donc la phrase ne peut plus diverger entre les deux.
+   */
+  const rule = code('src/features/partner-events/team-invite.ts');
+  check('la phrase couvre les deux cas sans les distinguer',
+    rule.includes("Si cette adresse a déjà un compte YeYamo") && rule.includes('Sinon'));
   const screen = code('src/app/(partner-dashboard)/events/[id]/staff.tsx');
-  check('l\'écran dit « Invitation envoyée »', screen.includes("'Invitation envoyée'"));
+  check('l\'écran passe par le composant partagé', screen.includes('<EventTeamInvite eventId={eventId} />'));
   check('et ne nomme plus le compte trouvé', !screen.includes('invited.displayName'));
 });
 

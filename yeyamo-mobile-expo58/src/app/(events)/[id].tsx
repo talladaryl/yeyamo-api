@@ -4,10 +4,11 @@ import { useLocalSearchParams, useRouter, Stack, useIsFocused, type Href } from 
 import { MediaCarousel } from '@/components/media/MediaCarousel';
 import { useMediaAttachment } from '@/features/media/media.hooks';
 import { mediaFrame } from '@/features/feed/media-frame';
+import { ticketingNotice } from '@/features/ticketing/ticketing-notice';
 import { mediaThumbnailUrl } from '@/services/api/contracts';
 import { PostActionButton } from '@/components/ui/PostActionButton';
 import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useEventDetail, useEventRegistration, useUpcomingEvents } from '@/features/events/useEvents';
@@ -78,6 +79,14 @@ export default function EventDetailScreen() {
   // la billetterie est inconnue.
   const ticketingQuery = useEventTickets(String(id));
   const ticketing = ticketingQuery.data;
+  /*
+   * H2 1.2. Les quatre etats de la billetterie, decides par le serveur.
+   *
+   * La page ne montrait son bloc « Billets disponibles » que si un billet etait
+   * vendable : pour le concert du 29 decembre, dont la vente etait fermee depuis
+   * le 23 avec cinq cents places libres, elle ne disait rien du tout.
+   */
+  const ticketNotice = ticketingNotice(ticketing);
   const [selectionOpen, setSelectionOpen] = useState(false);
   /** Le nombre de billets qui viennent d'etre obtenus, ou 0 : pilote la modale. */
   const [obtainedCount, setObtainedCount] = useState(0);
@@ -532,6 +541,28 @@ export default function EventDetailScreen() {
                 ? 'Le groupe de cette sortie est momentanément indisponible.'
                 : 'Votre participation est confirmée. Le groupe sera accessible dès sa préparation terminée.'}</Text>{outingGroupRefusal === 'not-member' ? null : <TouchableOpacity onPress={() => void outingGroup.refetch()} className="mt-2 min-h-10 self-start justify-center" accessibilityRole="button" accessibilityLabel="Réessayer de charger le groupe"><Text className="font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity>}</View> : null}
           </View> : null}
+
+          {/*
+            H2 1.2. Quand aucun billet n'est vendable, le bloc disparaissait tout
+            entier : la page d'un evenement avec cinq cents places libres mais une
+            fenetre de vente fermee ne disait RIEN. Il dit maintenant lequel des
+            quatre etats s'applique.
+          */}
+          {activityKind === 'EVENT' && ticketNotice.title ? (
+            <View className="mb-5 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+              <View className="flex-row items-center gap-2">
+                <View className="h-10 w-10 items-center justify-center rounded-xl" style={{ backgroundColor: colors.elevated }}>
+                  <Feather name={(ticketNotice.icon ?? 'info') as never} size={20} color={colors.textSecondary} />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-base font-bold" style={{ color: colors.text }}>{ticketNotice.title}</Text>
+                  {ticketNotice.message ? (
+                    <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{ticketNotice.message}</Text>
+                  ) : null}
+                </View>
+              </View>
+            </View>
+          ) : null}
 
           {ticketing && ticketing.tickets.some((ticket) => ticket.available) ? (
             <View className="mb-5 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>

@@ -6,12 +6,22 @@ import { Icon } from '@/components/ui/Icon';
 import { useAvailableTicketTypes } from '@/features/ticketing/useTicketing';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { PublicTicketType } from '@/features/ticketing/types';
+import { ticketingNotice, type TicketingNotice } from '@/features/ticketing/ticketing-notice';
+import { Feather } from '@expo/vector-icons';
 
 export default function PublicEventTicketsScreen() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const query = useAvailableTicketTypes(id);
+  /*
+   * H2 1.2. Les quatre etats, decides par le serveur.
+   *
+   * Cet ecran disait « Aucun billet disponible » des que la liste revenait vide,
+   * y compris pour un billet gratuit avec cinq cents places libres dont la
+   * fenetre de vente etait fermee.
+   */
+  const notice = ticketingNotice(query.data);
   return (
     <SafeScreen>
       <View className="flex-row items-center px-4 pb-3 pt-2">
@@ -25,7 +35,7 @@ export default function PublicEventTicketsScreen() {
         contentContainerStyle={{ padding: 16, flexGrow: 1 }}
         refreshing={query.isRefetching}
         onRefresh={query.refetch}
-        ListEmptyComponent={<View className="items-center py-20"><Icon name="ticket-outline" size={38} color={colors.textMuted} /><Text className="mt-3 font-bold" style={{ color: colors.text }}>Aucun billet disponible</Text></View>}
+        ListEmptyComponent={<TicketingEmptyState notice={notice} />}
       />
     </SafeScreen>
   );
@@ -41,4 +51,27 @@ function PublicTicketCard({ ticket, currency, onPress }: { ticket: PublicTicketT
     fullWidth
     onPress={onPress}
   /></View></View>;
+}
+
+/**
+ * Ce que l'écran montre quand il n'y a rien à acheter (H2 1.2).
+ *
+ * <p>Quatre états, quatre messages : « Épuisé », « Ventes terminées », « Ventes
+ * pas encore ouvertes », « Aucun billet proposé ». Jamais « aucun billet » pour
+ * un billet qui existe.</p>
+ */
+function TicketingEmptyState({ notice }: { notice: TicketingNotice }) {
+  const colors = useThemeStore((state) => state.colors);
+  if (!notice.title) {
+    return null;
+  }
+  return (
+    <View className="items-center px-8 py-20">
+      {notice.icon ? <Feather name={notice.icon as never} size={38} color={colors.textMuted} /> : null}
+      <Text className="mt-3 text-base font-bold" style={{ color: colors.text }}>{notice.title}</Text>
+      {notice.message ? (
+        <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>{notice.message}</Text>
+      ) : null}
+    </View>
+  );
 }

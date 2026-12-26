@@ -279,8 +279,13 @@ class PendingStaffInvitationTests {
         return new PendingStaffInvitationConsumer(new ObjectMapper(), invitations, tickets, events, null);
     }
 
-    /** Un depot en memoire qui applique la MEME regle que la vraie requete. */
-    private static class MemoryInvitations implements PendingStaffInvitationRepository {
+    /**
+     * Un depot en memoire qui applique la MEME regle que la vraie requete.
+     *
+     * <p>Visible dans le paquet : {@code InvitationNotConsumedBeforeEmailVerificationTest}
+     * (H2 1.4) s'en sert, plutot que de recopier trente lignes de depot.</p>
+     */
+    static class MemoryInvitations implements PendingStaffInvitationRepository {
         final Map<UUID, PendingStaffInvitation> stored = new LinkedHashMap<>();
 
         @Override
@@ -339,7 +344,7 @@ class PendingStaffInvitationTests {
     }
 
     /** Un service de billetterie qui note ce qu'on lui demande d'affecter. */
-    private static class RecordingTickets extends TicketManagementService {
+    static class RecordingTickets extends TicketManagementService {
         record Assignment(String eventId, String partnerId, String userId, StaffRole role,
                 Instant from, Instant until) { }
 

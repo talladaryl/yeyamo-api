@@ -151,10 +151,13 @@ export const ticketingApi = {
     unavailable('Historique détaillé des scans'),
 
   async getAvailableTicketTypes(eventId: string): Promise<PublicEventTickets> {
-    const response = await apiGet<{ eventId: string; currency: string; tickets: { id: string; code?: string; name: string; price: number; quantityAvailable: number; category?: string | null }[] }>(`/tickets/events/${eventId}/types`);
+    const response = await apiGet<{ eventId: string; currency: string; salesState?: string | null; tickets: { id: string; code?: string; name: string; price: number; quantityAvailable: number; category?: string | null }[] }>(`/tickets/events/${eventId}/types`);
     return {
       eventId: response.eventId,
       currency: response.currency,
+      // H2 1.2 : la raison, quand il n'y a rien à vendre. Absente d'une réponse
+      // d'avant cette version : l'écran retombe alors sur le nombre de billets.
+      salesState: (response.salesState as PublicEventTickets['salesState']) ?? null,
       // T2-C 4.1 : la catégorie voyage jusqu'à l'étiquette. Le serveur la rend
       // déjà triée du niveau d'entrée au plus élevé.
       tickets: response.tickets.map((ticket): PublicTicketType => ({ id: ticket.id, name: ticket.name, price: ticket.price, remaining: ticket.quantityAvailable, available: ticket.quantityAvailable > 0, category: ticket.category ?? ticket.code ?? null })),

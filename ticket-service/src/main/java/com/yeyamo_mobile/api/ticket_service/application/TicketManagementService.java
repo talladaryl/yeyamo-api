@@ -147,6 +147,69 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory;import c
   return types.findActiveTypesByConfiguration(c.getId()).stream().filter(t->(t.getSalesStartAt()==null||!now.isBefore(t.getSalesStartAt()))&&(t.getSalesEndAt()==null||!now.isAfter(t.getSalesEndAt()))&&t.getAvailableQuantity()>0).toList();}
 
  /**
+  * Pourquoi il n'y a rien a acheter, quand il n'y a rien a acheter (H2 1.2).
+  *
+  * <p><strong>Le defaut.</strong> {@link #availableTypes} rend une liste vide
+  * dans QUATRE situations tres differentes, et l'ecran les confondait toutes en
+  * « Aucun billet disponible » : un partenaire voyait ce message pour un billet
+  * gratuit avec cinq cents places libres, simplement parce que la fenetre de
+  * vente etait fermee. Une liste vide ne dit pas pourquoi elle est vide.</p>
+  *
+  * <p>Ces quatre etats sont calcules ici, pas dans l'application : la regle
+  * appartient au serveur, et deux clients ne doivent pas pouvoir en tirer deux
+  * conclusions differentes.</p>
+  */
+ public enum SalesState {
+  /** Au moins un type est en vente, avec du stock. */
+  ON_SALE,
+  /** Des billets existent et leur vente est ouverte, mais tout est vendu. */
+  SOLD_OUT,
+  /** La vente est terminee. */
+  SALES_CLOSED,
+  /** La vente n'a pas encore commence. */
+  SALES_NOT_OPEN,
+  /** Aucun billet n'est propose pour cet evenement. */
+  NO_TICKETS
+ }
+
+ /**
+  * L'etat de la billetterie d'un evenement.
+  *
+  * <p>L'ordre des regles compte : un billet en vente l'emporte sur tout le
+  * reste, et « epuise » ne se dit que d'une vente OUVERTE -- annoncer « epuise »
+  * avant l'ouverture serait faux.</p>
+  */
+ @Transactional(readOnly=true)
+ public SalesState salesState(String event){
+  TicketSaleConfigurationEntity c=findConfigurationForEvent(event).orElse(null);
+  if(c==null)return SalesState.NO_TICKETS;
+  java.util.List<TicketTypeEntity> active=types.findActiveTypesByConfiguration(c.getId());
+  if(active.isEmpty())return SalesState.NO_TICKETS;
+  if(!"ACTIVE".equals(c.getStatus()))return SalesState.SALES_CLOSED;
+
+  Instant now=Instant.now();
+  boolean anyOnSale=false;
+  boolean anyOpenWindow=false;
+  boolean anyFutureWindow=false;
+  for(TicketTypeEntity type:active){
+   Instant from=firstNonNull(type.getSalesStartAt(),c.getSalesStartAt());
+   Instant to=firstNonNull(type.getSalesEndAt(),c.getSalesEndAt());
+   boolean notYet=from!=null&&now.isBefore(from);
+   boolean over=to!=null&&now.isAfter(to);
+   if(notYet){anyFutureWindow=true;continue;}
+   if(over)continue;
+   anyOpenWindow=true;
+   if(type.getAvailableQuantity()>0)anyOnSale=true;
+  }
+  if(anyOnSale)return SalesState.ON_SALE;
+  if(anyOpenWindow)return SalesState.SOLD_OUT;
+  if(anyFutureWindow)return SalesState.SALES_NOT_OPEN;
+  return SalesState.SALES_CLOSED;
+ }
+
+ private static Instant firstNonNull(Instant first,Instant second){return first!=null?first:second;}
+
+ /**
   * Un billet est gratuit (prix nul) ou coute au moins le minimum de l'agregateur.
   * Entre les deux, aucun paiement mobile n'aboutirait.
   */
@@ -201,7 +264,21 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory;import c
   if(details.partnerId()==null||!details.partnerId().equals(partner))
    throw new SecurityException("Partner mismatch");
   Instant start=Instant.now();
-  Instant end=details.startAt()==null?start.plusSeconds(86400):details.startAt();
+  /*
+   * H2 1.2. La fenetre par defaut court jusqu'a la FIN de l'evenement.
+   *
+   * Elle s'arretait au DEBUT (`details.startAt()`), ce qui fermait la vente au
+   * moment ou le public arrive -- or on vend des billets a l'entree. Et comme
+   * cette borne est un INSTANTANE, deplacer l'evenement ne la rouvrait pas : en
+   * production, le concert du 29 decembre avait une vente fermee depuis le 23,
+   * une heure apres la creation de sa configuration, et l'ecran disait « aucun
+   * billet disponible » pour un billet gratuit avec 500 places libres.
+   *
+   * Repli a vingt-quatre heures seulement si l'evenement n'a ni fin ni debut --
+   * impossible en base, les deux colonnes sont NOT NULL.
+   */
+  Instant end=details.endAt()!=null?details.endAt()
+    :details.startAt()!=null?details.startAt():start.plusSeconds(86400);
   return configure(new SaleConfig(eventId,partner,start,end,10,
     CurrencyByCountry.of(details.countryCode())==null?CurrencyByCountry.CENTRAL
       :CurrencyByCountry.of(details.countryCode())));
@@ -217,18 +294,33 @@ import com.yeyamo_mobile.api.ticket_service.domain.model.TicketCategory;import c
  }
 
  /**
-  * Periode de vente : de maintenant au debut de l'evenement par defaut. Une periode
-  * qui se termine apres le debut de l'evenement n'a pas de sens : on ne vend pas un
-  * billet pour un concert deja commence.
+  * Periode de vente : de maintenant a la FIN de l'evenement par defaut (H2 1.2).
+  *
+  * <p><strong>Ce qui etait faux.</strong> La borne par defaut etait le DEBUT de
+  * l'evenement, et toute fin demandee apres ce debut etait refusee -- « on ne vend
+  * pas un billet pour un concert deja commence ». C'est inexact : on vend des
+  * billets a l'entree, pendant toute la soiree. Un partenaire qui voulait vendre
+  * jusqu'a la fin se faisait refuser sa periode, et celui qui ne disait rien
+  * voyait sa vente fermer a l'ouverture des portes.</p>
+  *
+  * <p><strong>La regle.</strong> La vente court jusqu'a la fin de l'evenement,
+  * sauf si le partenaire a fixe une fin plus tot. Elle ne peut jamais depasser
+  * la fin de l'evenement -- un billet vendu apres ne donne acces a rien -- ni se
+  * terminer avant son propre debut.</p>
   */
  private Instant[] resolvedPeriod(String eventId,Instant start,Instant end){
-  Instant eventStart=eventDetails==null?null
-    :eventDetails.find(eventId).map(EventDetailsClient.EventDetails::startAt).orElse(null);
+  EventDetailsClient.EventDetails details=eventDetails==null?null:eventDetails.find(eventId).orElse(null);
+  Instant eventStart=details==null?null:details.startAt();
+  Instant eventEnd=details==null?null:details.endAt();
+  // La borne haute est la fin de l'evenement ; a defaut son debut, a defaut
+  // vingt-quatre heures. Les deux replis sont theoriques : les colonnes de
+  // event-service sont NOT NULL.
+  Instant ceiling=eventEnd!=null?eventEnd:eventStart;
   Instant from=start==null?Instant.now():start;
-  Instant to=end!=null?end:eventStart!=null?eventStart:from.plusSeconds(86400);
+  Instant to=end!=null?end:ceiling!=null?ceiling:from.plusSeconds(86400);
   if(!from.isBefore(to))throw new TicketSalesPeriodInvalidException("La vente doit se terminer apres son debut");
-  if(eventStart!=null&&to.isAfter(eventStart))
-   throw new TicketSalesPeriodInvalidException("La vente ne peut pas se terminer apres le debut de l'evenement");
+  if(ceiling!=null&&to.isAfter(ceiling))
+   throw new TicketSalesPeriodInvalidException("La vente ne peut pas se terminer apres la fin de l'evenement");
   return new Instant[]{from,to};
  }
 

@@ -42,6 +42,30 @@ import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.EventStaf
  * <p><strong>La fenetre est celle de T2-C.</strong> Debut moins trois heures, fin
  * plus six heures -- elle est relue au moment ou l'affectation est creee, donc
  * elle suit l'evenement s'il a ete deplace depuis l'invitation.</p>
+ *
+ * <p><strong>Seule une adresse PROUVEE consomme une invitation (H2 1.4).</strong>
+ * Ce consommateur accorde un droit -- {@code ACCESS_CONTROLLER} sur un evenement
+ * -- sur la seule foi d'une adresse. Or {@code user.created} part a l'inscription
+ * par adresse + mot de passe AVANT que l'adresse soit verifiee
+ * ({@code AuthService:204} precede {@code sendEmailVerificationOtp} en
+ * {@code :205}, le compte est {@code PENDING}). N'importe qui pouvait donc
+ * s'inscrire avec l'adresse d'un invite, recevoir son droit de controle, et
+ * priver le vrai invite du sien -- l'invitation etant consommee, elle ne pouvait
+ * plus etre honoree.
+ *
+ * <p>D'ou deux declencheurs, et deux seulement :</p>
+ * <ul>
+ *   <li>{@code user.created} <em>avec</em> {@code emailVerified = true} : le
+ *       chemin OAuth, ou le fournisseur a deja prouve l'adresse
+ *       ({@code AuthService:497-504}) ;</li>
+ *   <li>{@code user.email_verified} : le chemin par code, quand la preuve
+ *       arrive.</li>
+ * </ul>
+ *
+ * <p>Un {@code user.created} sans le champ -- un evenement produit avant ce lot
+ * -- ne consomme rien : en l'absence de preuve, on refuse. L'invitation reste en
+ * attente et l'organisateur peut la renvoyer, le compte existant etant alors
+ * resolu directement par {@code StaffInvitationService}.</p>
  */
 @Component
 public class PendingStaffInvitationConsumer {
@@ -73,13 +97,21 @@ public class PendingStaffInvitationConsumer {
         String eventType = text(event, "eventType");
         // `user.identity_backfill` rejoue la meme identite SANS l'adresse : il ne
         // peut rien apparier, et le traiter ne ferait que du bruit.
-        if (!"user.created".equals(eventType)) {
+        boolean created = "user.created".equals(eventType);
+        boolean verified = "user.email_verified".equals(eventType);
+        if (!created && !verified) {
             return;
         }
         JsonNode payload = event.path("payload");
         String authUserId = text(payload, "userId");
         String email = text(payload, "email");
         if (authUserId == null || email == null || email.isBlank()) {
+            return;
+        }
+        // H2 1.4 : sans preuve de l'adresse, aucun droit. Sur `user.created` la
+        // preuve est le champ `emailVerified` ; absent, il vaut faux.
+        if (created && !payload.path("emailVerified").asBoolean(false)) {
+            log.info("event=STAFF_INVITATION_AWAITING_EMAIL_PROOF authUserId={}", authUserId);
             return;
         }
         apply(authUserId, email);

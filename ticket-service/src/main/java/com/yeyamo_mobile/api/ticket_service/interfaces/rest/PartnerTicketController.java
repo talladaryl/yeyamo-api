@@ -1,7 +1,7 @@
 package com.yeyamo_mobile.api.ticket_service.interfaces.rest;
 import com.yeyamo_mobile.api.ticket_service.application.*;import com.yeyamo_mobile.api.ticket_service.partner.PartnerStatusGuard;import com.yeyamo_mobile.api.ticket_service.staff.StaffInvitationService;import com.yeyamo_mobile.api.ticket_service.domain.model.*;import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.*;import jakarta.validation.*;import jakarta.validation.constraints.*;import org.springframework.beans.factory.annotation.*;import org.springframework.http.*;import org.springframework.web.bind.annotation.*;import org.springframework.web.client.*;import java.math.*;import java.time.*;import java.util.*;
 @RestController @RequestMapping("/api/v1/partners/{partnerId}/tickets")public class PartnerTicketController{
- private final TicketManagementService service;private final RestClient partners;private final RestClient users;private final PartnerStatusGuard partnerStatus;private final StaffInvitationService staffInvitations;public PartnerTicketController(TicketManagementService s,PartnerStatusGuard partnerStatus,StaffInvitationService staffInvitations,@Value("${yeyamo.services.partner-url:http://partner-service:8087}")String url,@Value("${yeyamo.services.user-url:http://user-service:8086}")String userUrl){service=s;this.partnerStatus=partnerStatus;this.staffInvitations=staffInvitations;partners=RestClient.create(url);users=RestClient.create(userUrl);}
+ private final TicketManagementService service;private final RestClient partners;private final PartnerStatusGuard partnerStatus;private final StaffInvitationService staffInvitations;public PartnerTicketController(TicketManagementService s,PartnerStatusGuard partnerStatus,StaffInvitationService staffInvitations,@Value("${yeyamo.services.partner-url:http://partner-service:8087}")String url){service=s;this.partnerStatus=partnerStatus;this.staffInvitations=staffInvitations;partners=RestClient.create(url);}
  public record SaleRequest(@NotBlank String eventId,@NotNull Instant salesStartAt,@NotNull Instant salesEndAt,@Min(1)int maxTicketsPerBuyer,@Pattern(regexp="[A-Z]{3}")String currency){}
  /**
   * {@code category} ajoute en dernier par T2-C 4.2 : champ OPTIONNEL. Absent, la
@@ -87,13 +87,61 @@ import com.yeyamo_mobile.api.ticket_service.application.*;import com.yeyamo_mobi
   allowWrite(partnerId,"partner:staff-manage",auth);
   return staffInvitations.invite(partnerId,r.email(),r.eventId());
  }
+ /**
+  * Invite un membre d'equipe par son « @identifiant » (H2 1.4).
+  *
+  * <p>Meme permission, meme role, meme fenetre et MEME forme de reponse que
+  * {@code /staff/by-email} : l'etape « Equipe » du parcours de creation n'a ainsi
+  * qu'un seul contrat a lire, quel que soit ce que l'organisateur a tape.</p>
+  *
+  * <p>La difference tient a l'erreur : un identifiant inconnu rend
+  * {@code STAFF_HANDLE_NOT_FOUND}, alors qu'une adresse inconnue rend la reponse
+  * ordinaire. Un @identifiant est public -- il est deja resolu par
+  * {@code GET /users/handle/&#123;handle&#125;} -- donc le refus ne revele rien,
+  * et l'organisateur doit savoir qu'il s'est trompe d'identifiant.</p>
+  */
+ @PostMapping("/staff/by-handle")public StaffByEmailResponse staffByHandle(@PathVariable String partnerId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffByHandleRequest r){
+  allowWrite(partnerId,"partner:staff-manage",auth);
+  return staffInvitations.inviteByHandle(partnerId,r.handle(),r.eventId());
+ }
+ /** Le « @ » de tete est tolere : l'organisateur le tape. */
+ public record StaffByHandleRequest(@NotBlank @Size(max=64) String handle,@NotBlank String eventId){}
  public record StaffResponse(UUID id,String eventId,String partnerId,String userId,String displayName,String avatarUrl,StaffRole role,String status,Instant validFrom,Instant validUntil,Instant createdAt,Instant updatedAt){}
- @GetMapping("/events/{eventId}/staff")public List<StaffResponse>staff(@PathVariable String partnerId,@PathVariable String eventId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allow(partnerId,"partner:staff-manage",auth);return service.staffForPartnerEvent(eventId,partnerId).stream().map(x->staffResponse(x,auth)).toList();}
+ /**
+  * L'equipe d'un evenement, avec le NOM de chaque membre.
+  *
+  * <p>H2 : les noms sont resolus en UN appel, par {@code StaffInvitationService
+  * .displayNames}. Avant, chaque membre declenchait un appel a
+  * {@code /api/v1/users/{id}} avec {@code UUID.fromString} sur un identifiant de
+  * compte numerique -- qui levait, etait avale, et laissait l'identifiant brut a
+  * la place du nom.</p>
+  */
+ @GetMapping("/events/{eventId}/staff")public List<StaffResponse>staff(@PathVariable String partnerId,@PathVariable String eventId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){
+  allow(partnerId,"partner:staff-manage",auth);
+  List<EventStaffAssignmentEntity>assignments=service.staffForPartnerEvent(eventId,partnerId);
+  Map<String,String>names=staffInvitations.displayNames(assignments.stream().map(EventStaffAssignmentEntity::getUserId).toList());
+  return assignments.stream().map(x->staffResponse(x,names)).toList();
+ }
  public record StaffRoleRequest(@NotNull StaffRole role){}
  @PutMapping("/events/{eventId}/staff/{assignmentId}/role")public EventStaffAssignmentEntity staffRole(@PathVariable String partnerId,@PathVariable String eventId,@PathVariable UUID assignmentId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth,@Valid@RequestBody StaffRoleRequest r){allowWrite(partnerId,"partner:staff-manage",auth);staffInvitations.requirePartnerRole(r.role());return service.changeStaffRole(assignmentId,eventId,partnerId,r.role());}
  @DeleteMapping("/events/{eventId}/staff/{assignmentId}")public void revokeEventStaff(@PathVariable String partnerId,@PathVariable String eventId,@PathVariable UUID assignmentId,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allowWrite(partnerId,"partner:staff-manage",auth);service.revokeStaff(assignmentId,partnerId);}
  @DeleteMapping("/staff/{id}")public void revoke(@PathVariable String partnerId,@PathVariable UUID id,@RequestHeader(HttpHeaders.AUTHORIZATION)String auth){allowWrite(partnerId,"partner:staff-manage",auth);service.revokeStaff(id,partnerId);}
- private StaffResponse staffResponse(EventStaffAssignmentEntity x,String auth){String name=x.getUserId(),avatar=null;try{Map<?,?>p=users.get().uri("/api/v1/users/{id}",UUID.fromString(x.getUserId())).header(HttpHeaders.AUTHORIZATION,auth).retrieve().body(Map.class);if(p!=null){name=Objects.toString(p.get("displayName"),name);avatar=p.get("avatarUrl")==null?null:p.get("avatarUrl").toString();}}catch(RuntimeException ignored){}return new StaffResponse(x.getId(),x.getEventId(),x.getPartnerId(),x.getUserId(),name,avatar,x.getRole(),x.getStatus(),x.getValidFrom(),x.getValidUntil(),x.getCreatedAt(),x.getUpdatedAt());}
+ /**
+  * Une ligne d'equipe. Le nom vient de la table resolue en amont ; a defaut,
+  * l'identifiant du compte -- qui reste une reponse, la ou un 500 n'en serait pas
+  * une.
+  *
+  * <p>{@code avatarUrl} est nul : {@code /internal/users/display-names} ne porte
+  * que le nom. Ce n'est pas une regression -- l'appel d'avant levait avant meme
+  * d'avoir une reponse, donc l'avatar etait DEJA nul pour tout le monde -- et
+  * aucun ecran de l'equipe n'en affiche : ils rendent une icone generique.</p>
+  *
+  * <p>Statique et visible dans le paquet : {@code StaffListShowsDisplayNameTest}
+  * appelle CETTE methode, et non une copie. Le reste de la route passe par
+  * {@code allow}, qui interroge partner-service et ne peut pas etre substitue
+  * ici.</p>
+  */
+ static StaffResponse staffResponse(EventStaffAssignmentEntity x,Map<String,String>names){String name=names.getOrDefault(x.getUserId(),x.getUserId());return new StaffResponse(x.getId(),x.getEventId(),x.getPartnerId(),x.getUserId(),name,null,x.getRole(),x.getStatus(),x.getValidFrom(),x.getValidUntil(),x.getCreatedAt(),x.getUpdatedAt());}
  /**
   * La permission dit que cette personne peut agir pour ce partenaire ; le statut dit
   * que ce partenaire a encore le droit d'agir. Les deux sont exiges pour une ecriture.

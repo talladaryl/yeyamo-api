@@ -65,11 +65,18 @@ class EventWithoutTicketingTests {
         when(service.findConfigurationForEvent("event-2")).thenReturn(Optional.of(configuration));
         when(partnerStatus.isApproved("partner-1")).thenReturn(true);
         when(service.availableTypes("event-2")).thenReturn(List.of());
+        // H2 1.2 : la reponse annonce desormais POURQUOI la liste est vide. Sans
+        // cette doublure, `salesState` rend nul (Mockito) -- c'est ce qui a rendu
+        // ce test rouge au `clean verify`, et ce que le controleur tolere
+        // desormais plutot que de rendre un 500 sur une route publique.
+        when(service.salesState("event-2")).thenReturn(TicketManagementService.SalesState.SOLD_OUT);
 
         PublicTicketTypeController.AvailableTicketTypesResponse response = controller.available("event-2");
 
         assertEquals("XAF", response.currency());
         assertTrue(response.tickets().isEmpty());
+        assertEquals("SOLD_OUT", response.salesState(),
+                "l'etat de vente doit traverser la reponse tel quel");
         verify(service).availableTypes("event-2");
     }
 

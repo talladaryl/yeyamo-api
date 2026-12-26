@@ -308,7 +308,12 @@ export const SERVER_ERROR_CODES = [
   'CAPACITY_REQUIRED',
   'EVENT_CANCEL_ADMIN_ONLY',
   'EVENT_CAPACITY_BELOW_TICKET_QUANTITIES',
+  // H2 1.3 : trois codes que les services renvoient et que cette liste ignorait.
+  // Un code absent n'a pas de traduction : l'ecran affichait le message brut du
+  // serveur, ecrit sans accents (« La date de debut doit etre dans le futur »).
+  'EVENT_CLOSED',
   'EVENT_DESCRIPTION_TOO_LONG',
+  'EVENT_NOT_PARTNER_OWNED',
   'EVENT_LOCKED_AFTER_SALES',
   'EVENT_MEDIA_INVALID',
   'EVENT_MEDIA_TOO_MANY',
@@ -316,6 +321,7 @@ export const SERVER_ERROR_CODES = [
   'EVENT_PLACE_INVALID',
   'EVENT_PLACE_REQUIRED',
   'EVENT_PUBLISH_REQUIREMENTS_MISSING',
+  'EVENT_START_IN_PAST',
   'EVENT_TITLE_INVALID',
   // ---- appels internes entre services (palier 0 et 1 de P4cd)
   'DEPENDENCY_UNAVAILABLE',

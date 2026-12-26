@@ -34,6 +34,8 @@ class PartnerTicketRulesTests {
 
     private static final String EVENT = "11111111-1111-4111-8111-111111111111";
     private static final Instant START = Instant.parse("2027-01-15T18:00:00Z");
+    /** La fin de l'evenement double : trois heures apres son debut, comme `details(...)`. */
+    private static final Instant EVENT_END = START.plusSeconds(10_800);
 
     private final SpringTicketSaleConfigurationRepository configs =
             mock(SpringTicketSaleConfigurationRepository.class);
@@ -144,23 +146,51 @@ class PartnerTicketRulesTests {
 
     // --------------------------------------------------- périodes de vente
 
+    /**
+     * RÈGLE RENVERSÉE PAR H2 1.2.
+     *
+     * <p>Cette vérification affirmait « par défaut, la vente court de maintenant
+     * au DÉBUT de l'événement ». C'était bien le comportement, et c'était le
+     * défaut : la vente fermait au moment où le public arrive, alors qu'on vend
+     * des billets à l'entrée. Pire, cette borne est un instantané — déplacer
+     * l'événement ne la rouvrait pas. En production, le concert du 29 décembre
+     * avait une vente fermée depuis le 23, une heure après la création de sa
+     * configuration, et l'écran annonçait « aucun billet disponible » pour un
+     * billet gratuit avec 500 places libres.</p>
+     *
+     * <p>La règle est maintenant : jusqu'à la FIN de l'événement.</p>
+     */
     @Test
-    @DisplayName("Par défaut, la vente court de maintenant au début de l'événement")
-    void salesPeriodDefaultsToTheEventStart() {
+    @DisplayName("Par défaut, la vente court de maintenant à la fin de l'événement (H2 1.2)")
+    void salesPeriodDefaultsToTheEventEnd() {
         TicketTypeEntity created = service.type(configuration.getId(), "partner-1",
                 new TicketManagementService.TypeConfig("STD", "Standard", null, new BigDecimal("1000"), 10,
                         null, null, null, null));
 
-        assertEquals(START, created.getSalesEndAt());
+        assertEquals(EVENT_END, created.getSalesEndAt(),
+                "la vente doit courir jusqu'a la fin, pas jusqu'au debut");
+    }
+
+    /** Un partenaire garde le droit de fermer sa vente plus tôt. */
+    @Test
+    @DisplayName("Une fin de vente plus tôt que la fin de l'événement est acceptée")
+    void aPartnerMayCloseSalesEarlier() {
+        Instant earlier = START.plusSeconds(3600);
+
+        TicketTypeEntity created = service.type(configuration.getId(), "partner-1",
+                new TicketManagementService.TypeConfig("STD", "Standard", null, new BigDecimal("1000"), 10,
+                        Instant.now(), earlier, null, null));
+
+        assertEquals(earlier, created.getSalesEndAt());
     }
 
     @Test
-    @DisplayName("Une vente qui finit après le début de l'événement est refusée")
+    @DisplayName("Une vente qui finit après la FIN de l'événement est refusée")
     void salesPeriodCannotOutlastTheEvent() {
         assertThrows(TicketManagementService.TicketSalesPeriodInvalidException.class,
                 () -> service.type(configuration.getId(), "partner-1",
                         new TicketManagementService.TypeConfig("STD", "Standard", null, new BigDecimal("1000"), 10,
-                                Instant.now(), START.plusSeconds(3600), null, null)));
+                                Instant.now(), EVENT_END.plusSeconds(3600), null, null)));
     }
 
     // --------------------------------------------------------- après la vente

@@ -58,6 +58,25 @@ export const eventStaffApi = {
   addByEmail: (partnerId: string, eventId: string, email: string): Promise<BackendStaffByEmail> =>
     apiPost<BackendStaffByEmail>(`/partners/${partnerId}/tickets/staff/by-email`, { email, eventId }),
 
+  /**
+   * Invite un membre par son « @identifiant » (H2 1.4).
+   *
+   * <p>L'équipe ne pouvait être invitée que par adresse e-mail : l'organisateur
+   * devait donc demander son adresse à quelqu'un qu'il connaît déjà sur YeYamo.
+   * Un @identifiant est public — il est affiché sur le profil — et le serveur le
+   * résout lui-même.</p>
+   *
+   * <p>La réponse a la MÊME forme que celle de `addByEmail`, pour que l'écran
+   * n'ait qu'un contrat à lire. Seule l'erreur diffère :
+   * `STAFF_HANDLE_NOT_FOUND` quand personne ne porte cet identifiant — ce qui ne
+   * révèle rien, contrairement à une adresse (T2-D 5.1).</p>
+   */
+  addByHandle: (partnerId: string, eventId: string, handle: string): Promise<BackendStaffByEmail> =>
+    apiPost<BackendStaffByEmail>(`/partners/${partnerId}/tickets/staff/by-handle`, {
+      handle: handle.trim().replace(/^@/, ''),
+      eventId,
+    }),
+
   remove: (partnerId: string, eventId: string, assignmentId: string) =>
     apiDelete<void>(`/partners/${partnerId}/tickets/events/${eventId}/staff/${assignmentId}`),
 
