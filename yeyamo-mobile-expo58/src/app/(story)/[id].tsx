@@ -13,6 +13,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { CertifiedBadge } from '@/components/ui/CertifiedBadge';
 import { StoryViewersSheet } from '@/components/story/StoryViewersSheet';
 import { StoryActionsSheet } from '@/components/story/StoryActionsSheet';
+import { themeColors } from '@/constants/theme';
 import { FeedReportSheet } from '@/components/feed/FeedReportSheet';
 import { socialApi } from '@/features/social/social.api';
 import { isProfileUuid } from '@/utils/profile-route';
@@ -364,11 +365,24 @@ export default function StoryViewerScreen() {
           </View>
         </View>
         <View className="flex-row items-center gap-2">
-          <TouchableOpacity onPress={() => setMenuOpen(true)} className="h-10 w-10 items-center justify-center rounded-full bg-black/35" accessibilityRole="button" accessibilityLabel="Options de la story">
-            <Feather name="more-horizontal" size={22} color="#FFFFFF" />
+          {/*
+            AP 2.7 c. La pastille porte 62 % d'opacite, et non plus 35 %.
+
+            Le calcul, en entier. Une story peut etre une photo claire : au pire,
+            du BLANC sous l'icone. A 35 %, le fond compose reste un gris clair
+            (0,65 x 255), et une icone blanche dessus donne 2,4:1 -- tres au-dessous
+            des 4,5:1 que `accessibility.ts:14` fixe. Il faut une luminance
+            relative de 0,183 au plus, soit au moins 53,5 % de noir. Le jeton
+            `themeColors.dark.overlay` en porte 62 % : la composition sur du blanc
+            donne 5,8:1, et sur un fond deja sombre le contraste ne peut que
+            monter. La couleur vient du theme, et plus d'une classe ecrite a la
+            main.
+          */}
+          <TouchableOpacity onPress={() => setMenuOpen(true)} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: themeColors.dark.overlay }} accessibilityRole="button" accessibilityLabel="Options de la story">
+            <Feather name="more-horizontal" size={22} color={themeColors.dark.text} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.back()} className="h-10 w-10 items-center justify-center rounded-full bg-black/35" accessibilityLabel="Fermer la story">
-            <Ionicons name="close" size={25} color="#FFFFFF" />
+          <TouchableOpacity onPress={() => router.back()} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: themeColors.dark.overlay }} accessibilityLabel="Fermer la story">
+            <Ionicons name="close" size={25} color={themeColors.dark.text} />
           </TouchableOpacity>
         </View>
       </View>

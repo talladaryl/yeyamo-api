@@ -70,6 +70,21 @@ public class StoryService {
     @Autowired(required = false)
     public void setPosts(com.yeyamo_mobile.api.content_service.domain.port.PostRepository value) { this.posts = value; }
 
+    /**
+     * AP 1.2. La verification de propriete d'un media.
+     *
+     * <p>Injectee par mutateur et {@code required = false}, comme les autres
+     * collaborateurs facultatifs de ce service : les tests le construisent
+     * positionnellement.</p>
+     */
+    private com.yeyamo_mobile.api.content_service.infrastructure.client.MediaOwnershipClient mediaOwnership;
+
+    @Autowired(required = false)
+    public void setMediaOwnership(
+            com.yeyamo_mobile.api.content_service.infrastructure.client.MediaOwnershipClient value) {
+        this.mediaOwnership = value;
+    }
+
     // ─── CRÉATION ───────────────────────────────────────────────────────────────
 
     @Transactional
@@ -142,6 +157,19 @@ public class StoryService {
             }
         }
         validateGeography(geography);
+        /*
+         * AP 1.2. Le media doit appartenir a l'auteur de la story.
+         *
+         * <p>{@code mediaId} arrivait du client et partait tel quel : n'importe
+         * qui pouvait publier en story la photo de n'importe qui, en citant son
+         * identifiant -- qu'il suffisait d'avoir vu dans une URL de contenu.</p>
+         *
+         * <p>Le controle vient APRES le rejeu idempotent : une story deja creee
+         * ne doit pas etre refusee par une verification qui a deja eu lieu.</p>
+         */
+        if (mediaOwnership != null) {
+            mediaOwnership.requireOwnedMedia(java.util.List.of(mediaId), authorId);
+        }
         validateSharedPost(sharedPostId, mediaId);
         Instant now = Instant.now();
         Instant expiresAt = now.plus(24, ChronoUnit.HOURS); // Stories expirent après 24h

@@ -58,7 +58,15 @@ scenario('Supprimer une story appelle DELETE /stories/{id}', async (check) => {
 
 scenario('Sa propre story : supprimer, en rouge, avec confirmation', (check) => {
   check('l\'option existe', sheet.includes('Supprimer la story'));
-  check('elle est en rouge de marque', /const DESTRUCTIVE = '#EF4444'/.test(sheet));
+  /*
+   * MISE A JOUR AP 2.7 c. La couleur ne vient plus d'une constante de module
+   * mais du jeton `themeColors.dark.danger` : le rouge de la marque ne donnait
+   * que 3,8:1 sur la rangee de la feuille, sous les 4,5:1 de WCAG AA. Ce qui
+   * compte reste « l'option destructrice se distingue des autres ».
+   */
+  check('elle est en rouge destructeur, pris au theme', /danger: themeColors\.dark\.danger/.test(sheet));
+  check('et c\'est elle qui colore l\'option', /color=\{SHEET\.danger\}/.test(sheet));
+  check('plus aucun rouge ecrit a la main', !/#EF4444/.test(sheet));
   check('elle n\'est proposée qu\'au propriétaire', /isOwnStory \? \(\s*<SheetAction/.test(sheet));
   check('la confirmation demande « Supprimer cette story ? »',
     viewer.includes("Alert.alert('Supprimer cette story ?'"), 'confirmation absente');

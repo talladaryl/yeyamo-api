@@ -153,10 +153,16 @@ export function postReferenceCard(input: PostReferenceInput): PostReferenceCardM
    * explicite mène au groupe — mais elle la réécrivait pour son compte, et le
    * fil, lui, en appliquait une autre. C'est cette divergence qui a produit
    * « Accéder au groupe » sur un événement.</p>
+   *
+   * <p><strong>AP 2.3.</strong> Le libellé vient maintenant de la règle, sans
+   * être réécrit ici. La carte n'a jamais ouvert le groupe — sa destination est
+   * et reste la page de l'activité — mais elle en portait le libellé, et promettre
+   * « Accéder au groupe » à un non-membre est exactement le refus 403 observé sur
+   * la sortie 685c627f. Comme la carte ne connaît pas l'appartenance, une sortie
+   * y porte « Rejoindre la sortie » et un événement « Voir l'événement ».</p>
    */
-  const action = kind === 'EVENT' && activityActionFor(input.activityKind).opensGroup
-    ? 'Accéder au groupe'
-    : refined.action;
+  const activity = kind === 'EVENT' ? activityActionFor(input.activityKind) : null;
+  const action = activity && activity.kind === 'OUTING' ? activity.label : refined.action;
   const title = typeof input.referenceTitle === 'string' && input.referenceTitle.trim()
     ? input.referenceTitle.trim()
     : null;

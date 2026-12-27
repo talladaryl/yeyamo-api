@@ -133,8 +133,13 @@ scenario('Le fil distingue la sortie de l\'événement', (check) => {
   check('la règle est écrite une fois', feedActionLabel('OUTING') === 'Accéder au groupe');
   check('et pour l\'événement', feedActionLabel('EVENT') === "Voir l'événement");
 
+  /*
+   * MISE A JOUR AP 2.3. La carte ne connaît pas l'appartenance, et le groupe se
+   * refuse en 403 à un non-membre : elle annonce donc « Rejoindre la sortie »,
+   * vers la page de la sortie, qui sait déjà afficher le bon état.
+   */
   const outingCard = postReferenceCard({ referenceType: 'EVENT', referenceId: 'e1', activityKind: 'OUTING' });
-  check('une publication de sortie mène au groupe', outingCard.action === 'Accéder au groupe');
+  check('une publication de sortie mène à la sortie', outingCard.action === 'Rejoindre la sortie');
   const eventCard = postReferenceCard({ referenceType: 'EVENT', referenceId: 'e1', activityKind: 'EVENT' });
   check('une publication d\'événement mène à l\'événement', eventCard.action === 'Voir l’événement');
   const legacy = postReferenceCard({ referenceType: 'EVENT', referenceId: 'e1' });

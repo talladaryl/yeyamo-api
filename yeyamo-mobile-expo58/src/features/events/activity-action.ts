@@ -190,7 +190,10 @@ export function feedActionLabel(kind: ActivityKind): string {
  * exactement ce qui s'était produit — {@code post-reference.ts} appliquait déjà
  * cette règle, le fil non.</p>
  */
-export function activityActionFor(referenceSubtype: string | null | undefined): {
+export function activityActionFor(
+  referenceSubtype: string | null | undefined,
+  isParticipating?: boolean | null,
+): {
   kind: ActivityKind;
   label: string;
   /** Vrai quand l'action rejoint une conversation, et non une page. */
@@ -198,7 +201,28 @@ export function activityActionFor(referenceSubtype: string | null | undefined): 
 } {
   const explicitOuting = typeof referenceSubtype === 'string'
     && referenceSubtype.trim().toUpperCase() === 'OUTING';
-  return explicitOuting
+  if (!explicitOuting) {
+    return { kind: 'EVENT', label: feedActionLabel('EVENT'), opensGroup: false };
+  }
+  /*
+   * AP 2.3. Le groupe ne s'ouvre QUE pour un membre confirmé.
+   *
+   * <p><strong>Le défaut corrigé.</strong> Le fil affichait « Accéder au groupe »
+   * sur TOUTE publication de sortie, sans aucun contrôle d'appartenance — alors
+   * que la page de l'événement, elle, le conditionne depuis T2-C à
+   * `event.is_participating`. Un non-membre appuyait donc dessus et recevait
+   * `403 "User is not an active conversation member"` de messaging-service :
+   * c'est le refus observé sur la sortie 685c627f.</p>
+   *
+   * <p><strong>Pourquoi un non-membre va à la PAGE et non au groupe.</strong> La
+   * projection du fil ne porte pas l'appartenance : elle n'a ni colonne ni
+   * événement pour cela. Plutôt que de l'inventer, l'action le reconnaît — un
+   * `isParticipating` absent vaut « on ne sait pas », donc « rejoindre », et la
+   * page de la sortie sait déjà afficher le bon état : rejoindre, complet, ou
+   * terminée. C'est la même arbitrage que la décision D3 : un clic de plus pour
+   * un membre vaut mieux qu'un bouton qui ne mène nulle part.</p>
+   */
+  return isParticipating === true
     ? { kind: 'OUTING', label: feedActionLabel('OUTING'), opensGroup: true }
-    : { kind: 'EVENT', label: feedActionLabel('EVENT'), opensGroup: false };
+    : { kind: 'OUTING', label: 'Rejoindre la sortie', opensGroup: false };
 }

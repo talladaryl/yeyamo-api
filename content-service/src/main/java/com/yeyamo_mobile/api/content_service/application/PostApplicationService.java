@@ -77,11 +77,11 @@ public class PostApplicationService{
     log.info("event=POST_CREATE_IDEMPOTENT_REPLAY postId={} authorId={} correlationId={}",
       existing.getId(),authorId,correlationId);
     return existing;}}
-  validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setReferenceSubtype(c.referenceSubtype());p.setGeography(geography(c));
+  validateTarget(c);requireOwnedMedia(c,authorId);String referenceTitle=validateReference(c);validateGeography(c);Post p=Post.draft(authorId,c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setReferenceSubtype(c.referenceSubtype());p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.created",p,correlationId,authorId);
   if(keyed)idempotencyRecords.save(PostCreateIdempotencyEntity.of(authorId,normalizedKey,p.getId()));
   return p;}
- @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);String referenceTitle=validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setReferenceSubtype(c.referenceSubtype());p.setGeography(geography(c));
+ @Transactional public Post updateDraft(UUID id,String actorId,boolean admin,PostCommand c,String correlationId){validateTarget(c);requireOwnedMedia(c,actorId);String referenceTitle=validateReference(c);validateGeography(c);Post p=owned(id,actorId,admin);p.updateDraft(c.caption(),c.visibility(),c.catalogAssetId(),c.mediaIds(),c.hashtags());p.reference(c.referenceType(),c.referenceId());p.culturalTarget(c.targetType(),c.targetId());p.setReferenceTitle(referenceTitle);p.setReferenceSubtype(c.referenceSubtype());p.setGeography(geography(c));
   p=repository.save(p);outbox.append("content.post.updated",p,correlationId,actorId);return p;}
  /**
   * Publie un brouillon, de facon idempotente (R1).
@@ -194,6 +194,31 @@ public class PostApplicationService{
  @Transactional(readOnly=true)public Post publicPost(UUID id){Post p=required(id);
   if(!p.publiclyVisible()||authorDeactivated(p.getAuthorId()))throw new ContentException("POST_NOT_FOUND","Post not found");return p;}
  @Transactional(readOnly=true)public Post internalPost(UUID id){return required(id);}
+
+ /**
+  * AP 1.2. La verification de propriete d'un media.
+  *
+  * <p>Injectee par mutateur et {@code required = false} : plusieurs tests
+  * construisent ce service positionnellement. Absente, aucun rattachement n'est
+  * verifie -- le comportement d'avant.</p>
+  */
+ private com.yeyamo_mobile.api.content_service.infrastructure.client.MediaOwnershipClient mediaOwnership;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setMediaOwnership(com.yeyamo_mobile.api.content_service.infrastructure.client.MediaOwnershipClient value){mediaOwnership=value;}
+
+ /**
+  * Refuse un media qui n'appartient pas a l'auteur (AP 1.2).
+  *
+  * <p>{@code mediaIds} arrivait du client et partait tel quel dans
+  * {@code Post.draft} : n'importe qui pouvait publier la photo de n'importe qui
+  * en citant son identifiant, qu'il suffisait d'avoir vu dans une URL de
+  * contenu.</p>
+  */
+ private void requireOwnedMedia(PostCommand command,String authorId){
+  if(mediaOwnership==null||command==null)return;
+  mediaOwnership.requireOwnedMedia(command.mediaIds(),authorId);
+ }
+
  /**
   * Les identifiants des publications PUBLIEES d'un auteur (P4).
   *

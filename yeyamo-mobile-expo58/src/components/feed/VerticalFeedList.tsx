@@ -83,6 +83,16 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const { data: viewerIdentity } = useCurrentViewerContentIdentity();
   const [activeIndex, setActiveIndex] = useState(0);
   const [itemHeight, setItemHeight] = useState(0);
+  /*
+   * AP 2.6. La largeur du conteneur, mesuree ICI et nulle part ailleurs.
+   *
+   * <p>Chaque carte appelait `useWindowDimensions()` : autant d'abonnements a
+   * `Dimensions` que de cartes montees, et un redessin de toutes a chaque
+   * evenement de dimension, sans que `React.memo` puisse l'arreter -- il ne
+   * compare que les props, pas ce qu'un hook lit. La mesure se fait maintenant
+   * une seule fois, dans le meme `onLayout` que la hauteur.</p>
+   */
+  const [itemWidth, setItemWidth] = useState(0);
   const trackedDeliveries = useRef<Set<string>>(new Set());
   const likeMutationsInFlight = useRef<Set<string>>(new Set());
   const [savedPostIds, setSavedPostIds] = useState<Set<EntityId>>(
@@ -660,6 +670,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       post={item}
       actionRefs={index === 0 ? firstItemActionRefs : undefined}
       itemHeight={itemHeight}
+      itemWidth={itemWidth}
       bottomOverlayInset={bottomOverlayInset}
       progressBarBottom={tabBar.top}
       progressBarSideInset={tabBar.left}
@@ -680,7 +691,7 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       onDoubleTapLike={handleDoubleTapLike}
       onLongPress={handleLongPress}
     />;
-  }, [activeIndex, bottomOverlayInset, gate.appIsActive, gate.isScreenFocused, sheetOpen, suspended, firstItemActionRefs, followedAuthorIds, handleAuthorPress, handleComment, handleDoubleTapLike, handleFollow, handleLike, handleLongPress, handleOpenOutingGroup, handleSave, handleShare, handleTogglePause, itemHeight, manuallyPausedPostId, playbackRates, savedPostIds, tabBar.left, tabBar.top, viewer]);
+  }, [activeIndex, bottomOverlayInset, gate.appIsActive, gate.isScreenFocused, sheetOpen, suspended, firstItemActionRefs, followedAuthorIds, handleAuthorPress, handleComment, handleDoubleTapLike, handleFollow, handleLike, handleLongPress, handleOpenOutingGroup, handleSave, handleShare, handleTogglePause, itemHeight, itemWidth, manuallyPausedPostId, playbackRates, savedPostIds, tabBar.left, tabBar.top, viewer]);
 
   const keyExtractor = useCallback((item: FeedItem) => String(item.id), []);
 
@@ -690,7 +701,10 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   );
 
   return (
-    <View className="flex-1" onLayout={(event) => setItemHeight(Math.round(event.nativeEvent.layout.height))}>
+    <View className="flex-1" onLayout={(event) => {
+      setItemHeight(Math.round(event.nativeEvent.layout.height));
+      setItemWidth(Math.round(event.nativeEvent.layout.width));
+    }}>
       {itemHeight > 0 ? (
         <FlatList
           style={{ flex: 1 }}

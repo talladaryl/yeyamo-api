@@ -4,6 +4,7 @@ import org.slf4j.Logger;import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
 import com.yeyamo_mobile.api.media_service.application.port.*;import com.yeyamo_mobile.api.media_service.application.thumbnail.ThumbnailStrategy;
 import com.yeyamo_mobile.api.media_service.domain.model.*;import com.yeyamo_mobile.api.media_service.domain.port.MediaRepository;
+import com.yeyamo.security.hardening.media.ImageMetadataScrubber;
 
 @Service
 public class MediaApplicationService{
@@ -148,6 +149,37 @@ public class MediaApplicationService{
   // 3. Document/Certificate MIME whitelist
   if(effectiveType==MediaType.DOCUMENT||effectiveType==MediaType.CERTIFICATE){
    policy.validateDocumentMime(contentType);}
+
+  /*
+   * 3 bis. AP 1.1. Les metadonnees de l'image partent AVANT tout le reste.
+   *
+   * <p><strong>Ce qui partait au stockage.</strong> Les octets ORIGINAUX, intacts.
+   * {@code ExifOrientation} ne fait que LIRE la balise d'orientation pour calculer
+   * les dimensions de la vignette -- son commentaire le dit lui-meme : « Rien
+   * d'autre n'est decode -- ni vignette EXIF, ni GPS, ni fabricant. » La position
+   * GPS, le modele d'appareil et la date de prise de vue arrivaient donc dans R2,
+   * et {@code GET /api/v1/media/{id}/content} les rendait a quiconque peut lire le
+   * media. Une photo de terrasse publiee par un restaurateur donnait les
+   * coordonnees de son commerce.</p>
+   *
+   * <p><strong>Pourquoi ICI, et avant l'empreinte.</strong> L'empreinte doit etre
+   * celle des octets REELLEMENT stockes, sinon l'idempotence rendrait un media
+   * dont le contenu ne correspond pas. Le transcodage audio recalcule la sienne
+   * apres coup ({@code :251}) ; le nettoyage, lui, peut se faire avant, et une
+   * seule empreinte suffit alors.</p>
+   *
+   * <p>Une image envoyee AVANT ce changement garde l'empreinte de ses octets non
+   * nettoyes : la renvoyer apres creera donc une nouvelle ligne au lieu de
+   * reutiliser l'ancienne. C'est le prix d'un seul envoi par image deja
+   * presente.</p>
+   *
+   * <p>Les images sont bornees a 10 Mio et tiennent toujours en memoire --
+   * {@code streamedToDisk} ne vise que la video --, donc {@code all()} ne lit ici
+   * aucun fichier temporaire.</p>
+   */
+  if(effectiveType==MediaType.IMAGE){
+   payload = MediaPayload.of(ImageMetadataScrubber.scrub(payload.all(),contentType));
+  }
 
   // 4. Idempotence — before the quota check and before any storage.
   //

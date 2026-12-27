@@ -63,6 +63,8 @@ const ERRORS: Record<string, string> = {
   INVALID_BUDGET: 'Le budget indiqué n’est pas valide.',
   INVALID_CURRENCY: 'Cette devise n’est pas prise en charge.',
   ADVENTURE_PLAN_NOT_FOUND: 'Ce planning est introuvable ou vous n’y avez plus accès.',
+  // AP 2.1 b : le serveur distingue désormais « introuvable » de « pas à vous ».
+  ADVENTURE_PLAN_FORBIDDEN: 'Ce planning ne vous appartient pas.',
   RECOMMENDATIONS_UNAVAILABLE: 'Les aventures sont momentanément indisponibles.',
 };
 

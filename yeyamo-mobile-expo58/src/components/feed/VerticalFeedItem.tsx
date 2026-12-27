@@ -1,5 +1,5 @@
 import { forwardRef, memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { type Href } from 'expo-router';
@@ -42,6 +42,22 @@ export interface VerticalFeedItemProps {
   playbackRate: number;
   /** Replaces the former `height`, named after the list measurement it carries. */
   itemHeight: number;
+  /**
+   * AP 2.6. La largeur de la carte, mesuree UNE fois par la liste.
+   *
+   * <p><strong>Ce qui a change, et pourquoi.</strong> La carte appelait
+   * `useWindowDimensions()`. Chaque carte montee ouvrait donc son propre
+   * abonnement a `Dimensions`, et tout evenement de dimension -- rotation,
+   * ouverture du clavier, changement d'insets sur Android -- redessinait TOUTES
+   * les cartes a la fois, memo compris : la largeur arrive par un hook, pas par
+   * une prop, et `React.memo` ne compare que les props.</p>
+   *
+   * <p>La liste mesure deja sa hauteur avec `onLayout` ; elle y mesure
+   * maintenant aussi la largeur, et la passe. Un seul abonnement pour tout le
+   * fil, et c'est la largeur reelle du conteneur -- pas celle de la fenetre, qui
+   * differe en ecran partage.</p>
+   */
+  itemWidth: number;
   bottomOverlayInset: number;
   /** Bord haut de la barre de navigation : la ligne de progression s'y pose. */
   progressBarBottom: number;
@@ -90,6 +106,7 @@ function VerticalFeedItemComponent({
   isManuallyPaused,
   playbackRate,
   itemHeight,
+  itemWidth,
   bottomOverlayInset,
   progressBarBottom,
   progressBarSideInset,
@@ -105,7 +122,6 @@ function VerticalFeedItemComponent({
   onLongPress,
   actionRefs,
 }: VerticalFeedItemProps) {
-  const { width } = useWindowDimensions();
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   // Height of the caption panel, measured so the pagination dots can sit just
   // above it instead of behind the text.
@@ -115,9 +131,19 @@ function VerticalFeedItemComponent({
   const heartRef = useRef<DoubleTapHeartHandle>(null);
   const postId = String(post.id);
 
-  // Temporary instrumentation for the X1/X2 acceptance runs on device: counts
-  // how many cards actually redraw per interaction. Removed in the X12 pass.
-  if (__DEV__) traceFeedRuntime('FEED_ITEM_RENDER', { postId });
+  /*
+   * Instrumentation de recette : combien de cartes redessinent vraiment par
+   * interaction.
+   *
+   * <p>AP 2.6. Le compteur est ajoute parce que la ligne seule ne se compte pas
+   * a l'oeil dans un journal de plusieurs centaines de lignes. `renders` repart
+   * de 1 a chaque montage -- c'est voulu : une carte demontee puis remontee par
+   * la virtualisation est un rendu legitime, pas un memo casse. Un memo casse se
+   * lit a un `renders` qui monte sans que l'on ait touche a la carte.</p>
+   */
+  const renderCount = useRef(0);
+  renderCount.current += 1;
+  if (__DEV__) traceFeedRuntime('FEED_ITEM_RENDER', { postId, renders: renderCount.current });
 
   const carouselItems = useMemo<CarouselMediaItem[]>(
     () => post.media.map((media) => ({
@@ -216,9 +242,19 @@ function VerticalFeedItemComponent({
    * detail d'une publication l'appliquait deja (`post-reference.ts:149`) ; c'est
    * cette divergence que la fonction partagee supprime.</p>
    */
-  const activityAction = activityActionFor(post.reference_subtype);
+  /*
+   * AP 2.3. L'appartenance decide, et le fil ne la connait pas.
+   *
+   * <p>La projection du fil ne porte aucun drapeau de participation : elle n'a
+   * ni colonne ni evenement pour cela. `activityActionFor` recoit donc
+   * `undefined`, ce qui vaut « on ne sait pas » -- et une sortie mene alors a sa
+   * PAGE, sous le libelle « Rejoindre la sortie », au lieu d'ouvrir un groupe
+   * dont messaging-service refuserait l'acces en 403.</p>
+   */
+  const activityAction = activityActionFor(post.reference_subtype, undefined);
   const isOuting = isActivity && activityAction.opensGroup;
-  const isPartnerEvent = isActivity && !activityAction.opensGroup;
+  /** Tout ce qui mene a une PAGE : un evenement, et une sortie qu'on n'a pas rejointe. */
+  const opensActivityPage = isActivity && !activityAction.opensGroup;
   /*
    * C6c L3. La carte « Associé à », sous le média, pour les types qui n'ont pas
    * déjà leur propre affichage ici :
@@ -264,7 +300,7 @@ function VerticalFeedItemComponent({
         <View style={{ flex: 1 }}>
           {carouselItems.length ? <MediaCarousel
             items={carouselItems}
-            width={width}
+            width={itemWidth}
             height={itemHeight}
             /*
              * H2 2.1. L'image est montree EN ENTIER, dans une page qui reste
@@ -310,7 +346,21 @@ function VerticalFeedItemComponent({
         </View>
       </GestureDetector>
 
-      <View className="absolute right-3 gap-4" style={{ bottom: bottomOverlayInset + 18 }}>
+      {/*
+        AP 2.7 b. La colonne d'actions se pose au MEME bas que le texte.
+
+        Ce qui n'allait pas : elle portait `bottomOverlayInset + 18` alors que le
+        panneau d'information porte `bottomOverlayInset + PANEL_BOTTOM_OFFSET`,
+        soit + 4. La colonne flottait donc 14 points au-dessus du texte, et le
+        decalage se voyait d'autant plus que le panneau avait ete rapproche de la
+        barre de navigation en phase 3 de T2-D : les deux colonnes ne partageaient
+        plus la meme ligne de base.
+
+        Les deux valent maintenant la meme expression. Ce n'est pas un nombre
+        choisi : c'est la MEME base, donc le decalage ne peut plus reapparaitre
+        quand l'une des deux bouge.
+      */}
+      <View className="absolute right-3 gap-4" style={{ bottom: bottomOverlayInset + PANEL_BOTTOM_OFFSET }}>
         <View className="items-center pb-1">
           {reachable
             ? <TouchableOpacity onPress={() => onAuthorPress(postId)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Ouvrir le profil de ${post.author.display_name}`}><Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size={44} /></TouchableOpacity>
@@ -390,10 +440,10 @@ function VerticalFeedItemComponent({
           Il est frere de la legende dans une colonne : il ne peut pas la
           chevaucher.
         */}
-        {isPartnerEvent ? <PostActionButton
+        {opensActivityPage ? <PostActionButton
           className="mt-1 mb-1"
           label={activityAction.label}
-          accessibilityLabel={`Voir l’événement${post.reference_title ? ` ${post.reference_title}` : ''}`}
+          accessibilityLabel={`${activityAction.label}${post.reference_title ? ` : ${post.reference_title}` : ''}`}
           icon="calendar"
           trailingIcon="chevron-right"
           onPress={() => openDetail(`/(events)/${post.reference_id}` as Href)}

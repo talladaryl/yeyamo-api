@@ -9,7 +9,17 @@ import jakarta.validation.ConstraintViolationException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     @ExceptionHandler(CatalogException.class) ResponseEntity<Map<String,Object>> catalog(CatalogException ex){
-        HttpStatus status=ex.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:
+        /*
+         * AP 1.2. `MEDIA_NOT_OWNED` doit repondre 403, et non 400.
+         *
+         * <p>La regle par suffixe aurait rendu 400 : un refus de propriete n'est
+         * pas une requete mal formee, et l'application distingue les deux.
+         * `MEDIA_SERVICE_UNAVAILABLE` repond 503 pour la meme raison -- ce n'est
+         * pas la faute de l'appelant.</p>
+         */
+        HttpStatus status="MEDIA_NOT_OWNED".equals(ex.getCode())?HttpStatus.FORBIDDEN:
+                ex.getCode().endsWith("UNAVAILABLE")?HttpStatus.SERVICE_UNAVAILABLE:
+                ex.getCode().endsWith("NOT_FOUND")?HttpStatus.NOT_FOUND:
                 ex.getCode().endsWith("EXISTS")?HttpStatus.CONFLICT:HttpStatus.BAD_REQUEST;
         return body(status,ex.getCode(),ex.getMessage());
     }

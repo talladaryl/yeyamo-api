@@ -29,6 +29,7 @@ import com.yeyamo_mobile.api.place_service.dto.PlaceSuggestionResponse;
 import com.yeyamo_mobile.api.place_service.enums.MediaType;
 import com.yeyamo_mobile.api.place_service.enums.PlaceStatus;
 import com.yeyamo_mobile.api.place_service.event.PlaceEventPublisher;
+import com.yeyamo_mobile.api.place_service.dto.FieldErrorResponse;
 import com.yeyamo_mobile.api.place_service.exception.ApiException;
 import com.yeyamo_mobile.api.place_service.models.Place;
 import com.yeyamo_mobile.api.place_service.models.PlaceSuggestion;
@@ -241,14 +242,53 @@ public class PlaceSuggestionService {
         }
     }
 
+    /**
+     * Valide la localisation, en NOMMANT le champ qui ne passe pas (AP 2.2).
+     *
+     * <p><strong>Ce que la personne voyait.</strong> « Cette adresse n'est pas
+     * valide. » -- la traduction que l'application donne a {@code INVALID_LOCATION}
+     * ({@code errors.ts:385}). Or ce code n'a RIEN a voir avec le texte de
+     * l'adresse : {@code address} est simplement {@code @NotBlank @Size(max = 500)}
+     * ({@code PlaceSuggestionRequest:15}), donc « Carrefour Mvan, face a la
+     * station » passe depuis toujours. Le refus vient de l'un des trois
+     * IDENTIFIANTS administratifs -- zone, ville, localite -- que country-service
+     * ne reconnait pas pour ce pays. Le message designait donc le seul champ qui
+     * n'etait pas en cause, et l'ecran renvoyait a une etape ou il n'y avait rien a
+     * corriger.</p>
+     *
+     * <p><strong>Ce qui change.</strong> Les trois controles sont desormais
+     * separes, et chaque refus porte le NOM du champ fautif dans
+     * {@code details} -- {@code administrativeAreaId}, {@code cityId} ou
+     * {@code localityId}. Le code {@code INVALID_LOCATION} est conserve : les
+     * versions deja installees le connaissent, et le changer casserait leur
+     * affichage.</p>
+     *
+     * <p>Le message ne reprend PAS celui de country-service, qui cite
+     * l'identifiant demande (« City not found ... : &lt;uuid&gt; ») : un
+     * identifiant n'a rien a faire sous les yeux de quelqu'un.</p>
+     */
     private void validateGeography(String countryCode, UUID administrativeAreaId, UUID cityId, UUID localityId) {
+        validateGeographyField("administrativeAreaId", "La region choisie n'existe pas dans ce pays",
+                () -> countries.validateAdministrativeArea(countryCode, administrativeAreaId));
+        validateGeographyField("cityId", "La ville choisie n'appartient pas a cette region",
+                () -> countries.validateCity(countryCode, cityId, administrativeAreaId));
+        validateGeographyField("localityId", "Le quartier choisi n'appartient pas a cette ville",
+                () -> countries.validateLocality(countryCode, localityId, cityId, administrativeAreaId));
+    }
+
+    /** Un controle de localisation, et le champ qu'il met en cause. */
+    private void validateGeographyField(String field, String message, Runnable check) {
         try {
-            countries.validateAdministrativeArea(countryCode, administrativeAreaId);
-            countries.validateCity(countryCode, cityId, administrativeAreaId);
-            countries.validateLocality(countryCode, localityId, cityId, administrativeAreaId);
+            check.run();
         } catch (CountryConfigException exception) {
-            throw new ApiException("INVALID_LOCATION", exception.getMessage(),
-                    exception.getCause() == null ? HttpStatus.BAD_REQUEST : HttpStatus.SERVICE_UNAVAILABLE);
+            if (exception.getCause() != null) {
+                // country-service n'a pas repondu : ce n'est pas la faute de la saisie.
+                throw new ApiException("LOCATION_VALIDATION_UNAVAILABLE",
+                        "Validation de la localisation temporairement indisponible",
+                        HttpStatus.SERVICE_UNAVAILABLE);
+            }
+            throw new ApiException("INVALID_LOCATION", message, HttpStatus.BAD_REQUEST,
+                    List.of(new FieldErrorResponse(field, message)));
         } catch (RuntimeException exception) {
             throw new ApiException("LOCATION_VALIDATION_UNAVAILABLE",
                     "Validation de la localisation temporairement indisponible", HttpStatus.SERVICE_UNAVAILABLE);

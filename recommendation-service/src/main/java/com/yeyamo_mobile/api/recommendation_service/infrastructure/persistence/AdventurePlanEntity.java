@@ -32,6 +32,15 @@ import jakarta.persistence.Version;
 public class AdventurePlanEntity {
     @Id private UUID id;
     @Column(name = "user_id", nullable = false, length = 120) private String userId;
+    /**
+     * La cle de tentative de l'enregistrement (AP 2.1 c).
+     *
+     * <p>NULLE pour toute ligne enregistree avant la migration V9, et pour tout
+     * appel qui n'en porte pas. L'index unique {@code (user_id, idempotency_key)}
+     * n'est PAS partiel : PostgreSQL considere deux NULL comme distincts, donc
+     * toutes les lignes sans cle coexistent.</p>
+     */
+    @Column(name = "idempotency_key", length = 120) private String idempotencyKey;
     @Column(name = "country_code", nullable = false, length = 2) private String countryCode;
     @Column(name = "country_timezone", nullable = false, length = 80) private String countryTimezone;
     @Column(name = "start_date", nullable = false) private LocalDate startDate;
@@ -57,6 +66,8 @@ public class AdventurePlanEntity {
     public void addDay(AdventurePlanDayEntity day) { day.setPlan(this); days.add(day); }
     public UUID getId() { return id; } public void setId(UUID id) { this.id = id; }
     public String getUserId() { return userId; } public void setUserId(String userId) { this.userId = userId; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String value) { this.idempotencyKey = value; }
     public String getCountryCode() { return countryCode; } public void setCountryCode(String countryCode) { this.countryCode = countryCode; }
     public String getCountryTimezone() { return countryTimezone; } public void setCountryTimezone(String value) { countryTimezone = value; }
     public LocalDate getStartDate() { return startDate; } public void setStartDate(LocalDate startDate) { this.startDate = startDate; }

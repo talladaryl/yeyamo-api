@@ -70,13 +70,26 @@ scenario('NULL : « Voir l’événement » aussi — c’est l’inversion de D
   assert.equal(activityActionFor('PARTY').opensGroup, false);
 });
 
-scenario('OUTING explicite : « Accéder au groupe », et lui seul', () => {
-  const action = activityActionFor('OUTING');
+scenario('OUTING explicite ET membre : « Accéder au groupe », et lui seul', () => {
+  /*
+   * MISE A JOUR AP 2.3. Le sous-type ne suffit plus : messaging-service refuse
+   * en 403 « User is not an active conversation member » quand on n'a pas
+   * rejoint. L'appartenance est donc le SECOND argument, et le groupe ne
+   * s'ouvre que pour `true`.
+   */
+  const action = activityActionFor('OUTING', true);
   assert.equal(action.label, 'Accéder au groupe');
   assert.equal(action.opensGroup, true);
   // La casse et les espaces ne décident pas d'un bouton.
-  assert.equal(activityActionFor(' outing ').opensGroup, true);
-  assert.equal(activityActionFor('Outing').opensGroup, true);
+  assert.equal(activityActionFor(' outing ', true).opensGroup, true);
+  assert.equal(activityActionFor('Outing', true).opensGroup, true);
+  // Et sans appartenance connue, la même sortie mène à sa PAGE.
+  for (const unknown of [undefined, null, false]) {
+    const guest = activityActionFor('OUTING', unknown);
+    assert.equal(guest.kind, 'OUTING', `appartenance ${JSON.stringify(unknown)}`);
+    assert.equal(guest.label, 'Rejoindre la sortie');
+    assert.equal(guest.opensGroup, false);
+  }
 });
 
 scenario('Les deux libellés restent ceux de T2-C', () => {
@@ -88,13 +101,15 @@ scenario('Les deux libellés restent ceux de T2-C', () => {
 
 scenario('Le fil, le détail et le profil lisent la MÊME règle', () => {
   const feed = code('src/components/feed/VerticalFeedItem.tsx');
-  assert.ok(feed.includes('activityActionFor(post.reference_subtype)'));
+  assert.ok(feed.includes('activityActionFor(post.reference_subtype,'));
   // Plus aucun ternaire local : c'est lui qui avait divergé.
   assert.ok(!feed.includes("post.reference_subtype === 'EVENT' ? 'EVENT' : 'OUTING'"));
 
   const reference = code('src/features/post/post-reference.ts');
-  assert.ok(reference.includes('activityActionFor(input.activityKind).opensGroup'),
+  assert.ok(reference.includes("activity.kind === 'OUTING' ? activity.label"),
     'le détail appliquait déjà la bonne règle, mais la réécrivait pour son compte');
+  // AP 2.3 : plus aucun libellé de groupe écrit à la main hors de la règle.
+  assert.ok(!reference.includes("? 'Accéder au groupe'"), 'le libellé vient de la règle partagée');
 });
 
 scenario('La carte d’association suit la même décision', () => {
@@ -107,7 +122,12 @@ scenario('La carte d’association suit la même décision', () => {
   const asOuting = postReferenceCard({
     referenceType: 'EVENT', referenceId: '685c627f', referenceTitle: 'Sortie', activityKind: 'OUTING',
   });
-  assert.equal(asOuting.action, 'Accéder au groupe');
+  /*
+   * MISE A JOUR AP 2.3. La carte n'a JAMAIS ouvert le groupe : sa destination
+   * est la page de l'activité. Elle en portait pourtant le libellé, et la carte
+   * ne connaît pas l'appartenance — elle dit donc « Rejoindre la sortie ».
+   */
+  assert.equal(asOuting.action, 'Rejoindre la sortie');
 
   // Sous-type absent : la page de l'activité, comme D3 le demande.
   const unknown = postReferenceCard({
@@ -118,7 +138,7 @@ scenario('La carte d’association suit la même décision', () => {
 
 scenario('Un événement ouvre sa page, une sortie rejoint sa conversation', () => {
   const feed = read('src/components/feed/VerticalFeedItem.tsx');
-  const eventButton = feed.slice(feed.indexOf('{isPartnerEvent ?'));
+  const eventButton = feed.slice(feed.indexOf('{opensActivityPage ?'));
   const block = eventButton.slice(0, eventButton.indexOf('/> : null}'));
   assert.ok(block.includes('openDetail(`/(events)/${post.reference_id}`'));
   assert.ok(!block.includes('onOpenOutingGroup'), 'un événement n’a pas de groupe en V1');

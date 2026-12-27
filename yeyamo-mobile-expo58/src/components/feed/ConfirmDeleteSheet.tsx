@@ -10,7 +10,19 @@ import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 const SHEET_RADIUS = 16;
-const DESTRUCTIVE = '#B91C1C';
+/*
+ * AP 2.7 c. Les deux rouges viennent du theme, et ils ne sont pas le meme.
+ *
+ * L'icone d'alerte se pose SUR la feuille : c'est `colors.danger`, le rouge
+ * lisible sur une surface -- sombre en theme clair, eclairci en theme sombre. Le
+ * rouge sombre ecrit en dur ne donnait que 2,3:1 sur `colors.elevated` du theme
+ * sombre : un rouge sombre sur un fond sombre, invisible.
+ *
+ * Le bouton plein, lui, EST le rouge : son fond est `colors.danger` et son texte
+ * `colors.background`, parce que du blanc sur le `danger` du theme sombre ne
+ * donne que 2,8:1. Avec `colors.background` on obtient 5,9:1 en clair et 6,7:1
+ * en sombre.
+ */
 
 export interface ConfirmDeleteSheetHandle {
   present: (postId: string) => void;
@@ -61,7 +73,7 @@ export const ConfirmDeleteSheet = forwardRef<ConfirmDeleteSheetHandle, ConfirmDe
           <View className="px-4 pb-8 pt-2">
             <View className="mb-3 flex-row items-start">
               <View className="pt-0.5">
-                <Icon library="feather" name="alert-triangle" size={20} color={DESTRUCTIVE} />
+                <Icon library="feather" name="alert-triangle" size={20} color={colors.danger} />
               </View>
               <View className="ml-3 flex-1">
                 <Text className="text-[16px] font-extrabold" style={{ color: colors.text }}>
@@ -81,11 +93,11 @@ export const ConfirmDeleteSheet = forwardRef<ConfirmDeleteSheetHandle, ConfirmDe
                 if (target) onConfirm(target);
               }}
               className="mb-2 min-h-12 items-center justify-center rounded-xl py-3"
-              style={{ backgroundColor: DESTRUCTIVE }}
+              style={{ backgroundColor: colors.danger }}
               accessibilityRole="button"
               accessibilityLabel="Supprimer la publication"
             >
-              <Text className="text-sm font-extrabold text-white">Supprimer</Text>
+              <Text className="text-sm font-extrabold" style={{ color: colors.background }}>Supprimer</Text>
             </TouchableOpacity>
 
             <TouchableOpacity

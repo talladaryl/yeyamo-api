@@ -156,7 +156,7 @@ scenario('Chaque parent laisse la place que le debord exige (Android)', (check) 
   // MISE A JOUR 3b (D3) : les deux boutons lisent `activityAction.label`, la
   // regle unique. Ce qui compte reste la MARGE, pour les deux.
   check('fil : 4 points au-dessus et au-dessous des DEUX boutons d\'activite',
-    activityButtons.length === 2 && /activityActionFor\(post\.reference_subtype\)/.test(feed),
+    activityButtons.length === 2 && /activityActionFor\(post\.reference_subtype,/.test(feed),
     `VerticalFeedItem.tsx — ${activityButtons.length} bouton(s) avec la marge`);
   // La puce d'un contenu lie a deja `mb-2 mt-2`, soit 8 points de chaque cote.
   check('fil : la puce d\'un contenu lié a déjà sa marge',

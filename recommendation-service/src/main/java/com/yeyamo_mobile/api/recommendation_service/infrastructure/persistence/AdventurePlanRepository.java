@@ -17,6 +17,21 @@ public interface AdventurePlanRepository extends JpaRepository<AdventurePlanEnti
     @Query("select p from AdventurePlanEntity p where p.id = :id and p.userId = :userId")
     Optional<AdventurePlanEntity> findDetailByIdAndUserId(@Param("id") UUID id, @Param("userId") String userId);
 
+    /**
+     * Le planning deja enregistre sous cette cle de tentative (AP 2.1 c).
+     *
+     * <p>La cle est portee par le COMPTE : deux personnes peuvent envoyer la meme
+     * chaine sans se gener, et c'est ce que l'index unique
+     * {@code (user_id, idempotency_key)} exprime.</p>
+     */
+    @Query("select p from AdventurePlanEntity p where p.userId = :userId and p.idempotencyKey = :key")
+    Optional<AdventurePlanEntity> findByUserIdAndIdempotencyKey(@Param("userId") String userId,
+            @Param("key") String key);
+
+    /** Le planning d'un AUTRE compte, pour distinguer « absent » de « pas a vous » (AP 2.1 b). */
+    @Query("select p.userId from AdventurePlanEntity p where p.id = :id")
+    Optional<String> findOwnerOf(@Param("id") UUID id);
+
     /** Les plans d'aventure de cette personne. Leurs jours et elements partent par la cascade de la cle etrangere. */
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query("delete from AdventurePlanEntity e where e.userId = :userId")

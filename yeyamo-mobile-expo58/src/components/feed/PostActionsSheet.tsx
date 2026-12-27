@@ -15,7 +15,15 @@ const SHEET_RADIUS = 16;
 const PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
 const COPIED_MESSAGE_MS = 2000;
 /** Rouge des actions destructrices, commun au produit. */
-const DESTRUCTIVE = '#EF4444';
+/*
+ * AP 2.7 c. Plus de rouge ecrit a la main : le jeton `colors.danger` suit le theme.
+ *
+ * Le defaut, trouve d'abord au menu « ... » des stories puis cherche partout : le
+ * rouge de marque (`colors.primary`) pose sur `colors.elevated` ne donne que
+ * 4,0:1 en theme sombre, sous les 4,5:1 de `accessibility.ts:14`. Le jeton
+ * `colors.danger` existe pour ca -- 5,5:1 en clair, 5,3:1 en sombre sur la meme
+ * surface -- et une constante de module ne peut pas changer avec le theme.
+ */
 
 /**
  * Une action supplémentaire du menu, rendue entre « Copier le lien » et
@@ -209,7 +217,7 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
 
 function ActionRow({ icon, label, tone = 'default', disabled = false, onPress }: { icon: string; label: string; tone?: 'default' | 'destructive'; disabled?: boolean; onPress: () => void }) {
   const colors = useThemeStore((state) => state.colors);
-  const base = tone === 'destructive' ? DESTRUCTIVE : colors.text;
+  const base = tone === 'destructive' ? colors.danger : colors.text;
   const foreground = disabled ? colors.textMuted : base;
   return (
     <TouchableOpacity

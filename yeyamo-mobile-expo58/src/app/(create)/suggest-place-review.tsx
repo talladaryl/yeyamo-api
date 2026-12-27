@@ -13,7 +13,8 @@ import { useCreateStore } from '@/features/create/create.store';
 import { placeSuggestionKeys } from '@/features/places/placeSuggestions.hooks';
 import { placesApi, type PlaceSuggestion, type PlaceSuggestionDuplicateCandidate } from '@/features/places/places.api';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { getUserMessage } from '@/services/api/errors';
+import { getUserMessage, normalizeApiError } from '@/services/api/errors';
+import { suggestionSubmissionProblem, type SuggestionFieldTarget } from '@/features/places/suggestion-fields';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
 
 function statusDescription(suggestion: PlaceSuggestion) {
@@ -32,6 +33,15 @@ export default function SuggestPlaceReviewScreen() {
   const resetPlaceForm = useCreateStore((state) => state.resetPlaceForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /*
+   * AP 2.2. Le champ que le serveur a nommé, et l'étape où il se corrige.
+   *
+   * <p>Les trois refus de production tenaient à un IDENTIFIANT administratif,
+   * pas au texte de l'adresse ; l'application affichait pourtant « Cette adresse
+   * n'est pas valide. » et laissait l'explorateur sur cet écran. Le serveur
+   * nomme maintenant le champ, et ce bouton mène à l'étape qui le porte.</p>
+   */
+  const [errorTarget, setErrorTarget] = useState<SuggestionFieldTarget | null>(null);
   const [duplicates, setDuplicates] = useState<PlaceSuggestionDuplicateCandidate[]>([]);
   const [createdSuggestion, setCreatedSuggestion] = useState<PlaceSuggestion | null>(null);
 
@@ -43,6 +53,7 @@ export default function SuggestPlaceReviewScreen() {
       return;
     }
     setError(null);
+    setErrorTarget(null);
     setDuplicates([]);
     setIsSubmitting(true);
     traceCreateRuntime('PLACE_FORM_OPEN', { flow: 'place_suggestion' });
@@ -99,7 +110,12 @@ export default function SuggestPlaceReviewScreen() {
       resetPlaceForm();
       void queryClient.invalidateQueries({ queryKey: placeSuggestionKeys.all });
     } catch (submissionError) {
-      setError(getUserMessage(submissionError));
+      const problem = suggestionSubmissionProblem(
+        getUserMessage(submissionError),
+        normalizeApiError(submissionError).fieldErrors,
+      );
+      setError(problem.message);
+      setErrorTarget(problem.target);
     } finally {
       setIsSubmitting(false);
     }
@@ -121,7 +137,15 @@ export default function SuggestPlaceReviewScreen() {
     <YeyamoFormProgress currentStep={4} totalSteps={4} label="Suggérer un lieu" />
     <YeyamoFormStep title="Vérifiez votre suggestion" description="Le serveur vérifie d’abord les doublons et soumet ensuite le lieu à la modération.">
       <View className="gap-4">
-        {error ? <View className="rounded-xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.accentSoft }}><Text className="text-sm" style={{ color: colors.text }}>{error}</Text></View> : null}
+        {error ? <View className="rounded-xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.accentSoft }}>
+          <Text className="text-sm" style={{ color: colors.text }}>{error}</Text>
+          {errorTarget ? <TouchableOpacity
+            className="mt-3"
+            accessibilityRole="button"
+            accessibilityLabel={`Corriger ${errorTarget.field}, étape ${errorTarget.step}`}
+            onPress={() => router.push(errorTarget.route)}
+          ><Text className="text-sm font-semibold" style={{ color: colors.primary }}>Corriger « {errorTarget.field} » dans « {errorTarget.step} »</Text></TouchableOpacity> : null}
+        </View> : null}
         {duplicates.length ? <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><Text className="text-sm font-bold" style={{ color: colors.text }}>Doublons potentiels détectés</Text>{duplicates.map((candidate) => <View key={`${candidate.kind}-${candidate.id}`} className="mt-2"><Text className="text-sm" style={{ color: colors.text }}>{candidate.name}{candidate.certain ? ' · identique' : ' · à vérifier'}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>{candidate.address} · {Math.round(candidate.distanceMeters)} m</Text></View>)}</View> : null}
         <ReviewCard title="Le lieu" onEdit={() => router.push('/(create)/suggest-place-step1')}><ReviewRow label="Nom" value={placeForm.name || '—'} /><ReviewRow label="Catégorie" value={placeForm.category || 'Non précisée'} /></ReviewCard>
         <ReviewCard title="Localisation" onEdit={() => router.push('/(create)/suggest-place-step2')}><ReviewRow label="Pays" value={countryCode ?? 'Non défini'} /><ReviewRow label="Zone administrative" value={placeForm.region || 'Non précisée'} /><ReviewRow label="Ville" value={placeForm.city || 'Non précisée'} /><ReviewRow label="Localité" value={placeForm.locality || 'Non précisée'} /><ReviewRow label="Adresse" value={placeForm.address || '—'} /></ReviewCard>

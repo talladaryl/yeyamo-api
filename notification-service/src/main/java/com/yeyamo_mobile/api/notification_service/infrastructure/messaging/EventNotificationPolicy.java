@@ -125,7 +125,8 @@ public class EventNotificationPolicy {
             return List.of();
         }
         return List.of(new NotificationIntent(eventId, notificationType, recipient,
-                text(payload, "email"), variables(eventType, notificationType, payload), serialize(payload)));
+                text(payload, "email"), variables(eventType, notificationType, payload),
+                data(notificationType, payload)));
     }
 
     private List<NotificationIntent> targetedEvent(JsonNode event, String eventType) {
@@ -145,7 +146,8 @@ public class EventNotificationPolicy {
         for (JsonNode recipient : recipients) {
             String userId = recipient.asText();
             if (!userId.isBlank() && result.stream().noneMatch(intent -> userId.equals(intent.recipientId()))) {
-                result.add(new NotificationIntent(eventId, notificationType, userId, null, variables, serialize(payload)));
+                result.add(new NotificationIntent(eventId, notificationType, userId, null, variables,
+                        data(notificationType, payload)));
             }
         }
         return result;
@@ -177,7 +179,7 @@ public class EventNotificationPolicy {
         for (JsonNode recipient : recipients) {
             if (!recipient.asText().isBlank()) {
                 result.add(new NotificationIntent(eventId, notificationType, recipient.asText(), null,
-                        variables, serialize(payload)));
+                        variables, data(notificationType, payload)));
             }
         }
         return result;
@@ -293,9 +295,25 @@ public class EventNotificationPolicy {
         return variables;
     }
 
-    private String serialize(JsonNode payload) {
+    /**
+     * Ce que la notification a le droit de porter (AP 1.3).
+     *
+     * <p><strong>Ce que faisait cette methode.</strong> Elle s'appelait
+     * {@code serialize} et recopiait la charge utile ENTIERE de l'evenement dans
+     * {@code notifications.data_json}, quel que soit le type. Tout ce qu'un service
+     * producteur y mettait arrivait donc dans la notification -- rendue par
+     * {@code GET /api/v1/notifications} et poussee telle quelle sur l'appareil.
+     * {@code AuthEventOutbox.userCreated:50-51} met {@code email} et {@code phone}
+     * dans {@code user.created} : les deux partaient en clair chez Expo, puis chez
+     * Apple ou Google.</p>
+     *
+     * <p>La liste blanche vit dans {@link NotificationDataWhitelist}, type par
+     * type, et un type inconnu de cette version retombe sur le strict minimum.</p>
+     */
+    private String data(String notificationType, JsonNode payload) {
         try {
-            return mapper.writeValueAsString(payload);
+            return mapper.writeValueAsString(
+                    NotificationDataWhitelist.filter(notificationType, payload, mapper));
         } catch (Exception exception) {
             throw new IllegalArgumentException("Cannot serialize notification data", exception);
         }

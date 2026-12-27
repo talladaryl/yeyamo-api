@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { EmptyState, ErrorState } from '@/components/ui/ViewStates';
-import { mediaContentUrl } from '@/services/api/contracts';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePublicOffers } from '@/features/offers/useOffers';
-import { formatDoualaDateTime, formatPrice } from '@/features/partner-shared/douala-time';
-import type { OfferKind, PublicOffer } from '@/features/offers/offers.types';
+import { OfferCard } from '@/components/offers/OfferCard';
+import type { OfferKind } from '@/features/offers/offers.types';
 
 const FILTERS: { label: string; kind: OfferKind | null }[] = [
   { label: 'Tout', kind: null },
@@ -106,59 +104,5 @@ export default function PublicOffersScreen() {
         />
       )}
     </SafeScreen>
-  );
-}
-
-function OfferCard({ offer, onPress }: { offer: PublicOffer; onPress: () => void }) {
-  const colors = useThemeStore((state) => state.colors);
-  const table = offer.kind === 'TABLE';
-  const next = offer.slots.find((slot) => slot.open && slot.available > 0);
-  const free = offer.unitPrice <= 0;
-
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${offer.title}, ${table ? 'table' : 'activité'}`}
-      className="mb-4 overflow-hidden"
-      style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
-    >
-      <View style={{ aspectRatio: 16 / 9, backgroundColor: colors.elevated }}>
-        {offer.coverMediaId ? (
-          <Image
-            source={{ uri: mediaContentUrl(offer.coverMediaId) }}
-            style={{ width: '100%', height: '100%' }}
-            contentFit="cover"
-          />
-        ) : (
-          <View className="flex-1 items-center justify-center">
-            <Icon library="feather" name="image" size={26} color={colors.textMuted} />
-          </View>
-        )}
-      </View>
-      <View className="p-4">
-        <Text className="text-xs font-bold uppercase" style={{ color: colors.primary }}>
-          {table ? 'Table' : 'Activité'}
-        </Text>
-        <Text className="mt-1 text-base font-extrabold" numberOfLines={2} style={{ color: colors.text }}>
-          {offer.title}
-        </Text>
-        {offer.locationName ? (
-          <Text className="mt-1 text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>
-            {offer.locationName}
-          </Text>
-        ) : null}
-        <Text className="mt-2 text-sm font-bold" style={{ color: colors.text }}>
-          {free
-            ? 'Gratuit'
-            : table
-              ? `${formatPrice(offer.unitPrice)} par couvert en moyenne`
-              : `${formatPrice(offer.unitPrice)} par personne`}
-        </Text>
-        <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>
-          {next ? `Prochain créneau : ${formatDoualaDateTime(next.startsAt)}` : 'Aucun créneau ouvert'}
-        </Text>
-      </View>
-    </TouchableOpacity>
   );
 }

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,8 +51,18 @@ public class AdventurePlanController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Persist a server-recalculated Adventure Plan")
-    public AdventurePlanDetailResponse create(Authentication authentication, @Valid @RequestBody AdventurePlanRequest request) {
-        return service.create(authentication.getName(), request);
+    public AdventurePlanDetailResponse create(Authentication authentication,
+            @Valid @RequestBody AdventurePlanRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        /*
+         * AP 2.1 c. L'en-tete est FACULTATIF.
+         *
+         * <p>Exiger la cle refuserait les versions de l'application deja
+         * installees, qui ne l'envoient pas. Sans elle, le comportement est celui
+         * d'avant : un planning par appel. C'est la meme convention que les routes
+         * d'interaction, qui lisent {@code Idempotency-Key} depuis toujours.</p>
+         */
+        return service.create(authentication.getName(), request, idempotencyKey);
     }
 
     @GetMapping

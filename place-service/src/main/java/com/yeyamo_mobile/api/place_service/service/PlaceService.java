@@ -21,6 +21,7 @@ import com.yeyamo_mobile.api.place_service.dto.PlaceStatusRequest;
 import com.yeyamo_mobile.api.place_service.enums.PlaceStatus;
 import com.yeyamo_mobile.api.place_service.enums.MediaType;
 import com.yeyamo_mobile.api.place_service.event.PlaceEventPublisher;
+import com.yeyamo_mobile.api.place_service.client.MediaOwnershipClient;
 import com.yeyamo_mobile.api.place_service.exception.ApiException;
 import com.yeyamo_mobile.api.place_service.models.City;
 import com.yeyamo_mobile.api.place_service.models.District;
@@ -157,6 +158,23 @@ public class PlaceService {
      */
     static final int MAX_PLACE_MEDIA = 5;
 
+    /**
+     * AP 1.2. La verification de propriete d'un media.
+     *
+     * <p>Injectee par mutateur et {@code required = false} : plusieurs tests
+     * construisent ce service positionnellement, et un parametre de plus les
+     * casserait. Absente, aucun rattachement n'est verifie -- c'est le
+     * comportement d'avant, et les tests qui ne l'injectent pas ne parlent pas de
+     * cette regle.</p>
+     */
+    private MediaOwnershipClient mediaOwnership;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMediaOwnership(MediaOwnershipClient value) {
+        this.mediaOwnership = value;
+    }
+
+
     public PlaceResponse create(PlaceRequest request) {
         return create(request, null);
     }
@@ -176,7 +194,7 @@ public class PlaceService {
             }
         }
         Place place = new Place();
-        applyRequest(place, request);
+        applyRequest(place, request, actorId);
         if (actorId != null) {
             /*
              * T2-B 1.2. Un etablissement cree par un partenaire APPROUVE est PUBLIE,
@@ -282,7 +300,7 @@ public class PlaceService {
                 throw new ApiException("PLACE_PROTECTED_FIELD", "Le statut du lieu ne peut pas etre modifie ici", HttpStatus.BAD_REQUEST);
             }
         }
-        return updateInternal(place, request, admin);
+        return updateInternal(place, request, admin, admin ? null : actorId);
     }
 
     /**
@@ -314,7 +332,7 @@ public class PlaceService {
                 throw new ApiException("PARTNER_NOT_APPROVED", "Le partenaire doit etre approuve", HttpStatus.CONFLICT);
             }
         }
-        applyMedia(place, media);
+        applyMedia(place, media, admin ? null : actorId);
         Place saved = placeRepository.save(place);
         eventPublisher.publishUpdated(saved);
         return PlaceResponse.from(placeRepository.findDetailedById(saved.getId()).orElse(saved));
@@ -323,10 +341,10 @@ public class PlaceService {
     private PlaceResponse updateInternal(UUID id, PlaceRequest request) {
         Place place = placeRepository.findDetailedById(id)
                 .orElseThrow(() -> new ApiException("PLACE_NOT_FOUND", "Lieu introuvable", HttpStatus.NOT_FOUND));
-        return updateInternal(place, request, true);
+        return updateInternal(place, request, true, null);
     }
 
-    private PlaceResponse updateInternal(Place place, PlaceRequest request, boolean protectedFieldsAllowed) {
+    private PlaceResponse updateInternal(Place place, PlaceRequest request, boolean protectedFieldsAllowed, String actorId) {
         UUID owner = place.getPartnerId();
         PlaceStatus status = place.getStatus();
         boolean verified = place.isVerified();
@@ -336,7 +354,7 @@ public class PlaceService {
             throw new ApiException("PLACE_SLUG_EXISTS", "Ce slug de lieu existe deja", HttpStatus.CONFLICT);
         }
 
-        applyRequest(place, request);
+        applyRequest(place, request, actorId);
         if (!protectedFieldsAllowed) {
             place.setPartnerId(owner);
             place.setStatus(status);
@@ -403,7 +421,12 @@ public class PlaceService {
         return AdminPlaceResponse.from(saved);
     }
 
-    private void applyRequest(Place place, PlaceRequest request) {
+    /**
+     * @param actorId le compte qui agit, ou {@code null} sur la route
+     *                d'administration -- il n'y a alors pas de proprietaire de
+     *                media a comparer (AP 1.2).
+     */
+    private void applyRequest(Place place, PlaceRequest request, String actorId) {
         Region region = regionService.getEntityById(request.getRegionId());
         City city = cityService.getEntityById(request.getCityId());
         if (!city.isActive()) {
@@ -447,7 +470,7 @@ public class PlaceService {
             place.setStatus(request.getStatus());
         }
 
-        applyMedia(place, request.getMedia());
+        applyMedia(place, request.getMedia(), actorId);
 
         place.getSchedules().clear();
         if (request.getSchedules() != null) {
@@ -469,7 +492,24 @@ public class PlaceService {
      * la creation complete suivent exactement la meme regle : une seule definition
      * de ce qu'est une galerie valide.</p>
      */
-    private void applyMedia(Place place, List<PlaceRequest.PlaceMediaRequest> requested) {
+    private void applyMedia(Place place, List<PlaceRequest.PlaceMediaRequest> requested, String actorId) {
+        /*
+         * AP 1.2. Un media rattache doit appartenir a l'appelant.
+         *
+         * <p>P2 a a ouvert le champ {@code mediaId} ; sans ce controle, un
+         * partenaire approuve pouvait poser sur SA fiche la photo de quelqu'un
+         * d'autre, et elle apparaissait dans Explorer et dans la recherche.</p>
+         *
+         * <p>{@code actorId} est nul sur la route d'ADMINISTRATION, qui importe des
+         * lieux de reference sans partenaire : il n'y a alors pas de proprietaire
+         * a comparer, et c'est un administrateur qui agit.</p>
+         */
+        if (mediaOwnership != null && actorId != null && requested != null) {
+            mediaOwnership.requireOwnedMedia(
+                    requested.stream().map(PlaceRequest.PlaceMediaRequest::getMediaId)
+                            .filter(java.util.Objects::nonNull).toList(),
+                    actorId);
+        }
         place.getMedia().clear();
         if (requested != null) {
             if (requested.size() > MAX_PLACE_MEDIA) {

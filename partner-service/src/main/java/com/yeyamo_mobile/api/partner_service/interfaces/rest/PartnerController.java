@@ -23,6 +23,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.yeyamo.security.hardening.media.ImageMetadataScrubber;
+import com.yeyamo_mobile.api.partner_service.application.PartnerException;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.yeyamo_mobile.api.partner_service.application.PartnerService;
@@ -78,8 +81,42 @@ public class PartnerController {
             @RequestParam(required = false) DocumentSide side,
             @RequestPart("file") MultipartFile file, Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) throws IOException {
-        byte[] content = file.getBytes();
-        String contentType = uploadPolicy.validate(file.getContentType(), content);
+        byte[] uploaded = file.getBytes();
+        String contentType = uploadPolicy.validate(file.getContentType(), uploaded);
+        /*
+         * AP 1.1. Les metadonnees partent AVANT le stockage.
+         *
+         * <p><strong>Pourquoi ce chemin est le plus sensible des trois.</strong>
+         * Ce sont des pieces d'identite et des justificatifs de domicile,
+         * photographies au telephone. L'EXIF d'une telle photo porte la position
+         * GPS du lieu de la prise de vue -- c'est-a-dire, le plus souvent, le
+         * domicile de la personne --, le modele de l'appareil et l'heure. Rien de
+         * tout cela n'est utile a la verification d'un dossier, et tout cela
+         * partait vers le stockage avec le fichier.</p>
+         *
+         * <p>Le nettoyage vient APRES la validation du type reel : on ne decoupe
+         * que ce dont on a verifie la signature. Il est strictement identique a
+         * celui de media-service -- meme classe, dans le starter dont les deux
+         * services dependent deja.</p>
+         */
+        byte[] content;
+        try {
+            content = ImageMetadataScrubber.scrub(uploaded, contentType);
+        } catch (ImageMetadataScrubber.UnscrubbableImageException notAnImage) {
+            /*
+             * AP 1.1. Un fichier qui porte les octets magiques d'un JPEG sans etre
+             * une image decodable est REFUSE, proprement.
+             *
+             * <p>`DocumentUploadPolicy.validate` ne verifie que les trois premiers
+             * octets : un fichier quelconque commencant par `FF D8 FF` passait
+             * jusqu'ici et etait stocke tel quel. Le nettoyage, lui, doit decoder
+             * l'image ; quand il n'y arrive pas, la bonne reponse est le meme refus
+             * de format que la politique rend deja -- et non un 500, qui ne dit
+             * rien a la personne.</p>
+             */
+            throw new PartnerException("PARTNER_DOCUMENT_TYPE_UNSUPPORTED",
+                    "Format non pris en charge. Utilisez une photo JPEG ou PNG.", HttpStatus.BAD_REQUEST);
+        }
         String filename = uploadPolicy.generatedFilename(contentType);
         return ResponseEntity.status(HttpStatus.CREATED).body(DocumentResponse.from(service.addDocument(
                 authentication.getName(), type, identityKind, side, filename, contentType, content.length,

@@ -339,6 +339,39 @@ public class SocialGraphService {
                 .toList();
     }
 
+    /**
+     * Les blocages, par pages, en identifiants d'authentification (AP 1.4).
+     *
+     * <p>Lecture seule, bornee a 500 couples par page : au-dela, c'est l'appelant
+     * qui devrait paginer plus finement, pas nous qui devrions tout charger.</p>
+     *
+     * <p>Aucune trace : un couple de blocage dit qui evite qui, et cela n'a rien a
+     * faire dans un journal.</p>
+     */
+    @Transactional(readOnly = true)
+    public com.yeyamo_mobile.api.user_service.interfaces.rest.InternalSocialVisibilityController.BlockPage
+            blockPairsAfter(String afterBlocker, String afterBlocked, int size) {
+        int pageSize = Math.max(1, Math.min(500, size));
+        java.util.List<Object[]> rows = blockRepository.findBlockPairsAfter(
+                blank(afterBlocker), blank(afterBlocked),
+                org.springframework.data.domain.PageRequest.of(0, pageSize));
+        java.util.List<com.yeyamo_mobile.api.user_service.interfaces.rest
+                .InternalSocialVisibilityController.BlockPair> items = rows.stream()
+                .map(row -> new com.yeyamo_mobile.api.user_service.interfaces.rest
+                        .InternalSocialVisibilityController.BlockPair(
+                        String.valueOf(row[0]), String.valueOf(row[1])))
+                .toList();
+        boolean last = items.size() < pageSize;
+        return new com.yeyamo_mobile.api.user_service.interfaces.rest
+                .InternalSocialVisibilityController.BlockPage(items,
+                last || items.isEmpty() ? null : items.get(items.size() - 1).blockerAuthUserId(),
+                last || items.isEmpty() ? null : items.get(items.size() - 1).blockedAuthUserId());
+    }
+
+    private static String blank(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
     @Transactional
     public void mute(String muterAuthId, UUID mutedId, String correlationId) {
         UUID muterId = getProfileId(muterAuthId);

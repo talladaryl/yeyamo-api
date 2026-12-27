@@ -123,12 +123,17 @@ scenario('Les trois écrans signalés lisent le thème', () => {
 
 scenario('Le reste des couleurs littérales ne peut que baisser', () => {
   /*
-   * 801 occurrences subsistent, surtout le rouge de marque et du blanc sur ce
+   * 789 occurrences subsistent, surtout le rouge de marque et du blanc sur ce
    * rouge. Ce ne sont pas elles qui cassaient le thème sombre -- l'ancienne
    * palette le faisait, et elle est partie -- mais le plafond empêche qu'une
    * nouvelle s'ajoute sans décision.
+   *
+   * MISE A JOUR AP 2.7 c : 801 -> 789. Les six feuilles d'actions ont rendu leur
+   * rouge destructeur au jeton `colors.danger`, et la feuille des stories ses
+   * quatre couleurs de fond et de texte aux jetons du thème sombre. Le plafond
+   * SUIT la baisse : le laisser à 801 aurait rouvert douze places.
    */
-  const CEILING = 801;
+  const CEILING = 789;
   let total = 0;
   for (const relative of files()) {
     total += (read(relative).match(/#[0-9A-Fa-f]{6}\b/g) ?? []).length;

@@ -17,7 +17,15 @@ import { groupMemberActions } from '@/features/chat/group-member-actions';
  * dégradé, rouge #EF4444 pour les deux actions destructrices.</p>
  */
 
-const DESTRUCTIVE = '#EF4444';
+/*
+ * AP 2.7 c. Plus de rouge ecrit a la main : le jeton `colors.danger` suit le theme.
+ *
+ * Le defaut, trouve d'abord au menu « ... » des stories puis cherche partout : le
+ * rouge de marque (`colors.primary`) pose sur `colors.elevated` ne donne que
+ * 4,0:1 en theme sombre, sous les 4,5:1 de `accessibility.ts:14`. Le jeton
+ * `colors.danger` existe pour ca -- 5,5:1 en clair, 5,3:1 en sombre sur la meme
+ * surface -- et une constante de module ne peut pas changer avec le theme.
+ */
 
 export interface GroupMemberActionsSheetProps {
   visible: boolean;
@@ -71,7 +79,7 @@ export function GroupMemberActionsSheet({
                 key={action.key}
                 icon={action.icon}
                 label={action.label}
-                color={action.tone === 'destructive' ? DESTRUCTIVE : colors.text}
+                color={action.tone === 'destructive' ? colors.danger : colors.text}
                 background={colors.elevated}
                 busy={action.tone === 'destructive' ? busy : false}
                 onPress={press[action.key]}

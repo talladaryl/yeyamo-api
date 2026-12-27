@@ -74,6 +74,41 @@ public class AdventurePlanService {
     /** Strategy A: recompute server-side rather than accepting a client preview. */
     @Transactional
     public AdventurePlanDetailResponse create(String userId, AdventurePlanRequest request) {
+        return create(userId, request, null);
+    }
+
+    /**
+     * Enregistre un planning, UNE SEULE FOIS par cle de tentative (AP 2.1 c).
+     *
+     * <p><strong>Le defaut ferme.</strong> {@code create} posait un UUID neuf a
+     * chaque appel. Un double appui, ou un renvoi apres un reseau coupe, creait
+     * donc DEUX plannings identiques -- et l'ecran d'apercu ne desactivait pas son
+     * bouton pendant l'envoi. « Mes plannings » se remplissait de doublons que
+     * rien ne distinguait.</p>
+     *
+     * <p><strong>La cle est portee par le COMPTE</strong>, pas globale : deux
+     * personnes peuvent envoyer la meme chaine sans se gener. C'est ce que l'index
+     * unique {@code (user_id, idempotency_key)} de V9 exprime.</p>
+     *
+     * <p><strong>Sans cle, le comportement d'avant.</strong> Un appelant qui n'en
+     * envoie pas -- une version ancienne de l'application -- cree un planning comme
+     * avant. Exiger la cle refuserait les clients deja installes.</p>
+     *
+     * <p>Le rejeu est detecte AVANT la generation : recalculer un planning coute
+     * une lecture de deux cents candidats et un classement, pour un resultat qu'on
+     * va jeter.</p>
+     */
+    @Transactional
+    public AdventurePlanDetailResponse create(String userId, AdventurePlanRequest request, String idempotencyKey) {
+        String key = idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey.trim();
+        if (key != null) {
+            java.util.Optional<AdventurePlanEntity> replay = plans.findByUserIdAndIdempotencyKey(userId, key);
+            if (replay.isPresent()) {
+                log.info("Adventure plan create idempotent replay planId={} userId={}",
+                        replay.get().getId(), userId);
+                return detail(replay.get());
+            }
+        }
         Criteria criteria = normalize(request);
         GeneratedPreview generated = generate(userId, criteria, Set.of());
         AdventurePlanEntity plan = new AdventurePlanEntity();
@@ -98,6 +133,7 @@ public class AdventurePlanService {
                 day.addItem(newItem(recommendation, candidate, position));
             }
         }
+        plan.setIdempotencyKey(key);
         plans.save(plan);
         log.info("Adventure plan saved planId={} userId={} country={} selectedItems={}", plan.getId(), userId,
                 plan.getCountryCode(), countItems(plan));
@@ -391,8 +427,30 @@ public class AdventurePlanService {
         catch (RuntimeException exception) { return ZoneId.of("UTC"); }
     }
 
+    /**
+     * Le planning de ce compte, ou un refus (AP 2.1 b).
+     *
+     * <p><strong>Ce qui change, et ce que cela coute.</strong> Cette methode
+     * rendait 404 dans les DEUX cas -- planning inexistant, et planning d'un autre
+     * compte. C'etait le choix le plus discret : un 404 ne dit pas qu'un planning
+     * existe. La consigne AP 2.1 b demande 403 pour un autre compte, et c'est donc
+     * ce qui est fait ; en contrepartie, un tiers qui essaie un identifiant au
+     * hasard apprend desormais, par la difference entre 403 et 404, que ce
+     * planning EXISTE. Un identifiant de planning est un UUID v4, donc indevinable
+     * -- le risque reste theorique, mais il n'etait pas la avant. Revenir en
+     * arriere tient en une ligne : rendre {@code notFound} dans les deux
+     * branches.</p>
+     */
     private AdventurePlanEntity owned(UUID id, String userId) {
-        return plans.findDetailByIdAndUserId(id, userId).orElseThrow(() -> notFound("Adventure plan was not found"));
+        java.util.Optional<AdventurePlanEntity> mine = plans.findDetailByIdAndUserId(id, userId);
+        if (mine.isPresent()) {
+            return mine.get();
+        }
+        if (plans.findOwnerOf(id).isPresent()) {
+            throw new AdventurePlanException("ADVENTURE_PLAN_FORBIDDEN",
+                    "Ce planning ne vous appartient pas", HttpStatus.FORBIDDEN);
+        }
+        throw notFound("Adventure plan was not found");
     }
 
     private AdventurePlanException invalid(String code, String message) { return new AdventurePlanException(code, message, HttpStatus.BAD_REQUEST); }

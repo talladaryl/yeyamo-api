@@ -64,6 +64,42 @@ public class InternalSocialVisibilityController {
         return socialGraphService.publicContentAuthors(authUserIds);
     }
 
+    /**
+     * Tous les blocages, par pages, pour rejouer une projection (AP 1.4).
+     *
+     * <p><strong>Pourquoi cette route existe.</strong> feed-service tient sa propre
+     * copie des blocages ({@code feed_blocked_authors}, migration V12), alimentee
+     * par l'evenement {@code social.blocked}. Les blocages poses AVANT H1 n'ont
+     * jamais produit cet evenement -- 55 bloque 5 depuis le 08/12, et le fil ne le
+     * sait pas. Un evenement passe ne revient pas : il faut pouvoir relire l'etat
+     * chez son proprietaire.</p>
+     *
+     * <p><strong>Ce que la reponse porte, et rien d'autre.</strong> Des couples
+     * d'identifiants d'authentification. Ni nom, ni adresse, ni motif de blocage --
+     * un motif n'existe d'ailleurs pas, et il ne devrait jamais sortir d'ici s'il
+     * existait.</p>
+     *
+     * <p>Le curseur porte sur le COUPLE, parce que {@code blocks} n'a pas de clef
+     * technique a parcourir : {@code afterBlocker} et {@code afterBlocked} sont le
+     * dernier couple deja vu, et {@code null} demarre au debut.</p>
+     *
+     * <p>Protegee par {@code InternalServiceTokenFilter}, comme les trois routes
+     * ci-dessus, et absente des routes de la passerelle.</p>
+     */
+    @GetMapping("/blocks")
+    public BlockPage blocks(
+            @RequestParam(required = false) String afterBlocker,
+            @RequestParam(required = false) String afterBlocked,
+            @RequestParam(defaultValue = "200") int size) {
+        return socialGraphService.blockPairsAfter(afterBlocker, afterBlocked, size);
+    }
+
+    /** Un couple de blocage, tel que feed-service le rejoue. */
+    public record BlockPair(String blockerAuthUserId, String blockedAuthUserId) {}
+
+    /** Une page, et de quoi demander la suivante. {@code null} quand c'est la derniere. */
+    public record BlockPage(List<BlockPair> items, String nextBlocker, String nextBlocked) {}
+
     /** Une seule reponse, et aucune raison : la confidentialite ne s'explique pas. */
     public record ContentAccessResponse(boolean allowed) {}
 }

@@ -208,8 +208,14 @@ scenario('Un partenaire peut ajouter une photo à un lieu déjà publié', (chec
   check('elle garde les contrôles de propriété', /isAdmin\(authentication\)/.test(controller));
 
   const service = serverCode('place-service/src/main/java/com/yeyamo_mobile/api/place_service/service/PlaceService.java');
+  /*
+   * MISE A JOUR AP 1.2. `applyMedia` a gagné un troisième argument, l'acteur :
+   * place-service vérifie désormais auprès de media-service que chaque média
+   * appartient bien à celui qui le pose (`MediaOwnershipClient`). Un admin passe
+   * `null`, parce qu'il ne pose pas ses propres médias.
+   */
   check('elle ne touche que la galerie',
-    /updateMediaAuthorized[\s\S]{0,1200}?applyMedia\(place, media\)/.test(service));
+    /updateMediaAuthorized[\s\S]{0,1200}?applyMedia\(place, media, admin \? null : actorId\)/.test(service));
   check('et elle republie l\'évènement', /updateMediaAuthorized[\s\S]{0,1400}?eventPublisher\.publishUpdated\(saved\)/.test(service));
 });
 

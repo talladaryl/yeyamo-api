@@ -96,10 +96,17 @@ scenario('Le fil lit le sous-type, et ne décide plus sur le seul type', () => {
    * montré « Accéder au groupe » sur un ÉVÉNEMENT, dont la projection du fil
    * porte NULL. Désormais seul un `OUTING` explicite mène au groupe.
    */
-  assert.ok(item.includes('activityActionFor(post.reference_subtype)'),
+  assert.ok(item.includes('activityActionFor(post.reference_subtype,'),
     'la décision vient de la règle partagée, et plus d’un ternaire local');
   assert.ok(item.includes('const isOuting = isActivity'));
-  assert.ok(item.includes('const isPartnerEvent = isActivity'));
+  /*
+   * MISE A JOUR AP 2.3. `isPartnerEvent` est devenu `opensActivityPage` : la
+   * branche ne porte plus seulement un événement de partenaire, mais TOUT ce qui
+   * mène à une page — un événement, et une sortie qu'on n'a pas rejointe. Le nom
+   * d'avant aurait menti sur ce que la branche contient.
+   */
+  assert.ok(item.includes('const opensActivityPage = isActivity'));
+  assert.ok(!item.includes('isPartnerEvent'), 'plus aucun reste de l’ancien nom');
   // Plus aucun libellé en dur : le fil passe par la règle partagée.
   assert.ok(!item.includes("label=\"Accéder au groupe\""), 'plus de libellé figé');
   assert.ok((item.match(/label=\{activityAction\.label\}/g) ?? []).length === 2,
@@ -108,7 +115,7 @@ scenario('Le fil lit le sous-type, et ne décide plus sur le seul type', () => {
 
 scenario('Un événement mène à sa page, jamais à un groupe', () => {
   const item = code('src/components/feed/VerticalFeedItem.tsx');
-  const eventButton = item.slice(item.indexOf('{isPartnerEvent ?'));
+  const eventButton = item.slice(item.indexOf('{opensActivityPage ?'));
   const block = eventButton.slice(0, eventButton.indexOf('/> : null}'));
   assert.ok(block.includes('openDetail(`/(events)/${post.reference_id}`'),
     'un événement n’a pas de groupe en V1 (décision T2-C)');

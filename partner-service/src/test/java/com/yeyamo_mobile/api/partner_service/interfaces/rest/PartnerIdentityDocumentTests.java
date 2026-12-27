@@ -50,8 +50,6 @@ import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfig
 @SpringBootTest
 class PartnerIdentityDocumentTests {
 
-    private static final byte[] JPEG_MAGIC = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0 };
-    private static final byte[] PNG_MAGIC = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0 };
 
     @Autowired private WebApplicationContext context;
     @Autowired private SpringPartnerRepository partners;
@@ -373,17 +371,49 @@ class PartnerIdentityDocumentTests {
                 .authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
 
+    /**
+     * Une VRAIE image, completee jusqu'a la taille demandee (AP 1.1).
+     *
+     * <p><strong>Pourquoi ce changement.</strong> Ces fabriques ne posaient que les
+     * octets MAGIQUES suivis de zeros -- ce que {@code DocumentUploadPolicy}
+     * accepte, puisqu'il ne verifie que les trois ou quatre premiers octets. Depuis
+     * que les metadonnees sont retirees avant stockage, le decoupage rencontre ces
+     * zeros et ne trouve aucune structure : l'envoi echouait. Le scenario etait
+     * faux, pas la regle -- une piece d'identite est une photo, pas quatre octets
+     * suivis de vide.</p>
+     *
+     * <p>Le remplissage est ajoute APRES la fin de l'image : les decodeurs
+     * s'arretent au marqueur de fin, donc la taille exacte demandee est conservee
+     * et les scenarios de bornes restent justes au d'octet pres.</p>
+     */
     private static byte[] jpeg(int size) {
-        return withMagic(JPEG_MAGIC, size);
+        return padded(encoded("jpeg"), size);
     }
 
     private static byte[] png(int size) {
-        return withMagic(PNG_MAGIC, size);
+        return padded(encoded("png"), size);
     }
 
-    private static byte[] withMagic(byte[] magic, int size) {
-        byte[] bytes = new byte[Math.max(size, magic.length)];
-        System.arraycopy(magic, 0, bytes, 0, magic.length);
+    private static byte[] encoded(String format) {
+        try {
+            java.awt.image.BufferedImage image =
+                    new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            if (!javax.imageio.ImageIO.write(image, format, out)) {
+                throw new IllegalStateException("Aucun encodeur " + format);
+            }
+            return out.toByteArray();
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static byte[] padded(byte[] image, int size) {
+        if (size <= image.length) {
+            return image;
+        }
+        byte[] bytes = new byte[size];
+        System.arraycopy(image, 0, bytes, 0, image.length);
         return bytes;
     }
 }
