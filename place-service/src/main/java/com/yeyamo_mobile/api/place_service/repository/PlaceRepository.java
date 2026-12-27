@@ -8,12 +8,35 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.yeyamo_mobile.api.place_service.dto.InternalPlaceSummary;
 import com.yeyamo_mobile.api.place_service.enums.PlaceStatus;
 import com.yeyamo_mobile.api.place_service.models.Place;
 
 public interface PlaceRepository extends JpaRepository<Place, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Place> {
 
     Optional<Place> findBySlug(String slug);
+
+    /**
+     * Le resume interne d'un lieu, en UNE requete, sans entite.
+     *
+     * <p>Projection a constructeur : la jointure sur {@code city} est faite par la
+     * requete, donc le nom de la ville est deja la quand la methode rend la main.
+     * Plus aucun mandataire LAZY ne sort de la session -- le defaut de catalog du
+     * 27/12, reproduit ici sur {@code Place.city}.</p>
+     *
+     * <p>{@code LEFT JOIN} alors que {@code Place.city} est {@code optional = false} :
+     * une ligne sans ville serait une anomalie de donnees, pas une raison de ne rien
+     * rendre du tout a event-service.</p>
+     */
+    @Query("""
+            SELECT new com.yeyamo_mobile.api.place_service.dto.InternalPlaceSummary(
+                   p.id, p.name, p.address, c.name, p.countryCode,
+                   p.latitude, p.longitude, cast(p.status as string))
+            FROM Place p
+            LEFT JOIN p.city c
+            WHERE p.id = :id
+            """)
+    Optional<InternalPlaceSummary> findInternalSummaryById(@Param("id") UUID id);
 
     @Query("""
             SELECT p FROM Place p

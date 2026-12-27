@@ -68,10 +68,41 @@ public class ExternalIdBackfill implements ApplicationRunner {
     /** Le prefixe que porte tout document venu du catalogue. */
     static final String CATALOG_PREFIX = "catalog:";
 
+    /** Le temps laisse a catalog pour accepter la connexion. */
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+
+    /** Et pour rendre une page de projection : catalog a mis 6,4 s le 27/12. */
+    static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
+
+    /**
+     * Les attentes entre deux essais, en minutes (3b.2).
+     *
+     * <p>Un echec ne reporte plus le rattrapage au prochain REDEMARRAGE -- c'est
+     * ce qui s'est passe le 27/12 : catalog a coupe sa reponse, discovery a
+     * journalise {@code POSTPONED}, et plus rien ne s'est produit. Le rattrapage
+     * reessaie desormais seul, de plus en plus espace, jusqu'a reussir.</p>
+     *
+     * <p>Au-dela du dernier palier, on reste a 15 minutes : une panne longue ne
+     * doit ni abandonner ni marteler.</p>
+     */
+    static final int[] RETRY_MINUTES = { 1, 2, 5, 10, 15 };
+
     private static final Logger log = LoggerFactory.getLogger(ExternalIdBackfill.class);
 
     private final SpringDiscoveryDocumentRepository documents;
     private final DiscoveryBackfillRepository marks;
+    /**
+     * Un seul fil, en DEMON : il ne doit jamais retenir l'arret du service.
+     *
+     * <p>Un seul suffit -- les essais sont sequentiels par construction -- et le
+     * nommer rend les traces lisibles.</p>
+     */
+    private final java.util.concurrent.ScheduledExecutorService retries =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "discovery-external-id-backfill");
+                thread.setDaemon(true);
+                return thread;
+            });
     private final RestClient catalog;
     private final String internalToken;
 
@@ -81,20 +112,73 @@ public class ExternalIdBackfill implements ApplicationRunner {
         this.documents = documents;
         this.marks = marks;
         this.internalToken = internalToken;
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        this.catalog = RestClient.builder().baseUrl(catalogUrl).requestFactory(factory).build();
+        /*
+         * Delais EXPLICITES (3b.2, incident du 27/12). catalog a mis 6,4 s a
+         * repondre avant de couper sa reponse : une lecture de 5 s n'etait pas
+         * assez genereuse pour une page de projection, et une connexion sans
+         * delai declare peut pendre indefiniment si le service demarre encore.
+         */
+        /*
+         * Le delai de CONNEXION se pose sur le client JDK, pas sur la fabrique :
+         * `JdkClientHttpRequestFactory` ne connait que la lecture.
+         */
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                java.net.http.HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
+        factory.setReadTimeout(READ_TIMEOUT);
+        this.catalog = RestClient.builder()
+                .baseUrl(catalogUrl)
+                .requestFactory(factory)
+                .build();
     }
 
     @Override
     public void run(ApplicationArguments arguments) {
+        attempt(0);
+    }
+
+    /**
+     * Un essai, et le suivant s'il a echoue (3b.2).
+     *
+     * <p><strong>Ce que cela ferme.</strong> La premiere version se contentait de
+     * journaliser {@code POSTPONED} et attendait le prochain REDEMARRAGE. Le 27/12
+     * catalog a coupe sa reponse, discovery a journalise, et plus rien ne s'est
+     * produit : les six documents sont restes sans identifiant d'origine. Un
+     * rattrapage qui depend d'un redemarrage n'est pas un rattrapage.</p>
+     *
+     * <p>Les attentes sont croissantes ({@link #RETRY_MINUTES}) : une panne breve
+     * se rattrape en une minute, une panne longue n'est pas martelee. Le
+     * planificateur n'abandonne jamais -- il reste au dernier palier.</p>
+     *
+     * <p>Rien n'est marque tant que le travail n'a pas abouti : la marque et le
+     * dernier lot sont ecrits dans la meme transaction.</p>
+     */
+    void attempt(int attempt) {
         try {
+            if (marks.existsById(RUN_ID)) {
+                return;
+            }
             backfillOnce();
+            if (!marks.existsById(RUN_ID)) {
+                // `backfillOnce` a renonce sans lever -- jeton absent, par exemple.
+                scheduleRetry(attempt, "NOT_COMPLETED");
+            }
         } catch (RuntimeException failure) {
-            // Un demarrage ne doit pas echouer pour un rattrapage : sans marque,
-            // il sera retente au prochain.
-            log.warn("event=DISCOVERY_EXTERNAL_ID_BACKFILL_POSTPONED reason={}", failure.getClass().getSimpleName());
+            // Un demarrage ne doit pas echouer pour un rattrapage.
+            scheduleRetry(attempt, failure.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * L'essai suivant, apres l'attente du palier.
+     *
+     * <p>Visible dans le paquet : {@code ExternalIdBackfillRetriesUntilSuccessTest}
+     * la remplace pour eprouver les paliers sans attendre vingt minutes.</p>
+     */
+    void scheduleRetry(int attempt, String reason) {
+        int minutes = RETRY_MINUTES[Math.min(attempt, RETRY_MINUTES.length - 1)];
+        log.warn("event=DISCOVERY_EXTERNAL_ID_BACKFILL_RETRY attempt={} inMinutes={} reason={}",
+                attempt + 1, minutes, reason);
+        retries.schedule(() -> attempt(attempt + 1), minutes, java.util.concurrent.TimeUnit.MINUTES);
     }
 
     /** Visible pour les tests : le travail, sans le demarrage. */
@@ -187,30 +271,59 @@ public class ExternalIdBackfill implements ApplicationRunner {
         if (assetIds.isEmpty()) {
             return Map.of();
         }
-        List<?> rows = catalog.get()
+        /*
+         * 3b.2. Le contrat de catalog est desormais un CURSEUR, et non une liste
+         * d'identifiants : sa route rend une projection paginee, pour qu'aucune
+         * entite ne soit chargee et donc qu'aucune collection LAZY ne soit lue.
+         *
+         * <p>On parcourt donc les actifs de source « place-service » jusqu'a avoir
+         * vu tous ceux du lot, ou jusqu'a la fin. Le filtre sur la source evite de
+         * traverser des actifs qui ne nous concernent pas.</p>
+         */
+        java.util.Set<String> wanted = new java.util.LinkedHashSet<>(assetIds);
+        Map<String, String> found = new LinkedHashMap<>();
+        String cursor = null;
+        for (int page = 0; page < MAX_PAGES && !wanted.isEmpty(); page++) {
+            Map<?, ?> body = fetchPage(cursor);
+            if (body == null) {
+                break;
+            }
+            Object items = body.get("items");
+            if (!(items instanceof List<?> rows) || rows.isEmpty()) {
+                break;
+            }
+            for (Object row : rows) {
+                if (!(row instanceof Map<?, ?> entry)) {
+                    continue;
+                }
+                String assetId = text(entry, "assetId");
+                String externalId = text(entry, "externalId");
+                if (assetId != null && externalId != null && wanted.remove(assetId)) {
+                    found.put(assetId, externalId);
+                }
+            }
+            cursor = text(body, "nextCursor");
+            if (cursor == null) {
+                break;
+            }
+        }
+        return found;
+    }
+
+    /** Une page de la projection de catalog. Visible pour les tests. */
+    Map<?, ?> fetchPage(String cursor) {
+        return catalog.get()
                 .uri(uriBuilder -> {
                     uriBuilder.path("/internal/catalog/assets/references");
-                    assetIds.forEach(id -> uriBuilder.queryParam("assetIds", id));
+                    uriBuilder.queryParam("source", "place-service");
+                    if (cursor != null) {
+                        uriBuilder.queryParam("cursor", cursor);
+                    }
                     return uriBuilder.build();
                 })
                 .header("X-Internal-Token", internalToken)
                 .retrieve()
-                .body(List.class);
-        if (rows == null) {
-            return Map.of();
-        }
-        Map<String, String> found = new LinkedHashMap<>();
-        for (Object row : rows) {
-            if (!(row instanceof Map<?, ?> entry)) {
-                continue;
-            }
-            String assetId = text(entry, "assetId");
-            String externalId = text(entry, "externalId");
-            if (assetId != null && externalId != null) {
-                found.put(assetId, externalId);
-            }
-        }
-        return found;
+                .body(Map.class);
     }
 
     private static String text(Map<?, ?> entry, String field) {

@@ -47,9 +47,16 @@ import com.yeyamo_mobile.api.recommendation_service.application.RecommendationQu
  * qui tiennent independamment de la NPE :</p>
  * <ul>
  *   <li>{@code JpaRecommendationProjectionAdapter.profile} n'avait aucune
- *       transaction alors qu'il lit trois {@code @ElementCollection}, {@code LAZY}
- *       par defaut. C'est un defaut LATENT : il se serait manifeste des la NPE
- *       levee. La transaction le ferme ;</li>
+ *       transaction. Precision, car je me suis trompe deux fois sur ce point : les
+ *       trois {@code @ElementCollection} de {@code PreferenceEntity} sont
+ *       {@code fetch = FetchType.EAGER} depuis le commit {@code 477eefa3} du
+ *       02/10/2026, donc elles n'ont JAMAIS pu lever
+ *       {@code LazyInitializationException} ici. La transaction est ajoutee pour
+ *       une autre raison, qui tient seule : cette methode fait quatre lectures
+ *       ({@code findById}, {@code affinities}, {@code findByIdUserId}) qui, sans
+ *       transaction, s'executent chacune dans la sienne -- quatre connexions
+ *       prises et rendues, et une vue incoherente si une ecriture passe entre
+ *       deux ;</li>
  *   <li>un repli qui rend une page VIDE au lieu d'un 500, quelle que soit la panne
  *       suivante. Un rail de recommandations est un agrement : une page vide se
  *       degrade proprement cote mobile, un 500 casse l'accueil.</li>

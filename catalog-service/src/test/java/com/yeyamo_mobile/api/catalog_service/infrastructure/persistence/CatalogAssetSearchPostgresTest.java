@@ -54,8 +54,33 @@ import jakarta.persistence.EntityManager;
         "eureka.client.enabled=false",
         "spring.task.scheduling.enabled=false",
         "spring.kafka.listener.auto-startup=false",
+        /*
+         * 27/12 : sans ces trois lignes, ce test ne DEMARRAIT pas. Le profil de
+         * test du module ({@code src/test/resources/application.properties}) fige
+         * {@code driver-class-name=org.h2.Driver}, {@code flyway.enabled=false} et
+         * {@code ddl-auto=none} : la source de donnees tentait donc d'ouvrir l'URL
+         * du conteneur PostgreSQL avec le pilote H2, et le contexte echouait sur
+         * « Unable to determine Dialect without JDBC metadata » -- six erreurs sur
+         * six, jamais un seul assert execute. Surcharger l'URL ne suffit pas : il
+         * faut aussi le PILOTE, et Flyway pour creer le schema.
+         */
+        "spring.datasource.driver-class-name=org.postgresql.Driver",
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=none",
         "jwt.secret=test-secret-that-is-long-enough-for-hmac-256"
 })
+/*
+ * 27/12 : une fois le contexte reparable, quatre des six tests tombaient sur
+ * {@code LazyInitializationException ... CatalogAssetEntity.mediaIds (no session)}.
+ * Ce n'est pas un defaut de la recherche : {@code CatalogAssetRepository} passe par
+ * {@code JpaCatalogAssetRepositoryAdapter.toDomain}, qui lit {@code mediaIds} en
+ * {@code :84}. Ce port n'est donc JAMAIS appelable hors transaction -- en
+ * production tous ses appelants passent par {@code CatalogAssetService}, qui est
+ * {@code @Transactional}. La seule route qui le contournait etait la route interne,
+ * et c'est l'incident du 27/12. Ce test reproduit donc la forme de session de la
+ * production.
+ */
+@org.springframework.transaction.annotation.Transactional
 class CatalogAssetSearchPostgresTest {
 
     @Container

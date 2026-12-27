@@ -114,26 +114,31 @@ public class JpaRecommendationProjectionAdapter implements RecommendationProject
     /**
      * Le profil de recommandation d'un compte (3b.1 f).
      *
-     * <p><strong>La cause des 500.</strong> {@code PreferenceEntity} porte TROIS
-     * {@code @ElementCollection} -- {@code contentCountries},
-     * {@code contentLanguages} et {@code interestCodes} -- et
-     * {@code @ElementCollection} est {@code LAZY} par defaut. Cette methode n'avait
-     * aucune transaction : l'entite rendue par {@code preferences.findById} etait
-     * donc DETACHEE des que la transaction du depot se fermait, et la premiere
-     * lecture d'une de ces collections levait
-     * {@code LazyInitializationException}, rendue 500.</p>
+     * <p><strong>Correction d'une analyse fausse.</strong> Une version precedente
+     * de ce commentaire attribuait les 500 de {@code /recommendations} a une
+     * {@code LazyInitializationException} sur les trois {@code @ElementCollection}
+     * de {@code PreferenceEntity}. C'est FAUX, et la preuve est dans le depot :
+     * ces trois collections sont declarees
+     * {@code @ElementCollection(fetch = FetchType.EAGER)} depuis le commit
+     * {@code 477eefa3} du 02/10/2026, bien avant l'incident. Elles sont chargees
+     * avec l'entite ; aucune ne peut etre touchee trop tard.</p>
      *
-     * <p><strong>Pourquoi cela ne touchait pas tout le monde.</strong> La branche
-     * {@code p == null} rend {@code Set.of()} sans jamais toucher aux collections :
-     * un compte SANS ligne de preference recevait donc ses recommandations
-     * normalement. Seuls les comptes qui en ont une -- ceux passes par le choix des
-     * centres d'interet -- declenchaient le defaut. C'est ce qui le rendait
-     * intermittent a la lecture des journaux.</p>
+     * <p><strong>La vraie cause, donnee par le journal du serveur.</strong>
+     * {@code NullPointerException at ExceptionTranslationFilter.doFilter:126} :
+     * c'est la NPE de H1.3, dans la chaine de securite, avant meme d'atteindre le
+     * controleur. Le correctif vit dans {@code StrictJwtDecoders}, et
+     * {@code git merge-base --is-ancestor 19e26b9c bda0dc9} est vrai -- donc
+     * l'image de recommendation-service qui tourne en production PRECEDE H1. Ce
+     * qu'il faut est une RECONSTRUCTION de l'image, pas une modification du
+     * code.</p>
      *
-     * <p><strong>Ce n'est PAS la NPE de H1.</strong> Celle-la venait de
-     * {@code ExceptionTranslationFilter}, dans la chaine de securite, et se
-     * declenchait avant d'atteindre le controleur. Ici le controleur est atteint,
-     * l'authentification est bonne, et la rupture est a la lecture de la base.</p>
+     * <p><strong>Pourquoi la transaction reste, malgre tout.</strong> Elle ne
+     * repare pas l'incident, mais elle tient pour une raison propre : cette methode
+     * fait QUATRE lectures -- {@code preferences.findById},
+     * {@code candidates.affinities}, {@code signals.findByIdUserId} -- qui sans
+     * transaction s'executent chacune dans la sienne. Cela prend et rend quatre
+     * connexions la ou une suffit, et laisse le profil rendu incoherent si une
+     * ecriture passe entre deux lectures.</p>
      *
      * <p>{@code readOnly} : cette methode ne fait que lire, et le dire evite a
      * Hibernate de garder un instantane pour la detection de modifications.</p>

@@ -1,7 +1,6 @@
 package com.yeyamo_mobile.api.catalog_service.interfaces.rest;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,7 +8,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.yeyamo_mobile.api.catalog_service.domain.port.CatalogAssetRepository;
+import com.yeyamo_mobile.api.catalog_service.application.projection.CatalogAssetReference;
+import com.yeyamo_mobile.api.catalog_service.application.projection.CatalogAssetReferenceService;
 
 /**
  * L'identifiant d'ORIGINE d'un lot d'actifs du catalogue (3b.2).
@@ -38,39 +38,45 @@ import com.yeyamo_mobile.api.catalog_service.domain.port.CatalogAssetRepository;
 @RequestMapping("/internal/catalog/assets")
 public class InternalCatalogAssetController {
 
-    /** Au-dela, l'appelant pagine : une requete ne charge pas toute la table. */
-    static final int MAX_ASSETS_PER_CALL = 200;
+    private final CatalogAssetReferenceService references;
 
-    private final CatalogAssetRepository assets;
-
-    public InternalCatalogAssetController(CatalogAssetRepository assets) {
-        this.assets = assets;
+    public InternalCatalogAssetController(CatalogAssetReferenceService references) {
+        this.references = references;
     }
 
     /**
-     * L'identite d'origine des actifs demandes.
+     * Une page d'identites d'origine, apres le curseur donne.
      *
-     * <p>Un actif absent ne figure pas dans la reponse : l'appelant garde alors
-     * sa valeur, et ne remplace rien par du vide.</p>
+     * <p><strong>Ce qui a change apres l'incident du 27/12.</strong> La premiere
+     * version prenait une liste d'identifiants et passait par
+     * {@code CatalogAssetRepository.findAllById} : elle chargeait donc des ENTITES,
+     * et le mappage vers le domaine lisait {@code mediaIds} -- une
+     * {@code @ElementCollection}, donc {@code LAZY} -- hors transaction. Catalog
+     * rendait un 200 puis coupait sa reponse en pleine serialisation.</p>
+     *
+     * <p>Elle lit desormais une PROJECTION : {@code id}, {@code source},
+     * {@code externalId} et le statut, et rien d'autre. Aucune entite n'est
+     * chargee, donc aucune collection ne peut etre touchee.</p>
+     *
+     * <p>Le parcours se fait par CURSEUR sur l'identifiant -- un ordre total, donc
+     * une pagination stable -- et non par une liste d'identifiants : une URL ne
+     * doit pas porter deux cents UUID, et l'appelant n'a pas a savoir a l'avance
+     * ce qu'il cherche.</p>
+     *
+     * <p>{@code nextCursor} est nul quand la page est la derniere : l'appelant
+     * s'arrete la, sans avoir a compter.</p>
      */
     @GetMapping("/references")
-    public List<AssetReferenceResponse> references(@RequestParam List<UUID> assetIds) {
-        if (assetIds == null || assetIds.isEmpty()) {
-            return List.of();
-        }
-        List<UUID> requested = assetIds.stream()
-                .filter(Objects::nonNull)
-                .distinct()
-                .limit(MAX_ASSETS_PER_CALL)
-                .toList();
-        if (requested.isEmpty()) {
-            return List.of();
-        }
-        return assets.findAllById(requested).stream()
-                .map(asset -> new AssetReferenceResponse(asset.getId(), asset.getSource(),
-                        asset.getExternalId(), asset.getStatus() == null ? null : asset.getStatus().name()))
-                .toList();
+    public ReferencePage references(
+            @RequestParam(required = false) UUID cursor,
+            @RequestParam(required = false) String source) {
+        List<CatalogAssetReference> page = references.referencesAfter(cursor, source);
+        UUID next = page.size() < CatalogAssetReferenceService.PAGE_SIZE || page.isEmpty()
+                ? null
+                : page.get(page.size() - 1).assetId();
+        return new ReferencePage(page, next);
     }
 
-    public record AssetReferenceResponse(UUID assetId, String source, String externalId, String status) {}
+    /** Une page, et de quoi demander la suivante. Immuable. */
+    public record ReferencePage(List<CatalogAssetReference> items, UUID nextCursor) {}
 }

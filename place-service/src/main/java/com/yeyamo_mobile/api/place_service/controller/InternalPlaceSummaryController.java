@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.yeyamo_mobile.api.place_service.models.Place;
+import com.yeyamo_mobile.api.place_service.dto.InternalPlaceSummary;
 import com.yeyamo_mobile.api.place_service.repository.PlaceRepository;
 
 /**
@@ -22,6 +22,18 @@ import com.yeyamo_mobile.api.place_service.repository.PlaceRepository;
  * <p>Protégée par le filtre partagé
  * {@code com.yeyamo.security.hardening.InternalServiceTokenFilter}, qui exige
  * l'en-tête {@code X-Internal-Token} devant tout chemin {@code /internal/**}.</p>
+ *
+ * <p><strong>Le même défaut que catalog, corrigé ici aussi (27/12).</strong> Cette
+ * route chargeait un {@code Place} puis lisait {@code place.getCity().getName()}.
+ * {@code Place.city} est {@code @ManyToOne(fetch = FetchType.LAZY)}
+ * ({@code Place:66}), le contrôleur n'est pas transactionnel et place-service
+ * tourne avec {@code spring.jpa.open-in-view=false} : la lecture portait donc sur
+ * un mandataire sans session. Un {@code place.getCity() == null} était par-dessus
+ * trompeur -- un mandataire n'est jamais nul, la garde ne protégeait rien.</p>
+ *
+ * <p>La route lit désormais une PROJECTION, {@code findInternalSummaryById} :
+ * aucune entité ne sort de la session, donc rien ne peut être chargé trop tard.
+ * Le contrat JSON est inchangé.</p>
  */
 @RestController
 @RequestMapping("/internal/places")
@@ -33,14 +45,8 @@ public class InternalPlaceSummaryController {
     }
 
     @GetMapping("/{id}/summary")
-    public PlaceSummary summary(@PathVariable UUID id) {
-        Place place = places.findById(id)
+    public InternalPlaceSummary summary(@PathVariable UUID id) {
+        return places.findInternalSummaryById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "PLACE_NOT_FOUND"));
-        return new PlaceSummary(place.getId(), place.getName(), place.getAddress(),
-                place.getCity() == null ? null : place.getCity().getName(), place.getCountryCode(),
-                place.getLatitude(), place.getLongitude(), place.getStatus().name());
     }
-
-    public record PlaceSummary(UUID id, String name, String address, String city, String countryCode,
-            Double latitude, Double longitude, String status) {}
 }
