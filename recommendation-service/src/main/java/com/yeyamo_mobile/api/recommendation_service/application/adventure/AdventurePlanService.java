@@ -184,7 +184,22 @@ public class AdventurePlanService {
             days.add(new AdventureDayResponse(date, position, items.stream().map(GeneratedItem::response).toList()));
         }
         List<String> warnings = new ArrayList<>();
-        if (filter.unknownPriceExcluded()) warnings.add("UNKNOWN_PRICE_EXCLUDED_BY_STRICT_BUDGET");
+        /*
+         * P3 b. Un prix INCONNU n'exclut plus rien.
+         *
+         * <p>Avant : tout candidat dont le prix n'etait pas comparable au budget
+         * etait ecarte, et l'avertissement
+         * {@code UNKNOWN_PRICE_EXCLUDED_BY_STRICT_BUDGET} le disait -- en code
+         * brut, a l'ecran. Or la quasi-totalite des lieux de production n'ont pas
+         * de prix saisi : un budget, meme large, vidait donc le planning. Le
+         * budget ne doit ecarter que ce qu'il contredit VRAIMENT, c'est-a-dire un
+         * prix connu, dans la meme devise, hors des bornes.</p>
+         *
+         * <p>L'avertissement change de sens et de nom : il ne signale plus une
+         * exclusion mais une INFORMATION manquante, et l'application l'ecrit
+         * « Certains lieux n'affichent pas de prix ».</p>
+         */
+        if (filter.unknownPriceIncluded()) warnings.add("UNKNOWN_PRICE_INCLUDED");
         if (criteria.hasTimeWindow() && allocated.values().stream().flatMap(List::stream)
                 .anyMatch(item -> item.response().availabilityStatus() == AdventureAvailabilityStatus.UNKNOWN)) {
             warnings.add("OPENING_HOURS_UNKNOWN");
@@ -205,27 +220,49 @@ public class AdventurePlanService {
 
     private FilterResult filterCandidates(Criteria criteria, Set<String> excludedSources) {
         boolean strictBudget = criteria.minimumAmount() != null || criteria.maximumAmount() != null;
-        boolean unknownPriceExcluded = false;
+        boolean unknownPriceIncluded = false;
         List<Candidate> result = new ArrayList<>();
         for (Candidate candidate : projections.activeCandidates(MAX_CANDIDATES)) {
             if (!candidate.active() || !criteria.countryCode().equals(candidate.countryCode())
                     || excludedSources.contains(candidate.sourceId()) || targetType(candidate).isEmpty()) continue;
             if (excludedSources.contains(targetKey(candidate))) continue;
             if (candidate.kind() == CandidateKind.EVENT && !matchesEventWindow(candidate, criteria)) continue;
-            if (strictBudget && !matchesBudget(candidate, criteria)) {
-                if (candidate.price() == null || candidate.currencyCode() == null) unknownPriceExcluded = true;
-                continue;
+            if (strictBudget) {
+                BudgetMatch match = matchesBudget(candidate, criteria);
+                // P3 b. Seul un prix CONNU et hors des bornes exclut.
+                if (match == BudgetMatch.OUTSIDE) continue;
+                if (match == BudgetMatch.UNKNOWN) unknownPriceIncluded = true;
             }
             result.add(candidate);
         }
-        return new FilterResult(List.copyOf(result), unknownPriceExcluded);
+        return new FilterResult(List.copyOf(result), unknownPriceIncluded);
     }
 
-    private boolean matchesBudget(Candidate candidate, Criteria criteria) {
+    /**
+     * Ce que le budget dit d'un candidat (P3 b).
+     *
+     * <p>Trois reponses, et non deux : « dedans », « dehors », et « on ne sait
+     * pas ». Le booleen d'avant confondait les deux dernieres, et c'est ce qui
+     * faisait ecarter tout lieu sans prix.</p>
+     */
+    private enum BudgetMatch { INSIDE, OUTSIDE, UNKNOWN }
+
+    /**
+     * Compare le prix d'un candidat au budget demande.
+     *
+     * <p>Un prix absent, une devise absente, ou une devise DIFFERENTE de celle du
+     * budget : la comparaison n'a pas de sens, la reponse est {@code UNKNOWN}. Une
+     * conversion de devise n'existe nulle part dans le produit, et en inventer une
+     * ici donnerait un faux resultat.</p>
+     */
+    private BudgetMatch matchesBudget(Candidate candidate, Criteria criteria) {
         if (candidate.price() == null || candidate.currencyCode() == null || criteria.currencyCode() == null
-                || !criteria.currencyCode().equals(candidate.currencyCode())) return false;
-        if (criteria.minimumAmount() != null && candidate.price().compareTo(criteria.minimumAmount()) < 0) return false;
-        return criteria.maximumAmount() == null || candidate.price().compareTo(criteria.maximumAmount()) <= 0;
+                || !criteria.currencyCode().equals(candidate.currencyCode())) return BudgetMatch.UNKNOWN;
+        if (criteria.minimumAmount() != null && candidate.price().compareTo(criteria.minimumAmount()) < 0)
+            return BudgetMatch.OUTSIDE;
+        if (criteria.maximumAmount() != null && candidate.price().compareTo(criteria.maximumAmount()) > 0)
+            return BudgetMatch.OUTSIDE;
+        return BudgetMatch.INSIDE;
     }
 
     private boolean matchesEventWindow(Candidate candidate, Criteria criteria) {
@@ -420,7 +457,7 @@ public class AdventurePlanService {
                 plan.getBudgetMinimum(), plan.getBudgetMaximum(), plan.getCurrencyCode());
     }
 
-    private record FilterResult(List<Candidate> candidates, boolean unknownPriceExcluded) {}
+    private record FilterResult(List<Candidate> candidates, boolean unknownPriceIncluded) {}
     private record GeneratedItem(AdventureRecommendationResponse response, Candidate candidate) {}
     private record GeneratedPreview(AdventurePlanPreviewResponse response, Map<UUID, Candidate> candidates,
             Map<LocalDate, List<GeneratedItem>> itemsByDate) {}

@@ -28,6 +28,31 @@ public class InternalPostController {
         return new PostOwnerResponse(post.getId(), post.getAuthorId(), post.isCommentsEnabled());
     }
     public record PostOwnerResponse(UUID postId, String ownerAuthUserId, boolean commentsEnabled) {}
+    /**
+     * Les identifiants des publications PUBLIEES d'un auteur (P4).
+     *
+     * <p><strong>Pourquoi cette route existe.</strong> Le profil doit afficher le
+     * total des j'aime RECUS. Les j'aime vivent chez interaction-service
+     * ({@code interaction_relations}, type {@code LIKE}) ; cette table ne porte
+     * PAS l'auteur de la publication -- seulement {@code post_id}. L'auteur, lui,
+     * vit ici. Sans cette route, le total exigerait soit une colonne d'auteur
+     * dupliquee chez interaction-service, soit un appel par publication.</p>
+     *
+     * <p><strong>Rien que des identifiants.</strong> Ni legende, ni media, ni
+     * auteur : l'appelant connait deja l'auteur, c'est lui qui le demande. Le
+     * moins une route interne rend, le moins elle peut fuiter.</p>
+     *
+     * <p>Protegee par {@code InternalServiceTokenFilter}, qui exige
+     * {@code X-Internal-Token} devant tout chemin {@code /internal/**}, et absente
+     * des routes de la passerelle.</p>
+     */
+    @GetMapping("/author/{authorId}/published-ids")
+    public AuthorPostIdsResponse publishedIds(@PathVariable String authorId) {
+        return new AuthorPostIdsResponse(authorId, posts.publishedPostIdsOf(authorId));
+    }
+
+    public record AuthorPostIdsResponse(String authorId, java.util.List<UUID> postIds) {}
+
 
     /**
      * Les champs de REFERENCE d'un lot de publications (3b.1 a).

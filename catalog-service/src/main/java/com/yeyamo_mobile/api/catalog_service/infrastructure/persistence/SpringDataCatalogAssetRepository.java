@@ -24,7 +24,8 @@ public interface SpringDataCatalogAssetRepository extends JpaRepository<CatalogA
      */
     @Query("""
             select new com.yeyamo_mobile.api.catalog_service.application.projection.CatalogAssetReference(
-                   a.id, a.source, a.externalId, cast(a.status as string))
+                   a.id, a.source, a.externalId, cast(a.status as string),
+                   a.countryCode, a.latitude, a.longitude)
               from CatalogAssetEntity a
              where (:cursor is null or a.id > :cursor)
                and (:source is null or a.source = :source)

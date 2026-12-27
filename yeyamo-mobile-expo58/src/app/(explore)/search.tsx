@@ -15,6 +15,7 @@ import { useCountryStore } from '@/features/country/country.store';
 import { useCultureLanguages } from '@/features/culture/culture.hooks';
 import { useLocation } from '@/hooks/useLocation';
 import { discoveryHref } from '@/features/discovery/discovery.navigation';
+import { discoveryTypeLabel } from '@/features/discovery/discovery.labels';
 import { i18n } from '@/i18n';
 
 export default function SearchScreen() {
@@ -77,7 +78,7 @@ export default function SearchScreen() {
     + [advancedFilters.regionCode, advancedFilters.cityId, advancedFilters.distanceKm, advancedFilters.categoryCode, advancedFilters.languageCode, advancedFilters.cultureType, advancedFilters.availability, advancedFilters.verified, advancedFilters.availableForSale]
       .filter(Boolean).length;
 
-  const open = (item: { type: DiscoveryType; sourceId: string }) => {
+  const open = (item: { type: DiscoveryType; sourceId: string; externalId?: string | null }) => {
     const href = discoveryHref(item);
     if (href) {
       router.push(href);
@@ -164,10 +165,15 @@ export default function SearchScreen() {
           <Text className="mb-3 mt-1 text-sm font-extrabold" style={{ color: colors.text }}>{i18n.t('explore.searchSuggestions')}</Text>
           {(results.data?.items ?? []).map((item) => (
             <TouchableOpacity key={item.id} onPress={() => open(item)} className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`${i18n.t('explore.openResult')} ${item.title}`}>
-              <View className="flex-row items-center justify-between"><Text className="text-xs font-bold" style={{ color: colors.primary }}>{item.type}</Text>{item.verificationStatus ? <Text className="text-xs" style={{ color: colors.textMuted }}>{item.verificationStatus}</Text> : null}</View>
+              {/* P1 a (mobile). Un nom, pas un code : « Lieu », et non « PLACE ».
+                  Le statut de vérification suit la même règle. */}
+              <View className="flex-row items-center justify-between"><Text className="text-xs font-bold" style={{ color: colors.primary }}>{discoveryTypeLabel(item.type)}</Text>{item.verificationStatus === 'VERIFIED' ? <Text className="text-xs" style={{ color: colors.textMuted }}>Vérifié</Text> : null}</View>
               <Text className="mt-2 text-base font-bold" style={{ color: colors.text }}>{item.title}</Text>
               {item.description ? <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }} numberOfLines={2}>{item.description}</Text> : null}
-              <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>{[item.city, item.regionCode, item.countryCode].filter(Boolean).join(' · ')}</Text>
+              {/* P1 a (mobile). La localité seule. « Yaoundé 2 · 02 · CM » montrait
+                  le code de région et le code pays, qui ne veulent rien dire pour
+                  la personne qui lit. */}
+              {item.city ? <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>{item.city}</Text> : null}
             </TouchableOpacity>
           ))}
           {/* T2-B 4.2 : l'etat vide dit la vraie raison. Le type EVENT reste

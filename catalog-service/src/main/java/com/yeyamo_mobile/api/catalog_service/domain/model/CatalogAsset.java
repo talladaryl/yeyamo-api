@@ -134,6 +134,27 @@ public class CatalogAsset {
         updatedAt = Instant.now();
     }
 
+    /**
+     * Recopie la galerie d'un actif venu d'un autre service (P2 d).
+     *
+     * <p><strong>Pourquoi pas {@code enrich}.</strong> {@code enrich} ecrit DIX
+     * champs : duree, difficulte, prix, devise, capacites, inclus, exclus, lieu.
+     * L'appeler depuis une synchronisation effacerait tout ce qu'un gestionnaire a
+     * saisi au catalogue, pour n'y porter qu'une liste de medias. Cette methode ne
+     * touche QUE la galerie.</p>
+     *
+     * <p>Une liste nulle ne fait rien : un evenement qui ne parle pas de medias ne
+     * doit pas vider la galerie. Une liste VIDE, elle, vide -- c'est le seul moyen
+     * de retirer la derniere photo d'un lieu depuis son proprietaire.</p>
+     */
+    public void synchronizeMedia(List<UUID> values) {
+        if (values == null) {
+            return;
+        }
+        mediaIds = copyUuidList(values);
+        updatedAt = Instant.now();
+    }
+
     public void synchronizeStatus(AssetStatus target) {
         status = target == null ? AssetStatus.DRAFT : target;
         updatedAt = Instant.now();

@@ -93,6 +93,39 @@ export function useNearbyPlaces(position: { latitude: number; longitude: number 
 }
 
 /**
+ * Les lieux proches, avec ELARGISSEMENT automatique du rayon (P1 e).
+ *
+ * <p><strong>Le defaut corrige.</strong> `useNearbyPlaces` n'essayait qu'UN
+ * rayon -- celui du profil, 25 km par defaut -- et la section disait « aucun
+ * contenu » quand il ne rendait rien, alors que le pays compte des lieux publies
+ * un peu plus loin. On essaie desormais 25, puis 50, puis 100 km avant de
+ * conclure.</p>
+ *
+ * <p>Le rayon REELLEMENT utilise est rendu avec les lieux : le sous-titre de la
+ * section doit dire celui-la, et non celui qui a ete demande. Sans cela, « Dans
+ * un rayon de 25 km » mentirait des que l'elargissement a joue.</p>
+ *
+ * <p>La position est arrondie avant de quitter le telephone, comme pour
+ * `useNearbyPlaces` : `coarsePosition` la ramene a un carre d'environ 1,1 km de
+ * cote. Elle n'est jamais journalisee.</p>
+ */
+export function useNearbyPlacesWidening(
+  position: { latitude: number; longitude: number } | null,
+  localRadiusKm: number | null | undefined,
+) {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  const startRadiusKm = nearbyRadiusKm(localRadiusKm);
+  const coarse = coarsePosition(position);
+  return useQuery({
+    queryKey: ['places', isDemo ? 'demo' : 'backend', 'nearby-widening',
+      coarse?.latitude ?? null, coarse?.longitude ?? null, startRadiusKm],
+    enabled: !isDemo && coarse != null,
+    staleTime: 60_000,
+    queryFn: () => placesApi.nearbyWidening(coarse!.latitude, coarse!.longitude, startRadiusKm),
+  });
+}
+
+/**
  * Le repli de « Pres de vous » : les lieux publies de la ville du profil (T2-B 5.1).
  *
  * <p>Il n'est actif que si la personne a renseigne une ville. Sans position ET

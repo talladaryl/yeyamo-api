@@ -94,6 +94,15 @@ class PartnerEstablishmentIsPublishedTest {
         when(places.findDetailedById(any())).thenReturn(Optional.empty());
     }
 
+    /**
+     * La requete d'un partenaire, COUVERTURE COMPRISE depuis P2 a.
+     *
+     * <p>Ces scenarios parlent du STATUT, pas des photos ; la couverture n'est ici
+     * qu'une precondition de la publication, au meme titre que la region ou les
+     * coordonnees. Elle a ete ajoutee parce que P2 a en fait une regle serveur, et
+     * non parce que la regle de statut aurait change -- celle de T2-B 1.2 est
+     * inchangee, et c'est bien ce que ces tests continuent de prouver.</p>
+     */
     private PlaceRequest request(PlaceStatus requested) {
         PlaceRequest request = new PlaceRequest();
         request.setPartnerId(partnerId);
@@ -105,7 +114,50 @@ class PartnerEstablishmentIsPublishedTest {
         request.setLongitude(9.70);
         request.setCountryCode("CM");
         request.setStatus(requested);
+        request.setMedia(java.util.List.of(cover()));
         return request;
+    }
+
+    /** Une photo de couverture, telle que l'etape « Photos » l'envoie (P2 a). */
+    private static PlaceRequest.PlaceMediaRequest cover() {
+        PlaceRequest.PlaceMediaRequest media = new PlaceRequest.PlaceMediaRequest();
+        media.setMediaId(UUID.fromString("7b4f5c0e-1d2a-4b3c-8d9e-0f1a2b3c4d5e"));
+        media.setType(com.yeyamo_mobile.api.place_service.enums.MediaType.IMAGE);
+        return media;
+    }
+
+    /**
+     * P2 a - Un partenaire ne publie pas un etablissement sans photo.
+     *
+     * <p>L'ecran desactive « Publier » sans couverture, mais un ecran n'est pas une
+     * regle : la route reste appelable directement. Ce test est la raison pour
+     * laquelle la requete ci-dessus porte desormais une photo.</p>
+     */
+    @Test
+    @DisplayName("un partenaire approuvé sans photo est refusé, et rien n'est écrit")
+    void anApprovedPartnerWithoutAPhotoIsRefusedAndNothingIsWritten() {
+        partnerIs("APPROVED");
+        PlaceRequest withoutCover = request(PlaceStatus.DRAFT);
+        withoutCover.setMedia(java.util.List.of());
+
+        ApiException refused = assertThrows(ApiException.class, () -> service.create(withoutCover, "5"));
+
+        assertEquals("PLACE_COVER_REQUIRED", refused.getCode());
+        verify(places, never()).save(any());
+        verify(publisher, never()).publishCreated(any());
+    }
+
+    /** Une galerie ABSENTE est refusee comme une galerie vide : le lieu serait publie sans image. */
+    @Test
+    @DisplayName("une galerie absente est refusée comme une galerie vide")
+    void anabsentGalleryIsRefusedLikeAnEmptyOne() {
+        partnerIs("APPROVED");
+        PlaceRequest withoutMedia = request(PlaceStatus.DRAFT);
+        withoutMedia.setMedia(null);
+
+        assertThrows(ApiException.class, () -> service.create(withoutMedia, "5"));
+
+        verify(places, never()).save(any());
     }
 
     private void partnerIs(String status) {

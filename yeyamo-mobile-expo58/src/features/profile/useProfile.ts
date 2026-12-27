@@ -138,6 +138,8 @@ export function useProfileStats() {
             publications_count: 128,
             followers_count: 2300,
             following_count: 340,
+            // P4 : la démonstration montre la statistique telle qu'elle s'affiche.
+            likes_received_count: 1240,
           })
         : profileApi.getProfileStats(),
     staleTime: 1000 * 60 * 2,
@@ -145,6 +147,7 @@ export function useProfileStats() {
       publications_count: 128,
       followers_count: 2300,
       following_count: 340,
+      likes_received_count: 1240,
     } : undefined,
   });
 }

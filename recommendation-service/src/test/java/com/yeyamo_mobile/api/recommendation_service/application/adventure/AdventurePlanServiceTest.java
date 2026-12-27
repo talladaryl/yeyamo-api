@@ -79,17 +79,50 @@ class AdventurePlanServiceTest {
         assertEquals(List.of("in"), preview.days().get(1).items().stream().map(AdventureRecommendationResponse::targetId).toList());
     }
 
+    /**
+     * P3 b - Un prix inconnu n'exclut plus un lieu.
+     *
+     * <p><strong>Ce que ce test disait avant, et pourquoi il avait tort.</strong>
+     * Il exigeait qu'un budget strict ECARTE tout candidat sans prix, pour ne pas
+     * le traiter comme gratuit. L'intention etait juste, la consequence non :
+     * la quasi-totalite des lieux de production n'ont pas de prix saisi, donc le
+     * moindre budget vidait le planning et l'ecran affichait
+     * {@code UNKNOWN_PRICE_EXCLUDED_BY_STRICT_BUDGET} en code brut. Decision de
+     * Daryl (P3 b) : un lieu sans prix connu est PROPOSE, avec la mention « Prix
+     * non communique » ; seul un prix connu hors des bornes exclut.</p>
+     */
     @Test
-    void strictBudgetExcludesUnknownPriceInsteadOfTreatingItAsFree() {
+    void strictBudgetKeepsUnknownPriceInsteadOfExcludingIt() {
         when(projections.activeCandidates(AdventurePlanService.MAX_CANDIDATES)).thenReturn(List.of(place("unknown", null)));
         AdventureBudgetRequest budget = new AdventureBudgetRequest(AdventureBudgetTier.STANDARD,
                 new BigDecimal("5000"), new BigDecimal("20000"), "XAF");
 
         AdventurePlanPreviewResponse preview = service.preview("user-1", request(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 5), budget));
 
-        assertTrue(preview.days().getFirst().items().isEmpty());
+        assertEquals(List.of("unknown"),
+                preview.days().getFirst().items().stream().map(AdventureRecommendationResponse::targetId).toList(),
+                "un lieu sans prix doit etre propose, pas ecarte");
+        assertEquals(null, preview.noResultsReason(), "il y a un resultat : plus aucune raison d'absence");
+        assertTrue(preview.warnings().contains("UNKNOWN_PRICE_INCLUDED"),
+                "l'avertissement dit desormais qu'une information manque, pas qu'on a exclu");
+        assertTrue(preview.warnings().stream().noneMatch(warning -> warning.contains("EXCLUDED")),
+                "plus aucune exclusion pour prix inconnu");
+    }
+
+    /** Un prix CONNU au-dessus du budget, lui, exclut toujours. */
+    @Test
+    void aknownPriceAboveTheBudgetStillExcludes() {
+        when(projections.activeCandidates(AdventurePlanService.MAX_CANDIDATES))
+                .thenReturn(List.of(place("too-expensive", new BigDecimal("90000"))));
+        AdventureBudgetRequest budget = new AdventureBudgetRequest(AdventureBudgetTier.STANDARD,
+                new BigDecimal("5000"), new BigDecimal("20000"), "XAF");
+
+        AdventurePlanPreviewResponse preview = service.preview("user-1", request(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 5), budget));
+
+        assertTrue(preview.days().getFirst().items().isEmpty(), "un prix connu hors budget reste ecarte");
         assertEquals("NO_COMPATIBLE_CANDIDATES", preview.noResultsReason());
-        assertTrue(preview.warnings().contains("UNKNOWN_PRICE_EXCLUDED_BY_STRICT_BUDGET"));
+        assertTrue(preview.warnings().stream().noneMatch(warning -> warning.equals("UNKNOWN_PRICE_INCLUDED")),
+                "son prix est connu : rien a signaler sur l'information manquante");
     }
 
     @Test

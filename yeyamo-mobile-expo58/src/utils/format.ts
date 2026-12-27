@@ -51,3 +51,23 @@ export function formatDate(date: string | Date, timezone?: string | null, locale
 export function truncate(text: string, maxLength: number): string {
   return text.length <= maxLength ? text : `${text.slice(0, maxLength - 1)}…`;
 }
+
+/**
+ * Un nombre abrégé à la française (P4).
+ *
+ * <p>`formatCount` écrit « 1.5K » : un point décimal et un K majuscule, deux
+ * conventions anglaises. La consigne demande « 1,2 k » — virgule décimale, k
+ * minuscule — et c'est aussi ce que lit un francophone.</p>
+ *
+ * <p>Sous mille, le nombre entier. Au-dessus, une décimale, et pas de « 1,0 k »
+ * là où « 1 k » suffit.</p>
+ */
+export function formatCompteFr(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return '—';
+  if (value < 1_000) return String(Math.round(value));
+  const unit = value >= 1_000_000 ? 'M' : 'k';
+  const scaled = value / (value >= 1_000_000 ? 1_000_000 : 1_000);
+  const rounded = Math.round(scaled * 10) / 10;
+  const text = Number.isInteger(rounded) ? String(rounded) : String(rounded).replace('.', ',');
+  return `${text} ${unit}`;
+}

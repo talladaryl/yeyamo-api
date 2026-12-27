@@ -120,6 +120,10 @@ class InteractionCommandServiceTest {
         public PostRelation save(PostRelation value) { values.add(value); return value; }
         public void delete(PostRelation value) { values.remove(value); }
         public long count(UUID post, RelationType type) { return values.stream().filter(v -> v.postId().equals(post) && v.type() == type).count(); }
+        /** P4 : le meme compte, mais sur un lot -- une seule requete cote base. */
+        public long countOnPosts(java.util.Collection<UUID> postIds, RelationType type) {
+            return values.stream().filter(v -> postIds.contains(v.postId()) && v.type() == type).count();
+        }
         public List<PostRelation> findFavorites(String user, int limit) { return values.stream().filter(v -> v.userId().equals(user) && v.type() == RelationType.FAVORITE).limit(limit).toList(); }
         public List<PostRelation> findLikes(String user, int limit) { return values.stream().filter(v -> v.userId().equals(user) && v.type() == RelationType.LIKE).limit(limit).toList(); }
     }

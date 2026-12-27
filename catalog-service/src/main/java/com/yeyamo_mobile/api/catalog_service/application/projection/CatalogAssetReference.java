@@ -20,6 +20,18 @@ import java.util.UUID;
  * construit par une requete JPQL a constructeur : aucune entite n'est chargee,
  * donc aucune collection ne peut etre touchee -- le defaut est ferme a la source,
  * et pas seulement contourne par une transaction.</p>
+ *
+ * <p><strong>Ce que P1 2 y a ajoute.</strong> Le pays et la position. Les sept
+ * documents PLACE de discovery avaient {@code country_code} vide et
+ * {@code location} nulle alors que {@code catalog_assets} portait les deux : le
+ * rattrapage de discovery doit pouvoir les relire ici. Ce sont des donnees
+ * PUBLIQUES d'un lieu publie -- un pays sur deux lettres et le point que la carte
+ * d'Explorer affiche deja -- et non des donnees personnelles : rien ici ne
+ * designe une personne.</p>
+ *
+ * <p>Toujours aucun nom, aucune adresse, aucune URL : le moins une route interne
+ * rend, le moins elle peut fuiter.</p>
  */
-public record CatalogAssetReference(UUID assetId, String source, String externalId, String status) {
+public record CatalogAssetReference(UUID assetId, String source, String externalId, String status,
+        String countryCode, Double latitude, Double longitude) {
 }

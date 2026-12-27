@@ -9,6 +9,7 @@ import { usePartnerStore } from '@/features/partner/partner.store';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { partnerApi } from '@/features/partner/partner.api';
 import { placesApi } from '@/features/places/places.api';
+import { PLACE_COVER_REQUIRED_MESSAGE } from '@/components/places/PlacePhotosEditor';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 function messageFor(error: unknown) {
@@ -35,6 +36,18 @@ export default function AddPlaceStep4Screen() {
       Alert.alert('Informations incomplètes', 'Revenez aux étapes précédentes et complétez les références et la localisation du lieu.');
       return;
     }
+    /*
+     * P2 a. Pas de publication sans couverture.
+     *
+     * <p>Le bouton de l'étape « Photos » est déjà désactivé sans photo, mais un
+     * retour en arrière puis un envoi direct depuis l'aperçu contournerait
+     * l'écran. Le serveur refuse de son côté (`PLACE_COVER_REQUIRED`) ; ici, la
+     * personne reçoit le message avant la requête.</p>
+     */
+    if ((placeForm.mediaIds ?? []).length === 0) {
+      Alert.alert('Photo manquante', PLACE_COVER_REQUIRED_MESSAGE);
+      return;
+    }
     setIsPublishing(true);
     try {
       const partner = await partnerApi.me();
@@ -53,6 +66,17 @@ export default function AddPlaceStep4Screen() {
         address: placeForm.exact_address,
         phone: placeForm.phone || undefined,
         website: placeForm.website || undefined,
+        /*
+         * P2 d. La galerie part AVEC le lieu : c'est elle qui alimente
+         * `place.events`, puis `catalog_asset_media`, puis
+         * `discovery_documents.cover_media_id`, puis les cartes d'Explorer.
+         * L'ordre est celui de la liste — la première est la couverture.
+         */
+        media: (placeForm.mediaIds ?? []).map((mediaId, index) => ({
+          mediaId,
+          type: 'IMAGE' as const,
+          displayOrder: index,
+        })),
       });
       resetPlaceForm();
       /*
@@ -77,7 +101,7 @@ export default function AddPlaceStep4Screen() {
   return <YeyamoFormScreen
     footer={<View className="flex-row gap-3 px-4 py-3"><View className="flex-1"><CTAButton title="Retour" variant="secondary" onPress={() => router.back()} disabled={isPublishing} /></View><View className="flex-1"><CTAButton title={isDemo ? 'Publier le lieu' : 'Enregistrer le lieu'} onPress={handlePublish} loading={isPublishing} /></View></View>}
   >
-    <View><View className="px-4 py-6"><Stepper currentStep={4} totalSteps={4} /><View className="mb-6 mt-4 items-center"><View className="mb-4 h-24 w-24 items-center justify-center rounded-full bg-[#EF4444]/20"><Icon library="ionicons" name="checkmark-circle" size={48} color={colors.primary} /></View><Text className="mb-2 text-lg font-bold" style={{ color: colors.text }}>Aperçu</Text><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>Vérifiez les informations avant envoi</Text></View>
+    <View><View className="px-4 py-6"><Stepper currentStep={5} totalSteps={5} /><View className="mb-6 mt-4 items-center"><View className="mb-4 h-24 w-24 items-center justify-center rounded-full bg-[#EF4444]/20"><Icon library="ionicons" name="checkmark-circle" size={48} color={colors.primary} /></View><Text className="mb-2 text-lg font-bold" style={{ color: colors.text }}>Aperçu</Text><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>Vérifiez les informations avant envoi</Text></View>
       <View className="mb-6 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="p-4"><Text className="mb-1 text-lg font-bold" style={{ color: colors.text }}>{placeForm.name || 'Lieu non renseigné'}</Text><Text className="text-sm" style={{ color: colors.textSecondary }}>{placeForm.category || 'Catégorie non renseignée'}</Text>
         <Detail label="Adresse" value={placeForm.exact_address} /><Detail label="Ville" value={[placeForm.city, placeForm.region].filter(Boolean).join(', ')} /><Detail label="Téléphone" value={placeForm.phone} /><Detail label="E-mail" value={placeForm.contact_email} /><Detail label="Site web" value={placeForm.website} />
       </View></View>

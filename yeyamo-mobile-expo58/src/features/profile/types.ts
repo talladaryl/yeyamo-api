@@ -187,4 +187,12 @@ export interface ProfileStats {
   publications_count: number;
   followers_count: number;
   following_count: number;
+  /**
+   * Le total des « j'aime » reçus sur les publications publiées du compte (P4).
+   *
+   * <p>Il remplace « Publications » dans les statistiques du profil. Nul tant que
+   * la réponse n'est pas arrivée : la statistique affiche alors un tiret plutôt
+   * qu'un zéro, qui serait un mensonge.</p>
+   */
+  likes_received_count?: number | null;
 }

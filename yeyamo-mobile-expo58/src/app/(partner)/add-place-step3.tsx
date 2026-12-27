@@ -33,7 +33,7 @@ export default function AddPlaceStep3Screen() {
       twitter,
     });
     setPlaceStep(4);
-    router.push('/(partner)/add-place-step4');
+    router.push('/(partner)/add-place-photos');
   };
 
   /*
@@ -49,7 +49,7 @@ export default function AddPlaceStep3Screen() {
       <View>
         <View className="px-4 py-6">
           {/* Stepper */}
-          <Stepper currentStep={3} totalSteps={4} />
+          <Stepper currentStep={3} totalSteps={5} />
 
           {/* Icon Illustration */}
           <View className="items-center mb-6 mt-4">

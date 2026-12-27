@@ -143,7 +143,7 @@ export default function AddPlaceStep2Screen() {
     footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueForm} disabled={!isDemo && (regions.isLoading || allCities.isLoading)} />}
   >
     <View>
-      <Stepper currentStep={2} totalSteps={4} />
+      <Stepper currentStep={2} totalSteps={5} />
       <View className="mb-5">
         <AddressPicker label="Adresse du lieu *" address={address} onChange={(value) => { setAddress(value); if (!value) setPrefilled(false); }} />
         {errors.address ? <Text className="mt-2 text-xs" style={{ color: colors.primary }}>{errors.address}</Text> : null}

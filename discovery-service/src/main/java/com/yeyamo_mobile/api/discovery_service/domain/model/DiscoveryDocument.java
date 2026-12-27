@@ -114,11 +114,26 @@ public record DiscoveryDocument(
     }
 
     /**
-     * La forme du catalogue : les champs communs, plus l'identifiant d'origine et
-     * la couverture (3b).
+     * La forme du catalogue : les champs communs, le PAYS, plus l'identifiant
+     * d'origine et la couverture (3b, P1 a).
      *
-     * <p>Ce sont les deux seules projections qui les portent -- un contenu ou une
-     * fiche de culture n'a ni l'un ni l'autre.</p>
+     * <p>Ce sont les deux seules projections qui portent un identifiant d'origine
+     * et une couverture -- un contenu ou une fiche de culture n'a ni l'un ni
+     * l'autre.</p>
+     *
+     * <p><strong>P1 a. Pourquoi le pays est entre dans cette signature.</strong>
+     * Cette forme passait {@code null} pour {@code countryCode}, alors que la
+     * charge utile de {@code catalog.asset.synchronized} le porte depuis toujours
+     * ({@code JpaCatalogOutboxAdapter:43}). Les sept documents PLACE de production
+     * avaient donc {@code country_code} VIDE, pendant que {@code catalog_assets}
+     * portait {@code CM} pour chacun. Or la recherche filtre sur le pays --
+     * {@code (:country is null or d.country_code=:country)}
+     * ({@code SpringDiscoveryDocumentRepository:45}) -- et
+     * {@code DiscoveryController.resolveCountry:86} retombe sur la revendication
+     * {@code countryCode} du jeton quand l'appelant n'en envoie pas : chaque
+     * requete d'Explorer demandait donc {@code CM} et ne pouvait rien trouver.
+     * Un champ laisse a {@code null} dans une surcharge de confort, et tout
+     * l'onglet Explorer etait vide.</p>
      */
     public DiscoveryDocument(
             UUID id, String sourceId, DiscoveryType type,
@@ -127,12 +142,12 @@ public record DiscoveryDocument(
             Double latitude, Double longitude, String authorId,
             double trendScore, boolean active,
             Instant publishedAt, Instant updatedAt,
-            String externalId, String coverMediaId) {
+            String countryCode, String externalId, String coverMediaId) {
         this(id, sourceId, type, title, description,
              categoryCode, regionCode, city, latitude, longitude, authorId,
              trendScore, active, publishedAt, updatedAt,
-             null, null, null, null, null, null, null, null, null, null, null, null, null, null, 0, "PUBLIC", null,
-             externalId, coverMediaId);
+             countryCode, null, null, null, null, null, null, null, null, null, null, null, null, null, 0, "PUBLIC",
+             null, externalId, coverMediaId);
     }
 
     public DiscoveryDocument(UUID id, String sourceId, DiscoveryType type, String title, String description,

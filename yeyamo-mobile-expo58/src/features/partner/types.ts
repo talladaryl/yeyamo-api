@@ -36,6 +36,15 @@ export interface AddPlaceForm {
     longitude: number;
   };
 
+  /**
+   * Les photos du lieu, dans l'ordre d'affichage (P2 a).
+   *
+   * <p>Des identifiants de media-service, jamais des URI locales : chaque photo
+   * est téléversée dès qu'elle est choisie, pour qu'un retour en arrière ne
+   * perde rien. La PREMIÈRE est la couverture.</p>
+   */
+  mediaIds?: string[];
+
   // Step 3 - Contact Details
   phone: string;
   website?: string;

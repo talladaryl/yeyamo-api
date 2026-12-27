@@ -7,8 +7,11 @@ public class InteractionController{
  private final InteractionCommandService commands;private final InteractionQueryService queries;private final CommentLikeService commentLikes;private final VerifiedReviewService verifiedReviews;
  /** T2-A 2.2. Les comptes bloques, dans les deux sens : leurs commentaires ne s'affichent pas. */
  private final com.yeyamo_mobile.api.interaction_service.infrastructure.client.HiddenAuthorClient hiddenAuthors;
+ /** P4. Le total des j'aime recus, calcule et mis en cache par ce service. */
+ private final LikesReceivedService likesReceivedService;
  public InteractionController(InteractionCommandService c,InteractionQueryService q,CommentLikeService commentLikes,VerifiedReviewService verifiedReviews,
-   com.yeyamo_mobile.api.interaction_service.infrastructure.client.HiddenAuthorClient hiddenAuthors){commands=c;queries=q;this.commentLikes=commentLikes;this.verifiedReviews=verifiedReviews;this.hiddenAuthors=hiddenAuthors;}
+   com.yeyamo_mobile.api.interaction_service.infrastructure.client.HiddenAuthorClient hiddenAuthors,
+   LikesReceivedService likesReceivedService){commands=c;queries=q;this.commentLikes=commentLikes;this.verifiedReviews=verifiedReviews;this.hiddenAuthors=hiddenAuthors;this.likesReceivedService=likesReceivedService;}
  @PutMapping("/posts/{postId}/like")@Operation(summary="Like a post",security=@SecurityRequirement(name="bearerAuth"))
  public CommandResponse like(@PathVariable UUID postId,@RequestHeader("Idempotency-Key")@NotBlank String key,@RequestHeader(value="X-Correlation-Id",required=false)String correlation,Authentication auth){return CommandResponse.from(commands.addRelation(postId,auth.getName(),RelationType.LIKE,key,correlation));}
  @DeleteMapping("/posts/{postId}/like")@Operation(summary="Remove a like",security=@SecurityRequirement(name="bearerAuth"))
@@ -34,6 +37,50 @@ public class InteractionController{
  public InteractionSummary summary(@PathVariable UUID postId,Authentication auth){return queries.summary(postId,auth==null?null:auth.getName());}
  @PostMapping("/posts/summaries")@Operation(summary="Read viewer-aware post interaction counters in batch",security=@SecurityRequirement(name="bearerAuth"))
  public List<InteractionSummary> summaries(@Valid@RequestBody PostSummariesRequest request,Authentication auth){return queries.summaries(request.postIds(),auth.getName());}
+/**
+  * Le total des « j'aime » RECUS par un compte (P4).
+  *
+  * <p><strong>Ce qu'elle remplace a l'ecran.</strong> Le profil affichait
+  * « Abonnements · Abonnes · Publications ». Un nombre de publications ne dit
+  * rien de ce qu'un compte apporte ; les j'aime recus, si.</p>
+  *
+  * <p><strong>La visibilite.</strong> Chacun lit son propre total sans condition.
+  * Pour le total de QUELQU'UN D'AUTRE, la meme regle que le reste du profil
+  * s'applique : un compte bloque -- dans un sens comme dans l'autre -- ne lit
+  * rien, et la reponse vaut zero. Le filtre d'abonnement d'un profil prive est
+  * applique par user-service, qui garde la relation ; ici on ferme ce qu'on peut
+  * fermer sans dupliquer sa table.</p>
+  *
+  * <p>La reponse ne porte qu'un identifiant et un nombre : ni liste de
+  * publications, ni liste de personnes.</p>
+  */
+ /**
+  * Le total des j'aime recus par le compte CONNECTE (P4).
+  *
+  * <p>Separee de la route par identifiant, et c'est volontaire : l'application
+  * n'a pas a deviner quel identifiant content-service connait comme auteur. Le
+  * jeton le dit, c'est la seule source qui ne peut pas se tromper.</p>
+  */
+ @GetMapping("/me/likes-received")
+ @Operation(summary="Total likes received on my published posts",security=@SecurityRequirement(name="bearerAuth"))
+ public LikesReceivedResponse myLikesReceived(Authentication auth){
+  String me=auth==null?null:auth.getName();
+  return new LikesReceivedResponse(me,likesReceivedService.likesReceivedBy(me));
+ }
+
+ @GetMapping("/users/{userId}/likes-received")
+ @Operation(summary="Total likes received on this account's published posts",security=@SecurityRequirement(name="bearerAuth"))
+ public LikesReceivedResponse likesReceived(@PathVariable String userId,Authentication auth){
+  String viewer=auth==null?null:auth.getName();
+  if(viewer!=null&&!viewer.equals(userId)&&hiddenAuthors.hiddenFor(viewer).contains(userId)){
+   return new LikesReceivedResponse(userId,0L);
+  }
+  return new LikesReceivedResponse(userId,likesReceivedService.likesReceivedBy(userId));
+ }
+
+ /** Un identifiant et un nombre, rien d'autre. */
+ public record LikesReceivedResponse(String userId,long likesReceived){}
+
  @GetMapping("/me/likes")@Operation(summary="List posts liked by the authenticated user",security=@SecurityRequirement(name="bearerAuth"))
  public List<LikedPostResponse> likes(@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){return queries.likes(auth.getName(),limit).stream().map(LikedPostResponse::from).toList();}
  /**

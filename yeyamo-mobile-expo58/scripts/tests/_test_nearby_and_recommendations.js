@@ -93,9 +93,11 @@ scenario('Le rayon vient du profil, borné à ce que le serveur accepte', (check
 
 scenario('« Près de vous » est vraiment près de vous', (check) => {
   const explore = code('src/app/(tabs)/explore.tsx');
-  check('la position est lue', /useNearbyPlaces\(location\.location, localRadiusKm\)/.test(explore));
+  // P1 e : le hook elargit desormais le rayon (25, puis 50, puis 100 km).
+  check('la position est lue', /useNearbyPlacesWidening\(location\.location, localRadiusKm\)/.test(explore));
   check('le rayon du profil est transmis', /countryProfile\.data\?\.localRadiusKm/.test(explore));
-  check('le sous-titre nomme le rayon', /Dans un rayon de \$\{nearbyRadiusKm\(localRadiusKm\)\} km autour de vous/.test(explore));
+  // P1 e : il nomme le rayon REELLEMENT utilise, pas celui demande.
+  check('le sous-titre nomme le rayon', /Dans un rayon de \$\{effectiveRadiusKm\} km autour de vous/.test(explore));
   check('sans position, la ville du profil prend le relais', /Les lieux publiés à \$\{profileCityName\}/.test(explore));
     /*
    * INVERSE PAR H2 3.5, et c'est une DECISION de Daryl, pas une derive.

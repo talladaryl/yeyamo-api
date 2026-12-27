@@ -18,7 +18,31 @@ export default function EstablishmentsScreen() {
       {places.isLoading ? <ActivityIndicator className="mt-10" color={colors.primary} /> : null}
       {places.isError ? <View className="mt-8 items-center"><Text style={{ color: colors.textSecondary }}>Impossible de charger vos établissements.</Text><TouchableOpacity onPress={() => places.refetch()} className="mt-4 rounded-full bg-[#EF4444] px-5 py-3"><Text className="font-bold text-white">Réessayer</Text></TouchableOpacity></View> : null}
       {!places.isLoading && !places.isError && (places.data?.length ?? 0) === 0 ? <Text className="mt-10 text-center" style={{ color: colors.textSecondary }}>Aucun établissement pour le moment.</Text> : null}
-      {(places.data ?? []).map((item) => <TouchableOpacity key={item.id} onPress={() => router.push(`/(places)/${item.id}`)} className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="text-base font-bold" style={{ color: colors.text }}>{item.name}</Text><Text className="mt-2 text-xs font-semibold" style={{ color: item.status === 'PUBLISHED' ? '#10B981' : colors.textSecondary }}>{item.status === 'PUBLISHED' ? 'Publié' : item.status}</Text></TouchableOpacity>)}
+      {(places.data ?? []).map((item) => (
+        <View key={item.id} className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+          <TouchableOpacity onPress={() => router.push(`/(places)/${item.id}`)} accessibilityRole="button" accessibilityLabel={`Ouvrir ${item.name}`}>
+            <Text className="text-base font-bold" style={{ color: colors.text }}>{item.name}</Text>
+            <Text className="mt-2 text-xs font-semibold" style={{ color: item.status === 'PUBLISHED' ? '#10B981' : colors.textSecondary }}>{item.status === 'PUBLISHED' ? 'Publié' : item.status}</Text>
+          </TouchableOpacity>
+          {/*
+            P2 e. Le seul chemin qui donne une photo à un lieu déjà publié.
+
+            <p>Les six lieux en ligne n'en ont aucune : le parcours de création
+            n'en demandait pas, et aucun écran ne permettait d'en ajouter après
+            coup. Sans cette entrée, leur carte resterait le visuel de leur
+            catégorie pour toujours.</p>
+          */}
+          <TouchableOpacity
+            onPress={() => router.push({ pathname: '/(partner)/edit-place-photos', params: { placeId: String(item.id) } })}
+            className="mt-3 min-h-11 flex-row items-center justify-between"
+            accessibilityRole="button"
+            accessibilityLabel={`Modifier les photos de ${item.name}`}
+          >
+            <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>Modifier les photos</Text>
+            <Text className="text-xs" style={{ color: colors.textMuted }}>Couverture et galerie</Text>
+          </TouchableOpacity>
+        </View>
+      ))}
     </PartnerPage>
   );
 }

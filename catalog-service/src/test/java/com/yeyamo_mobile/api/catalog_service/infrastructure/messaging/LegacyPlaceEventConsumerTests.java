@@ -9,13 +9,17 @@ class LegacyPlaceEventConsumerTests {
   CatalogAssetService service=mock(CatalogAssetService.class);ProcessedEventRepository processed=mock(ProcessedEventRepository.class);UUID eventId=UUID.randomUUID(),placeId=UUID.randomUUID(),partnerId=UUID.randomUUID();
   String raw="{\"eventId\":\""+eventId+"\",\"eventType\":\"place.updated\",\"eventVersion\":2,\"correlationId\":\"corr-1\",\"payload\":{\"placeId\":\""+placeId+"\",\"partnerId\":\""+partnerId+"\",\"name\":\"Musee\",\"slug\":\"musee\",\"description\":\"Culture\",\"category\":\"museum\",\"regionCode\":\"LT\",\"city\":\"Douala\",\"district\":\"Akwa\",\"address\":\"Centre\",\"latitude\":4.05,\"longitude\":9.70,\"status\":\"PUBLISHED\"}}";
   new LegacyPlaceEventConsumer(new ObjectMapper(),service,processed).consume(raw);
-  // C7. Le consommateur appelle la surcharge a quinze arguments : `countryCode`
-  // s'intercale en septieme position depuis la convergence de place-service
-  // (commit 7f82fdf5), et la charge de ce test ne le porte pas -- il vaut donc
-  // null. L'attente visait encore la surcharge a quatorze arguments, et ce test
-  // echouait AVANT ce lot. Seule l'attente est corrigee : le code de production
-  // n'a pas bouge.
-  verify(service).synchronizeLegacyPlace(eq(placeId.toString()),eq(partnerId),eq("Musee"),eq("musee"),eq("Culture"),eq("museum"),isNull(),eq("LT"),eq("Douala"),eq("Akwa"),eq("Centre"),eq(4.05),eq(9.70),eq(AssetStatus.PUBLISHED),eq("corr-1"));
+  /*
+   * La surcharge appelee a SEIZE arguments depuis P2 d.
+   *
+   * <p>`countryCode` s'intercale en septieme position depuis la convergence de
+   * place-service (commit 7f82fdf5) ; `mediaIds` s'intercale juste avant
+   * `correlationId` depuis P2 d, pour que la galerie du lieu traverse enfin la
+   * chaine jusqu'a `catalog_asset_media`. La charge de ce test ne porte ni l'un
+   * ni l'autre : les deux valent donc null -- et c'est la garantie que l'absence
+   * de galerie n'est PAS une suppression de galerie.</p>
+   */
+  verify(service).synchronizeLegacyPlace(eq(placeId.toString()),eq(partnerId),eq("Musee"),eq("musee"),eq("Culture"),eq("museum"),isNull(),eq("LT"),eq("Douala"),eq("Akwa"),eq("Centre"),eq(4.05),eq(9.70),eq(AssetStatus.PUBLISHED),isNull(),eq("corr-1"));
   verify(processed).save(argThat(done->done.getEventId().equals(eventId)));
  }
  @Test void ignoresAnAlreadyProcessedLegacyEvent() throws Exception{

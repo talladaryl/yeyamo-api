@@ -8,6 +8,9 @@ public class JpaPostRepositoryAdapter implements PostRepository{
  public List<Post> findByAuthor(String a,int l){return repo.findByAuthorPinnedFirst(a,PostStatus.DELETED,PageRequest.of(0,l)).stream().map(this::domain).toList();}
  public List<Post> findAllByAuthor(String a){return repo.findByAuthorId(a).stream().map(this::domain).toList();}
  public long countPinnedByAuthor(String a){return repo.countByAuthorIdAndPinnedAtIsNotNull(a);}
+ /** P4 : une projection d'identifiants, jamais des entites -- aucune collection LAZY touchee. */
+ public List<UUID> findPublishedIdsByAuthor(String a){return repo.findPublishedIdsByAuthor(a,PostStatus.PUBLISHED);}
+
  public List<Post> findPublishedByIds(List<UUID> ids){if(ids==null||ids.isEmpty())return List.of();return repo.findByIdInAndStatusAndVisibility(ids,PostStatus.PUBLISHED,PostVisibility.PUBLIC).stream().map(this::domain).toList();}
  public List<Post> findPublishedByAuthor(String authorId,int limit){return repo.findByAuthorIdAndStatusAndVisibilityOrderByPublishedAtDesc(authorId,PostStatus.PUBLISHED,PostVisibility.PUBLIC,PageRequest.of(0,limit)).stream().map(this::domain).toList();}
  public List<Post> findPublishedByHashtag(String h,int l){return repo.byHashtag(h,PostStatus.PUBLISHED,PostVisibility.PUBLIC,PageRequest.of(0,l)).stream().map(this::domain).toList();}

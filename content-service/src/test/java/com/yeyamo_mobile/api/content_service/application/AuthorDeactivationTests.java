@@ -347,6 +347,15 @@ class AuthorDeactivationTests {
             this(deactivated, new LinkedHashMap<>());
         }
 
+        /** P4. Les identifiants des publications PUBLIEES de cet auteur. */
+        public List<UUID> findPublishedIdsByAuthor(String authorId) {
+            return data.values().stream()
+                    .filter(post -> post.getAuthorId().equals(authorId)
+                            && post.getStatus() == com.yeyamo_mobile.api.content_service.domain.model.PostStatus.PUBLISHED)
+                    .map(Post::getId)
+                    .toList();
+        }
+
         /** C6c P3. Les epingles de cet auteur, comme le fait la requete SQL. */
         public long countPinnedByAuthor(String authorId) {
             return data.values().stream().filter(post -> post.getAuthorId().equals(authorId) && post.pinned()).count();

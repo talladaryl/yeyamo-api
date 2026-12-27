@@ -1,4 +1,4 @@
-import { apiClient, apiPost } from '@/services/api/client';
+import { apiClient, apiGet, apiPost } from '@/services/api/client';
 import { collectionsApi } from '@/features/collections/collections.api';
 import { createIdempotencyKey, mediaThumbnailUrl, type SpringPage } from '@/services/api/contracts';
 import { secureStore } from '@/services/storage/secure-store';
@@ -265,13 +265,28 @@ export const profileApi = {
   },
 
   getProfileStats: async (): Promise<ProfileStats> => {
-    const { data: stats } = await apiClient.get<BackendStats>('/users/social/stats');
+    /*
+     * P4. Les « j'aime » reçus, lus chez interaction-service.
+     *
+     * <p>Deux requêtes, pas une : les abonnements vivent chez user-service et les
+     * j'aime chez interaction-service. Elles partent EN PARALLÈLE, donc la
+     * latence reste celle de la plus lente, et un échec du total des j'aime ne
+     * fait pas tomber les deux autres chiffres — la statistique affiche alors un
+     * tiret, ce qui est honnête, plutôt qu'un zéro, qui serait faux.</p>
+     */
+    const [{ data: stats }, likesReceived] = await Promise.all([
+      apiClient.get<BackendStats>('/users/social/stats'),
+      apiGet<{ userId: string; likesReceived: number }>('/interactions/me/likes-received')
+        .then((response) => response.likesReceived)
+        .catch(() => null),
+    ]);
     const result = {
       // The canonical profile-post query owns this count. Keeping it out of
       // social stats prevents a second competing GET /posts/me request.
       publications_count: 0,
       followers_count: stats.followersCount,
       following_count: stats.followingCount,
+      likes_received_count: likesReceived,
     };
     return result;
   },

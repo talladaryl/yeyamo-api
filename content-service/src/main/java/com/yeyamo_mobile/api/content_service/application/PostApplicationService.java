@@ -195,6 +195,18 @@ public class PostApplicationService{
   if(!p.publiclyVisible()||authorDeactivated(p.getAuthorId()))throw new ContentException("POST_NOT_FOUND","Post not found");return p;}
  @Transactional(readOnly=true)public Post internalPost(UUID id){return required(id);}
  /**
+  * Les identifiants des publications PUBLIEES d'un auteur (P4).
+  *
+  * <p>interaction-service s'en sert pour compter les j'aime RECUS par ce compte :
+  * les j'aime vivent chez lui, l'auteur d'une publication vit ici. Aucune entite
+  * n'est chargee -- une projection d'identifiants, et rien d'autre.</p>
+  */
+ @Transactional(readOnly=true)public java.util.List<UUID> publishedPostIdsOf(String authorId){
+  if(authorId==null||authorId.isBlank())return java.util.List.of();
+  return repository.findPublishedIdsByAuthor(authorId.trim());
+ }
+
+ /**
   * Les publications PUBLIEES d'un lot, pour une projection qui doit se rattraper
   * (3b.1 a).
   *

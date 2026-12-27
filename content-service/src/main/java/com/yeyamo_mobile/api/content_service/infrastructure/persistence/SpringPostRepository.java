@@ -30,6 +30,25 @@ public interface SpringPostRepository extends JpaRepository<PostEntity,UUID>{
  List<PostEntity> findByAuthorPinnedFirst(@Param("authorId")String authorId,@Param("excluded")PostStatus excluded,Pageable page);
 
  /** Le nombre d'epingles deja posees par cet auteur : la limite est de trois. */
+ /**
+  * Les identifiants des publications PUBLIEES d'un auteur (P4).
+  *
+  * <p>Une projection d'identifiants, pas des entites : le total des j'aime recus
+  * se compte chez interaction-service, qui n'a besoin que de ces identifiants-la.
+  * Charger les publications entieres pour n'en lire que l'identifiant toucherait
+  * leurs collections LAZY, et c'est exactement le defaut du 27/12.</p>
+  *
+  * <p>La visibilite n'est PAS filtree : un j'aime recu sur une publication privee
+  * reste un j'aime recu. Seul le statut compte -- un brouillon n'a jamais ete vu
+  * de personne.</p>
+  */
+ @Query("""
+         select p.id from PostEntity p
+         where p.authorId = :authorId and p.status = :status
+         order by p.id
+         """)
+ List<UUID> findPublishedIdsByAuthor(@Param("authorId")String authorId,@Param("status")PostStatus status);
+
  long countByAuthorIdAndPinnedAtIsNotNull(String authorId);
 
  /** Toutes les publications d'un auteur, quel que soit leur statut : sert a l'effacement. */

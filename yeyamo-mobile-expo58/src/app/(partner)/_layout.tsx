@@ -80,7 +80,9 @@ export default function PartnerCreateLayout() {
           non depuis l'écran : une bascule de `headerShown` après le montage
           remonte l'écran et perd la saisie en cours. */}
       <Stack.Screen name="add-place-step3" options={{ ...placeHeader(colors), presentation: 'card' }} />
+      <Stack.Screen name="add-place-photos" options={{ ...placeHeader(colors), presentation: 'card' }} />
       <Stack.Screen name="add-place-step4" options={{ ...placeHeader(colors), presentation: 'card' }} />
+      <Stack.Screen name="edit-place-photos" options={{ ...placeHeader(colors), headerTitle: 'Modifier les photos', presentation: 'card' }} />
       <Stack.Screen name="publication" options={{ presentation: 'card' }} />
       <Stack.Screen name="offer" options={{ presentation: 'card' }} />
     </Stack>

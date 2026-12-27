@@ -26,6 +26,13 @@ export interface Place {
   price_to?: number;
   currency?: string;
   photos?: string[];
+  /**
+   * Les identifiants des photos, dans l'ordre d'affichage (P2 e).
+   *
+   * <p>`photos` porte des URL, qu'on ne peut pas renvoyer au serveur : réordonner
+   * ou retirer une photo exige son identifiant de media-service.</p>
+   */
+  media_ids?: string[];
   open_time?: string;
   close_time?: string;
   recent_reviews?: PlaceReview[];

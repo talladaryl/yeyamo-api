@@ -110,8 +110,26 @@ public class CatalogAssetService {
     public CatalogAsset synchronizeLegacyPlace(String externalId,UUID ownerId,String name,String requestedSlug,
             String description,String categoryCode,String countryCode,String regionCode,String city,String district,String address,
             double latitude,double longitude,AssetStatus status,String correlationId){
+        return synchronizeLegacyPlace(externalId, ownerId, name, requestedSlug, description, categoryCode, countryCode,
+                regionCode, city, district, address, latitude, longitude, status, null, correlationId);
+    }
+    /**
+     * La synchronisation d'un lieu, galerie comprise (P2 d).
+     *
+     * <p>La galerie d'un lieu ne traversait pas la chaine : {@code place_media}
+     * restait chez place-service, {@code catalog_asset_media} restait vide pour
+     * tout actif de source {@code place-service}, et
+     * {@code discovery_documents.cover_media_id} restait nul. Aucune carte
+     * d'Explorer n'a jamais eu d'image de lieu.</p>
+     *
+     * <p>{@code mediaIds} nul = l'evenement ne parle pas de medias, on ne touche a
+     * rien. Liste vide = le proprietaire a retire ses photos.</p>
+     */
+    public CatalogAsset synchronizeLegacyPlace(String externalId,UUID ownerId,String name,String requestedSlug,
+            String description,String categoryCode,String countryCode,String regionCode,String city,String district,String address,
+            double latitude,double longitude,AssetStatus status,List<UUID> mediaIds,String correlationId){
         return synchronizeExternalAsset("place-service",externalId,AssetType.PLACE,ownerId,name,requestedSlug,
-                description,categoryCode,countryCode,regionCode,city,district,address,latitude,longitude,status,correlationId,"place-service");
+                description,categoryCode,countryCode,regionCode,city,district,address,latitude,longitude,status,mediaIds,correlationId,"place-service");
     }
     public CatalogAsset synchronizeExternalAsset(String source,String externalId,AssetType type,UUID ownerId,String name,String requestedSlug,
             String description,String categoryCode,String regionCode,String city,String district,String address,
@@ -122,6 +140,13 @@ public class CatalogAssetService {
     public CatalogAsset synchronizeExternalAsset(String source,String externalId,AssetType type,UUID ownerId,String name,String requestedSlug,
             String description,String categoryCode,String countryCode,String regionCode,String city,String district,String address,
             double latitude,double longitude,AssetStatus status,String correlationId,String actorId){
+        return synchronizeExternalAsset(source, externalId, type, ownerId, name, requestedSlug, description,
+                categoryCode, countryCode, regionCode, city, district, address, latitude, longitude, status, null,
+                correlationId, actorId);
+    }
+    public CatalogAsset synchronizeExternalAsset(String source,String externalId,AssetType type,UUID ownerId,String name,String requestedSlug,
+            String description,String categoryCode,String countryCode,String regionCode,String city,String district,String address,
+            double latitude,double longitude,AssetStatus status,List<UUID> mediaIds,String correlationId,String actorId){
         if(source==null||source.isBlank()||externalId==null||externalId.isBlank())throw new CatalogException("INVALID_EXTERNAL_ASSET","source and externalId are required");
         CatalogAsset asset=repository.findBySourceAndExternalId(source,externalId).orElse(null);
         String desiredSlug=slug(requestedSlug,name);
@@ -130,9 +155,30 @@ public class CatalogAssetService {
             asset=CatalogAsset.create(type,ownerId,source,externalId,name,desiredSlug,
                     description,categoryCode,countryCode,regionCode,city,district,address,new GeoPoint(latitude,longitude));
         }else{
+            /*
+             * P1 b. Le meme garde-fou qu'a la creation, qui manquait ici.
+             *
+             * <p>La branche de creation suffixe le slug quand il est deja pris ;
+             * celle-ci l'ecrivait SANS rien verifier. Deux lieux dont les noms se
+             * normalisent pareil -- ou un lieu renomme comme un autre -- faisaient
+             * donc violer la contrainte d'unicite de {@code catalog_assets.slug} au
+             * `flush`. La transaction du consommateur etant rejetee en bloc, le
+             * message etait rejoue sans fin : le STATUT du lieu n'arrivait jamais
+             * au catalogue, et son document de decouverte restait fige dans l'etat
+             * de sa creation. C'est le seul chemin, dans ce service, qui pouvait
+             * figer un statut sans laisser d'erreur applicative.</p>
+             *
+             * <p>Le suffixe est deterministe (les huit premiers caracteres de
+             * l'identifiant d'origine) : rejoue, il produit le meme slug, donc
+             * l'operation reste idempotente.</p>
+             */
+            if(repository.existsBySlugAndIdNot(desiredSlug,asset.getId())) desiredSlug=desiredSlug+"-"+shortSuffix(externalId);
             asset.update(name,desiredSlug,description,categoryCode,countryCode,regionCode,city,district,address,
                     new GeoPoint(latitude,longitude));
         }
+        // P2 d. La galerie du proprietaire, et rien d'autre : voir
+        // `CatalogAsset.synchronizeMedia`.
+        asset.synchronizeMedia(mediaIds);
         asset.synchronizeStatus(status);
         CatalogAsset saved=repository.save(asset);
         outbox.append("catalog.asset.synchronized",saved,correlationId,actorId);

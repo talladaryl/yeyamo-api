@@ -148,6 +148,15 @@ public class PlaceService {
         return placeRepository.findAll(specification, bounded).map(PlaceSummaryResponse::from);
     }
 
+    /**
+     * Le nombre maximal de photos d'un lieu (P2 a).
+     *
+     * <p>Une couverture et quatre autres : c'est ce que l'etape « Photos » promet,
+     * et la borne doit vivre cote SERVEUR -- un client peut toujours envoyer
+     * davantage.</p>
+     */
+    static final int MAX_PLACE_MEDIA = 5;
+
     public PlaceResponse create(PlaceRequest request) {
         return create(request, null);
     }
@@ -192,6 +201,23 @@ public class PlaceService {
              * <p>La route d'administration, elle, continue d'honorer le statut
              * demande : c'est {@code create(request)} sans acteur.</p>
              */
+            /*
+             * P2 a. Un etablissement PUBLIE a une couverture.
+             *
+             * <p>Le controle est ici, et pas seulement a l'ecran : l'ecran
+             * desactive « Publier », mais un client peut toujours appeler la route
+             * directement. Un lieu publie sans photo retombe sur le visuel de sa
+             * categorie dans Explorer -- acceptable pour les six lieux deja en
+             * ligne, pas pour un nouveau.</p>
+             *
+             * <p>La route d'administration ({@code create(request)}, sans acteur)
+             * n'est pas concernee : elle importe des lieux de reference, qui n'ont
+             * pas de partenaire pour les photographier.</p>
+             */
+            if (request.getMedia() == null || request.getMedia().isEmpty()) {
+                throw new ApiException("PLACE_COVER_REQUIRED", "Ajoutez une photo de couverture",
+                        HttpStatus.BAD_REQUEST);
+            }
             place.setStatus(PlaceStatus.PUBLISHED);
             place.setClaimed(true);
         }
@@ -257,6 +283,41 @@ public class PlaceService {
             }
         }
         return updateInternal(place, request, admin);
+    }
+
+    /**
+     * Remplace la galerie d'un lieu, sans toucher au reste (P2 e).
+     *
+     * <p>Les memes controles de propriete que {@link #updateAuthorized} : le lieu
+     * appartient au partenaire du compte, et ce partenaire est approuve. Rien
+     * d'autre du lieu n'est lu dans la requete, donc rien d'autre ne peut etre
+     * efface -- c'est la raison d'etre de cette route.</p>
+     *
+     * <p>L'evenement {@code place.updated} part comme pour toute modification :
+     * c'est lui qui emmene la couverture jusqu'au catalogue puis jusqu'aux cartes
+     * d'Explorer (P2 d).</p>
+     */
+    public PlaceResponse updateMediaAuthorized(UUID id, List<PlaceRequest.PlaceMediaRequest> media,
+            String actorId, boolean admin) {
+        Place place = placeRepository.findDetailedById(id)
+                .orElseThrow(() -> new ApiException("PLACE_NOT_FOUND", "Lieu introuvable", HttpStatus.NOT_FOUND));
+        if (!admin) {
+            if (partners == null) {
+                throw new ApiException("PARTNER_VALIDATION_UNAVAILABLE", "Validation partenaire indisponible", HttpStatus.SERVICE_UNAVAILABLE);
+            }
+            PartnerReadModel partner = partners.findByOwnerUserId(actorId)
+                    .orElseThrow(() -> new ApiException("PLACE_NOT_FOUND", "Lieu introuvable", HttpStatus.NOT_FOUND));
+            if (!partner.getPartnerId().equals(place.getPartnerId())) {
+                throw new ApiException("PLACE_NOT_FOUND", "Lieu introuvable", HttpStatus.NOT_FOUND);
+            }
+            if (!partner.isApproved()) {
+                throw new ApiException("PARTNER_NOT_APPROVED", "Le partenaire doit etre approuve", HttpStatus.CONFLICT);
+            }
+        }
+        applyMedia(place, media);
+        Place saved = placeRepository.save(place);
+        eventPublisher.publishUpdated(saved);
+        return PlaceResponse.from(placeRepository.findDetailedById(saved.getId()).orElse(saved));
     }
 
     private PlaceResponse updateInternal(UUID id, PlaceRequest request) {
@@ -386,17 +447,7 @@ public class PlaceService {
             place.setStatus(request.getStatus());
         }
 
-        place.getMedia().clear();
-        if (request.getMedia() != null) {
-            for (PlaceRequest.PlaceMediaRequest mediaRequest : request.getMedia()) {
-                PlaceMedia media = new PlaceMedia();
-                media.setPlace(place);
-                media.setUrl(mediaRequest.getUrl());
-                media.setType(mediaRequest.getType());
-                media.setDisplayOrder(mediaRequest.getDisplayOrder() != null ? mediaRequest.getDisplayOrder() : 0);
-                place.getMedia().add(media);
-            }
-        }
+        applyMedia(place, request.getMedia());
 
         place.getSchedules().clear();
         if (request.getSchedules() != null) {
@@ -409,6 +460,69 @@ public class PlaceService {
                 place.getSchedules().add(schedule);
             }
         }
+    }
+
+    /**
+     * Pose la galerie d'un lieu, dans l'ordre donne (P2 a, c et e).
+     *
+     * <p>Extraite de {@code applyRequest} pour que la route dediee aux photos et
+     * la creation complete suivent exactement la meme regle : une seule definition
+     * de ce qu'est une galerie valide.</p>
+     */
+    private void applyMedia(Place place, List<PlaceRequest.PlaceMediaRequest> requested) {
+        place.getMedia().clear();
+        if (requested != null) {
+            if (requested.size() > MAX_PLACE_MEDIA) {
+                throw new ApiException("PLACE_MEDIA_LIMIT",
+                        "Un lieu ne peut pas porter plus de " + MAX_PLACE_MEDIA + " photos", HttpStatus.BAD_REQUEST);
+            }
+            int order = 0;
+            for (PlaceRequest.PlaceMediaRequest mediaRequest : requested) {
+                /*
+                 * P2 a et c. L'identifiant de media-service, ou une URL, mais pas
+                 * rien.
+                 *
+                 * <p>`url` etait obligatoire et `mediaId` n'existait pas : un
+                 * partenaire ne pouvait rattacher aucun media televerse. La
+                 * colonne `place_media.url` est NOT NULL depuis V1, donc on
+                 * compose le chemin CANONIQUE du contenu quand l'appelant n'en
+                 * donne pas -- une route, jamais une URL signee.</p>
+                 */
+                if (mediaRequest.getMediaId() == null
+                        && (mediaRequest.getUrl() == null || mediaRequest.getUrl().isBlank())) {
+                    throw new ApiException("PLACE_MEDIA_INVALID",
+                            "Chaque photo doit porter un identifiant de media ou une URL", HttpStatus.BAD_REQUEST);
+                }
+                PlaceMedia media = new PlaceMedia();
+                media.setPlace(place);
+                media.setMediaId(mediaRequest.getMediaId());
+                media.setUrl(mediaRequest.getUrl() == null || mediaRequest.getUrl().isBlank()
+                        ? mediaContentPath(mediaRequest.getMediaId())
+                        : mediaRequest.getUrl());
+                media.setType(mediaRequest.getType());
+                /*
+                 * L'ordre vient de la POSITION dans la liste, et non du champ
+                 * envoye : la premiere photo est la couverture, et c'est ce que
+                 * l'ecran promet. Deux photos portant le meme `displayOrder`
+                 * violeraient de surcroit la cle primaire (place_id, display_order).
+                 */
+                media.setDisplayOrder(order++);
+                place.getMedia().add(media);
+            }
+        }
+    }
+
+    /**
+     * Le chemin canonique du contenu d'un media (P2 c).
+     *
+     * <p>Une ROUTE, pas une URL signee : elle reste juste indefiniment, et
+     * media-service y applique ses propres regles d'acces. L'application prefere
+     * de toute facon {@code mediaId} et demande la vignette ; cette valeur ne sert
+     * qu'a honorer la contrainte {@code NOT NULL} de la colonne, posee en V1 bien
+     * avant que les medias aient un identifiant.</p>
+     */
+    private static String mediaContentPath(UUID mediaId) {
+        return "/api/v1/media/" + mediaId + "/content";
     }
 
     private String resolveSlug(String slug, String name) {

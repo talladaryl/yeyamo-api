@@ -200,15 +200,45 @@ public class PlaceRequest {
         this.schedules = schedules;
     }
 
+    /**
+     * Une photo d'un lieu (P2 a et c).
+     *
+     * <p><strong>Ce qui manquait.</strong> Cette requete n'acceptait qu'une
+     * {@code url}, et {@code url} etait OBLIGATOIRE. Un partenaire ne pouvait donc
+     * pas rattacher un media televerse chez media-service : il aurait fallu qu'il
+     * fabrique lui-meme une URL. Resultat, {@code place_media.media_id} restait nul
+     * pour tout lieu cree par un partenaire, la chaine vers le catalogue n'avait
+     * aucun identifiant a transmettre, et aucune carte d'Explorer n'a jamais eu
+     * d'image.</p>
+     *
+     * <p>{@code mediaId} est desormais accepte et {@code url} est facultative : le
+     * SERVEUR compose le chemin canonique du contenu quand elle manque. C'est une
+     * route, jamais une URL signee -- une URL signee a une duree de vie et serait
+     * fausse en quelques heures. L'application, elle, prefere toujours
+     * {@code mediaId} et demande la vignette a media-service.</p>
+     *
+     * <p>Au moins l'un des deux doit etre fourni ; le service le verifie, parce
+     * qu'une contrainte de presence sur l'un ou l'autre ne s'exprime pas en
+     * annotation.</p>
+     */
     public static class PlaceMediaRequest {
 
-        @NotBlank
+        private UUID mediaId;
+
         private String url;
 
         @NotNull
         private MediaType type;
 
         private Integer displayOrder = 0;
+
+        public UUID getMediaId() {
+            return mediaId;
+        }
+
+        public void setMediaId(UUID mediaId) {
+            this.mediaId = mediaId;
+        }
 
         public String getUrl() {
             return url;

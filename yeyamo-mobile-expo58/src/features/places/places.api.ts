@@ -1,8 +1,9 @@
-import { apiDelete, apiGet, apiPost } from '@/services/api/client';
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/services/api/client';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
 import { normalizeDiscoveryId } from '@/features/discovery/discovery.navigation';
-import { nearbyRadiusKm } from './distance';
+import { mediaContentUrl } from '@/services/api/contracts';
+import { DEFAULT_LOCAL_RADIUS_KM, MAX_NEARBY_RADIUS_KM, nearbyRadiusKm } from './distance';
 import { createIdempotencyKey, toPaginatedResponse, type SpringPage } from '@/services/api/contracts';
 import type { EntityId, PaginatedResponse } from '@/types/api.types';
 import type {
@@ -32,7 +33,7 @@ interface BackendPlace extends BackendPlaceSummary {
   phone: string | null;
   website: string | null;
   status: string;
-  media: { url: string }[];
+  media: { url: string; mediaId?: string | null; displayOrder?: number | null }[];
   schedules: { dayOfWeek: number; openTime: string; closeTime: string }[];
 }
 
@@ -64,7 +65,16 @@ export interface PlaceCityReference {
  * serveur qui décide désormais — un partenaire approuvé publie chez lui — et un
  * client n'a plus aucun moyen de décider de la visibilité d'un contenu.</p>
  */
-export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; }
+/**
+ * Une photo d'un lieu, telle que place-service l'accepte (P2 a).
+ *
+ * <p>Un IDENTIFIANT de media-service, jamais une URL : une URL signée a une durée
+ * de vie, et le serveur compose lui-même le chemin canonique du contenu. L'ordre
+ * vient de la position dans la liste — la première est la couverture.</p>
+ */
+export interface PlaceMediaInput { mediaId: string; type: 'IMAGE' | 'VIDEO'; displayOrder: number; }
+
+export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; media?: PlaceMediaInput[]; }
 export interface PlaceSuggestionInput {
   name: string;
   address: string;
@@ -200,6 +210,19 @@ export const placesApi = {
     const page = await apiGet<SpringPage<BackendPlaceSummary>>('/places', { params: { cityId, page: 0, size } });
     return (page.content ?? []).map(basePlace);
   },
+  /**
+   * Remplace la galerie d'un lieu, et rien d'autre (P2 e).
+   *
+   * <p>`PUT /places/{id}` applique la requête ENTIÈRE : y passer pour ajouter une
+   * photo obligerait à relire puis renvoyer toute la fiche, et le moindre champ
+   * oublié l'effacerait. Les six lieux publiés n'ont aucune photo ; leur en
+   * ajouter ne doit pas pouvoir casser leur fiche.</p>
+   *
+   * <p>La liste est complète et ordonnée : la première photo est la couverture.
+   * C'est aussi le geste qui réordonne et qui supprime.</p>
+   */
+  updatePlaceMedia: (placeId: EntityId, media: PlaceMediaInput[]) =>
+    apiPatch<BackendPlace>(`/places/${encodeURIComponent(String(placeId))}/media`, { media }),
   myPlaces: () => apiGet<PartnerPlacePage>('/places/me?page=0&size=20'),
   createPlace: async (input: CreatePlaceInput) => {
     try {
@@ -227,6 +250,52 @@ export const placesApi = {
   myPlaceSuggestions: (page = 0, size = 20) =>
     apiGet<SpringPage<PlaceSuggestion>>('/place-suggestions/me', { params: { page, size } }),
   deleteOwnedMedia: (mediaId: string) => apiDelete<void>(`/media/${encodeURIComponent(mediaId)}`),
+  /**
+   * Les lieux proches, en ÉLARGISSANT le rayon jusqu'à en trouver (P1 e).
+   *
+   * <p><strong>Le défaut corrigé.</strong> « Près de vous » interrogeait
+   * `GET /places/nearby` avec un seul rayon — celui du profil, 25 km par défaut —
+   * et affichait « aucun contenu » s'il ne rendait rien. À Yaoundé, les sept lieux
+   * publiés tiennent dans ce rayon ; ailleurs au Cameroun, la section était vide
+   * alors que le pays compte des lieux publiés à 60 ou 150 km.</p>
+   *
+   * <p>On essaie donc le rayon du profil, puis 50, puis 100 km — la borne que le
+   * serveur accepte (`@DecimalMax("100")`). Le premier rayon qui rend quelque
+   * chose gagne, et l'appelant reçoit CELUI-LÀ : le sous-titre de la section doit
+   * dire le rayon réellement utilisé, pas celui demandé.</p>
+   *
+   * <p>Trois requêtes au pire, une seule dans le cas courant : la boucle s'arrête
+   * dès le premier résultat, et les rayons déjà couverts sont écartés — un profil
+   * réglé à 100 km ne déclenche qu'un seul appel.</p>
+   *
+   * <p>La position envoyée est celle que l'appelant lui donne : c'est à lui de
+   * l'arrondir (`coarsePosition`). Rien n'est journalisé ici.</p>
+   */
+  nearbyWidening: async (
+    latitude: number,
+    longitude: number,
+    startRadiusKm: number,
+  ): Promise<{ places: Place[]; radiusKm: number }> => {
+    const radii = [...new Set([nearbyRadiusKm(startRadiusKm), 50, MAX_NEARBY_RADIUS_KM])]
+      .filter((radius) => radius >= nearbyRadiusKm(startRadiusKm))
+      .sort((a, b) => a - b);
+    let lastRadius = radii[0] ?? DEFAULT_LOCAL_RADIUS_KM;
+    for (const radiusKm of radii) {
+      lastRadius = radiusKm;
+      const params = new URLSearchParams({
+        lat: String(latitude),
+        lng: String(longitude),
+        radiusKm: String(radiusKm),
+        limit: '20',
+      });
+      const items = await apiGet<BackendPlaceSummary[]>(`/places/nearby?${params}`);
+      if (items.length > 0) {
+        return { places: items.map(basePlace), radiusKm };
+      }
+    }
+    return { places: [], radiusKm: lastRadius };
+  },
+
   getPlaces: async (query: PlacesQuery): Promise<PaginatedResponse<Place>> => {
     const page = query.page ?? 0;
     if (query.lat != null && query.lng != null) {
@@ -270,7 +339,21 @@ export const placesApi = {
 
   getPlace: async (placeId: EntityId): Promise<{ data: Place }> => {
     const place = await apiGet<BackendPlace>(`/places/${placeId}`);
-    const photos = place.media.map((media) => media.url);
+    /*
+     * P2 d. La galerie, dans l'ordre d'affichage.
+     *
+     * <p>`display_order` fait foi : la première photo est la couverture, et
+     * `place_media` n'est pas trié par la base. Les photos qui portent un
+     * identifiant de media-service sont affichées par lui — c'est le seul lien
+     * qui reste juste, alors qu'une URL signée expire.</p>
+     */
+    const ordered = [...place.media].sort(
+      (left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0),
+    );
+    const photos = ordered.map((media) => (media.mediaId ? mediaContentUrl(media.mediaId) : media.url));
+    const mediaIds = ordered
+      .map((media) => media.mediaId)
+      .filter((mediaId): mediaId is string => typeof mediaId === 'string' && mediaId.length > 0);
     return {
       data: {
         ...basePlace(place),
@@ -278,6 +361,7 @@ export const placesApi = {
         city: place.cityName,
         cover_image_url: photos[0] ?? null,
         photos,
+        media_ids: mediaIds,
         phone: place.phone ?? undefined,
         website: place.website ?? undefined,
         opening_hours: place.schedules

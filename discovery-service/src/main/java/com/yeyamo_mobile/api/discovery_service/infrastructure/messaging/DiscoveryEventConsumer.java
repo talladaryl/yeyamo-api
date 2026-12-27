@@ -35,7 +35,10 @@ public class DiscoveryEventConsumer {
         DiscoveryType type = type(text(p, "type", current == null ? "PLACE" : current.type().name()));
         boolean active = !eventType.endsWith("deleted") && "PUBLISHED".equals(text(p, "status", "DRAFT"));
         projections.project(new DiscoveryDocument(stableId(sourceId), sourceId, type, title,
-                current == null ? null : current.description(), text(p,"categoryCode", null), text(p,"regionCode", null), text(p,"city", null),
+                // P1 3. La description nourrit `search_vector` : sans elle, un lieu
+                // ne se retrouvait que par son titre ou sa ville.
+                text(p, "description", current == null ? null : current.description()),
+                text(p,"categoryCode", null), text(p,"regionCode", null), text(p,"city", null),
                 number(p,"latitude"), number(p,"longitude"), text(p,"ownerId", null), current == null ? 0 : current.trendScore(), active,
                 active ? (current == null || current.publishedAt() == null ? occurred(event) : current.publishedAt()) : current == null ? null : current.publishedAt(), Instant.now(),
                 /*
@@ -47,6 +50,17 @@ public class DiscoveryEventConsumer {
                  * d'ou les 404. Le champ arrivait dans la charge utile depuis
                  * toujours ; il n'etait pas conserve.
                  */
+                /*
+                 * P1 a. Le PAYS, sans lequel aucune recherche ne rend ce document.
+                 *
+                 * <p>Il arrivait dans la charge utile depuis toujours
+                 * ({@code JpaCatalogOutboxAdapter:43}) ; c'est la surcharge de
+                 * confort de {@code DiscoveryDocument} qui passait {@code null}.
+                 * {@code country_code} etait donc VIDE pour les sept documents
+                 * PLACE de production, alors que {@code catalog_assets} porte
+                 * {@code CM} pour chacun -- et la recherche filtre dessus.</p>
+                 */
+                text(p, "countryCode", current == null ? null : current.countryCode()),
                 text(p, "externalId", current == null ? null : current.externalId()),
                 // 3b.2 b. La couverture, quand le catalogue en porte une.
                 text(p, "coverMediaId", current == null ? null : current.coverMediaId())));

@@ -36,9 +36,29 @@ public class LegacyPlaceEventConsumer {
                 text(p,"slug",null),text(p,"description",null),text(p,"category",null),
                 text(p,"countryCode",null),text(p,"regionCode",null),text(p,"city",null),text(p,"district",null),
                 text(p,"address",null),p.path("latitude").asDouble(),p.path("longitude").asDouble(),
-                status(text(p,"status","DRAFT")),text(event,"correlationId",eventId.toString()));
+                status(text(p,"status","DRAFT")),mediaIds(p),text(event,"correlationId",eventId.toString()));
         ProcessedEventEntity done=new ProcessedEventEntity();done.setEventId(eventId);
         done.setEventType(eventType);done.setProcessedAt(Instant.now());processed.save(done);
+    }
+    /**
+     * La galerie du lieu, telle que place-service l'envoie (P2 d).
+     *
+     * <p>{@code null} quand la charge utile n'en parle pas : un evenement ancien,
+     * ou un producteur qui ne la porte pas encore. {@code synchronizeMedia} ne
+     * touche alors a rien -- une absence n'est pas une suppression.</p>
+     *
+     * <p>Une entree illisible est ignoree plutot que de faire echouer tout
+     * l'evenement : un identifiant mal forme ne doit pas empecher le STATUT du
+     * lieu d'arriver.</p>
+     */
+    private java.util.List<UUID> mediaIds(JsonNode payload){
+        JsonNode values=payload.get("mediaIds");
+        if(values==null||!values.isArray())return null;
+        java.util.List<UUID> result=new java.util.ArrayList<>();
+        for(JsonNode value:values){
+            try{ result.add(UUID.fromString(value.asText())); }catch(RuntimeException ignored){ /* entree illisible */ }
+        }
+        return result;
     }
     private String required(JsonNode n,String f){String v=text(n,f,null);if(v==null)throw new IllegalArgumentException(f+" is required");return v;}
     private String text(JsonNode n,String f,String d){JsonNode v=n.get(f);return v==null||v.isNull()?d:v.asText();}

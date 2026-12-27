@@ -25,6 +25,34 @@ public class InteractionCommandService{
  private com.yeyamo_mobile.api.interaction_service.infrastructure.client.PostCommentsPolicyClient commentsPolicy;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setCommentsPolicy(com.yeyamo_mobile.api.interaction_service.infrastructure.client.PostCommentsPolicyClient value){commentsPolicy=value;}
+/**
+  * P4. Le total des j'aime RECUS, a invalider a chaque j'aime.
+  *
+  * <p>Injecte par mutateur et {@code required = false}, pour la meme raison que
+  * la politique de commentaires : plusieurs tests construisent ce service
+  * positionnellement. Absent, rien n'est invalide -- le delai d'expiration du
+  * cache suffit, et aucun test existant ne parle de cette regle.</p>
+  */
+ private LikesReceivedService likesReceived;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setLikesReceived(LikesReceivedService value){likesReceived=value;}
+
+ /**
+  * Efface le total du PROPRIETAIRE de la publication (P4).
+  *
+  * <p>Et non celui de la personne qui aime : c'est le total de l'auteur qui
+  * change. Le proprietaire est relu chez content-service ; s'il ne repond pas,
+  * on ne fait rien et le delai d'expiration prend le relais -- un j'aime ne doit
+  * jamais echouer a cause de cette invalidation.</p>
+  */
+ private void invalidateLikesReceived(UUID postId){
+  if(likesReceived==null||authorPosts==null)return;
+  try{likesReceived.invalidate(authorPosts.ownerOf(postId));}
+  catch(RuntimeException ignored){/* le delai d'expiration prend le relais */}
+ }
+ private com.yeyamo_mobile.api.interaction_service.infrastructure.client.AuthorPostsClient authorPosts;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setAuthorPosts(com.yeyamo_mobile.api.interaction_service.infrastructure.client.AuthorPostsClient value){authorPosts=value;}
  @Transactional public void recordPostView(UUID postId,String actor,String correlation){
   var id=new com.yeyamo_mobile.api.interaction_service.infrastructure.persistence.PostViewEntity.PostViewId(postId,actor);
   if(postViews.existsById(id))return;
@@ -34,11 +62,11 @@ public class InteractionCommandService{
  }
  @Transactional public CommandResult addRelation(UUID postId,String actor,RelationType type,String key,String correlation){String op=type+"_ADD:"+postId;Optional<CommandReceipt> replay=receipts.find(key,actor,op);
   if(replay.isPresent())return result(replay.get(),true);Optional<PostRelation> existing=relations.find(postId,actor,type);PostRelation relation=existing.orElseGet(()->relations.save(PostRelation.create(postId,actor,type)));
-  boolean changed=existing.isEmpty();if(changed){outbox.append(event(type,true),"post",postId.toString(),actor,correlation,Map.of("postId",postId,"userId",actor));cache.evict(postId);log.info("event={}_PERSISTED postId={} actorId={} correlationId={}",type,postId,actor,correlation);}
+  boolean changed=existing.isEmpty();if(changed){outbox.append(event(type,true),"post",postId.toString(),actor,correlation,Map.of("postId",postId,"userId",actor));cache.evict(postId);if(type==RelationType.LIKE)invalidateLikesReceived(postId);log.info("event={}_PERSISTED postId={} actorId={} correlationId={}",type,postId,actor,correlation);}
   CommandReceipt receipt=receipts.save(CommandReceipt.create(key,actor,op,relation.id(),changed));return result(receipt,false);}
  @Transactional public CommandResult removeRelation(UUID postId,String actor,RelationType type,String key,String correlation){String op=type+"_REMOVE:"+postId;Optional<CommandReceipt> replay=receipts.find(key,actor,op);
   if(replay.isPresent())return result(replay.get(),true);Optional<PostRelation> existing=relations.find(postId,actor,type);existing.ifPresent(relations::delete);boolean changed=existing.isPresent();
-  if(changed){outbox.append(event(type,false),"post",postId.toString(),actor,correlation,Map.of("postId",postId,"userId",actor));cache.evict(postId);log.info("event={}_REMOVED postId={} actorId={} correlationId={}",type,postId,actor,correlation);}
+  if(changed){outbox.append(event(type,false),"post",postId.toString(),actor,correlation,Map.of("postId",postId,"userId",actor));cache.evict(postId);if(type==RelationType.LIKE)invalidateLikesReceived(postId);log.info("event={}_REMOVED postId={} actorId={} correlationId={}",type,postId,actor,correlation);}
   CommandReceipt receipt=receipts.save(CommandReceipt.create(key,actor,op,existing.map(PostRelation::id).orElse(postId),changed));return result(receipt,false);}
  /**
   * Ajoute un commentaire, si l'auteur de la publication les laisse ouverts.

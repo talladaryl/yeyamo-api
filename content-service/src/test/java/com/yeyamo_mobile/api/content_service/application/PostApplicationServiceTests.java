@@ -35,6 +35,8 @@ class PostApplicationServiceTests{
   final Map<UUID,Post>data=new HashMap<>();public Post save(Post p){data.put(p.getId(),p);return p;}public Optional<Post>findById(UUID id){return Optional.ofNullable(data.get(id));}
  public List<Post>findByAuthor(String a,int l){return data.values().stream().filter(p->p.getAuthorId().equals(a)).toList();}
   public List<Post>findAllByAuthor(String a){return data.values().stream().filter(p->p.getAuthorId().equals(a)).toList();}
+  /** P4. Les identifiants des publications PUBLIEES de l'auteur, comme la projection SQL. */
+  public List<UUID>findPublishedIdsByAuthor(String a){return data.values().stream().filter(p->p.getAuthorId().equals(a)&&p.getStatus()==com.yeyamo_mobile.api.content_service.domain.model.PostStatus.PUBLISHED).map(Post::getId).toList();}
   /** C6c P3. Compte les epingles de l'auteur, comme le fait la requete SQL. */
   public long countPinnedByAuthor(String a){return data.values().stream().filter(p->p.getAuthorId().equals(a)&&p.pinned()).count();}
   public List<Post>findPublishedByIds(List<UUID> ids){return ids.stream().map(data::get).filter(Objects::nonNull).filter(Post::publiclyVisible).toList();}

@@ -1,5 +1,7 @@
 package com.yeyamo_mobile.api.place_service.event;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.slf4j.MDC;
@@ -7,6 +9,7 @@ import org.slf4j.MDC;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yeyamo_mobile.api.place_service.models.Place;
+import com.yeyamo_mobile.api.place_service.models.PlaceMedia;
 import com.yeyamo_mobile.api.place_service.models.PlaceSuggestion;
 import com.yeyamo_mobile.api.place_service.outbox.PlaceOutboxMessage;
 import com.yeyamo_mobile.api.place_service.outbox.PlaceOutboxRepository;
@@ -49,7 +52,31 @@ public class PlaceEventPublisher {
                 suggestion.getCountryCode(), suggestion.getName(), correlationId(), actorId()));
     }
 
+    /**
+     * La galerie du lieu, dans l'ordre d'affichage (P2 d).
+     *
+     * <p>Seuls les medias qui portent un identifiant de media-service sont
+     * transmis : une entree historique n'ayant qu'une URL ne designe rien que le
+     * catalogue puisse relire, et inventer un identifiant serait pire que de ne
+     * rien envoyer.</p>
+     *
+     * <p>{@code place.getMedia()} est une collection d'entite : cette methode
+     * n'est appelee que depuis une transaction ouverte -- les quatre appelants de
+     * {@code publishUpdated} sont tous annotes {@code @Transactional}.</p>
+     */
+    private static List<UUID> mediaIdsOf(Place place) {
+        if (place.getMedia() == null) {
+            return List.of();
+        }
+        return place.getMedia().stream()
+                .filter(media -> media.getMediaId() != null)
+                .sorted(Comparator.comparing(media -> media.getDisplayOrder() == null ? 0 : media.getDisplayOrder()))
+                .map(PlaceMedia::getMediaId)
+                .toList();
+    }
+
     private PlaceEventPayload toPayload(Place place) {
+        List<UUID> mediaIds = mediaIdsOf(place);
         return new PlaceEventPayload(
                 place.getId(),
                 place.getPartnerId(),
@@ -65,7 +92,9 @@ public class PlaceEventPublisher {
                 place.getAddress(),
                 place.getCountryCode(),
                 place.getStatus() != null ? place.getStatus().name() : null,
-                place.getUpdatedAt() != null ? place.getUpdatedAt() : place.getCreatedAt()
+                place.getUpdatedAt() != null ? place.getUpdatedAt() : place.getCreatedAt(),
+                mediaIds.isEmpty() ? null : mediaIds.get(0),
+                mediaIds
         );
     }
 

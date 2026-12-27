@@ -31,6 +31,33 @@ public interface SpringDiscoveryDocumentRepository extends JpaRepository<Discove
             """)
     List<DiscoveryDocumentEntity> findCatalogDocumentsWithoutExternalId(Pageable pageable);
 
+    /**
+     * Les documents du CATALOGUE sans pays ou sans position (P1 2).
+     *
+     * <p><strong>Le releve du 27/12.</strong> Les sept documents PLACE avaient
+     * {@code country_code} vide et {@code location} nulle, alors que
+     * {@code catalog_assets} portait {@code CM} et des coordonnees pour chacun. La
+     * recherche filtre sur le pays ({@code :45}) et « Pres de vous » exige
+     * {@code d.location is not null} ({@code :87}) : ces sept lignes etaient donc
+     * invisibles. Le defaut de la chaine est corrige, mais une
+     * {@code ADD COLUMN} ne remplit rien et un evenement passe ne revient pas.</p>
+     *
+     * <p>{@code country_code} est teste VIDE autant que NUL : une chaine vide est
+     * aussi inutilisable qu'un nul face a {@code d.country_code = :country}. La
+     * position, elle, ne peut etre que nulle ou complete -- {@code location} est
+     * une colonne CALCULEE a partir de la latitude et de la longitude
+     * ({@code V1__discovery_schema.sql:14}), donc tester la latitude suffit.</p>
+     *
+     * <p>Trie par identifiant pour que la pagination soit stable.</p>
+     */
+    @Query("""
+            select d from DiscoveryDocumentEntity d
+            where d.sourceId like 'catalog:%'
+              and (d.countryCode is null or d.countryCode = '' or d.latitude is null)
+            order by d.id
+            """)
+    List<DiscoveryDocumentEntity> findCatalogDocumentsWithoutCountryOrPosition(Pageable pageable);
+
     @Modifying
     @Query("update DiscoveryDocumentEntity d set d.trendScore=case when d.trendScore+:delta<0 then 0 else d.trendScore+:delta end,d.updatedAt=:now where d.sourceId=:id")
     int adjust(@Param("id") String id, @Param("delta") double delta, @Param("now") Instant now);

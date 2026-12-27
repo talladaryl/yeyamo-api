@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { YeyamoFormFooter } from '@/components/forms/YeyamoFormFooter';
 import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
@@ -57,7 +57,20 @@ export default function CreateAdventureScreen() {
   const setPreviewDraft = useAdventureStore((state) => state.setPreviewDraft);
   const previewAdventurePlan = usePreviewAdventurePlan();
   const { availability: adventureAvailability } = useAdventureAvailability();
-  const [step, setStep] = useState(1);
+  /**
+   * L'étape d'arrivée, quand le planning renvoie ici (P3 a).
+   *
+   * <p>« Aucun lieu ne correspond encore à vos critères » propose deux actions :
+   * modifier les centres d'intérêt, élargir le budget. Les deux vivent à la
+   * DERNIÈRE étape de ce formulaire ; y arriver à l'étape 1 obligerait à ressaisir
+   * le pays et les dates pour rien.</p>
+   *
+   * <p>L'état initial suffit : le formulaire se remonte à chaque ouverture, donc
+   * aucun effet n'est nécessaire — et un effet rejouerait le saut à chaque
+   * rendu.</p>
+   */
+  const params = useLocalSearchParams<{ step?: string }>();
+  const [step, setStep] = useState(params.step === 'interests' || params.step === 'budget' ? 4 : 1);
   const [countryCode, setCountryCode] = useState(profileCountryCode);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');

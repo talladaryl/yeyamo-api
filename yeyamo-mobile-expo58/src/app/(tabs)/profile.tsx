@@ -20,6 +20,7 @@ import { useProfileSettings } from '@/features/settings/useSettings';
 import { useProfileStats, useUserLikedPublications, useUserPublications, useUserSavedPublications } from '@/features/profile/useProfile';
 import { useUserCollections } from '@/features/collections/useCollections';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { formatCompteFr } from '@/utils/format';
 import { useStories } from '@/features/story/useStory';
 import { traceProfileRuntime, traceStoryRuntime } from '@/features/social/social.runtime-trace';
 import type { UserPublication } from '@/features/profile/types';
@@ -66,7 +67,6 @@ export default function ProfileScreen() {
     [stories.data, user?.id],
   );
   const ownStory = ownStories.find((story) => !story.viewed) ?? ownStories[0];
-  const publicationCount = publications.isSuccess ? posts.length : undefined;
   const refreshing = publications.isRefetching || profile.isRefetching || stats.isRefetching || (selectedTab === 'likes' && likes.isRefetching) || (selectedTab === 'saved' && saved.isRefetching) || (selectedTab === 'collections' && collections.isRefetching);
 
   /**
@@ -240,7 +240,19 @@ export default function ProfileScreen() {
             </View>
           ) : null}
           {data.bio ? <Text className="mt-3 text-center leading-6" style={{ color: colors.textSecondary }}>{data.bio}</Text> : null}
-          <View className="mt-5 w-full flex-row items-center justify-center"><Stat value={stats.data?.following_count} label="Abonnements" onPress={() => router.push('/(profile)/following')} /><Divider /><Stat value={stats.data?.followers_count} label="Abonnés" onPress={() => router.push('/(profile)/followers')} /><Divider /><Stat value={publicationCount} label="Publications" /></View>
+          <View className="mt-5 w-full flex-row items-center justify-center"><Stat value={stats.data?.following_count} label="Abonnements" onPress={() => router.push('/(profile)/following')} /><Divider /><Stat value={stats.data?.followers_count} label="Abonnés" onPress={() => router.push('/(profile)/followers')} /><Divider />{/*
+            P4. « J'aime » remplace « Publications ».
+
+            <p>Un nombre de publications ne dit rien de ce qu'un compte apporte :
+            `publications_count` valait d'ailleurs toujours la taille de la page
+            déjà chargée. Le total des j'aime REÇUS, lui, vient d'une requête
+            agrégée chez interaction-service, mise en cache et invalidée à chaque
+            j'aime posé ou retiré.</p>
+
+            <p>Un tiret tant que la réponse n'est pas arrivée — un zéro serait
+            faux.</p>
+          */}
+          <Stat value={stats.data?.likes_received_count ?? null} label="J’aime" /></View>
           <View className="mt-5 flex-row gap-2"><TouchableOpacity onPress={() => router.push('/(profile)/edit-profile')} className="min-w-36 items-center rounded-lg border px-5 py-2.5" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>Modifier le profil</Text></TouchableOpacity><TouchableOpacity onPress={share} className="h-10 w-11 items-center justify-center rounded-lg border" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Partager le profil"><Icon name="share-outline" size={20} color={colors.text} /></TouchableOpacity></View>
         </View>
         <View className="flex-row border-y" style={{ backgroundColor: colors.background, borderColor: colors.border }}>{PROFILE_TABS.map((tab) => <ProfileTabButton key={tab.id} tab={tab} active={selectedTab === tab.id} onPress={() => selectTab(tab.id)} />)}</View>
@@ -276,5 +288,12 @@ function ProfileEmptyState({ icon, title, message, actionLabel, onAction }: { ic
   );
 }
 
-function Stat({ value, label, onPress }: { value?: number; label: string; onPress?: () => void }) { const colors = useThemeStore((state) => state.colors); return <TouchableOpacity disabled={!onPress} onPress={onPress} className="min-w-24 items-center px-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{value == null ? '—' : value > 999 ? `${(value / 1000).toFixed(1)}K` : value}</Text><Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{label}</Text></TouchableOpacity>; }
+/**
+ * Une statistique du profil (P4).
+ *
+ * <p>L'abrègement était « 1.5K » : un point décimal et un K majuscule, deux
+ * conventions anglaises dans une interface entièrement française. `formatCompteFr`
+ * écrit « 1,2 k », et il est partagé — le même nombre s'écrit pareil partout.</p>
+ */
+function Stat({ value, label, onPress }: { value?: number | null; label: string; onPress?: () => void }) { const colors = useThemeStore((state) => state.colors); return <TouchableOpacity disabled={!onPress} onPress={onPress} className="min-w-24 items-center px-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{formatCompteFr(value)}</Text><Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{label}</Text></TouchableOpacity>; }
 function Divider() { const colors = useThemeStore((state) => state.colors); return <View className="h-8 w-px" style={{ backgroundColor: colors.border }} />; }

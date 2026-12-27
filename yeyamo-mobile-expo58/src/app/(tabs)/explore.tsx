@@ -33,16 +33,29 @@ import type { ExplorerFeedbackTarget, FeedbackType } from '@/features/interactio
 import { useUpcomingEvents } from '@/features/events/useEvents';
 import { usePublicOffers } from '@/features/offers/useOffers';
 import type { Event } from '@/features/events/types';
+import { eventAsDiscoveryItem } from '@/features/events/event-as-discovery';
 import { useExploreLocationStore } from '@/features/explore/explore-location.store';
 import { useAdventureAvailability } from '@/features/explore/adventure.availability';
-import { useNearbyPlaces, usePlacesInCity } from '@/features/places/usePlaces';
+import { useNearbyPlacesWidening, usePlacesInCity } from '@/features/places/usePlaces';
 import { nearbyRadiusKm } from '@/features/places/distance';
+import { categoryLabel, placeCoverFallback } from '@/features/places/place-cover';
 import { useCountryProfile, useCountryCities } from '@/features/country/country.hooks';
 import { useLocation } from '@/hooks/useLocation';
 import type { Place } from '@/features/places/types';
 import { hasAskedForLocation, nearbyScope, nearbyScopeLabel, rememberLocationAsked } from '@/features/explore/location-consent';
 
 const HERO_FALLBACK_COLORS = ['#7F1D1D', '#EF4444', '#F59E0B'] as const;
+
+/**
+ * Les mesures du bouton flottant « + » d'Explorer (P1 f).
+ *
+ * <p>Elles sont nommées parce que DEUX endroits en dépendent : le bouton
+ * lui-même, et la marge basse du défilement qui doit le dégager. Écrites deux
+ * fois, elles finissaient par se désaccorder — c'est ce qui laissait le
+ * « Voir tout » de « Pour vous » sous le bouton.</p>
+ */
+const FAB_SIZE = 56;
+const FAB_BOTTOM_GAP = 12;
 
 function recommendationFeedbackTarget(type: DiscoveryType): ExplorerFeedbackTarget | undefined {
   if (type === 'PLACE' || type === 'DESTINATION') return 'PLACE';
@@ -141,10 +154,19 @@ export default function ExploreHomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDemo]);
 
-  const nearbyPlacesQuery = useNearbyPlaces(location.location, localRadiusKm);
+  const nearbyPlacesQuery = useNearbyPlacesWidening(location.location, localRadiusKm);
   const cityPlacesQuery = usePlacesInCity(location.location ? null : profileCityId);
+  /**
+   * Le rayon REELLEMENT utilise (P1 e).
+   *
+   * <p>Le sous-titre disait « Dans un rayon de 25 km » quel que soit le rayon
+   * reellement interroge. Depuis l'elargissement automatique -- 25, puis 50, puis
+   * 100 km -- il faut dire CELUI qui a rendu les lieux affiches, sinon la phrase
+   * ment des que l'elargissement a joue.</p>
+   */
+  const effectiveRadiusKm = nearbyPlacesQuery.data?.radiusKm ?? nearbyRadiusKm(localRadiusKm);
   const nearbyPlaces: Place[] = useMemo(
-    () => (location.location ? nearbyPlacesQuery.data ?? [] : cityPlacesQuery.data ?? []),
+    () => (location.location ? nearbyPlacesQuery.data?.places ?? [] : cityPlacesQuery.data ?? []),
     [cityPlacesQuery.data, location.location, nearbyPlacesQuery.data],
   );
   const nearbyCards = useMemo(
@@ -172,9 +194,9 @@ export default function ExploreHomeScreen() {
     regionCode: selectedRegion ? regionCode : null,
     countryCode: countryProfile.data?.countryCode ?? countryCode ?? null,
   });
-  const scopeLabel = nearbyScopeLabel(scope, nearbyRadiusKm(localRadiusKm));
+  const scopeLabel = nearbyScopeLabel(scope, effectiveRadiusKm);
   const nearbySubtitle = scope.kind === 'position'
-    ? `Dans un rayon de ${nearbyRadiusKm(localRadiusKm)} km autour de vous`
+    ? `Dans un rayon de ${effectiveRadiusKm} km autour de vous`
     // La ville reste le libelle le plus precis quand le profil en a une.
     : profileCityName
       ? `Les lieux publiés à ${profileCityName}`
@@ -222,14 +244,35 @@ export default function ExploreHomeScreen() {
    * « Demarrer recommendation-service » du rapport T2-B.</p>
    */
   const recommendationsDegraded = recommendations.data?.degraded === true;
+  /**
+   * Le repli de « Pour vous » : des LIEUX et des ÉVÉNEMENTS d'abord (P1 d).
+   *
+   * <p><strong>Ce qui manquait.</strong> Le repli ne lisait que l'index de
+   * découverte — lieux, culture, œuvres, artisans. Or cet index ne contient
+   * AUCUN document `EVENT` (voir `openQuickFilter` plus bas), et ses documents
+   * PLACE étaient eux-mêmes invisibles tant que `country_code` restait vide
+   * (P1 a). « Pour vous » était donc vide alors que le pays comptait sept lieux
+   * publiés et des événements à venir.</p>
+   *
+   * <p>Les événements viennent de `GET /events/upcoming`, la seule source qui en
+   * porte, traduits en découvertes par `eventAsDiscoveryItem`. L'ordre dit la
+   * priorité : les lieux, puis les événements, puis la culture — et le rail n'est
+   * vide que si le pays n'a vraiment rien de publié.</p>
+   */
+  const upcomingEventItems = useMemo(
+    () => upcomingEvents.slice(0, 4).map(eventAsDiscoveryItem),
+    [upcomingEvents],
+  );
   const forYouFallbackItems = useMemo(
     () => [
       ...(trendNearby.data?.items ?? []),
+      ...upcomingEventItems,
       ...(trendCulture.data?.items ?? []),
       ...(trendArtworks.data?.items ?? []),
       ...(trendArtisans.data?.items ?? []),
     ].slice(0, 8),
-    [trendArtisans.data?.items, trendArtworks.data?.items, trendCulture.data?.items, trendNearby.data?.items],
+    [trendArtisans.data?.items, trendArtworks.data?.items, trendCulture.data?.items, trendNearby.data?.items,
+      upcomingEventItems],
   );
   const forYouItems = recommendationItems.length > 0 ? recommendationItems : forYouFallbackItems;
   const forYouSubtitle = recommendationItems.length > 0
@@ -251,6 +294,24 @@ export default function ExploreHomeScreen() {
     () => trendingPlaces.filter((place) => (regionCode ? String(place.region_id) === String(regionCode) : true)),
     [regionCode, trendingPlaces],
   );
+  /**
+   * « Près de vous » : la position, puis la RÉGION, puis le PAYS (P1 e).
+   *
+   * <p><strong>Ce qui manquait.</strong> Le repli s'arrêtait à
+   * `filteredTrendingPlaces` : quand une région était choisie et qu'elle n'avait
+   * aucun lieu indexé, la section affichait « aucun contenu » alors que le pays
+   * en comptait. Le pays est le dernier recours, et il ne doit jamais être
+   * sauté — la consigne est explicite : la section n'est jamais vide quand le
+   * pays a des lieux.</p>
+   *
+   * <p>Les trois niveaux produisent la même carte ; seul le sous-titre dit
+   * lequel a servi.</p>
+   */
+  const nearbyFallbackCards = useMemo(() => {
+    if (nearbyCards.length > 0) return nearbyCards;
+    if (filteredTrendingPlaces.length > 0) return filteredTrendingPlaces.slice(0, 8);
+    return trendingPlaces.slice(0, 8);
+  }, [filteredTrendingPlaces, nearbyCards, trendingPlaces]);
   const openPlacesForRegion = (category?: string) => {
     router.push({
       pathname: '/(explore)/places',
@@ -370,7 +431,26 @@ export default function ExploreHomeScreen() {
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: tabBarHeight + 28 }}>
+      {/*
+        P1 f. Rien ne reste sous la barre, ni sous le bouton « + ».
+
+        <p>La marge basse valait `tabBarHeight + 28`. `tabBarHeight` vient de
+        `tabBarMetrics` et porte déjà la hauteur de la pastille, la zone de
+        sécurité et la respiration — ce n'était donc pas la barre qui coupait le
+        dernier élément, mais le BOUTON FLOTTANT : il est ancré à
+        `tabBarHeight + 12` et mesure 56, donc il recouvre tout ce qui s'arrête
+        avant `tabBarHeight + 68`. C'est ce qui masquait le « Voir tout » de
+        « Pour vous » sur la capture.</p>
+
+        <p>La marge réserve maintenant cette hauteur-là : `FAB_BOTTOM_GAP`
+        (12) + `FAB_SIZE` (56) + une respiration de 16. Les trois nombres sont
+        nommés, et le bouton est posé avec les mêmes — déplacer le bouton
+        déplace la marge, sans qu'on puisse les désaccorder.</p>
+      */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: tabBarHeight + FAB_BOTTOM_GAP + FAB_SIZE + 16 }}
+      >
         <View className="mt-4 flex-row px-4">
           <TouchableOpacity
             onPress={() => router.push('/(explore)/search')}
@@ -511,10 +591,74 @@ export default function ExploreHomeScreen() {
             feedbackDisabled={feedbackMutation.isPending}
           />
 
+          {/*
+            P1 c. Les LIEUX ont enfin leur section, juste sous « Pour vous ».
+
+            <p>Explorer n'avait aucune entrée dédiée aux lieux : ils
+            n'apparaissaient que dans « Près de vous », qui dépend de la position,
+            et dans la grille des catégories, qui mène à une liste filtrée. Un
+            visiteur sans position et sans catégorie en tête ne voyait donc jamais
+            un seul lieu.</p>
+
+            <p>Les cartes sont celles des offres, au pixel près : couverture en
+            haut, nom, puis catégorie et localité. Un lieu sans photo reçoit le
+            repli PLAT de sa catégorie — jamais un cadre vide, jamais une image
+            téléchargée.</p>
+          */}
+          <View className="mb-8 px-4">
+            <View className="mb-3 flex-row items-end justify-between">
+              <View className="flex-1 pr-3">
+                <Text className="text-lg font-black" style={{ color: colors.text }}>Lieux</Text>
+                <Text className="mt-1 text-xs leading-4" style={{ color: colors.textSecondary }}>
+                  {selectedRegion ? `À découvrir dans ${selectedRegion.name}` : 'À découvrir dans votre pays'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => router.push({ pathname: '/(explore)/search', params: { type: 'PLACE' } })}
+                className="min-h-11 justify-center"
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Voir tous les lieux"
+              >
+                <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>Voir tout</Text>
+              </TouchableOpacity>
+            </View>
+            {trendingPlacesQuery.isLoading ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : trendingPlacesQuery.isError ? (
+              isServiceUnavailable(trendingPlacesQuery.error)
+                ? <Text className="text-xs" style={{ color: colors.textSecondary }}>Cette section est momentanément indisponible.</Text>
+                : <RetryRailItem label="Lieux indisponibles" onPress={() => void trendingPlacesQuery.refetch()} />
+            ) : filteredTrendingPlaces.length === 0 ? (
+              <EmptyRailItem label="Aucun lieu publié pour le moment" />
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {filteredTrendingPlaces.slice(0, 8).map((place) => (
+                  <PlaceRailCard
+                    key={place.id}
+                    place={place}
+                    onPress={() => router.push(`/(places)/${place.id}`)}
+                  />
+                ))}
+              </ScrollView>
+            )}
+          </View>
+
           <TrendRail
             title="Près de vous"
             subtitle={nearbySubtitle}
-            items={nearbyCards.length === 0 ? trendNearby.data?.items : undefined}
+            /*
+             * P1 e. Une SEULE forme de carte, et un repli explicite.
+             *
+             * <p>Ce rail passait ses vraies cartes en enfants ET un repli
+             * `items` venu de l'index : avec la condition corrigée de
+             * `showChildren`, deux sources concurrentes pour la même liste ne
+             * feraient que rendre le résultat imprévisible. Les trois niveaux de
+             * repli — position, région, pays — produisent désormais tous une
+             * `TrendingPlaceCard`, donc une carte identique, avec sa distance
+             * quand elle existe.</p>
+             */
+            items={undefined}
             isDemo={isDemo}
             isLoading={nearbyPlacesQuery.isLoading || cityPlacesQuery.isLoading || location.isLoading}
             isError={(nearbyPlacesQuery.isError || cityPlacesQuery.isError) && trendNearby.isError}
@@ -524,7 +668,7 @@ export default function ExploreHomeScreen() {
             onPress={openDiscovery}
             actionLabel="Voir sur la carte"
           >
-            {(nearbyCards.length > 0 ? nearbyCards : filteredTrendingPlaces.slice(0, 8)).map((place) => (
+            {nearbyFallbackCards.map((place) => (
               <TrendingPlaceCard key={place.id} place={place} onPress={() => router.push(`/(places)/${place.id}`)} />
             ))}
           </TrendRail>
@@ -584,8 +728,30 @@ export default function ExploreHomeScreen() {
       <TouchableOpacity
         onPress={() => setIsCreateMenuOpen(true)}
         activeOpacity={0.85}
-        className="absolute right-5 h-14 w-14 items-center justify-center rounded-full"
-        style={{ bottom: tabBarHeight + 12, backgroundColor: '#DC2626', shadowColor: '#DC2626', shadowOpacity: 0.35, shadowRadius: 10, elevation: 8 }}
+        className="absolute right-5 items-center justify-center rounded-full"
+        /*
+         * P1 f. Le bouton RESTE, et ce n'est pas un doublon du « + » de la barre.
+         *
+         * <p>Le « + » de la barre va à `/(create)/choice` ou `/(partner)/choice` :
+         * publication, événement, offre. Celui-ci ouvre les deux actions PROPRES à
+         * Explorer — « Créer une nouvelle aventure » et « Créer un lieu » — qui
+         * n'existent nulle part ailleurs dans l'application. Le supprimer
+         * supprimerait le seul accès à la suggestion de lieu d'un explorateur.</p>
+         *
+         * <p>Ses mesures sont celles que la marge basse du défilement réserve :
+         * les deux lisent `FAB_SIZE` et `FAB_BOTTOM_GAP`, donc rien ne peut plus
+         * s'arrêter dessous.</p>
+         */
+        style={{
+          bottom: tabBarHeight + FAB_BOTTOM_GAP,
+          height: FAB_SIZE,
+          width: FAB_SIZE,
+          backgroundColor: '#DC2626',
+          shadowColor: '#DC2626',
+          shadowOpacity: 0.35,
+          shadowRadius: 10,
+          elevation: 8,
+        }}
         accessibilityRole="button"
         accessibilityLabel="Créer dans Explorer"
       >
@@ -700,6 +866,60 @@ function FeaturedRegionCard({ region, onPress }: { region: Region; onPress: () =
   );
 }
 
+/**
+ * La carte d'un lieu dans la section « Lieux » (P1 c).
+ *
+ * <p>Même forme que la carte d'une offre — largeur 56, bord à rayon 16,
+ * couverture de 96 de haut, puis deux lignes de texte : c'est la demande, et deux
+ * composants qui se ressemblent à 90 % seraient pires qu'un seul répété.</p>
+ *
+ * <p>La seule différence est volontaire : une offre sans couverture n'affiche
+ * aucune image, un LIEU sans couverture affiche le repli plat de sa catégorie.
+ * Les sept lieux publiés n'ont aucune photo ; un cadre vide ne dirait rien,
+ * l'icône de la catégorie dit au moins s'il s'agit d'un hôtel ou d'un
+ * restaurant.</p>
+ */
+function PlaceRailCard({
+  place,
+  onPress,
+}: {
+  place: { id: string | number; name: string; city?: string | null; category?: string | null; image_url?: string | null };
+  onPress: () => void;
+}) {
+  const colors = useThemeStore((state) => state.colors);
+  const fallback = placeCoverFallback(place.category, colors);
+  const subtitle = [categoryLabel(place.category), place.city].filter(Boolean).join(' · ');
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      className="mr-3 w-56 overflow-hidden rounded-2xl border"
+      style={{ borderColor: colors.border, backgroundColor: colors.card }}
+      activeOpacity={0.82}
+      accessibilityRole="button"
+      accessibilityLabel={`Ouvrir le lieu ${place.name}`}
+    >
+      {place.image_url ? (
+        <Image source={{ uri: place.image_url }} style={{ width: '100%', height: 96 }} contentFit="cover" transition={180} />
+      ) : (
+        <View
+          style={{ width: '100%', height: 96, backgroundColor: fallback.backgroundColor }}
+          className="items-center justify-center"
+          accessible
+          accessibilityLabel={fallback.accessibilityLabel}
+        >
+          <Icon library="ionicons" name={fallback.icon as never} size={26} color={fallback.iconColor} />
+        </View>
+      )}
+      <View className="p-3">
+        <Text numberOfLines={1} className="text-sm font-bold" style={{ color: colors.text }}>{place.name}</Text>
+        <Text numberOfLines={1} className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
+          {subtitle || 'Lieu à découvrir'}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 function SectionHeading({ title, action, onPress }: { title: string; action: string; onPress: () => void }) {
   const colors = useThemeStore((state) => state.colors);
   return (
@@ -746,7 +966,27 @@ function TrendRail({
 }) {
   const colors = useThemeStore((state) => state.colors);
   const showDiscovery = !isDemo && Boolean(items?.length);
-  const showChildren = isDemo && Boolean(children) && (!Array.isArray(children) || children.length > 0);
+  /**
+   * P1 a (mobile). Les cartes passées en enfants s'affichent aussi EN VRAI.
+   *
+   * <p><strong>Le défaut corrigé.</strong> Cette condition était
+   * `isDemo && Boolean(children)` : les enfants n'étaient rendus qu'en mode
+   * démonstration. Elle a été écrite quand les seuls enfants étaient les cartes
+   * de démonstration de « Culture et créateurs ». Depuis T2-B 5.1, « Près de
+   * vous » passe ses VRAIES cartes en enfants et met `items` à `undefined` dès
+   * qu'il en a — donc, en production, `showDiscovery` était faux (pas d'`items`)
+   * ET `showChildren` était faux (pas en démonstration) : le rail affichait
+   * « Aucun contenu disponible pour le moment » alors qu'il tenait des lieux
+   * prêts à afficher. C'est la seconde cause, purement mobile, d'un
+   * « Près de vous » vide — indépendante du pays manquant côté serveur.</p>
+   *
+   * <p>En production, `items` reste prioritaire quand il est renseigné ; les
+   * enfants prennent le relais sinon. En démonstration, `showDiscovery` est faux
+   * par construction, donc les cartes de démonstration s'affichent comme
+   * avant.</p>
+   */
+  const showChildren = !showDiscovery && Boolean(children)
+    && (!Array.isArray(children) || children.filter(Boolean).length > 0);
   // A service that is switched off will not answer on a retry, so offering the
   // button only invites the user to tap it in vain.
   const unavailable = isError && isServiceUnavailable(error);
