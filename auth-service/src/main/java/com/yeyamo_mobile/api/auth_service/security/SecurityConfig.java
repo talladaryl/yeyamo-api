@@ -34,7 +34,28 @@ public class SecurityConfig {
                                 "/api/v1/auth/email/verification/request",
                                 "/api/v1/auth/email/verification/confirm",
                                 "/api/v1/auth/password/forgot",
-                                "/api/v1/auth/password/reset"
+                                "/api/v1/auth/password/reset",
+                                /*
+                                 * AP 4.2 : cette route etait DOCUMENTEE publique
+                                 * (AccountDeletionController.reactivate) mais
+                                 * absente de cette liste, donc attrapee par
+                                 * `anyRequest().authenticated()` et rendue 401.
+                                 * Elle est appelee apres une connexion REFUSEE,
+                                 * sans session, avec le jeton a usage unique remis
+                                 * dans la reponse 403 : annuler une suppression
+                                 * pendant le delai de grace etait donc impossible.
+                                 */
+                                "/api/v1/auth/account/reactivate",
+                                /*
+                                 * AP 4.2 : le parcours public exige par Google Play.
+                                 * Les deux routes sont ETEINTES par defaut
+                                 * (yeyamo.account-deletion.web-enabled=false) et
+                                 * rendent alors 404. Les ouvrir ici ne les active
+                                 * pas : cela autorise seulement la requete a
+                                 * atteindre le service, qui decide.
+                                 */
+                                "/api/v1/auth/account/deletion/web/request",
+                                "/api/v1/auth/account/deletion/web/confirm"
                         ).permitAll()
                         .requestMatchers("/internal/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()

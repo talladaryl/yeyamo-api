@@ -23,6 +23,15 @@ export const PRIVACY_POLICY_URL = `${SITE_URL}/confidentialite`;
 /** La page de suppression de compte, exigee par Google Play depuis 2023. */
 export const ACCOUNT_DELETION_URL = `${SITE_URL}/suppression-compte`;
 
+/**
+ * Les conditions d'utilisation (AP 4.1).
+ *
+ * <p>Google Play les demande au meme titre que la politique de confidentialite, et
+ * par URL. L'ecran embarque (`app/(profile)/terms.tsx`) reste lisible hors
+ * connexion, mais c'est cette page-ci qui fait foi.</p>
+ */
+export const TERMS_URL = `${SITE_URL}/conditions`;
+
 /** L'adresse de contact, en minuscules. */
 export const SUPPORT_EMAIL = 'support@yeyamo.com';
 

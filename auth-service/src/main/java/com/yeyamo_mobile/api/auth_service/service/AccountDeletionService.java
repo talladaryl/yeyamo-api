@@ -172,6 +172,40 @@ public class AccountDeletionService {
         row.consume();
         codes.save(row);
 
+        return scheduleDeletion(user, String.valueOf(request.reason()), correlationId);
+    }
+
+    /**
+     * L'EFFET de la suppression, une fois la preuve de possession acquise (AP 4.2).
+     *
+     * <p><strong>Pourquoi c'est extrait.</strong> La phase 4.2 demande qu'une
+     * demande venue du WEB « declenche le meme parcours que l'ecran Supprimer le
+     * compte ». Recopier ces quinze lignes dans un second service, c'etait garantir
+     * qu'elles divergeraient : un jour l'un revoquerait les sessions et l'autre non.
+     * Il y a donc UN seul endroit ou un compte passe en
+     * {@code PENDING_DELETION}, et deux facons de prouver qu'on en est le
+     * titulaire -- un code lie au compte connecte, ou un code envoye a son adresse.</p>
+     *
+     * <p>Cette methode ne verifie AUCUNE preuve : c'est a l'appelant de le faire
+     * avant. Elle est publique parce que {@code WebAccountDeletionService} en a
+     * besoin, et pour aucune autre raison -- aucun controleur ne doit l'appeler
+     * directement.</p>
+     *
+     * <p>Idempotente : un compte deja en attente de suppression rend la meme
+     * echeance plutot qu'une erreur.</p>
+     */
+    @Transactional
+    public AccountDeletionConfirmResponse scheduleDeletion(User account, String reason,
+            String correlationId) {
+        // `reason` n'est qu'une etiquette de journal : l'enumeration du mobile cote
+        // ecran, la chaine « web » cote page publique. Rien n'en depend.
+        User user = reload(account);
+        assertNotPartner(user);
+        if (user.getStatus() == UserStatus.PENDING_DELETION && user.getDeletionScheduledAt() != null) {
+            return new AccountDeletionConfirmResponse(user.getDeletionScheduledAt());
+        }
+
+        Instant now = Instant.now();
         Instant scheduledAt = now.plus(properties.gracePeriod());
         user.setStatus(UserStatus.PENDING_DELETION);
         user.setDeletionRequestedAt(now);
@@ -187,7 +221,7 @@ public class AccountDeletionService {
 
         events.accountDeletionRequested(user, scheduledAt, correlationId);
         log.info("event=ACCOUNT_DELETION_CONFIRMED userId={} reason={} scheduledAt={}",
-                user.getId(), request.reason(), scheduledAt);
+                user.getId(), reason, scheduledAt);
 
         return new AccountDeletionConfirmResponse(scheduledAt);
     }
@@ -298,7 +332,12 @@ public class AccountDeletionService {
      * réservations, billets, paiements — que la V1 ne sait pas dénouer. Le refus
      * est explicite plutôt que partiel.</p>
      */
-    private void assertNotPartner(User user) {
+    /**
+     * Un partenaire ne supprime pas son compte tout seul (AP 4.2 : la meme regle
+     * s'applique au parcours web, et le refus y est SILENCIEUX -- voir
+     * {@code WebAccountDeletionService}).
+     */
+    void assertNotPartner(User user) {
         /*
          * CP 3.0. Le role est desormais RETIRE a un dossier refuse ou suspendu.
          * Le type de compte, lui, ne l'est pas : sans ce second test, un

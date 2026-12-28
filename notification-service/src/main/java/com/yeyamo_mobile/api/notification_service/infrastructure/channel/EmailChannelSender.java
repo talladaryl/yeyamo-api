@@ -98,7 +98,7 @@ public class EmailChannelSender implements ChannelSender {
      */
     static YeyamoEmail.Content content(Notification notification) {
         return new YeyamoEmail.Content(notification.title(), List.of(notification.body()),
-                null, null, null);
+                null, List.of(), null, null);
     }
 
     static String mask(String email) {

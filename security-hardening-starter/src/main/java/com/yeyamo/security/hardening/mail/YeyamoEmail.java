@@ -2,6 +2,7 @@ package com.yeyamo.security.hardening.mail;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 /**
  * Le gabarit unique des e-mails YeYamo (AP 3.3).
@@ -86,25 +87,48 @@ public final class YeyamoEmail {
     /**
      * Ce qu'un e-mail YeYamo contient.
      *
-     * @param title      le titre, en haut du contenu
-     * @param paragraphs le contenu, un paragraphe par entree
-     * @param highlight  un code a usage unique, en grand et espace, ou {@code null}
-     * @param button     le bouton plat, ou {@code null}
-     * @param footerNote une ligne de pied propre a ce message, ou {@code null}
+     * <p><strong>Pourquoi {@code afterHighlight} existe.</strong> L'apercu statique
+     * de {@code deploy/design/emails/} a montre le defaut : avec une seule liste de
+     * paragraphes, le code a usage unique s'affichait APRES
+     * « ce code expire dans 10 minutes » et apres la phrase d'avertissement.
+     * Un courriel a code se lit « voici votre code : [CODE] », puis les consignes --
+     * pas l'inverse. Ce qui vient AVANT le code va dans {@code paragraphs}, ce qui
+     * vient APRES dans {@code afterHighlight}.</p>
+     *
+     * @param title          le titre, en haut du contenu
+     * @param paragraphs     le contenu, un paragraphe par entree, AVANT le code
+     * @param highlight      un code a usage unique, en grand et espace, ou {@code null}
+     * @param afterHighlight les paragraphes qui suivent le code -- sa duree de
+     *                       validite, l'avertissement
+     * @param button         le bouton plat, ou {@code null}
+     * @param footerNote     une ligne de pied propre a ce message, ou {@code null}
      */
-    public record Content(String title, List<String> paragraphs, String highlight, Button button,
-            String footerNote) {
+    public record Content(String title, List<String> paragraphs, String highlight,
+            List<String> afterHighlight, Button button, String footerNote) {
 
         public Content {
             if (title == null || title.isBlank()) {
                 throw new IllegalArgumentException("title is required");
             }
             paragraphs = paragraphs == null ? List.of() : List.copyOf(paragraphs);
+            afterHighlight = afterHighlight == null ? List.of() : List.copyOf(afterHighlight);
         }
 
         /** Le cas courant : un titre et un corps. */
         public static Content of(String title, String... paragraphs) {
-            return new Content(title, List.of(paragraphs), null, null, null);
+            return new Content(title, List.of(paragraphs), null, List.of(), null, null);
+        }
+
+        /**
+         * Un courriel a code : ce qui introduit le code, le code, puis les consignes.
+         */
+        public static Content code(String title, String intro, String code, String... after) {
+            return new Content(title, List.of("Bonjour,", intro), code, List.of(after), null, null);
+        }
+
+        /** Tous les paragraphes, dans l'ordre de lecture. */
+        public List<String> allParagraphs() {
+            return Stream.concat(paragraphs.stream(), afterHighlight.stream()).toList();
         }
     }
 
@@ -158,6 +182,12 @@ public final class YeyamoEmail {
                .append(";\">").append(escape(content.highlight())).append("</td></tr></table></td></tr>");
         }
 
+        for (String paragraph : content.afterHighlight()) {
+            out.append("<tr><td style=\"padding:0 24px 12px 24px;font-family:").append(FONT)
+               .append(";font-size:15px;line-height:24px;color:").append(BODY)
+               .append(";\">").append(escape(paragraph)).append("</td></tr>");
+        }
+
         if (content.button() != null) {
             out.append("<tr><td style=\"padding:6px 24px 28px 24px;\">")
                .append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>")
@@ -208,6 +238,9 @@ public final class YeyamoEmail {
         }
         if (content.highlight() != null && !content.highlight().isBlank()) {
             out.append(spaced(content.highlight())).append("\n\n");
+        }
+        for (String paragraph : content.afterHighlight()) {
+            out.append(paragraph).append("\n\n");
         }
         if (content.button() != null) {
             out.append(content.button().label()).append(" : ")

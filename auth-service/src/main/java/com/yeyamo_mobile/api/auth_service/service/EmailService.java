@@ -47,13 +47,14 @@ public class EmailService {
      */
     public void sendAccountDeletionCode(String email, String code, int expirationMinutes) {
         send(email, "Votre code de suppression de compte YeYamo",
-                new YeyamoEmail.Content("Suppression de votre compte",
-                        java.util.List.of(
-                                "Bonjour,",
-                                "Vous avez demandé la suppression de votre compte YeYamo. Voici votre code de confirmation :",
-                                "Ce code expire dans " + expirationMinutes + " minutes. Ne le partagez avec personne.",
-                                "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message et changez votre mot de passe."),
-                        code, null, null));
+                YeyamoEmail.Content.code("Suppression de votre compte",
+                        "Vous avez demandé la suppression de votre compte YeYamo. "
+                                + "Voici votre code de confirmation :",
+                        code,
+                        "Ce code expire dans " + expirationMinutes + " minutes. "
+                                + "Ne le partagez avec personne.",
+                        "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message "
+                                + "et changez votre mot de passe."));
     }
 
     /**
@@ -111,14 +112,11 @@ public class EmailService {
                 ? "Voici votre code de réinitialisation de mot de passe YeYamo :"
                 : "Voici votre code de vérification YeYamo :";
         String closing = passwordReset
-                ? "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe reste inchangé."
+                ? "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : "
+                        + "votre mot de passe reste inchangé."
                 : "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.";
-        return new YeyamoEmail.Content(title,
-                java.util.List.of(
-                        "Bonjour,",
-                        purpose,
-                        "Ce code expire dans " + expirationMinutes + " minutes. Ne le partagez avec personne.",
-                        closing),
-                otp, null, null);
+        return YeyamoEmail.Content.code(title, purpose, otp,
+                "Ce code expire dans " + expirationMinutes + " minutes. Ne le partagez avec personne.",
+                closing);
     }
 }

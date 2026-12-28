@@ -13,10 +13,13 @@ import com.yeyamo_mobile.api.auth_service.dto.AccountDeletionConfirmRequest;
 import com.yeyamo_mobile.api.auth_service.dto.AccountDeletionConfirmResponse;
 import com.yeyamo_mobile.api.auth_service.dto.AccountDeletionRequestResponse;
 import com.yeyamo_mobile.api.auth_service.dto.AuthResponse;
+import com.yeyamo_mobile.api.auth_service.dto.EmailRequest;
 import com.yeyamo_mobile.api.auth_service.dto.ReactivateAccountRequest;
+import com.yeyamo_mobile.api.auth_service.dto.WebAccountDeletionConfirmRequest;
 import com.yeyamo_mobile.api.auth_service.security.UserPrincipal;
 import com.yeyamo_mobile.api.auth_service.service.AccountDeletionService;
 import com.yeyamo_mobile.api.auth_service.service.AuthService;
+import com.yeyamo_mobile.api.auth_service.service.WebAccountDeletionService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -39,10 +42,13 @@ public class AccountDeletionController {
 
     private final AccountDeletionService deletion;
     private final AuthService auth;
+    private final WebAccountDeletionService web;
 
-    public AccountDeletionController(AccountDeletionService deletion, AuthService auth) {
+    public AccountDeletionController(AccountDeletionService deletion, AuthService auth,
+            WebAccountDeletionService web) {
         this.deletion = deletion;
         this.auth = auth;
+        this.web = web;
     }
 
     @Operation(summary = "Send a deletion code by e-mail",
@@ -84,5 +90,62 @@ public class AccountDeletionController {
             @Valid @RequestBody ReactivateAccountRequest request,
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
         return auth.sessionFor(deletion.reactivate(request.reactivationToken(), correlationId));
+    }
+
+    // ---- Le parcours public, depuis la page web (AP 4.2) -------------------
+
+    /**
+     * Demande un code de suppression, sans session.
+     *
+     * <p>Rend 202 dans TOUS les cas : adresse inconnue, compte partenaire, compte
+     * deja parti. Sans cela, cette route dirait \u00ab cette adresse a un compte
+     * YeYamo \u00bb a qui veut l'interroger. C'est la regle de
+     * {@code /password/forgot}, qui est publique pour la meme raison.</p>
+     *
+     * <p>404 tant que {@code yeyamo.account-deletion.web-enabled} est faux.</p>
+     */
+    @Operation(summary = "Request a deletion code from the public web page")
+    @ApiResponse(responseCode = "202",
+            description = "Always, whether or not an account matches the address")
+    @ApiResponse(responseCode = "404", description = "The public path is disabled")
+    @PostMapping("/deletion/web/request")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void requestWebDeletion(@Valid @RequestBody EmailRequest request,
+            @RequestHeader(value = "X-Forwarded-For", required = false) String forwardedFor) {
+        web.requestCode(request.email(), request.turnstileToken(), clientIp(forwardedFor));
+    }
+
+    /**
+     * Confirme la suppression avec le code recu, sans session.
+     *
+     * <p>Declenche exactement {@code AccountDeletionService.scheduleDeletion}, donc
+     * le meme parcours que l'ecran du mobile : delai de grace, revocation des
+     * sessions, evenement {@code user.deletion_requested}.</p>
+     */
+    @Operation(summary = "Confirm the deletion from the public web page")
+    @ApiResponse(responseCode = "200", description = "Deletion scheduled")
+    @ApiResponse(responseCode = "400", description = "OTP_INVALID")
+    @ApiResponse(responseCode = "429", description = "OTP_MAX_ATTEMPTS")
+    @ApiResponse(responseCode = "404", description = "The public path is disabled")
+    @PostMapping("/deletion/web/confirm")
+    public AccountDeletionConfirmResponse confirmWebDeletion(
+            @Valid @RequestBody WebAccountDeletionConfirmRequest request,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+        return web.confirm(request.email(), request.code(), correlationId);
+    }
+
+    /**
+     * La premiere adresse de {@code X-Forwarded-For}, celle du client.
+     *
+     * <p>L'en-tete est une liste que chaque relais complete : la DERNIERE est le
+     * relais le plus proche, la PREMIERE est le client. Elle est declarative, donc
+     * falsifiable -- elle ne sert qu'a l'anti-robot, jamais a une autorisation.</p>
+     */
+    private static String clientIp(String forwardedFor) {
+        if (forwardedFor == null || forwardedFor.isBlank()) {
+            return null;
+        }
+        int comma = forwardedFor.indexOf(',');
+        return (comma < 0 ? forwardedFor : forwardedFor.substring(0, comma)).trim();
     }
 }

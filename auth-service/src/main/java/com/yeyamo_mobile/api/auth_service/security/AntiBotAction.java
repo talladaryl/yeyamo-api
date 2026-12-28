@@ -5,7 +5,9 @@ public enum AntiBotAction {
     REQUEST_OTP("request_otp"),
     RESEND_OTP("resend_otp"),
     FORGOT_PASSWORD("forgot_password"),
-    LOGIN("login");
+    LOGIN("login"),
+    /** AP 4.2 : la demande de suppression depuis la page web publique. */
+    DELETE_ACCOUNT("delete_account");
 
     private final String value;
 

@@ -66,7 +66,7 @@ class EmailTemplateIsFlatAndSafeTest {
     @Test
     @DisplayName("l'adresse d'un bouton est echappee : pas d'evasion d'attribut")
     void aButtonUrlCannotBreakOutOfItsAttribute() {
-        String html = YeyamoEmail.html(new YeyamoEmail.Content("Titre", List.of("Corps."), null,
+        String html = YeyamoEmail.html(new YeyamoEmail.Content("Titre", List.of("Corps."), null, List.of(),
                 new YeyamoEmail.Button("Ouvrir", "https://x\" onclick=\"alert(1)"), null));
 
         assertFalse(html.contains("onclick=\"alert"), "l'adresse s'est echappee de son attribut");
@@ -76,7 +76,7 @@ class EmailTemplateIsFlatAndSafeTest {
     @Test
     @DisplayName("aucun degrade, aucun emoji, et le rayon vaut 12")
     void theTemplateIsFlat() {
-        String html = YeyamoEmail.html(new YeyamoEmail.Content("Titre", List.of("Corps."), "123456",
+        String html = YeyamoEmail.html(new YeyamoEmail.Content("Titre", List.of("Corps."), "123456", List.of(),
                 new YeyamoEmail.Button("Ouvrir", "https://yeyamo.test/a"), "Note de pied."));
 
         String lower = html.toLowerCase(Locale.ROOT);
@@ -137,8 +137,8 @@ class EmailTemplateIsFlatAndSafeTest {
     @Test
     @DisplayName("le code a usage unique est grand et espace")
     void theOneTimeCodeIsLargeAndSpaced() {
-        YeyamoEmail.Content content = new YeyamoEmail.Content("Votre code de verification",
-                List.of("Bonjour,"), "483915", null, null);
+        YeyamoEmail.Content content = YeyamoEmail.Content.code("Votre code de verification",
+                "Voici votre code :", "483915", "Ce code expire dans 10 minutes.");
 
         String html = YeyamoEmail.html(content);
         assertTrue(html.contains("letter-spacing:10px"), "le code doit etre espace");
@@ -161,7 +161,7 @@ class EmailTemplateIsFlatAndSafeTest {
     @DisplayName("la version texte se lit telle quelle")
     void thePlainTextVersionReadsOnItsOwn() {
         String text = YeyamoEmail.text(new YeyamoEmail.Content("Titre",
-                List.of("Premier paragraphe.", "Second paragraphe."), null,
+                List.of("Premier paragraphe.", "Second paragraphe."), null, List.of(),
                 new YeyamoEmail.Button("Ouvrir YeYamo", "https://yeyamo.test/a"), null));
 
         assertTrue(text.startsWith("YeYamo"));
@@ -190,7 +190,7 @@ class EmailTemplateIsFlatAndSafeTest {
     @Test
     @DisplayName("aucune couleur hors des jetons du theme")
     void everyColourComesFromTheTheme() {
-        String html = YeyamoEmail.html(new YeyamoEmail.Content("Titre", List.of("Corps."), "123456",
+        String html = YeyamoEmail.html(new YeyamoEmail.Content("Titre", List.of("Corps."), "123456", List.of(),
                 new YeyamoEmail.Button("Ouvrir", "https://yeyamo.test/a"), null));
 
         assertFalse(html.toLowerCase(Locale.ROOT).contains("#ff6b35"),
