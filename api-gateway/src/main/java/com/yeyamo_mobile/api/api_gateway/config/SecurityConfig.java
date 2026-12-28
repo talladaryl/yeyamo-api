@@ -203,9 +203,74 @@ public class SecurityConfig {
         return value == null || value.isBlank() ? List.of() : List.of(value.trim().split("\\s+"));
     }
 
+    /**
+     * W.2 : les deux routes publiques de suppression de compte, et elles seules.
+     *
+     * <p>Le motif est volontairement etroit. {@code /api/v1/auth/**} aurait ouvert
+     * l'inscription, la connexion et le mot de passe oublie a l'origine du site ;
+     * {@code /api/v1/auth/account/**} aurait ouvert la demande et la confirmation
+     * AUTHENTIFIEES, qui partent d'une session et n'ont rien a faire la.</p>
+     */
+    static final String WEB_DELETION_PATTERN = "/api/v1/auth/account/deletion/web/**";
+
+    /**
+     * La configuration CORS (W.2).
+     *
+     * <p><strong>L'ORDRE DES ENREGISTREMENTS COMPTE.</strong>
+     * {@code UrlBasedCorsConfigurationSource} parcourt ses motifs dans l'ordre
+     * d'insertion et rend la PREMIERE configuration dont le motif correspond. Le
+     * motif etroit doit donc passer avant {@code /**}, sinon la configuration
+     * generale -- qui autorise les identifiants et six methodes -- s'appliquerait
+     * aussi aux deux routes publiques.</p>
+     */
     @Bean
     CorsConfigurationSource corsConfigurationSource(
-            @Value("${security.cors.allowed-origins:}") String allowedOrigins) {
+            @Value("${security.cors.allowed-origins:}") String allowedOrigins,
+            @Value("${security.cors.site-origin:https://yeyamo.com}") String siteOrigin) {
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration(WEB_DELETION_PATTERN, webDeletionCors(siteOrigin));
+        source.registerCorsConfiguration("/**", applicationCors(allowedOrigins));
+        return source;
+    }
+
+    /**
+     * Ce que la page publique de yeyamo.com a le droit de faire.
+     *
+     * <p><strong>Sans identifiants.</strong> {@code allowCredentials(false)} : ces
+     * deux routes n'ont pas de session, le navigateur n'a aucun cookie a envoyer,
+     * et l'autoriser serait ouvrir une porte dont personne n'a besoin.</p>
+     *
+     * <p><strong>Une origine EXACTE, pas un motif.</strong>
+     * {@code setAllowedOrigins} compare la chaine entiere, la ou
+     * {@code setAllowedOriginPatterns} accepte les jokers -- et un joker mal place
+     * sur une route destructrice est exactement ce qu'on ne veut pas.</p>
+     *
+     * <p><strong>POST et OPTIONS seulement.</strong> OPTIONS est la requete
+     * prealable que le navigateur envoie avant un POST portant
+     * {@code Content-Type: application/json} ; sans elle, l'appel n'a jamais lieu.
+     * Aucune autre methode n'est utile : ces routes n'ont ni GET ni DELETE.</p>
+     *
+     * <p>Un seul en-tete est accepte, celui que le formulaire envoie. Aucun en-tete
+     * n'est expose : la page lit le corps de la reponse, pas ses en-tetes.</p>
+     */
+    private static CorsConfiguration webDeletionCors(String siteOrigin) {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(List.of(siteOrigin));
+        configuration.setAllowedMethods(List.of("POST", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Content-Type"));
+        configuration.setAllowCredentials(false);
+        configuration.setMaxAge(3600L);
+        return configuration;
+    }
+
+    /**
+     * La configuration de l'application mobile, inchangee.
+     *
+     * <p>Vide par defaut : sans {@code CORS_ALLOWED_ORIGINS}, AUCUNE origine n'est
+     * autorisee. C'est le bon defaut -- l'application mobile n'est pas un
+     * navigateur et n'a pas d'origine, elle n'a donc pas besoin du CORS.</p>
+     */
+    private static CorsConfiguration applicationCors(String allowedOrigins) {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(allowedOrigins.isBlank()
                 ? List.of()
@@ -217,8 +282,6 @@ public class SecurityConfig {
                 "X-RateLimit-Remaining", "Retry-After"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
-        return source;
+        return configuration;
     }
 }

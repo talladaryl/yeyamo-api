@@ -36,9 +36,23 @@ class PartnerAnalyticsGatewayContractTest {
 
     private static String securityRules() throws IOException {
         String source = Files.readString(SOURCE, StandardCharsets.UTF_8);
-        // Les commentaires de ce lot citent la regle qu'ils remplacent : sans les
-        // retirer, ce test trouverait ce qu'il cherche a ecarter.
-        return source.replaceAll("(?s)/\\*.*?\\*/", "")
+        /*
+         * Les commentaires de ce lot citent la regle qu'ils remplacent : sans les
+         * retirer, ce test trouverait ce qu'il cherche a ecarter.
+         *
+         * W.2 : l'ouverture est ancree au DEBUT DE LIGNE, et c'est la correction
+         * d'un vrai piege. Ce fichier contient des motifs de chemin ecrits en
+         * litteraux -- "/**" entre autres -- et une expression reguliere ne
+         * distingue pas un "/*" dans une chaine d'un vrai debut de commentaire.
+         * Elle appariait donc ce litteral avec la fin d'un commentaire situe plus
+         * loin, et avalait au passage les regles que ce test verifie. Le defaut
+         * etait latent : il a suffi d'ajouter un commentaire dans SecurityConfig
+         * pour deplacer l'appariement et faire disparaitre la regle des
+         * partenaires -- trois echecs d'un coup, dont un
+         * StringIndexOutOfBounds. Tous les vrais commentaires de ce fichier
+         * commencent une ligne ; aucun litteral de chemin ne le fait.
+         */
+        return source.replaceAll("(?sm)^[ \\t]*/\\*.*?\\*/", "")
                 .lines()
                 .filter(line -> !line.strip().startsWith("//"))
                 .reduce("", (left, right) -> left + "\n" + right);

@@ -39,8 +39,12 @@ class MobileIntegrationContractTest {
     @Test
     void allowsExpoWebLocalOriginsAndHeaders() {
         SecurityConfig security = new SecurityConfig();
+        // W.2 : le bean prend un second argument, l'origine du site public, parce
+        // que les deux routes de suppression ont desormais leur propre
+        // configuration. Celle du developpement local, testee ici, est inchangee.
         var source = security.corsConfigurationSource(
-                "http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*");
+                "http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*",
+                "https://yeyamo.com");
         MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/v1/auth/login");
         CorsConfiguration configuration = source.getCorsConfiguration(request);
 
