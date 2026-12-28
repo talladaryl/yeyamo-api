@@ -22,7 +22,15 @@ export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
  * <p>Refuser ici évite de téléverser 80 Mo sur un réseau mobile pour recevoir un 413
  * à la fin : la personne attend longtemps, pour rien.</p>
  */
-export const MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
+/**
+ * Partie 5 : 100 Mo, contre 50 auparavant.
+ *
+ * <p>Le serveur accepte la meme valeur (`media.upload.max-video-bytes`) ET
+ * Tomcat aussi (`spring.servlet.multipart.max-file-size`) : les trois doivent
+ * bouger ensemble, sinon le refus arrive en 413 sans explication au lieu d'un
+ * message lisible. C'est la limite de Tomcat qui est le vrai plafond.</p>
+ */
+export const MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** Le plus grand côté d'une photo envoyée. Au-delà, elle est réduite. */
 export const MAX_IMAGE_EDGE_PIXELS = 2048;

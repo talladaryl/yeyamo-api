@@ -130,11 +130,39 @@ export function mediaUploadTimeoutMs(bytes?: number | null): number {
   return Math.min(VIDEO_UPLOAD_TIMEOUT_MAX_MS, Math.max(MEDIA_UPLOAD_TIMEOUT_MS, computed));
 }
 
+/**
+ * Partie 5 — l'annulation d'un téléversement.
+ *
+ * <p>La progression existait déjà ; l'annulation, non. Sur un réseau mobile
+ * camerounais, une vidéo de 100 Mo prend plusieurs minutes : ne pas pouvoir
+ * l'interrompre oblige à tuer l'application, et la requête continue alors de
+ * consommer le forfait jusqu'au bout.</p>
+ *
+ * <p>`AbortSignal` est ce qu'Axios attend ; `AbortController.abort()` chez
+ * l'appelant suffit. L'erreur qui en résulte porte le code `ERR_CANCELED`, que
+ * `uploadWasCancelled` reconnaît — il ne faut pas l'afficher comme une panne,
+ * puisque c'est la personne qui a demandé l'arrêt.</p>
+ *
+ * <p><strong>Pas de reprise après échec.</strong> Il faut le dire plutôt que de
+ * le laisser croire : ce chemin est un seul `POST` multipart vers media-service,
+ * sans découpage en morceaux ni en-tête `Range`. Une coupure à 80 % repart donc de
+ * zéro. Une vraie reprise demanderait un envoi en plusieurs parties côté serveur
+ * (R2 le sait faire) et un suivi de session — ce n'est pas en place, et je ne
+ * l'invente pas.</p>
+ */
+export function uploadWasCancelled(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: unknown }).code;
+  const name = (error as { name?: unknown }).name;
+  return code === 'ERR_CANCELED' || name === 'CanceledError' || name === 'AbortError';
+}
+
 export async function uploadMediaFormData(
   form: FormData,
   endpoint = '/media',
   onProgress?: (ratio: number) => void,
   timeoutMs?: number,
+  signal?: AbortSignal,
 ): Promise<MediaUploadResponse> {
   const context = mediaTraceForFormData(form);
   const flow = context?.flow ?? 'generic-media';
@@ -152,6 +180,9 @@ export async function uploadMediaFormData(
     // boundary. The client transform preserves FormData before Axios defaults.
     const { data } = await apiClient.post<MediaUploadResponse>(endpoint, form, {
       timeout: timeoutMs ?? MEDIA_UPLOAD_TIMEOUT_MS,
+      // Partie 5 : l'annulation. Sans ce signal, un envoi lance va jusqu'au bout
+      // meme si la personne a quitte l'ecran.
+      signal,
       // La progression du televersement. `total` est absent quand la taille du
       // corps n'est pas connue : on n'invente alors aucun pourcentage.
       onUploadProgress: onProgress

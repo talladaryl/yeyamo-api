@@ -2,7 +2,7 @@ package com.yeyamo_mobile.api.media_service.application;
 import java.io.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.security.*;import java.time.*;import java.util.*;
 import org.slf4j.Logger;import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
-import com.yeyamo_mobile.api.media_service.application.port.*;import com.yeyamo_mobile.api.media_service.application.thumbnail.ThumbnailStrategy;
+import com.yeyamo_mobile.api.media_service.application.video.EventVideoGuard;import com.yeyamo_mobile.api.media_service.application.port.*;import com.yeyamo_mobile.api.media_service.application.thumbnail.ThumbnailStrategy;
 import com.yeyamo_mobile.api.media_service.domain.model.*;import com.yeyamo_mobile.api.media_service.domain.port.MediaRepository;
 import com.yeyamo.security.hardening.media.ImageMetadataScrubber;
 
@@ -26,6 +26,18 @@ public class MediaApplicationService{
   * booking-service refusent une image qui ne l'est pas (P4cd, P5).</p>
   */
  private final boolean asyncVideoThumbnail;
+ /**
+  * Le garde video de la partie 5, injecte par MUTATEUR.
+  *
+  * <p>Facultatif a dessein : les dizaines de tests existants construisent ce
+  * service par ses constructeurs, et en ajouter un argument obligatoire les
+  * aurait tous casses pour une verification qu'aucun n'exerce. Absent, la video
+  * passe comme avant -- ce que verifie un test.</p>
+  */
+ private EventVideoGuard videoGuard;
+
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setVideoGuard(EventVideoGuard guard){ videoGuard=guard; }
 
  /**
   * Qui execute la fabrication differee. Remplacable par un test, qui l'execute alors
@@ -179,6 +191,35 @@ public class MediaApplicationService{
    */
   if(effectiveType==MediaType.IMAGE){
    payload = MediaPayload.of(ImageMetadataScrubber.scrub(payload.all(),contentType));
+  }
+
+  /*
+   * 3 ter. Partie 5. La video : sondee, refusee si elle n'est pas lisible
+   * partout, puis nettoyee de ses metadonnees.
+   *
+   * <p><strong>Le defaut.</strong> La phase 1 a retire les metadonnees des
+   * IMAGES ; les videos, elles, partaient intactes. Un MOV filme a l'iPhone porte
+   * la position de la prise de vue dans l'atome `©xyz` de sa boite `udta`, sous
+   * une forme ISO 6709. Elle survit a toute copie, et `GET /media/{id}/content` la
+   * rendait a quiconque peut lire le media.</p>
+   *
+   * <p><strong>Et le codec.</strong> Les iPhone filment en HEVC par defaut ;
+   * beaucoup d'Android ne le lisent pas. Une telle video s'affichait en rectangle
+   * noir, sans erreur ni message. Le codec ne se devine pas depuis le conteneur :
+   * un `.mp4` porte aussi bien du H.264 que du HEVC. ffprobe tranche.</p>
+   *
+   * <p><strong>Pourquoi ici, comme pour l'image.</strong> L'empreinte doit etre
+   * celle des octets REELLEMENT stockes. Le remuxage change l'enveloppe du
+   * fichier, donc son empreinte : le faire apres rendrait une idempotence
+   * mensongere. Une video envoyee AVANT ce changement garde l'empreinte de ses
+   * octets non nettoyes, donc un renvoi creera une nouvelle ligne plutot que de
+   * reutiliser l'ancienne -- le prix d'un seul envoi par video deja presente, le
+   * meme qu'a paye l'image en phase 1.</p>
+   *
+   * <p>Le garde LEVE pour un codec refuse : la remontee en 400 est voulue.</p>
+   */
+  if(effectiveType==MediaType.VIDEO&&videoGuard!=null){
+   payload = videoGuard.verifyAndScrub(payload,contentType);
   }
 
   // 4. Idempotence — before the quota check and before any storage.

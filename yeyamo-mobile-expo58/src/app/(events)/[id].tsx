@@ -1,6 +1,7 @@
 import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpacity, Dimensions, Linking, Share, useWindowDimensions } from 'react-native';
 import { useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter, Stack, useIsFocused, type Href } from 'expo-router';
+import { VideoPlayBadge } from '@/components/media/VideoPlayBadge';
 import { MediaCarousel } from '@/components/media/MediaCarousel';
 import { useMediaAttachment } from '@/features/media/media.hooks';
 import { mediaFrame } from '@/features/feed/media-frame';
@@ -762,18 +763,28 @@ function EventCover({ mediaId, fallbackUri, width: coverWidth, visibleHeight, is
 
   if (isVideo && attachment) {
     return (
-      <MediaCarousel
-        items={[{
-          id: String(attachment.id),
-          type: 'video',
-          url: attachment.url,
-          thumbnailUrl: attachment.thumbnail_url,
-        }]}
-        width={coverWidth}
-        height={frame.height}
-        contentFit={frame.contain ? 'contain' : 'cover'}
-        isActive={isActive}
-      />
+      <View style={{ width: coverWidth, height: frame.height }}>
+        <MediaCarousel
+          items={[{
+            id: String(attachment.id),
+            type: 'video',
+            url: attachment.url,
+            thumbnailUrl: attachment.thumbnail_url,
+          }]}
+          width={coverWidth}
+          height={frame.height}
+          contentFit={frame.contain ? 'contain' : 'cover'}
+          isActive={isActive}
+        />
+        {/*
+          Partie 5. Le badge n'apparait QUE lorsque la lecture est arretee --
+          l'ecran n'a plus le focus, ou l'application est passee en arriere-plan.
+          C'est alors la miniature qui est visible, et rien ne dirait qu'il y a une
+          video a regarder. Pendant la lecture il serait au contraire genant : il
+          masquerait l'image en plein milieu.
+        */}
+        {isActive ? null : <VideoPlayBadge />}
+      </View>
     );
   }
 
@@ -788,6 +799,13 @@ function EventCover({ mediaId, fallbackUri, width: coverWidth, visibleHeight, is
    * `cover_image_url` : cette dernière est l'adresse du contenu, donc le fichier
    * entier pour une vidéo -- un composant image y montrerait un cassé le temps
    * de la requête. La vignette, elle, est une image dans les deux cas.
+   */
+  /*
+   * Partie 5. Tant que la nature du media n'est pas connue, on affiche la
+   * vignette -- et, si elle se revele etre celle d'une VIDEO, le badge de lecture
+   * apparait au rendu suivant, quand `attachment.type` arrive. Entre les deux, la
+   * carte montre une image fixe sans rien promettre : c'est le bon comportement,
+   * un badge pose a tort serait pire.
    */
   const uri = attachment?.thumbnail_url
     ?? attachment?.url

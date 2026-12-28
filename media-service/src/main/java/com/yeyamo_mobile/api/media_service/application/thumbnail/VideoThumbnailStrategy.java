@@ -123,9 +123,27 @@ public class VideoThumbnailStrategy implements ThumbnailStrategy{
   return new ProcessBuilder(command).redirectErrorStream(true).start();
  }
 
+ /**
+  * La commande d'extraction d'une image.
+  *
+  * <p>{@code -ss} avant {@code -i} : le positionnement est alors fait par
+  * demultiplexage, donc en une fraction de seconde au lieu de decoder depuis le
+  * debut.</p>
+  *
+  * <p>{@code scale=480:-2} : largeur 480, hauteur calculee au multiple de 2 le
+  * plus proche. La PROPORTION REELLE est donc conservee -- une video verticale
+  * en 9:16 donne une vignette verticale, pas un carre.</p>
+  *
+  * <p><strong>Partie 5 : {@code -map_metadata -1}.</strong> Sans lui, ffmpeg
+  * recopie dans l'image les metadonnees GLOBALES de la video -- dont la position
+  * de la prise de vue. La video, elle, est nettoyee a l'envoi par
+  * {@code VideoMetadataScrubber} ; la vignette etait fabriquee a partir du fichier
+  * d'origine et pouvait donc rendre la position que la video ne portait plus. Le
+  * meme retrait, aux deux endroits, parce qu'un seul des deux ne suffit pas.</p>
+  */
  static List<String> command(String executable,Path input,Path output,String seek){
   return List.of(executable,"-hide_banner","-loglevel","error","-y",
-    "-ss",seek,"-i",input.toString(),"-frames:v","1","-vf","scale=480:-2",output.toString());
+    "-ss",seek,"-i",input.toString(),"-frames:v","1","-map_metadata","-1","-vf","scale=480:-2",output.toString());
  }
 
  /** Outcome of one run: either a thumbnail, or enough detail to explain the failure. */

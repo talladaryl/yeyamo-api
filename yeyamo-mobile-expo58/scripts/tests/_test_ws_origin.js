@@ -34,9 +34,21 @@ function read(relative) {
   // les a écrits, et une recherche multi-lignes s'y casserait.
   return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
 }
+/*
+ * Partie 5 : l'ouverture d'un bloc est ancrée au DÉBUT DE LIGNE.
+ *
+ * `SecurityConfig.java` de la passerelle contient des motifs de chemin écrits en
+ * littéraux — "/**" entre autres — et une expression régulière ne distingue pas un
+ * "/*" dans une chaîne d'un vrai début de commentaire. Elle appariait donc ce
+ * littéral avec la fin d'un commentaire situé plus loin et avalait au passage la
+ * règle que ce harnais vérifie. Le défaut était LATENT : il a suffi d'ajouter un
+ * commentaire dans ce fichier (W.2) pour déplacer l'appariement et faire
+ * disparaître `"/ws/messaging".equals(path)`. Tous les vrais commentaires y
+ * commencent une ligne ; aucun littéral de chemin ne le fait.
+ */
 function strip(source) {
   return source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '')
     .split('\n')
     .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
     .join('\n');

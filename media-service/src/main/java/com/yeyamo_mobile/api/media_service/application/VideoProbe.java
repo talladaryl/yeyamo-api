@@ -43,8 +43,28 @@ import org.springframework.stereotype.Component;
 @Component
 public class VideoProbe {
 
-    /** Ce que ffprobe a su dire d'un fichier. */
-    public record Probe(int width, int height, Long durationMs) { }
+    /**
+     * Ce que ffprobe a su dire d'un fichier.
+     *
+     * <p><strong>Partie 5 : les deux codecs.</strong> Les iPhone filment en HEVC
+     * par defaut, et de nombreux telephones Android ne le lisent pas. Une video
+     * acceptee telle quelle serait donc invisible pour une partie des gens -- sans
+     * message, sans erreur : un rectangle noir. Le codec ne se devine pas depuis
+     * le conteneur, {@code .mp4} portant aussi bien du H.264 que du HEVC ou de
+     * l'AV1 : il faut le lire.</p>
+     *
+     * @param videoCodec le nom ffprobe du codec video, par exemple {@code h264}
+     *   ou {@code hevc} ; {@code null} si ffprobe ne l'a pas dit
+     * @param audioCodec le nom du codec audio, ou {@code null} pour une video
+     *   MUETTE -- ce qui est un cas normal, pas une anomalie
+     */
+    public record Probe(int width, int height, Long durationMs, String videoCodec, String audioCodec) {
+
+        /** La duree en secondes, arrondie au superieur, ou {@code null}. */
+        public Long durationSeconds() {
+            return durationMs == null ? null : Math.max(1L, Math.round(durationMs / 1000d));
+        }
+    }
 
     private final String executable;
     private final Duration timeout;
@@ -69,22 +89,22 @@ public class VideoProbe {
             return Optional.empty();
         }
         try {
-            Process process = newProcess(command(executable, file));
-            String output;
-            try (InputStream merged = process.getInputStream()) {
-                // Le flux est vide pendant que le processus tourne : ffprobe qui
-                // ecrirait plus que le tampon du tube resterait bloque sinon.
-                byte[] captured = merged.readAllBytes();
-                if (!process.waitFor(timeout.toSeconds(), TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
-                    return Optional.empty();
-                }
-                output = new String(captured, StandardCharsets.UTF_8);
-            }
-            if (process.exitValue() != 0) {
+            String video = run(command(executable, file));
+            if (video == null) {
                 return Optional.empty();
             }
-            return parse(output);
+            /*
+             * Partie 5 : un SECOND appel pour le flux audio. ffprobe ne sait pas
+             * rendre deux flux differents en une passe avec `-select_streams`, et
+             * tout demander d'un coup melangerait les cles -- on ne saurait plus
+             * quel `codec_name` appartient a quoi. Deux appels, dans l'ordre, et
+             * l'analyse prend le premier pour la video.
+             *
+             * Une video MUETTE est normale : `audio` vaut alors une chaine vide, et
+             * `audioCodec` reste null. Ce n'est pas un echec de la sonde.
+             */
+            String audio = run(audioCommand(executable, file));
+            return parse(video + "\n" + (audio == null ? "" : audio));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return Optional.empty();
@@ -108,6 +128,8 @@ public class VideoProbe {
         Integer width = null;
         Integer height = null;
         Long durationMs = null;
+        String videoCodec = null;
+        String audioCodec = null;
         int rotation = 0;
         for (String line : output.split("\\R")) {
             int separator = line.indexOf('=');
@@ -123,6 +145,19 @@ public class VideoProbe {
                 case "width" -> width = parseInt(value);
                 case "height" -> height = parseInt(value);
                 case "duration" -> durationMs = parseDurationMs(value);
+                /*
+                 * Partie 5. Les deux flux sont sondes par deux appels, et leurs
+                 * sorties sont concatenees : le premier `codec_name` rencontre est
+                 * donc celui de la VIDEO, le second celui de l'audio. L'ordre est
+                 * garanti par `probe`, pas par ffprobe.
+                 */
+                case "codec_name" -> {
+                    if (videoCodec == null) {
+                        videoCodec = value.toLowerCase(java.util.Locale.ROOT);
+                    } else if (audioCodec == null) {
+                        audioCodec = value.toLowerCase(java.util.Locale.ROOT);
+                    }
+                }
                 // `rotate` est l'etiquette historique, `rotation` la donnee
                 // laterale des fichiers recents : les deux disent la meme chose.
                 case "rotate", "rotation" -> {
@@ -141,7 +176,9 @@ public class VideoProbe {
         return Optional.of(new Probe(
                 quarterTurn ? height : width,
                 quarterTurn ? width : height,
-                durationMs));
+                durationMs,
+                videoCodec,
+                audioCodec));
     }
 
     private static Integer parseInt(String value) {
@@ -165,6 +202,42 @@ public class VideoProbe {
         }
     }
 
+    /**
+     * Un appel a ffprobe, ou {@code null} s'il a echoue.
+     *
+     * <p>Extraite pour que les deux appels -- video puis audio -- partagent le
+     * delai maximal, le drainage du tube et le traitement de l'echec.</p>
+     */
+    private String run(List<String> command) throws IOException, InterruptedException {
+        Process process = newProcess(command);
+        try (InputStream merged = process.getInputStream()) {
+            // Le flux est vide pendant que le processus tourne : ffprobe qui
+            // ecrirait plus que le tampon du tube resterait bloque sinon.
+            byte[] captured = merged.readAllBytes();
+            if (!process.waitFor(timeout.toSeconds(), TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return null;
+            }
+            return process.exitValue() == 0 ? new String(captured, StandardCharsets.UTF_8) : null;
+        }
+    }
+
+    /**
+     * Le codec du premier flux AUDIO (partie 5).
+     *
+     * <p>Rend une sortie vide pour une video muette, et un code de sortie 0 : une
+     * absence d'audio n'est pas une erreur.</p>
+     */
+    static List<String> audioCommand(String executable, Path file) {
+        return List.of(executable,
+                "-hide_banner",
+                "-v", "error",
+                "-select_streams", "a:0",
+                "-show_entries", "stream=codec_name",
+                "-of", "default=noprint_wrappers=1",
+                file.toString());
+    }
+
     /** Point de couture pour les tests : ffprobe n'est pas installe partout. */
     Process newProcess(List<String> command) throws IOException {
         return new ProcessBuilder(command).redirectErrorStream(true).start();
@@ -182,7 +255,10 @@ public class VideoProbe {
                 "-hide_banner",
                 "-v", "error",
                 "-select_streams", "v:0",
-                "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation:format=duration",
+                // Partie 5 : `codec_name` s'ajoute aux quatre informations
+                // d'origine. Le flux audio est demande separement, plus bas :
+                // `-select_streams v:0` ne rend que la video.
+                "-show_entries", "stream=width,height,codec_name:stream_tags=rotate:stream_side_data=rotation:format=duration",
                 "-of", "default=noprint_wrappers=1",
                 file.toString());
     }

@@ -121,7 +121,7 @@ class VideoDimensionsBackfillTest {
                 try {
                     String bytes = java.nio.file.Files.readString(file, StandardCharsets.UTF_8);
                     return "des octets".equals(bytes)
-                            ? Optional.of(new Probe(640, 480, 3000L))
+                            ? Optional.of(new Probe(640, 480, 3000L, "h264", "aac"))
                             : Optional.empty();
                 } catch (Exception unreadable) {
                     return Optional.empty();
@@ -221,7 +221,9 @@ class VideoDimensionsBackfillTest {
         return new VideoProbe("ffprobe", 10L) {
             @Override
             public Optional<Probe> probe(Path file) {
-                return Optional.of(new Probe(width, height, durationMs));
+                // Partie 5 : le record porte aussi les codecs. Ce test ne les
+                // regarde pas ; il en fournit de plausibles.
+                return Optional.of(new Probe(width, height, durationMs, "h264", "aac"));
             }
         };
     }

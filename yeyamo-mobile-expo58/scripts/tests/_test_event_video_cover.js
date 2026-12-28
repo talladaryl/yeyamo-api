@@ -79,10 +79,16 @@ scenario('Les limites d\'une vidéo sont celles d\'une publication, et une seule
   check('le message dit la règle puis la durée mesurée',
     tooLong.includes('60 secondes') && tooLong.includes('75'), String(tooLong));
 
-  const tooHeavy = rejectUnusableVideo([{ uri: 'x', type: 'video', fileSize: 80 * 1024 * 1024 }]);
-  check('une vidéo de 80 Mo est refusée', typeof tooHeavy === 'string', String(tooHeavy));
+  // Partie 5 : la limite est passée de 50 à 100 Mo, des deux côtés et jusque dans
+  // `spring.servlet.multipart.max-file-size`. 80 Mo PASSE donc désormais, et c'est
+  // à 120 qu'on refuse. Le test suit la règle, il ne la contourne pas.
+  check('une vidéo de 80 Mo passe maintenant',
+    rejectUnusableVideo([{ uri: 'x', type: 'video', fileSize: 80 * 1024 * 1024 }]) === null);
+
+  const tooHeavy = rejectUnusableVideo([{ uri: 'x', type: 'video', fileSize: 120 * 1024 * 1024 }]);
+  check('une vidéo de 120 Mo est refusée', typeof tooHeavy === 'string', String(tooHeavy));
   check('le message dit le poids et la limite',
-    tooHeavy.includes('80 Mo') && tooHeavy.includes('50 Mo'), String(tooHeavy));
+    tooHeavy.includes('120 Mo') && tooHeavy.includes('100 Mo'), String(tooHeavy));
 
   check('une vidéo courte et légère passe',
     rejectUnusableVideo([{ uri: 'x', type: 'video', duration: 20_000, fileSize: 5 * 1024 * 1024 }]) === null);
