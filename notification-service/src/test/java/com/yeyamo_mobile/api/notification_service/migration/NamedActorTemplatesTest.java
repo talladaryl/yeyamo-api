@@ -111,9 +111,20 @@ class NamedActorTemplatesTest {
             for (Path file : files.filter(path -> versionOf(path) >= 12).toList()) {
                 String sql = Files.readString(file, StandardCharsets.UTF_8);
                 if (!sql.contains("notification_templates")) continue;
+                /*
+                 * AP 3.1 : les GARDES sont retirees avant la lecture. Un UPDATE qui
+                 * corrige un libelle doit citer son ancien texte dans son WHERE --
+                 * « AND body_template = '{{senderId}} : {{bodyPreview}}' » -- pour ne
+                 * rien ecraser d'autre. Cette citation n'ECRIT pas l'identifiant,
+                 * elle le cherche pour le remplacer : la compter comme une
+                 * reintroduction rendait impossible le seul UPDATE sur : V17, qui
+                 * precisement supprime {{senderId}}.
+                 */
                 String code = sql.lines()
                         .filter(line -> !line.stripLeading().startsWith("--"))
-                        .reduce("", (left, right) -> left + "\n" + right);
+                        .reduce("", (left, right) -> left + "\n" + right)
+                        .replaceAll("(?i)(WHERE|AND)\\s+body_template\\s*=\\s*'(?:[^']|'')*'", "")
+                        .replaceAll("(?i)(WHERE|AND)\\s+subject_template\\s*=\\s*'(?:[^']|'')*'", "");
                 for (String variable : IDENTIFIER_VARIABLES) {
                     assertFalse(code.contains("{{" + variable + "}}"),
                             file.getFileName() + " reintroduit {{" + variable + "}}");

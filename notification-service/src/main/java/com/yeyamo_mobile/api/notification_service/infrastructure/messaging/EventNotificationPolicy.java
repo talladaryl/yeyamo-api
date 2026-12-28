@@ -283,7 +283,16 @@ public class EventNotificationPolicy {
         });
         variables.put("eventType", eventType);
         variables.put("notificationType", notificationType);
-        variables.putIfAbsent("message", notificationType);
+        /*
+         * AP 3.1. Cette ligne posait `message = notificationType`. Comme le modele
+         * de repli `default` a pour corps {{message}}, tout type sans modele
+         * affichait son CODE a l'ecran -- c'est la cause exacte des captures
+         * BOOKING_CONFIRMED et EVENT_REGISTRATION_RECEIVED. Pire, elle etait un
+         * `putIfAbsent` POSE EN PREMIER : le repli bien meilleur de
+         * `NotificationApplicationService` (le corps rendu dans l'application) ne
+         * pouvait donc jamais s'appliquer. Le repli vit desormais la-bas, en texte
+         * lisible. Ne pas la remettre.
+         */
         /*
          * CP 8.2. `actorName` est la variable que les modeles utilisent desormais,
          * a la place de `senderId` et de `userId`. Elle vaut toujours un nom

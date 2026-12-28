@@ -10,6 +10,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import com.yeyamo.security.hardening.mail.YeyamoEmail;
 import com.yeyamo_mobile.api.auth_service.exception.ApiException;
 
 import jakarta.mail.MessagingException;
@@ -18,20 +19,6 @@ import jakarta.mail.internet.InternetAddress;
 @Service
 public class EmailService {
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
-
-    /** Corps de l'e-mail de suppression. Deux substitutions : le code, la duree. */
-    private static final String ACCOUNT_DELETION_TEMPLATE =
-            "<!doctype html><html lang=\"fr\"><body style=\"font-family:Arial,sans-serif;color:#172033\">"
-            + "<div style=\"max-width:560px;margin:auto;padding:32px;border:1px solid #e5e7eb;border-radius:12px\">"
-            + "<h1 style=\"color:#ff6b35\">YeYamo</h1><p>Bonjour,</p>"
-            + "<p>Vous avez demand\u00e9 la suppression de votre compte YeYamo."
-            + " Votre code de confirmation est :</p>"
-            + "<p style=\"font-size:32px;font-weight:700;letter-spacing:8px\">%s</p>"
-            + "<p>Ce code expire dans %d minutes.</p>"
-            + "<p><strong>Ne partagez jamais ce code.</strong></p>"
-            + "<p>Si vous n'\u00eates pas \u00e0 l'origine de cette demande, ignorez ce message"
-            + " et changez votre mot de passe.</p>"
-            + "<p>L'\u00e9quipe YeYamo</p></div></body></html>";
 
     private final JavaMailSender mailSender;
     private final EmailSenderProperties properties;
@@ -42,37 +29,52 @@ public class EmailService {
     }
 
     public void sendEmailVerificationOtp(String email, String otp, int expirationMinutes) {
-        send(email, "Votre code de vérification YeYamo", otpTemplate(otp, expirationMinutes, false));
+        send(email, "Votre code de vérification YeYamo",
+                otpContent("Votre code de vérification", otp, expirationMinutes, false));
     }
 
     public void sendPasswordResetOtp(String email, String otp, int expirationMinutes) {
-        send(email, "Réinitialisation de votre mot de passe YeYamo", otpTemplate(otp, expirationMinutes, true));
+        send(email, "Réinitialisation de votre mot de passe YeYamo",
+                otpContent("Réinitialisation de votre mot de passe", otp, expirationMinutes, true));
     }
 
     /**
      * Le code de suppression de compte.
      *
-     * <p>Gabarit distinct de {@code otpTemplate} : le message doit dire ce que
+     * <p>Contenu distinct de {@code otpContent} : le message doit dire ce que
      * le code declenche, et inviter a changer de mot de passe si la demande ne
      * vient pas du titulaire — ce qu'un code de verification n'a pas a dire.</p>
      */
     public void sendAccountDeletionCode(String email, String code, int expirationMinutes) {
         send(email, "Votre code de suppression de compte YeYamo",
-                accountDeletionTemplate(code, expirationMinutes));
+                new YeyamoEmail.Content("Suppression de votre compte",
+                        java.util.List.of(
+                                "Bonjour,",
+                                "Vous avez demandé la suppression de votre compte YeYamo. Voici votre code de confirmation :",
+                                "Ce code expire dans " + expirationMinutes + " minutes. Ne le partagez avec personne.",
+                                "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message et changez votre mot de passe."),
+                        code, null, null));
     }
 
-    private void send(String to, String subject, String html) {
+    /**
+     * Envoie un message au gabarit YeYamo, en deux versions (AP 3.3).
+     *
+     * <p>{@code multipart/alternative} : la version texte et la version HTML. Un
+     * client qui refuse le HTML -- et c'est frequent pour un courriel contenant un
+     * code -- doit pouvoir lire le code, pas une page vide.</p>
+     */
+    private void send(String to, String subject, YeyamoEmail.Content content) {
         if (!properties.deliveryEnabled()) {
             log.info("Email delivery disabled. recipient={} subject={}", mask(to), subject);
             return;
         }
         try {
             var message = mailSender.createMimeMessage();
-            var helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+            var helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(new InternetAddress(properties.fromAddress(), properties.fromName()));
             helper.setTo(to);
             helper.setSubject(subject);
-            helper.setText(html, true);
+            helper.setText(YeyamoEmail.text(content), YeyamoEmail.html(content));
             mailSender.send(message);
         } catch (MailException | MessagingException exception) {
             log.error("Email delivery failed. recipient={} errorType={}", mask(to), exception.getClass().getSimpleName());
@@ -91,22 +93,32 @@ public class EmailService {
         return email.substring(0, 2) + "***" + email.substring(separator);
     }
 
-    private String accountDeletionTemplate(String code, int expirationMinutes) {
-        return ACCOUNT_DELETION_TEMPLATE.formatted(code, expirationMinutes);
-    }
-
-    private String otpTemplate(String otp, int expirationMinutes, boolean passwordReset) {
-        String purpose = passwordReset ? "réinitialisation de mot de passe" : "vérification";
-        return """
-                <!doctype html><html lang="fr"><body style="font-family:Arial,sans-serif;color:#172033">
-                <div style="max-width:560px;margin:auto;padding:32px;border:1px solid #e5e7eb;border-radius:12px">
-                <h1 style="color:#ff6b35">YeYamo</h1><p>Bonjour,</p>
-                <p>Votre code de %s YeYamo est :</p>
-                <p style="font-size:32px;font-weight:700;letter-spacing:8px">%s</p>
-                <p>Ce code expire dans %d minutes.</p>
-                <p><strong>Ne partagez jamais ce code.</strong></p>
-                <p>Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
-                <p>L'équipe YeYamo</p></div></body></html>
-                """.formatted(purpose, otp, expirationMinutes);
+    /**
+     * Le contenu d'un courriel a usage unique (AP 3.3).
+     *
+     * <p><strong>Ce qu'il y avait.</strong> Du HTML ecrit a la main, avec un
+     * {@code <h1>} orange {@code #ff6b35} -- une couleur qui n'est le jeton
+     * d'aucun theme : la marque YeYamo est rouge. Le code etait deja en grand et
+     * espace, c'est la seule chose qui a ete gardee.</p>
+     *
+     * <p>Le code passe par {@code highlight} : le gabarit le pose sur un fond
+     * {@code accentSoft}, en 34 points gras, avec 10 points d'espacement, ce qui
+     * le rend recopiable chiffre par chiffre. La version texte l'espace aussi.</p>
+     */
+    private YeyamoEmail.Content otpContent(String title, String otp, int expirationMinutes,
+            boolean passwordReset) {
+        String purpose = passwordReset
+                ? "Voici votre code de réinitialisation de mot de passe YeYamo :"
+                : "Voici votre code de vérification YeYamo :";
+        String closing = passwordReset
+                ? "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe reste inchangé."
+                : "Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.";
+        return new YeyamoEmail.Content(title,
+                java.util.List.of(
+                        "Bonjour,",
+                        purpose,
+                        "Ce code expire dans " + expirationMinutes + " minutes. Ne le partagez avec personne.",
+                        closing),
+                otp, null, null);
     }
 }

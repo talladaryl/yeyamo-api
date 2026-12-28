@@ -38,11 +38,15 @@ export default function NotificationSettingsScreen() {
   const rows: [keyof NotificationPreferences, string, string][] = [
     ['inAppEnabled', 'Dans l’application', 'Afficher les notifications dans Yeyamo'],
     ['pushEnabled', 'Notifications push', 'Recevoir les alertes sur cet appareil'],
-    ['emailEnabled', 'E-mails', 'Recevoir les notifications autorisées par e-mail'],
+    ['emailEnabled', 'E-mails', 'Confirmation de réservation, sécurité du compte et code à usage unique'],
+    // AP 3.2. Le résumé hebdomadaire a son propre interrupteur : couper
+    // « E-mails » aurait aussi coupé la confirmation d'une réservation et
+    // l'alerte de sécurité, les deux qu'il faut absolument recevoir.
+    ['weeklyDigestEnabled', 'Résumé hebdomadaire', 'Un seul e-mail après 7 jours sans venir, s’il y a du nouveau'],
   ];
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <Text style={{ color: colors.textSecondary, marginBottom: 4 }}>Choisissez les canaux utilisés pour votre compte actuel.</Text>
+      <Text style={{ color: colors.textSecondary, marginBottom: 4 }}>Choisissez les canaux utilisés pour votre compte actuel. YeYamo n’envoie un e-mail immédiat que pour un code à usage unique, la sécurité de votre compte, ou la confirmation d’une réservation ou d’un billet.</Text>
       {rows.map(([field, label, description]) => <View key={field} style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 16, flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1, paddingRight: 12 }}><Text style={{ color: colors.text, fontWeight: '600' }}>{label}</Text><Text style={{ color: colors.textSecondary, marginTop: 3 }}>{description}</Text></View>
         <Switch value={Boolean(query.data[field])} disabled={mutation.isPending} onValueChange={(value) => update(field, value)} trackColor={{ true: colors.primary }} />

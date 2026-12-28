@@ -145,8 +145,21 @@ class MigrationSeedIdentifiersAreUniqueTest {
             }
             // Les espaces varient d'un script a l'autre : on compare sans eux.
             String compact = sql.replaceAll("\\s+", "");
-            assertTrue(compact.contains("ONCONFLICT(event_type,channel,locale)"),
-                    name + " : la cible du ON CONFLICT doit etre la cle metier reelle");
+            /*
+             * AP 3.1 : la forme NUE « ON CONFLICT DO NOTHING », sans cible, est
+             * acceptee -- et elle est meme strictement plus sure que la cle metier.
+             * PostgreSQL la fait porter sur TOUTE contrainte d'unicite : la cle
+             * metier (event_type, channel, locale) ET la cle primaire (id). C'est
+             * exactement ce qui manquait a V13, dont le « ON CONFLICT
+             * (event_type, channel, locale) » n'a pas protege contre un UUID deja
+             * pris : le conflit arrivait sur l'identifiant, pas sur la cle visee, et
+             * notification-service n'a plus demarre. Viser l'identifiant SEUL reste
+             * refuse, pour la raison d'origine.
+             */
+            boolean bare = compact.contains("ONCONFLICTDONOTHING");
+            assertTrue(bare || compact.contains("ONCONFLICT(event_type,channel,locale)"),
+                    name + " : la cible du ON CONFLICT doit etre la cle metier reelle,"
+                            + " ou aucune cible du tout");
         }
     }
 

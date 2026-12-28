@@ -428,29 +428,26 @@ public class AdventurePlanService {
     }
 
     /**
-     * Le planning de ce compte, ou un refus (AP 2.1 b).
+     * Le planning de ce compte, ou 404 -- jamais autre chose (AP 2.1 b, decision du 27/12).
      *
-     * <p><strong>Ce qui change, et ce que cela coute.</strong> Cette methode
-     * rendait 404 dans les DEUX cas -- planning inexistant, et planning d'un autre
-     * compte. C'etait le choix le plus discret : un 404 ne dit pas qu'un planning
-     * existe. La consigne AP 2.1 b demande 403 pour un autre compte, et c'est donc
-     * ce qui est fait ; en contrepartie, un tiers qui essaie un identifiant au
-     * hasard apprend desormais, par la difference entre 403 et 404, que ce
-     * planning EXISTE. Un identifiant de planning est un UUID v4, donc indevinable
-     * -- le risque reste theorique, mais il n'etait pas la avant. Revenir en
-     * arriere tient en une ligne : rendre {@code notFound} dans les deux
-     * branches.</p>
+     * <p><strong>La regle.</strong> Un planning qui n'existe pas et un planning qui
+     * appartient a quelqu'un d'autre rendent EXACTEMENT la meme reponse : meme statut,
+     * meme code, meme message. Rien dans le refus ne dit qu'un planning existe. C'est
+     * la meme regle qu'en 1.2 sur la propriete des medias, pour la meme raison : ne
+     * jamais reveler l'existence d'une ressource d'autrui.</p>
+     *
+     * <p><strong>Ce qui a ete retire.</strong> Une version intermediaire rendait 403
+     * pour un planning d'autrui, ce qui transformait la difference 403/404 en oracle
+     * d'existence. La lecture {@code findOwnerOf} qui la rendait possible a ete
+     * supprimee du depot, pas seulement contournee : il n'y a plus aucun moyen, dans
+     * ce service, de demander a qui appartient un planning qu'on ne possede pas.</p>
+     *
+     * <p>Cette methode est la porte UNIQUE de la lecture, de la suppression et de
+     * l'abandon d'une proposition.</p>
      */
     private AdventurePlanEntity owned(UUID id, String userId) {
-        java.util.Optional<AdventurePlanEntity> mine = plans.findDetailByIdAndUserId(id, userId);
-        if (mine.isPresent()) {
-            return mine.get();
-        }
-        if (plans.findOwnerOf(id).isPresent()) {
-            throw new AdventurePlanException("ADVENTURE_PLAN_FORBIDDEN",
-                    "Ce planning ne vous appartient pas", HttpStatus.FORBIDDEN);
-        }
-        throw notFound("Adventure plan was not found");
+        return plans.findDetailByIdAndUserId(id, userId)
+                .orElseThrow(() -> notFound("Adventure plan was not found"));
     }
 
     private AdventurePlanException invalid(String code, String message) { return new AdventurePlanException(code, message, HttpStatus.BAD_REQUEST); }

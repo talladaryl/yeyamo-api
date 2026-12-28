@@ -27,14 +27,17 @@ import com.yeyamo_mobile.shared.country.CountryConfigClient;
 /**
  * AP 2.1 b - Un planning se supprime, et seulement par son proprietaire.
  *
- * <p><strong>Ce que faisait le code, et le compromis assume.</strong>
- * {@code owned()} appelait {@code findDetailByIdAndUserId} et rendait
- * {@code 404 ADVENTURE_PLAN_NOT_FOUND} dans les DEUX cas : planning inexistant, et
- * planning d'un autre compte. C'etait le choix le plus discret -- un 404 ne dit pas
- * qu'un planning existe. La consigne demande 403 pour un autre compte ; en
- * contrepartie, la difference entre 403 et 404 apprend desormais qu'un planning
- * EXISTE. Un identifiant de planning est un UUID v4, donc indevinable : le risque
- * reste theorique, mais il n'etait pas la avant.</p>
+ * <p><strong>Ce que faisait le code.</strong> {@code owned()} ne verifiait que
+ * l'EXISTENCE du planning : un identifiant suffisait a lire ou supprimer celui
+ * d'autrui. Il appelle desormais {@code findDetailByIdAndUserId}, donc la
+ * propriete est dans la requete elle-meme.</p>
+ *
+ * <p><strong>Decision du 27/12 : 404 partout.</strong> Une version intermediaire
+ * rendait 403 pour le planning d'un autre compte. La difference entre 403 et 404
+ * etait alors un oracle d'existence. La regle retenue est celle de 1.2 sur la
+ * propriete des medias : ne jamais reveler l'existence d'une ressource d'autrui.
+ * Ce test ne se contente donc pas de verifier deux fois 404 -- il verifie que les
+ * deux refus sont INDISCERNABLES : meme statut, meme code, meme message.</p>
  */
 class PlanningCanBeDeletedByOwnerTest {
 
@@ -59,16 +62,15 @@ class PlanningCanBeDeletedByOwnerTest {
     }
 
     @Test
-    @DisplayName("un autre compte recoit 403, et rien n'est supprime")
-    void anotherAccountGets403AndNothingIsDeleted() {
+    @DisplayName("un autre compte recoit 404, et rien n'est supprime")
+    void anotherAccountGets404AndNothingIsDeleted() {
         when(plans.findDetailByIdAndUserId(PLAN, SOMEONE_ELSE)).thenReturn(Optional.empty());
-        when(plans.findOwnerOf(PLAN)).thenReturn(Optional.of(OWNER));
 
         AdventurePlanException refused = assertThrows(AdventurePlanException.class,
                 () -> service.delete(SOMEONE_ELSE, PLAN));
 
-        assertEquals(HttpStatus.FORBIDDEN, refused.getStatus());
-        assertEquals("ADVENTURE_PLAN_FORBIDDEN", refused.getCode());
+        assertEquals(HttpStatus.NOT_FOUND, refused.getStatus());
+        assertEquals("ADVENTURE_PLAN_NOT_FOUND", refused.getCode());
         verify(plans, never()).delete(any());
     }
 
@@ -76,7 +78,6 @@ class PlanningCanBeDeletedByOwnerTest {
     @DisplayName("un planning inexistant reste un 404")
     void anabsentPlanStaysA404() {
         when(plans.findDetailByIdAndUserId(PLAN, OWNER)).thenReturn(Optional.empty());
-        when(plans.findOwnerOf(PLAN)).thenReturn(Optional.empty());
 
         AdventurePlanException absent = assertThrows(AdventurePlanException.class,
                 () -> service.delete(OWNER, PLAN));
@@ -86,17 +87,39 @@ class PlanningCanBeDeletedByOwnerTest {
         verify(plans, never()).delete(any());
     }
 
+    /**
+     * Le coeur de la decision du 27/12 : les deux refus sont le MEME refus.
+     *
+     * <p>Si un jour quelqu'un redonne un statut, un code ou un message particulier
+     * au planning d'autrui, c'est ici que cela se voit.</p>
+     */
+    @Test
+    @DisplayName("le refus d'un planning d'autrui est indiscernable d'un planning absent")
+    void refusingSomeoneElsesPlanIsIndistinguishableFromAnAbsentPlan() {
+        when(plans.findDetailByIdAndUserId(PLAN, SOMEONE_ELSE)).thenReturn(Optional.empty());
+        when(plans.findDetailByIdAndUserId(PLAN, OWNER)).thenReturn(Optional.empty());
+
+        AdventurePlanException someoneElses = assertThrows(AdventurePlanException.class,
+                () -> service.delete(SOMEONE_ELSE, PLAN));
+        AdventurePlanException absent = assertThrows(AdventurePlanException.class,
+                () -> service.delete(OWNER, PLAN));
+
+        assertEquals(absent.getStatus(), someoneElses.getStatus());
+        assertEquals(absent.getCode(), someoneElses.getCode());
+        assertEquals(absent.getMessage(), someoneElses.getMessage());
+    }
+
     /** La meme regle s'applique a la lecture et a l'abandon d'une proposition. */
     @Test
     @DisplayName("la lecture d'un planning d'autrui est refusee de la meme facon")
     void readingSomeoneElsesPlanIsRefusedTheSameWay() {
         when(plans.findDetailByIdAndUserId(eq(PLAN), eq(SOMEONE_ELSE))).thenReturn(Optional.empty());
-        when(plans.findOwnerOf(PLAN)).thenReturn(Optional.of(OWNER));
 
         AdventurePlanException refused = assertThrows(AdventurePlanException.class,
                 () -> service.get(SOMEONE_ELSE, PLAN));
 
-        assertEquals(HttpStatus.FORBIDDEN, refused.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, refused.getStatus());
+        assertEquals("ADVENTURE_PLAN_NOT_FOUND", refused.getCode());
     }
 
     private static AdventurePlanEntity plan() {

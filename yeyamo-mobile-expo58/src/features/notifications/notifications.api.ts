@@ -2,6 +2,7 @@
 import { apiClient } from '@/services/api/client';
 import type { EntityId } from '@/types/api.types';
 import type { Notification } from './types';
+import { notificationText } from './notification-text';
 
 export interface PushTokenRegistration {
   token: string;
@@ -17,6 +18,15 @@ export interface NotificationPreferences {
   emailAddress: string | null;
   pushToken: string | null;
   locale: string;
+  /**
+   * AP 3.2 — l'interrupteur du résumé hebdomadaire, distinct de `emailEnabled`.
+   *
+   * <p>Sans lui, refuser le résumé obligeait à couper tous les e-mails, donc
+   * aussi la confirmation d'une réservation et l'alerte de sécurité. Le serveur
+   * traite un champ absent comme « activé », qui est la valeur par défaut de la
+   * colonne.</p>
+   */
+  weeklyDigestEnabled: boolean;
 }
 
 interface BackendNotification {
@@ -80,11 +90,19 @@ function mapNotification(item: BackendNotification): Notification {
     data = {};
   }
   const target = resolveBackendTarget(item.eventType, data);
+  /*
+   * AP 3.1. Le titre et le corps sont rendus A L'ECRITURE par notification-service
+   * et stockes dans la ligne : les notifications creees avant la migration V16
+   * portent donc leur CODE pour toujours (« BOOKING_CONFIRMED »,
+   * « EVENT_REGISTRATION_RECEIVED »). `notificationText` ne reecrit jamais une
+   * phrase -- il ne remplace qu'une chaine de machine ou un texte vide.
+   */
+  const text = notificationText(item.eventType, item.title, item.body);
   return {
     id: item.id,
     type: item.eventType,
-    title: item.title,
-    content: item.body,
+    title: text.title,
+    content: text.body,
     action_url: typeof data.actionUrl === 'string' ? data.actionUrl : undefined,
     ...target,
     target_metadata: data,

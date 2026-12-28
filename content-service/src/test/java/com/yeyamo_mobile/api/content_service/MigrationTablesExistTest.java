@@ -44,8 +44,10 @@ import org.junit.jupiter.api.Test;
  * millisecondes.</p>
  *
  * <p>Un test qui applique vraiment les migrations sur PostgreSQL existe a cote
- * ({@code MigrationsApplyOnPostgresTest}) : il ne s'execute que si une base est
- * fournie, parce qu'il n'y en a pas dans l'integration continue.</p>
+ * ({@code MigrationsApplyOnPostgresTest}) : depuis le 27/12 il part d'un conteneur
+ * Testcontainers, en portee test uniquement, et se desactive proprement quand
+ * Docker est absent. Celui-ci, lui, tourne a chaque build, partout, sans Docker :
+ * c'est lui le garde-fou permanent.</p>
  */
 class MigrationTablesExistTest {
 

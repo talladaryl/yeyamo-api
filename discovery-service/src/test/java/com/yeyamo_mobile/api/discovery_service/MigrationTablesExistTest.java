@@ -43,9 +43,11 @@ import org.junit.jupiter.api.Test;
  * ni d'une dependance nouvelle : elle tourne partout, en quelques
  * millisecondes.</p>
  *
- * <p>Un test qui applique vraiment les migrations sur PostgreSQL existe a cote
- * ({@code MigrationsApplyOnPostgresTest}) : il ne s'execute que si une base est
- * fournie, parce qu'il n'y en a pas dans l'integration continue.</p>
+ * <p>ATTENTION : contrairement a content-service, feed-service et
+ * recommendation-service, ce module n'a PAS de
+ * {@code MigrationsApplyOnPostgresTest} qui applique vraiment les migrations sur
+ * un PostgreSQL jetable. Ce test-ci est donc, ici, la seule protection. Dette
+ * connue et reportee.</p>
  */
 class MigrationTablesExistTest {
 

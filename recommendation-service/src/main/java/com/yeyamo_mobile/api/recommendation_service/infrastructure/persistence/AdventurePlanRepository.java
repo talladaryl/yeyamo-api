@@ -28,9 +28,13 @@ public interface AdventurePlanRepository extends JpaRepository<AdventurePlanEnti
     Optional<AdventurePlanEntity> findByUserIdAndIdempotencyKey(@Param("userId") String userId,
             @Param("key") String key);
 
-    /** Le planning d'un AUTRE compte, pour distinguer « absent » de « pas a vous » (AP 2.1 b). */
-    @Query("select p.userId from AdventurePlanEntity p where p.id = :id")
-    Optional<String> findOwnerOf(@Param("id") UUID id);
+    /*
+     * AP 2.1 b, decision du 27/12 : il n'y a volontairement AUCUNE lecture
+     * « a qui appartient ce planning ». Une telle methode a existe ici pour
+     * distinguer un planning absent d'un planning d'autrui ; elle a ete retiree
+     * parce que cette distinction est un oracle d'existence. Un planning qu'on ne
+     * possede pas est introuvable, point. Ne pas la reintroduire.
+     */
 
     /** Les plans d'aventure de cette personne. Leurs jours et elements partent par la cascade de la cle etrangere. */
     @org.springframework.data.jpa.repository.Modifying
