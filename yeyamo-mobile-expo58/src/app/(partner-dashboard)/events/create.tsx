@@ -31,7 +31,8 @@ import {
   doualaToIso,
   formatPrice,
 } from '@/features/partner-shared/douala-time';
-import { pickEventPhotos, readyMediaIds, uploadEventPhoto, type EventPhoto, type PhotoSource } from '@/features/partner-shared/media-photos';
+import { pickEventMedia, readyMediaIds, uploadEventPhoto, uploadEventVideo, type EventMediaKind, type EventPhoto, type PhotoSource } from '@/features/partner-shared/media-photos';
+import { useYeyamoMediaPicker } from '@/components/media/useYeyamoMediaPicker';
 import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.types';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 import type { PartnerEventInput, PartnerEventUpdateInput, TicketTypeInput } from '@/features/partner-events/partner-events.types';
@@ -48,7 +49,7 @@ import type { PartnerEventInput, PartnerEventUpdateInput, TicketTypeInput } from
  * continuer ni de publier.
  */
 const TOTAL_STEPS = 6;
-const STEP_TITLES = ['Informations', 'Date et lieu', 'Billets', 'Photos', 'Équipe', 'Aperçu et publication'];
+const STEP_TITLES = ['Informations', 'Date et lieu', 'Billets', 'Photos ou vidéo', 'Équipe', 'Aperçu et publication'];
 
 export default function CreatePartnerEventScreen() {
   const router = useRouter();
@@ -78,7 +79,26 @@ export default function CreatePartnerEventScreen() {
   const [duplicates, setDuplicates] = useState<PlaceCandidate[] | null>(null);
 
   // Étape 4
+  /*
+   * F2.1 : le selecteur PARTAGE, qui porte l'export H.264 de la partie 5. Les deux
+   * fonctions sont passees a `pickEventMedia`, pour qu'il n'existe qu'un seul
+   * chemin de selection dans toute l'application.
+   */
+  const { pickFromLibrary, captureFromCamera } = useYeyamoMediaPicker();
   const [photos, setPhotos] = useState<EventPhoto[]>([]);
+  /**
+   * F2.1. La video choisie, ou `null`.
+   *
+   * <p>`progress` va de 0 a 1 et alimente la barre ; `cancel` interrompt l'envoi.
+   * Les deux viennent de la partie 5, qui les avait livres pour la creation d'une
+   * publication sans que cet ecran puisse en profiter.</p>
+   */
+  const [video, setVideo] = useState<{
+    uri: string;
+    mediaId: string | null;
+    progress: number;
+    cancel: () => void;
+  } | null>(null);
   const [invalidMediaIds, setInvalidMediaIds] = useState<string[]>([]);
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -173,7 +193,18 @@ export default function CreatePartnerEventScreen() {
   const capacityValid = !limited || Number(capacity) >= 1;
   const placeValid = place?.kind === 'existing'
     || (place?.kind === 'proposed' && place.name.trim().length > 0 && place.address.trim().length > 0 && place.point !== null);
-  const readyIds = useMemo(() => readyMediaIds(photos), [photos]);
+  /**
+   * Les medias prets a envoyer au serveur (F2.1).
+   *
+   * <p>Une VIDEO prete l'emporte sur les photos : les deux ne coexistent pas, et
+   * l'etat garantit deja qu'un seul des deux est renseigne. L'identifiant de la
+   * video est seul dans la liste, donc il est aussi la couverture -- c'est lui
+   * qui commande le cadre de la page, et le badge de lecture.</p>
+   */
+  const readyIds = useMemo(
+    () => (video?.mediaId ? [video.mediaId] : readyMediaIds(photos)),
+    [photos, video?.mediaId],
+  );
   const stepValid = step === 1 ? titleValid && descriptionValid
     : step === 2 ? datesValid && capacityValid && placeValid
       : step === 3 ? (ticketTypes.data?.length ?? 0) > 0
@@ -325,10 +356,47 @@ export default function CreatePartnerEventScreen() {
     }
   };
 
-  const attachPhotos = async (source: PhotoSource) => {
-    const uris = await pickEventPhotos(source, PARTNER_EVENT_LIMITS.mediaMax - photos.length);
-    if (!uris.length) return;
-    const added: EventPhoto[] = uris.map((uri) => ({ mediaId: null, uri, state: 'uploading' }));
+  /**
+   * F2.1. L'etape accepte desormais des PHOTOS OU UNE VIDEO.
+   *
+   * <p><strong>Le defaut ferme (preuve P7).</strong> `pickEventPhotos` figeait
+   * `mediaTypes: ['images']` : aucune video ne pouvait etre choisie pour un
+   * evenement de partenaire. Aucune ligne `VIDEO_METADATA_SCRUBBED` n'est jamais
+   * apparue dans les journaux de media-service, pour cette raison exacte.</p>
+   *
+   * <p>La selection passe maintenant par `useYeyamoMediaPicker`, donc par l'export
+   * H.264 de la partie 5 : sans lui, une video d'iPhone partirait en HEVC, que le
+   * serveur refuse (`EVENT_VIDEO_CODEC_UNSUPPORTED`).</p>
+   *
+   * <p><strong>Exclusif, et c'est volontaire.</strong> Choisir une video remplace
+   * la galerie ; choisir des photos efface la video. La page d'un evenement pose
+   * son cadre sur le PREMIER media, et meler les deux obligerait a decider lequel
+   * commande -- pour un gain nul.</p>
+   */
+  const attachMedia = async (source: PhotoSource, kind: EventMediaKind) => {
+    let picked;
+    try {
+      picked = await pickEventMedia(
+        { pickFromLibrary, captureFromCamera },
+        source,
+        kind,
+        PARTNER_EVENT_LIMITS.mediaMax - (kind === 'video' ? 0 : photos.length),
+      );
+    } catch (error) {
+      // Video trop longue ou trop lourde : le message dit quoi faire.
+      Alert.alert('Vidéo refusée', getUserMessage(error));
+      return;
+    }
+    if (!picked || picked.uris.length === 0) return;
+
+    if (picked.kind === 'video') {
+      await attachVideo(picked.uris[0]);
+      return;
+    }
+
+    // Des photos remplacent une video deja choisie : les deux ne coexistent pas.
+    setVideo(null);
+    const added: EventPhoto[] = picked.uris.map((uri) => ({ mediaId: null, uri, state: 'uploading' }));
     setPhotos((current) => [...current, ...added]);
     for (const photo of added) {
       try {
@@ -338,6 +406,34 @@ export default function CreatePartnerEventScreen() {
       } catch {
         setPhotos((current) => current.map((item) =>
           item.uri === photo.uri ? { ...item, state: 'failed' } : item));
+      }
+    }
+  };
+
+  /**
+   * Envoie la video choisie, avec progression et annulation (partie 5).
+   *
+   * <p>Chaque code de refus du serveur est traduit par `getUserMessage`, qui lit la
+   * table de `errors.ts` -- ou le message du serveur quand il est deja en francais,
+   * ce qui est le cas des trois refus video.</p>
+   */
+  const attachVideo = async (uri: string) => {
+    const controller = new AbortController();
+    setVideo({ uri, mediaId: null, progress: 0, cancel: () => controller.abort() });
+    // Les photos et la video ne coexistent pas.
+    setPhotos([]);
+    try {
+      const mediaId = await uploadEventVideo(uri, {
+        onProgress: (fraction) => setVideo((current) =>
+          current && current.uri === uri ? { ...current, progress: fraction } : current),
+        signal: controller.signal,
+      });
+      setVideo((current) => current && current.uri === uri
+        ? { ...current, mediaId, progress: 1 } : current);
+    } catch (error) {
+      setVideo(null);
+      if (!controller.signal.aborted) {
+        Alert.alert('Vidéo refusée', getUserMessage(error));
       }
     }
   };
@@ -596,8 +692,12 @@ export default function CreatePartnerEventScreen() {
               photos={photos}
               invalidMediaIds={invalidMediaIds}
               onChange={setPhotos}
-              onPick={(source) => void attachPhotos(source)}
+              onPick={(source) => void attachMedia(source, 'images')}
               onRetry={(index) => void retryPhoto(index)}
+              /* F2.1 : photos OU vidéo. */
+              onPickVideo={(source) => void attachMedia(source, 'video')}
+              video={video}
+              onRemoveVideo={() => setVideo(null)}
             />
           ) : null}
 

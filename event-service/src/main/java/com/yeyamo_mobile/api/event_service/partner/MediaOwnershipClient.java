@@ -66,15 +66,34 @@ public class MediaOwnershipClient {
      * ou nulle ne declenche aucun appel.
      */
     public void requireOwnedMedia(List<UUID> mediaIds, String ownerUserId) {
+        requireOwnedMediaTypes(mediaIds, ownerUserId);
+    }
+
+    /**
+     * La meme verification, mais elle REND le type de chaque media (F2.2).
+     *
+     * <p><strong>Pourquoi ici et pas dans un appel a part.</strong> Cette methode
+     * demande deja le resume de chaque media a media-service, et ce resume PORTE
+     * son type. Ajouter un appel pour relire ce qu'on vient de recevoir serait
+     * refaire le defaut que F0.2 vient de corriger -- un aller-retour de plus sur
+     * un service qui etait deja le goulot. Le type est donc capte au passage.</p>
+     *
+     * <p>Les refus sont exactement les memes, dans le meme ordre, avec le meme
+     * code et le meme message : seule la valeur de retour change.</p>
+     *
+     * @return le type de chaque media verifie, par identifiant. Jamais nul, et
+     *     vide quand il n'y avait rien a verifier.
+     */
+    public Map<UUID, String> requireOwnedMediaTypes(List<UUID> mediaIds, String ownerUserId) {
         if (mediaIds == null || mediaIds.isEmpty()) {
-            return;
+            return Map.of();
         }
         List<UUID> distinct = mediaIds.stream()
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .toList();
         if (distinct.isEmpty()) {
-            return;
+            return Map.of();
         }
 
         /*
@@ -101,24 +120,34 @@ public class MediaOwnershipClient {
          * le monde et dix medias bloques tiendraient la requete dix fois trois
          * secondes malgre le parallelisme.</p>
          */
-        List<java.util.concurrent.Callable<Boolean>> checks = distinct.stream()
-                .map(mediaId -> (java.util.concurrent.Callable<Boolean>) () -> {
+        /*
+         * F2.2. Le resultat n'est plus un booleen mais le TYPE du media -- ou
+         * `null` quand il est refuse. Les quatre conditions sont inchangees ; on
+         * rend simplement ce que le resume portait deja, au lieu de le jeter.
+         * `Optional` plutot que `null` dans le `Callable` : `invokeAll` n'admet
+         * pas qu'une tache rende null sans que `Future.get()` le confonde avec
+         * autre chose, et `Optional.empty()` dit « refuse » sans ambiguite.
+         */
+        List<java.util.concurrent.Callable<java.util.Optional<String>>> checks = distinct.stream()
+                .map(mediaId -> (java.util.concurrent.Callable<java.util.Optional<String>>) () -> {
                     Summary summary = summary(mediaId).orElse(null);
-                    return summary != null
+                    boolean usable = summary != null
                             && ownerUserId != null
                             && ownerUserId.equals(summary.ownerId())
                             && DISPLAYABLE_TYPES.contains(summary.mediaType())
                             && "PUBLIC".equals(summary.visibility());
+                    return usable ? java.util.Optional.of(summary.mediaType()) : java.util.Optional.<String>empty();
                 })
                 .toList();
 
         List<UUID> refused = new ArrayList<>();
+        Map<UUID, String> types = new java.util.LinkedHashMap<>();
         try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            List<java.util.concurrent.Future<Boolean>> results =
+            List<java.util.concurrent.Future<java.util.Optional<String>>> results =
                     executor.invokeAll(checks, OVERALL_TIMEOUT.toSeconds(),
                             java.util.concurrent.TimeUnit.SECONDS);
             for (int index = 0; index < results.size(); index++) {
-                java.util.concurrent.Future<Boolean> result = results.get(index);
+                java.util.concurrent.Future<java.util.Optional<String>> result = results.get(index);
                 if (result.isCancelled()) {
                     // Refus FERME : on ne laisse pas passer un media dont la
                     // propriete n'a pas pu etre verifiee.
@@ -127,8 +156,11 @@ public class MediaOwnershipClient {
                     throw unavailable();
                 }
                 try {
-                    if (!Boolean.TRUE.equals(result.get())) {
+                    java.util.Optional<String> mediaType = result.get();
+                    if (mediaType.isEmpty()) {
                         refused.add(distinct.get(index));
+                    } else {
+                        types.put(distinct.get(index), mediaType.get());
                     }
                 } catch (java.util.concurrent.ExecutionException failed) {
                     if (failed.getCause() instanceof ApiException api) {
@@ -145,6 +177,31 @@ public class MediaOwnershipClient {
             throw new ApiException("EVENT_MEDIA_INVALID",
                     "Un des medias ne peut pas etre utilise", HttpStatus.UNPROCESSABLE_ENTITY,
                     Map.of("mediaIds", refused.stream().map(UUID::toString).toList()));
+        }
+        return Map.copyOf(types);
+    }
+
+    /**
+     * La seule NATURE d'un media, sans controle de propriete (F2.2).
+     *
+     * <p><strong>Pourquoi sans controle.</strong> Elle ne sert qu'au rattrapage
+     * des couvertures deja attachees : leur propriete a ete verifiee au moment ou
+     * elles ont ete posees sur l'evenement. La reverifier ici ne protegerait rien
+     * et ferait echouer le rattrapage d'un evenement dont le partenaire a change
+     * de compte -- alors que sa couverture, elle, est toujours la.</p>
+     *
+     * <p>Elle ne leve JAMAIS : un media-service injoignable rend {@code empty()},
+     * et le rattrapage laisse simplement ce type inconnu pour le reprendre au
+     * demarrage suivant. Une exception ferait tomber tout le lot.</p>
+     */
+    public Optional<String> mediaTypeOf(UUID mediaId) {
+        if (mediaId == null) {
+            return Optional.empty();
+        }
+        try {
+            return summary(mediaId).map(Summary::mediaType).filter(type -> type != null && !type.isBlank());
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
         }
     }
 

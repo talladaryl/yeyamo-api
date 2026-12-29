@@ -212,6 +212,8 @@ public class EventService {
         }
         boolean partnerEvent = request.getOrganizerType() == OrganizerType.PARTNER;
         UUID resolvedPartnerId = null;
+        /* F2.2 : le type de chaque media, rendu par la verification de propriete. */
+        java.util.Map<UUID, String> mediaTypes = java.util.Map.of();
         if (partnerEvent) {
             if (partnerStatus == null) {
                 throw new ApiException("DEPENDENCY_UNAVAILABLE",
@@ -220,7 +222,8 @@ public class EventService {
             // Le serveur decide du partenaire : un partnerId envoye par le client est ignore.
             resolvedPartnerId = partnerStatus.approvedPartnerId(actorId);
             validatePartnerEvent(request.getTitle(), request.getDescription(), request.getMediaIds());
-            requireOwnedMedia(request.getMediaIds(), actorId);
+            // F2.2 : la verification rend le type de chaque media ; on le garde.
+            mediaTypes = requireOwnedMediaTypes(request.getMediaIds(), actorId);
             requireExactlyOnePlace(request.getPlaceId(), request.getProposedPlace(),
                     request.getLocationName(), request.getLocationAddress());
         } else if (request.getCapacity() == null) {
@@ -295,6 +298,34 @@ public class EventService {
         event.setGeography(geography);
 
         Event saved = eventRepository.save(event);
+        /*
+         * F2.2. LA GALERIE EST ENREGISTREE A LA CREATION, et elle ne l'etait pas.
+         *
+         * <p><strong>Le defaut ferme.</strong> `create` VALIDAIT `request.getMediaIds()`
+         * -- `validatePartnerEvent` exige au moins un media -- puis ne posait que
+         * `coverMediaId`. Seul `update` appelait `replaceGallery`. Un partenaire qui
+         * creait son evenement avec cinq photos en un seul envoi n'avait donc AUCUNE
+         * ligne dans `event_media` : la galerie n'apparaissait qu'apres une
+         * modification ulterieure.</p>
+         *
+         * <p>Trois consequences, toutes constatees en lisant le code :</p>
+         * <ul>
+         *   <li>`gallery()` rendait une liste vide, donc `EventResponse.mediaIds`
+         *       aussi, donc le carrousel de F1.2 ne montrait que la couverture ;</li>
+         *   <li>la publication automatique de F1.6 ne portait que la couverture,
+         *       pour la meme raison ;</li>
+         *   <li>`publish()` appelle `requireOwnedMedia(gallery(id), ...)` : sur une
+         *       galerie vide, ce controle ne verifiait RIEN.</li>
+         * </ul>
+         *
+         * <p><strong>Apres `save`, et c'est obligatoire.</strong> L'identifiant est
+         * genere par la base (`@GeneratedValue(strategy = UUID)`), donc
+         * `event.getId()` est nul avant l'ecriture et `EventMedia` ne pourrait pas
+         * s'y rattacher. `update` peut l'appeler avant parce que l'evenement y a
+         * deja son identifiant.</p>
+         */
+        replaceGallery(saved, request.getMediaIds());
+        applyCoverMediaType(saved, mediaTypes);
         if (idempotencyRecords != null && normalizedKey != null && !normalizedKey.isEmpty()) {
             idempotencyRecords.save(EventCreateIdempotency.create(actorId, normalizedKey, saved.getId()));
         }
@@ -332,11 +363,14 @@ public class EventService {
             updateSocialDistributionIntent(event, request.getSocialDistribution());
         }
 
+        java.util.Map<UUID, String> updateMediaTypes = java.util.Map.of();
         if (event.getOrganizerType() == OrganizerType.PARTNER) {
-            requireOwnedMedia(request.getMediaIds(), event.getOwnerUserId());
+            // F2.2 : meme verification, et on garde les types qu'elle rend.
+            updateMediaTypes = requireOwnedMediaTypes(request.getMediaIds(), event.getOwnerUserId());
             applyPlaceChange(event, request);
         }
         replaceGallery(event, request.getMediaIds());
+        applyCoverMediaType(event, updateMediaTypes);
         Event saved = eventRepository.save(event);
         if (event.getOrganizerType() == OrganizerType.PARTNER && request.getProposedPlace() != null) {
             eventPublisher.publishPlaceProposed(saved, request.getProposedPlace(), correlationId, actorId);
@@ -692,10 +726,42 @@ public class EventService {
      * unitaires qui construisent le service a la main.
      */
     private void requireOwnedMedia(java.util.List<UUID> mediaIds, String ownerUserId) {
+        requireOwnedMediaTypes(mediaIds, ownerUserId);
+    }
+
+    /**
+     * Le meme garde, mais il REND le type de chaque media (F2.2).
+     *
+     * <p>Sans client configure -- les tests unitaires qui construisent le service a
+     * la main -- il rend une carte VIDE et ne verifie rien, exactement comme
+     * avant. Le type de la couverture reste alors nul, et l'application n'affiche
+     * aucun badge : le bon defaut.</p>
+     */
+    private java.util.Map<UUID, String> requireOwnedMediaTypes(
+            java.util.List<UUID> mediaIds, String ownerUserId) {
         if (mediaOwnership == null || mediaIds == null || mediaIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        return mediaOwnership.requireOwnedMediaTypes(mediaIds, ownerUserId);
+    }
+
+    /**
+     * Pose la nature de la couverture, si on la connait (F2.2).
+     *
+     * <p>Ne l'EFFACE jamais : un type deja connu survit a une modification qui ne
+     * change pas la couverture. C'est la meme prudence que pour les champs
+     * proteges -- on ne remplace une valeur que par une valeur, jamais par du
+     * vide.</p>
+     */
+    private void applyCoverMediaType(Event event, java.util.Map<UUID, String> types) {
+        UUID cover = event.getCoverMediaId();
+        if (cover == null || types == null || types.isEmpty()) {
             return;
         }
-        mediaOwnership.requireOwnedMedia(mediaIds, ownerUserId);
+        String type = types.get(cover);
+        if (type != null) {
+            event.setCoverMediaType(type);
+        }
     }
 
     /**

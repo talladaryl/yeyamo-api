@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
+import { VideoPlayBadge } from '@/components/media/VideoPlayBadge';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { EntityId } from '@/types/api.types';
 
@@ -11,6 +12,17 @@ interface EventCardProps {
   location?: string | null;
   city?: string | null;
   imageUrl: string | null;
+  /**
+   * F2.2. `'VIDEO'` quand la couverture est une video.
+   *
+   * <p>Dans Explorer, une video s'affiche en MINIATURE avec le badge de lecture :
+   * elle ne s'y lit pas. Plusieurs lecteurs ouverts dans une liste tiendraient
+   * autant de decodeurs sur le telephone, et c'est dans le FIL que la lecture a
+   * lieu.</p>
+   *
+   * <p>Facultatif : absent, aucun badge -- le comportement d'avant.</p>
+   */
+  coverMediaType?: string | null;
   isSaved?: boolean;
   onPress: () => void;
   onSavePress?: () => void;
@@ -22,6 +34,7 @@ export function EventCard({
   location,
   city,
   imageUrl,
+  coverMediaType,
   isSaved,
   onPress,
   onSavePress,
@@ -47,6 +60,13 @@ export function EventCard({
             <Icon library="ionicons" name="calendar" size={48} color={colors.textSecondary} />
           </View>
         )}
+
+        {/*
+          F2.2. Le badge de lecture, posé sur la miniature d'une couverture vidéo.
+          Il ne ment pas : il n'apparaît que lorsque le serveur a dit que c'EST une
+          vidéo, jamais par défaut.
+        */}
+        {coverMediaType === 'VIDEO' && imageUrl ? <VideoPlayBadge /> : null}
         
         {onSavePress ? (
           <TouchableOpacity

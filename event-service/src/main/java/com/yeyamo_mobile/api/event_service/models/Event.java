@@ -80,6 +80,25 @@ public class Event {
     @Column(name = "cover_media_id")
     private UUID coverMediaId;
 
+    /**
+     * La NATURE de la couverture : {@code IMAGE}, {@code VIDEO}, ou nul (F2.2).
+     *
+     * <p><strong>Pourquoi elle est stockee.</strong> {@code coverMediaId} dit quel
+     * media est la couverture, jamais de quelle nature il est. Sans ce champ, une
+     * carte d'Explorer ne peut pas savoir s'il faut y poser le badge de lecture --
+     * et le decouvrir demanderait une requete a media-service PAR CARTE affichee.
+     * Le type est pose a l'ecriture, par la verification de propriete qui le
+     * connait deja ({@code MediaOwnershipClient.requireOwnedMediaTypes}).</p>
+     *
+     * <p><strong>Nul veut dire « on ne sait pas encore ».</strong> C'est l'etat des
+     * evenements crees avant F2.2, et le rattrapage le resout en demandant a
+     * media-service. Une carte sans type se comporte exactement comme avant :
+     * aucun badge, ce qui est le bon defaut -- un badge pose a tort sur une photo
+     * serait pire qu'un badge absent sur une video.</p>
+     */
+    @Column(name = "cover_media_type", length = 16)
+    private String coverMediaType;
+
     @Column(name = "publish_to_feed", nullable = false)
     private boolean publishToFeed;
 

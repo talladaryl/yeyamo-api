@@ -23,6 +23,24 @@ public interface EventRepository extends JpaRepository<Event, UUID>,org.springfr
     @Query("select e from Event e where e.id = :id")
     Optional<Event> findByIdForUpdate(UUID id);
 
+    /**
+     * Les evenements dont la couverture existe mais dont la NATURE est inconnue (F2.2).
+     *
+     * <p>C'est l'etat des evenements crees avant F2.2. Le rattrapage les reprend,
+     * et la liste se vide a mesure qu'il aboutit -- donc il s'arrete tout seul.</p>
+     *
+     * <p>Borne par un {@code Pageable} : un rattrapage ne doit jamais charger
+     * toute la table d'un coup au demarrage.</p>
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select e from Event e where e.coverMediaId is not null and e.coverMediaType is null")
+    List<Event> findWithUnknownCoverType(org.springframework.data.domain.Pageable page);
+
+    /** Combien il en reste, sans les charger (F2.2). */
+    @org.springframework.data.jpa.repository.Query(
+            "select count(e) from Event e where e.coverMediaId is not null and e.coverMediaType is null")
+    long countWithUnknownCoverType();
+
     List<Event> findByPlaceIdAndStatusOrderByStartAtAsc(UUID placeId, EventStatus status);
 
     List<Event> findByPlaceIdAndStatusAndVisibilityOrderByStartAtAsc(UUID placeId, EventStatus status, EventVisibility visibility);

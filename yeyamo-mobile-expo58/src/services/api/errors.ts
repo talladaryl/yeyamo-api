@@ -119,6 +119,13 @@ export const ADDITIONAL_TRANSLATED_CODES = [
   'OWNER_CANNOT_LEAVE',
   'PARTNER_SERVICE_UNAVAILABLE',
   'PENDING_MODERATION',
+  // F2.1 : les trois refus d'une video d'evenement. media-service rend deja une
+  // phrase en francais pour chacun ; ces entrees garantissent qu'une reponse sans
+  // message -- une passerelle qui ne relaie que le code, par exemple -- reste
+  // comprehensible, et que la consigne a suivre est toujours dite.
+  'EVENT_VIDEO_CODEC_UNSUPPORTED',
+  'EVENT_VIDEO_TOO_LONG',
+  'VIDEO_PROCESSING_FAILED',
   // F0.2 : rendu par place-service quand deux envois simultanes creent le
   // meme lieu et que la cle de tentative ne permet pas de designer le notre.
   'PLACE_ALREADY_EXISTS',
@@ -288,6 +295,13 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   EVENT_NOT_PUBLIC: "Cette sortie n'est pas publique.",
   EVENT_SOCIAL_MEDIA_UNAVAILABLE: 'Les médias de cette sortie sont momentanément indisponibles.',
   CONTENT_DISTRIBUTION_FAILED: 'La publication a été enregistrée mais sa diffusion a échoué.',
+  EVENT_VIDEO_CODEC_UNSUPPORTED:
+    'Cette vidéo est dans un format que tous les téléphones ne lisent pas. '
+    + 'Réenregistrez-la depuis votre galerie, puis réessayez.',
+  EVENT_VIDEO_TOO_LONG:
+    'Les vidéos sont limitées à 60 secondes. Raccourcissez-la, puis réessayez.',
+  VIDEO_PROCESSING_FAILED:
+    'La vidéo n’a pas pu être préparée, réessayez.',
   PENDING_MODERATION: 'Cette publication est en cours de vérification.',
 
   // ---- interaction-service ------------------------------------------------

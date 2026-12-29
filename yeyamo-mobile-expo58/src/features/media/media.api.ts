@@ -78,7 +78,34 @@ export async function getMediaAttachments(mediaIds: EntityId[]): Promise<Map<str
 /** Uploads a real local asset. No optimistic success is returned. */
 export async function uploadMedia(
   asset: MediaUploadAsset,
-  options: { usageType?: string; aggregateType?: string; aggregateId?: string; altText?: string } = {},
+  options: {
+    usageType?: string;
+    aggregateType?: string;
+    aggregateId?: string;
+    altText?: string;
+    /**
+     * F2.1 : la progression et l'annulation, pour une vidéo d'événement.
+     *
+     * <p>Elles existaient déjà dans `uploadMediaFormData` depuis la partie 5,
+     * mais `uploadMedia` ne les transmettait pas : un appelant qui passait par
+     * elle n'avait ni barre de progression ni bouton d'annulation. Les deux sont
+     * facultatives, donc aucun appelant existant ne change de comportement.</p>
+     */
+    onProgress?: (ratio: number) => void;
+    signal?: AbortSignal;
+    /**
+     * La taille du fichier, en octets, quand l'appelant la connait (F2.1).
+     *
+     * <p><strong>Pourquoi l'appelant et pas ce module.</strong> La mesurer ici
+     * demanderait `localFileBytes`, qui vit dans `video-compression` -- lequel
+     * importe `TurboModuleRegistry` de `react-native`. Or `media.api` est charge
+     * par le harnais de test, qui tourne sous Node : importer `react-native`
+     * depuis ici faisait planter trois harnais sur
+     * `SyntaxError: Unexpected token 'typeof'`, le source de React Native etant
+     * type en Flow. La dependance reste donc du cote de l'appelant.</p>
+     */
+    byteSize?: number | null;
+  } = {},
 ): Promise<MediaUploadResponse> {
   const flow = options.usageType?.startsWith('ARTWORK_') ? 'artwork' : options.usageType ? 'culture' : 'generic-media';
   const pickedAsset = {
@@ -94,7 +121,15 @@ export async function uploadMedia(
   // public creation flows) use the canonical endpoint instead. Do not set
   // Content-Type manually: React Native supplies the multipart boundary.
   const endpoint = options.usageType ? '/media/culture' : '/media';
-  return uploadMediaFormData(form, endpoint);
+  /*
+   * F2.1. Le délai suit la TAILLE pour une vidéo : `mediaUploadTimeoutMs` rend
+   * 90 s pour une taille inconnue et jusqu'à 300 s au-delà. Le passer ici évite
+   * qu'une vidéo de 60 s soit coupée par le délai des images.
+   */
+  const timeoutMs = asset.type === 'video'
+    ? mediaUploadTimeoutMs(options.byteSize ?? null)
+    : undefined;
+  return uploadMediaFormData(form, endpoint, options.onProgress, timeoutMs, options.signal);
 }
 
 /**

@@ -70,10 +70,29 @@ class R2StorageIntegrationTest {
   org.junit.jupiter.api.Assertions.assertNotNull(id);
  }
 
+ /**
+  * F2.3 a CHANGE ce que ce test doit asserter, et c'est une amelioration.
+  *
+  * <p>Les deux images sont toujours creees. La troisieme, elle, n'est PAS une
+  * video : {@code mp4()} rend treize octets -- un en-tete {@code ftypisom} et rien
+  * d'autre. ffprobe ne sait pas la lire, ffmpeg ne sait pas la remuxer, donc le
+  * nettoyage des metadonnees echoue.</p>
+  *
+  * <p>Avant F2.3, cet echec RENDAIT l'original : le faux fichier etait stocke et
+  * servi, et ce test l'asseyait en attendant un 201. C'etait le comportement
+  * fautif -- celui qui, sur une vraie video, laissait passer la position de la
+  * prise de vue. Desormais l'envoi est refuse.</p>
+  *
+  * <p>Le 400 prouve toujours ce que ce test cherche a prouver : la requete
+  * multipart a bien ete ROUTEE vers la methode du controleur. Un mauvais routage
+  * rendrait 415, pas 400 -- c'est d'ailleurs ce que verifie le test suivant.</p>
+  */
  @Test void shouldAcceptJpegPngAndMp4MultipartContracts() throws Exception {
   assertCreated(upload("multipart-jpeg-user","cover.jpg","image/jpeg",jpeg()));
   assertCreated(upload("multipart-png-user","cover.png","image/png",png()));
-  assertCreated(upload("multipart-mp4-user","clip.mp4","video/mp4",mp4()));
+  mockMvc.perform(upload("multipart-mp4-user","clip.mp4","video/mp4",mp4()))
+   .andExpect(status().isBadRequest())
+   .andExpect(jsonPath("$.code").value("VIDEO_PROCESSING_FAILED"));
  }
 
  @Test void shouldRejectJsonBeforeTheMultipartControllerMethodIsSelected() throws Exception {

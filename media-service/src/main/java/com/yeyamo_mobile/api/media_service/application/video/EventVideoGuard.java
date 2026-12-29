@@ -84,9 +84,11 @@ public class EventVideoGuard {
      *
      * @param payload les octets recus
      * @param contentType le type declare, deja valide par les octets magiques
-     * @return les octets a stocker -- les memes si le nettoyage n'a pas abouti
+     * @return les octets NETTOYES, a stocker
      * @throws com.yeyamo_mobile.api.media_service.application.MediaException
-     *   {@code EVENT_VIDEO_CODEC_UNSUPPORTED} ou {@code EVENT_VIDEO_TOO_LONG}
+     *   {@code EVENT_VIDEO_CODEC_UNSUPPORTED}, {@code EVENT_VIDEO_TOO_LONG}, ou
+     *   {@code VIDEO_PROCESSING_FAILED} si le nettoyage des metadonnees n'aboutit
+     *   pas (F2.3) -- auquel cas RIEN n'est stocke
      */
     public MediaPayload verifyAndScrub(MediaPayload payload, String contentType) {
         if (!enabled || payload == null) {
@@ -109,10 +111,32 @@ public class EventVideoGuard {
             // l'exception remonte jusqu'au controleur, qui la rend en 400.
             policy.validate(probe.probe(source).orElse(null));
 
-            // 3 : nettoyer. Un echec garde l'original, il ne refuse pas l'envoi.
+            /*
+             * 3 : nettoyer. UN ECHEC REFUSE L'ENVOI (F2.3).
+             *
+             * <p><strong>Ce qui etait fait avant, et pourquoi c'etait faux.</strong>
+             * Un echec du nettoyage rendait l'original TEL QUEL -- donc une video
+             * conservant ses metadonnees, position GPS comprise, etait stockee puis
+             * servie publiquement. Le commentaire d'alors l'assumait : « un echec
+             * garde l'original, il ne refuse pas l'envoi ». C'etait un arbitrage
+             * entre perdre un envoi et publier la position de la personne, et il
+             * avait ete tranche du mauvais cote.</p>
+             *
+             * <p><strong>Pourquoi refuser est le bon cote.</strong> Un envoi refuse
+             * se recommence : la personne reappuie, et le message lui dit quoi
+             * faire. Une position publiee ne se reprend pas -- elle est partie, et
+             * la retirer plus tard n'efface pas ce qui a ete vu. Entre une gene et
+             * une fuite, on choisit la gene.</p>
+             *
+             * <p>Le refus porte le meme mecanisme que les deux precedents : une
+             * {@code MediaException}, rendue en 400 par le controleur.</p>
+             */
             Optional<Path> scrubbed = scrubber.scrub(source);
             if (scrubbed.isEmpty()) {
-                return payload;
+                log.warn("event=VIDEO_METADATA_SCRUB_FAILED bytes={}", payload.size());
+                throw new com.yeyamo_mobile.api.media_service.application.MediaException(
+                        "VIDEO_PROCESSING_FAILED",
+                        "La video n'a pas pu etre preparee, reessayez");
             }
             log.info("event=VIDEO_METADATA_SCRUBBED bytesBefore={} bytesAfter={}",
                     payload.size(), sizeOf(scrubbed.get()));

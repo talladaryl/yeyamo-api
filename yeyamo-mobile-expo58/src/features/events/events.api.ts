@@ -16,6 +16,15 @@ interface BackendEvent {
   capacity: number | null;
   registeredCount: number;
   coverMediaId?: string | null;
+  /**
+   * F2.2. La NATURE de la couverture : `IMAGE`, `VIDEO`, ou absente.
+   *
+   * <p>Absente sur une reponse d'un serveur pas encore deploye, ou sur un
+   * evenement que le rattrapage n'a pas encore atteint : aucun badge n'est alors
+   * affiche, ce qui est le comportement d'avant. Un badge pose a tort sur une
+   * photo serait pire qu'un badge absent sur une video.</p>
+   */
+  coverMediaType?: string | null;
   createdAt?: string;
   locationName?: string | null;
   locationAddress?: string | null;
@@ -93,6 +102,7 @@ function mapEvent(event: BackendEvent): Event {
     description: event.description ?? null,
     cover_image_url: event.coverMediaId ? mediaContentUrl(event.coverMediaId) : null,
     cover_media_id: event.coverMediaId ?? null,
+    cover_media_type: event.coverMediaType ?? null,
     /*
      * F1.2. La couverture d'abord, puis le reste de la galerie, sans doublon.
      *

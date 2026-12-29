@@ -83,11 +83,25 @@ class MigrationsApplyOnPostgresTest {
     @Test
     @DisplayName("toutes les migrations s'appliquent depuis une base vide, et une seule fois")
     void everyMigrationAppliesFromAnEmptyDatabase() throws IOException {
+        /*
+         * Flyway vise un schema DEDIE pour ce test.
+         *
+         * <p><strong>Pourquoi.</strong> Les tests de cette classe partagent un seul
+         * conteneur -- c'est voulu, en demarrer un par test couterait trente secondes
+         * chacun. Mais « depuis une base VIDE » ne veut plus rien dire si un autre test
+         * a deja migre le schema : le premier a tourner applique tout, et celui-ci n'a
+         * plus rien a appliquer. C'est exactement l'echec qu'a produit la premiere
+         * version de ce test.</p>
+         *
+         * <p>Un schema a lui seul rend l'assertion vraie quel que soit l'ordre
+         * d'execution, sans payer un second conteneur.</p>
+             */
         Flyway flyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .locations("classpath:db/migration")
-                // Base jetable et vide : rien a adopter, rien a effacer.
                 .baselineOnMigrate(false)
+                .schemas("place_migration_probe")
+                .createSchemas(true)
                 .load();
 
         MigrateResult first = flyway.migrate();

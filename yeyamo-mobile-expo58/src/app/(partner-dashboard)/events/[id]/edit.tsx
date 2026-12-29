@@ -19,7 +19,8 @@ import {
   doualaToIso,
   formatDoualaDateTime,
 } from '@/features/partner-shared/douala-time';
-import { pickEventPhotos, readyMediaIds, uploadEventPhoto, type EventPhoto, type PhotoSource } from '@/features/partner-shared/media-photos';
+import { pickEventMedia, readyMediaIds, uploadEventPhoto, uploadEventVideo, type EventMediaKind, type EventPhoto, type PhotoSource } from '@/features/partner-shared/media-photos';
+import { useYeyamoMediaPicker } from '@/components/media/useYeyamoMediaPicker';
 import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.types';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
@@ -44,7 +45,16 @@ export default function EditPartnerEventScreen() {
   const [place, setPlace] = useState<PlaceSelection | null>(null);
   const [changingPlace, setChangingPlace] = useState(false);
   const [duplicates, setDuplicates] = useState<PlaceCandidate[] | null>(null);
+  /* F2.1 : le selecteur partage, qui porte l'export H.264 de la partie 5. */
+  const { pickFromLibrary, captureFromCamera } = useYeyamoMediaPicker();
   const [photos, setPhotos] = useState<EventPhoto[]>([]);
+  /** F2.1. La video choisie, ou `null`. */
+  const [video, setVideo] = useState<{
+    uri: string;
+    mediaId: string | null;
+    progress: number;
+    cancel: () => void;
+  } | null>(null);
   const [invalidMediaIds, setInvalidMediaIds] = useState<string[]>([]);
   const [lockedFields, setLockedFields] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -73,7 +83,11 @@ export default function EditPartnerEventScreen() {
 
   const startAt = doualaToIso(startDate, startTime);
   const endAt = doualaToIso(endDate, endTime);
-  const readyIds = useMemo(() => readyMediaIds(photos), [photos]);
+  /* F2.1 : une video prete l'emporte ; les deux ne coexistent pas. */
+  const readyIds = useMemo(
+    () => (video?.mediaId ? [video.mediaId] : readyMediaIds(photos)),
+    [photos, video?.mediaId],
+  );
   const titleValid = title.trim().length >= PARTNER_EVENT_LIMITS.titleMin
     && title.trim().length <= PARTNER_EVENT_LIMITS.titleMax;
   const datesValid = locked || Boolean(startAt && endAt && new Date(startAt).getTime() < new Date(endAt).getTime());
@@ -139,10 +153,35 @@ export default function EditPartnerEventScreen() {
     }
   };
 
-  const attachPhotos = async (source: PhotoSource) => {
-    const uris = await pickEventPhotos(source, PARTNER_EVENT_LIMITS.mediaMax - photos.length);
-    if (!uris.length) return;
-    const added: EventPhoto[] = uris.map((uri) => ({ mediaId: null, uri, state: 'uploading' }));
+  /**
+   * F2.1. La MODIFICATION accepte elle aussi photos OU video.
+   *
+   * <p>Exactement la meme regle qu'a la creation, et pour la meme raison : une
+   * etape qui n'accepterait la video qu'a la creation obligerait a supprimer et
+   * recreer un evenement pour y mettre une video.</p>
+   */
+  const attachMedia = async (source: PhotoSource, kind: EventMediaKind) => {
+    let picked;
+    try {
+      picked = await pickEventMedia(
+        { pickFromLibrary, captureFromCamera },
+        source,
+        kind,
+        PARTNER_EVENT_LIMITS.mediaMax - (kind === 'video' ? 0 : photos.length),
+      );
+    } catch (error) {
+      Alert.alert('Vidéo refusée', getUserMessage(error));
+      return;
+    }
+    if (!picked || picked.uris.length === 0) return;
+
+    if (picked.kind === 'video') {
+      await attachVideo(picked.uris[0]);
+      return;
+    }
+
+    setVideo(null);
+    const added: EventPhoto[] = picked.uris.map((uri) => ({ mediaId: null, uri, state: 'uploading' }));
     setPhotos((current) => [...current, ...added]);
     for (const photo of added) {
       try {
@@ -150,6 +189,26 @@ export default function EditPartnerEventScreen() {
         setPhotos((current) => current.map((item) => (item.uri === photo.uri ? { ...item, mediaId, state: 'ready' } : item)));
       } catch {
         setPhotos((current) => current.map((item) => (item.uri === photo.uri ? { ...item, state: 'failed' } : item)));
+      }
+    }
+  };
+
+  /** Envoie la video choisie, avec progression et annulation (partie 5). */
+  const attachVideo = async (uri: string) => {
+    const controller = new AbortController();
+    setVideo({ uri, mediaId: null, progress: 0, cancel: () => controller.abort() });
+    setPhotos([]);
+    try {
+      const mediaId = await uploadEventVideo(uri, {
+        onProgress: (fraction) => setVideo((current) =>
+          current && current.uri === uri ? { ...current, progress: fraction } : current),
+        signal: controller.signal,
+      });
+      setVideo((current) => current && current.uri === uri ? { ...current, mediaId, progress: 1 } : current);
+    } catch (error) {
+      setVideo(null);
+      if (!controller.signal.aborted) {
+        Alert.alert('Vidéo refusée', getUserMessage(error));
       }
     }
   };
@@ -326,7 +385,10 @@ export default function EditPartnerEventScreen() {
             photos={photos}
             invalidMediaIds={invalidMediaIds}
             onChange={setPhotos}
-            onPick={(source) => void attachPhotos(source)}
+            onPick={(source) => void attachMedia(source, 'images')}
+            onPickVideo={(source) => void attachMedia(source, 'video')}
+            video={video}
+            onRemoveVideo={() => setVideo(null)}
             onRetry={(index) => void retryPhoto(index)}
           />
 

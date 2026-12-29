@@ -324,6 +324,7 @@ export default function EventDetailScreen() {
             ? <EventCover
                 mediaId={event.cover_media_id ?? null}
                 mediaIds={event.media_ids ?? []}
+                coverMediaType={event.cover_media_type ?? null}
                 fallbackUri={event.cover_image_url}
                 width={width}
                 visibleHeight={windowHeight}
@@ -747,10 +748,12 @@ function TicketingMetric({ label, value }: { label: string; value: string }) {
  * C'est la raison pour laquelle le serveur n'exige pas une vignette prête pour
  * accepter la vidéo (voir {@code MediaOwnershipClient}).</p>
  */
-function EventCover({ mediaId, mediaIds, fallbackUri, width: coverWidth, visibleHeight, isActive }: {
+function EventCover({ mediaId, mediaIds, coverMediaType, fallbackUri, width: coverWidth, visibleHeight, isActive }: {
   mediaId: string | null;
   /** F1.2. Toute la galerie, couverture en premier. */
   mediaIds: string[];
+  /** F2.2. `'VIDEO'` quand le serveur le sait ; nul sinon. */
+  coverMediaType: string | null;
   fallbackUri: string | null;
   width: number;
   visibleHeight: number;
@@ -798,6 +801,17 @@ function EventCover({ mediaId, mediaIds, fallbackUri, width: coverWidth, visible
     visibleHeight,
   });
 
+  /*
+   * F2.2. La nature de la couverture est SUE AVANT la reponse de media-service.
+   *
+   * <p>`frame.isVideo` vient de `useMediaAttachment`, donc d'une requete : entre
+   * l'affichage et sa reponse, une couverture video n'avait pas son badge, puis il
+   * apparaissait. `cover_media_type` arrive avec l'evenement lui-meme, donc des le
+   * premier rendu. Les deux sont lus : le champ du serveur d'abord, la requete en
+   * repli pour un evenement que le rattrapage n'a pas encore atteint.</p>
+   */
+  const isVideoCover = coverMediaType === 'VIDEO' || frame.isVideo;
+
   if (!first) {
     if (!fallbackUri) {
       return (
@@ -809,7 +823,7 @@ function EventCover({ mediaId, mediaIds, fallbackUri, width: coverWidth, visible
     return <Image source={{ uri: fallbackUri }} style={{ width: coverWidth, height: frame.height }} contentFit={frame.contain ? 'contain' : 'cover'} />;
   }
 
-  const carouselItems = frame.isVideo
+  const carouselItems = isVideoCover
     ? items.map((item, index) => (index === 0 ? { ...item, type: 'video' as const } : item))
     : items;
 
@@ -828,7 +842,7 @@ function EventCover({ mediaId, mediaIds, fallbackUri, width: coverWidth, visible
         C'est alors la miniature qui est visible, et rien ne dirait qu'il y a une
         video a regarder. Pendant la lecture il serait au contraire genant.
       */}
-      {frame.isVideo && !isActive ? <VideoPlayBadge /> : null}
+      {isVideoCover && !isActive ? <VideoPlayBadge /> : null}
     </View>
   );
 }

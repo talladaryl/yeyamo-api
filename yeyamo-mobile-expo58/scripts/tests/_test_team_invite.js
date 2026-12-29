@@ -109,7 +109,10 @@ scenario('L’étape « Équipe » s’intercale avant l’aperçu', () => {
   const screen = code('src/app/(partner-dashboard)/events/create.tsx');
   assert.ok(screen.includes('const TOTAL_STEPS = 6;'), 'six étapes désormais');
   assert.ok(
-    screen.includes("'Informations', 'Date et lieu', 'Billets', 'Photos', 'Équipe', 'Aperçu et publication'"),
+    // F2.1 : l'etape des medias s'appelle desormais « Photos ou video », une
+    // video etant acceptee a la place des photos. L'ORDRE, lui, ne change pas :
+    // c'est ce que ce test verifie.
+    screen.includes("'Informations', 'Date et lieu', 'Billets', 'Photos ou vidéo', 'Équipe', 'Aperçu et publication'"),
     'l’équipe vient après les photos et avant l’aperçu',
   );
   // L'aperçu a suivi : il est à l'étape 6, et non plus à la 5.

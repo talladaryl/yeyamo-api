@@ -146,9 +146,17 @@ scenario('Le badge de lecture ne ment pas', (check) => {
    * etre une image parmi plusieurs, et un badge de lecture pose sur une photo
    * serait un mensonge.
    */
+  /*
+   * F2.2 a ajoute une SOURCE, sans en retirer : la nature de la couverture vient
+   * d'abord du champ `cover_media_type` que le serveur rend avec l'evenement, et
+   * de la requete a media-service seulement en repli. Avant, le badge attendait
+   * cette requete -- donc il apparaissait avec un temps de retard sur une
+   * couverture video.
+   */
   check('il n\'apparaît que la lecture arrêtée',
-    /\{frame\.isVideo && !isActive \? <VideoPlayBadge \/> : null\}/.test(page));
-  check('et seulement sur une vraie vidéo', /frame\.isVideo/.test(page));
+    /\{isVideoCover && !isActive \? <VideoPlayBadge \/> : null\}/.test(page));
+  check('et seulement sur une vraie vidéo',
+    /coverMediaType === 'VIDEO' \|\| frame\.isVideo/.test(page));
   check('la couverture vidéo passe toujours par le lecteur partagé',
     /<MediaCarousel/.test(page));
 });

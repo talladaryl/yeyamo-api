@@ -49,6 +49,9 @@ export default function EventsListScreen() {
               // T2-D 4.2. La vignette générée, pas l'original : une couverture
               // vidéo n'est pas une image, et la carte afficherait un vide.
               imageUrl={item.cover_media_id ? mediaThumbnailUrl(item.cover_media_id) : item.cover_image_url}
+              // F2.2 : badge de lecture sur une couverture video ; dans Explorer
+              // elle reste une miniature, elle ne se lit pas.
+              coverMediaType={item.cover_media_type ?? null}
               isSaved={item.is_saved}
               onPress={() => router.push(`/(events)/${item.id}`)}
             />

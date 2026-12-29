@@ -39,7 +39,17 @@ public record EventSummaryResponse(
         com.yeyamo_mobile.api.event_service.enums.ActivityKind activityKind,
         /** Terminee ou non, et depuis quand (T2-C 5.1). Ajouts OPTIONNELS. */
         boolean closed,
-        Instant closedAt
+        Instant closedAt,
+        /**
+         * La nature de la couverture : {@code IMAGE}, {@code VIDEO} ou nul (F2.2).
+         *
+         * <p>C'est CE resume que lisent les listes d'Explorer et « Evenements a
+         * venir ». Sans ce champ, une carte ne peut pas savoir s'il faut poser le
+         * badge de lecture, et le decouvrir demanderait une requete a
+         * media-service par carte affichee. Ajout en dernier : aucun appel
+         * positionnel existant ne se decale.</p>
+         */
+        String coverMediaType
 ) {
     public static EventSummaryResponse from(Event event) {
         return new EventSummaryResponse(
@@ -56,7 +66,8 @@ public record EventSummaryResponse(
                 event.getCoverMediaId(),
                 event.activityKind(),
                 event.isClosed(),
-                event.closedAt()
+                event.closedAt(),
+                event.getCoverMediaType()
         );
     }
 }

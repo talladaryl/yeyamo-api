@@ -69,7 +69,19 @@ public record EventResponse(
          * calcule a chaque lecture.</p>
          */
         boolean closed,
-        Instant closedAt
+        Instant closedAt,
+        /**
+         * La NATURE de la couverture : {@code IMAGE}, {@code VIDEO} ou nul (F2.2).
+         *
+         * <p>Ajout de champ OPTIONNEL, en fin de record : aucun champ existant ne
+         * bouge. Nul sur un evenement d'avant F2.2, ou que le rattrapage n'a pas
+         * encore atteint -- l'application n'affiche alors aucun badge de lecture,
+         * ce qui est le comportement d'avant.</p>
+         *
+         * <p>C'est ce champ qui evite une requete a media-service PAR CARTE
+         * affichee dans Explorer, rien que pour savoir s'il faut un badge.</p>
+         */
+        String coverMediaType
 ) {
     /** Sans la galerie : les reponses qui n'en ont pas besoin ne la lisent pas. */
     public static EventResponse from(Event event) {
@@ -117,7 +129,8 @@ public record EventResponse(
                 event.getLocationPlaceId(),
                 event.activityKind(),
                 event.isClosed(),
-                event.closedAt()
+                event.closedAt(),
+                event.getCoverMediaType()
         );
     }
 }

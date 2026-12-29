@@ -20,6 +20,9 @@ export function PhotosEditor({
   onRetry,
   /** « Photos de l'événement » par défaut ; « Photos de l'offre » pour une offre. */
   label = 'Photos de l’événement',
+  onPickVideo,
+  video,
+  onRemoveVideo,
 }: {
   photos: EventPhoto[];
   invalidMediaIds?: string[];
@@ -27,19 +30,78 @@ export function PhotosEditor({
   onPick: (source: PhotoSource) => void;
   onRetry: (index: number) => void;
   label?: string;
+  /**
+   * F2.1. Proposer UNE vidéo à la place des photos.
+   *
+   * <p>Facultatif : l'éditeur d'une offre ne le passe pas, et son étape reste
+   * exactement ce qu'elle était — des photos, et rien d'autre.</p>
+   */
+  onPickVideo?: (source: PhotoSource) => void;
+  /** La vidéo en cours d'envoi ou envoyée, quand il y en a une. */
+  video?: { uri: string; mediaId: string | null; progress: number; cancel: () => void } | null;
+  /** Retire la vidéo choisie. */
+  onRemoveVideo?: () => void;
 }) {
   const colors = useThemeStore((state) => state.colors);
   const remaining = MEDIA_MAXIMUM - photos.length;
+  const videoOffered = Boolean(onPickVideo);
+  const hasVideo = Boolean(video);
 
   return (
     <View>
       <Text className="text-sm font-semibold" style={{ color: colors.text }}>
-        {label} ({photos.length} / {MEDIA_MAXIMUM})
+        {videoOffered ? 'Photos ou vidéo' : label}
+        {hasVideo ? '' : ` (${photos.length} / ${MEDIA_MAXIMUM})`}
       </Text>
       <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-        La première photo sert de couverture. Au moins une photo est nécessaire pour publier.
+        {videoOffered
+          ? (hasVideo
+            ? 'Une vidéo de 60 secondes au plus, 100 Mo au plus. Elle se lit dans le fil ; dans Explorer, c’est sa miniature qui s’affiche.'
+            : 'Soit jusqu’à 5 photos — la première sert de couverture —, soit une seule vidéo de 60 secondes au plus. Au moins un média est nécessaire pour publier.')
+          : 'La première photo sert de couverture. Au moins une photo est nécessaire pour publier.'}
       </Text>
 
+      {/*
+        F2.1. La vidéo choisie : sa progression, et de quoi l'annuler ou la
+        retirer. Tant qu'elle est là, les boutons de photos disparaissent — les
+        deux ne coexistent pas, et proposer les deux laisserait croire le
+        contraire.
+      */}
+      {video ? (
+        <View
+          className="mt-3 p-3"
+          style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
+        >
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>
+            {video.mediaId ? 'Vidéo prête' : 'Envoi de la vidéo…'}
+          </Text>
+          {video.mediaId ? null : (
+            <View className="mt-2 h-2 overflow-hidden" style={{ borderRadius: 999, backgroundColor: colors.elevated }}>
+              <View
+                className="h-full"
+                style={{
+                  width: `${Math.round(Math.min(1, Math.max(0, video.progress)) * 100)}%`,
+                  backgroundColor: colors.primary,
+                  borderRadius: 999,
+                }}
+              />
+            </View>
+          )}
+          <TouchableOpacity
+            onPress={() => (video.mediaId ? onRemoveVideo?.() : video.cancel())}
+            accessibilityRole="button"
+            accessibilityLabel={video.mediaId ? 'Retirer la vidéo' : 'Annuler l’envoi de la vidéo'}
+            className="mt-3 items-center justify-center px-4"
+            style={{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
+          >
+            <Text className="text-sm font-bold" style={{ color: colors.text }}>
+              {video.mediaId ? 'Retirer la vidéo' : 'Annuler'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {hasVideo ? null : (
       <View className="mt-3 flex-row gap-3">
         <TouchableOpacity
           onPress={() => onPick('library')}
@@ -74,6 +136,27 @@ export function PhotosEditor({
           <Text className="text-xs font-bold" style={{ color: colors.primary }}>Appareil photo</Text>
         </TouchableOpacity>
       </View>
+      )}
+
+      {/*
+        F2.1. Le bouton de la vidéo, sur sa propre ligne : il REMPLACE les photos
+        au lieu de s'y ajouter, et le mettre à côté d'elles laisserait croire
+        qu'on peut avoir les deux.
+      */}
+      {videoOffered && !hasVideo ? (
+        <TouchableOpacity
+          onPress={() => onPickVideo?.('library')}
+          accessibilityRole="button"
+          accessibilityLabel="Choisir une vidéo à la place des photos"
+          className="mt-3 flex-row items-center justify-center gap-2 px-3"
+          style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
+        >
+          <Icon library="feather" name="video" size={17} color={colors.primary} />
+          <Text className="text-xs font-bold" style={{ color: colors.primary }}>
+            {photos.length ? 'Remplacer par une vidéo' : 'Choisir une vidéo'}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
 
       {photos.map((photo, index) => {
         const invalid = Boolean(photo.mediaId && invalidMediaIds?.includes(photo.mediaId));

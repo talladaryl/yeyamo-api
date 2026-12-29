@@ -9,6 +9,13 @@ export interface Event {
   /** Raw media id, so a card can ask for the thumbnail instead of the original. */
   cover_media_id?: string | null;
   /**
+   * F2.2. La nature de la couverture, telle que le serveur la connait.
+   *
+   * <p>`'VIDEO'` fait apparaitre le badge de lecture sur les cartes d'Explorer et
+   * sur la page. Nul ou absent : aucun badge, comme avant.</p>
+   */
+  cover_media_type?: string | null;
+  /**
    * F1.2. Toute la galerie, dans l'ordre, couverture en premier et sans doublon.
    *
    * <p>Vide sur une reponse qui n'en porte pas : la page retombe alors sur la
