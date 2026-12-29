@@ -8,6 +8,13 @@ export interface Event {
   cover_image_url: string | null;
   /** Raw media id, so a card can ask for the thumbnail instead of the original. */
   cover_media_id?: string | null;
+  /**
+   * F1.2. Toute la galerie, dans l'ordre, couverture en premier et sans doublon.
+   *
+   * <p>Vide sur une reponse qui n'en porte pas : la page retombe alors sur la
+   * seule couverture, comme avant.</p>
+   */
+  media_ids?: string[];
   start_date: string;
   end_date: string;
   start_time?: string;

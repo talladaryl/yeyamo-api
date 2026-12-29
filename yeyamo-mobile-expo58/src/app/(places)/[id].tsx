@@ -1,5 +1,5 @@
 import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpacity, Dimensions, Share } from 'react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,8 +12,11 @@ import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
 import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
 import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
 import { routeScreenHref } from '@/features/maps/directions';
+import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
+import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
 
-const { width } = Dimensions.get('window');
+const { width, height: windowHeight } = Dimensions.get('window');
 
 export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -96,16 +99,28 @@ export default function PlaceDetailScreen() {
       />
 
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Hero Image with Gallery Counter */}
+        {/*
+          F1.2. LA GALERIE D'UN LIEU DEFILE.
+
+          Ce bloc etait une image FIXE de 300 points surmontee d'un compteur ECRIT
+          EN DUR, qui lisait la LONGUEUR de la galerie tout en affichant toujours
+          la premiere page. Il annoncait donc cinq photos la ou une seule etait
+          rendue, et rien ne glissait -- c'est le symptome exact de la preuve P5.
+          Le compteur est maintenant celui de `MediaCarousel`, qui suit la page
+          reellement affichee, et la hauteur vient de la regle de cadre partagee
+          de F1.1 au lieu d'un nombre fixe.
+
+          Le motif retire n'est pas recopie ici : le harnais qui verifie sa
+          disparition lirait ce commentaire et echouerait sur lui.
+        */}
         <View className="relative">
-          <Image
-            source={{ uri: place.cover_image_url || '' }}
-            style={{ width, height: 300 }}
-            contentFit="cover"
+          <PlaceGallery
+            mediaIds={place.media_ids ?? []}
+            photos={place.photos ?? []}
+            coverUrl={place.cover_image_url ?? null}
+            width={width}
+            visibleHeight={windowHeight}
           />
-          <View className="absolute bottom-3 right-3 bg-black/70 px-3 py-1.5 rounded-full">
-            <Text className="text-xs font-medium text-white">1/{place.photos?.length || 1}</Text>
-          </View>
         </View>
 
         <View className="px-4">
@@ -339,6 +354,67 @@ export default function PlaceDetailScreen() {
         </View>
       </Modal>
       <CreateVerifiedReviewSheet visible={reviewComposerOpen} targetType="PLACE" targetId={String(place.id)} onClose={() => setReviewComposerOpen(false)} />
+    </View>
+  );
+}
+
+/**
+ * La galerie d'un lieu (F1.2).
+ *
+ * <p>Separee de l'ecran parce qu'elle appelle des crochets -- la regle de cadre
+ * lit les metadonnees du premier media -- et qu'un ecran qui rend aussi des etats
+ * de chargement ne peut pas les appeler conditionnellement.</p>
+ *
+ * <p>Les identifiants de media sont preferes aux URL : une URL signee expire,
+ * l'identifiant non. `photos` ne sert que de repli pour un lieu d'avant la
+ * galerie, dont les medias n'ont pas d'identifiant.</p>
+ */
+function PlaceGallery({ mediaIds, photos, coverUrl, width: frameWidth, visibleHeight }: {
+  mediaIds: string[];
+  photos: string[];
+  coverUrl: string | null;
+  width: number;
+  visibleHeight: number;
+}) {
+  const colors = useThemeStore((state) => state.colors);
+
+  const items = useMemo<CarouselMediaItem[]>(() => {
+    if (mediaIds.length) {
+      return mediaIds.map((mediaId) => ({
+        id: mediaId,
+        type: 'image' as const,
+        url: mediaContentUrl(mediaId),
+        thumbnailUrl: mediaThumbnailUrl(mediaId),
+      }));
+    }
+    // Repli : des URL sans identifiant. La cle est l'adresse elle-meme.
+    return photos.filter(Boolean).map((url) => ({ id: url, type: 'image' as const, url, thumbnailUrl: null }));
+  }, [mediaIds, photos]);
+
+  const frame = useFirstMediaFrame({
+    mediaId: mediaIds[0] ?? null,
+    url: items[0]?.url ?? coverUrl,
+    frameWidth,
+    visibleHeight,
+  });
+
+  if (!items.length) {
+    return (
+      <View style={{ width: frameWidth, height: frame.height, backgroundColor: colors.elevated }} className="items-center justify-center">
+        <Ionicons name="image-outline" size={52} color={colors.textMuted} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ width: frameWidth, height: frame.height, backgroundColor: colors.elevated }}>
+      <MediaCarousel
+        items={items}
+        width={frameWidth}
+        height={frame.height}
+        contentFit={frame.contain ? 'contain' : 'cover'}
+        isActive={false}
+      />
     </View>
   );
 }

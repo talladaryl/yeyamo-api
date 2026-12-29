@@ -179,12 +179,51 @@ public class EventSocialDistributionTargetService {
         }
     }
 
+    /**
+     * Les medias de l'evenement qui peuvent vraiment etre publies (F1.6).
+     *
+     * <p>L'ordre est celui de la galerie, couverture en premier -- c'est
+     * {@code orderedMediaIds()} qui le garantit, y compris si le message place la
+     * couverture ailleurs. Le cadre du carrousel se calcule sur le PREMIER media,
+     * donc cette position n'est pas negociable.</p>
+     *
+     * <p>Chaque media passe le meme controle d'eligibilite que la couverture.
+     * Celui qui le rate est ecarte en silence : journaliser son identifiant
+     * n'apporterait rien et le journal ne doit porter aucune donnee de la
+     * personne.</p>
+     */
+    private List<java.util.UUID> usableMedia(EventPublishedSocialCommand command) {
+        List<java.util.UUID> usable = new java.util.ArrayList<>();
+        for (java.util.UUID mediaId : command.orderedMediaIds()) {
+            MediaEligibility eligibility = media.inspect(mediaId, command.organizerUserId());
+            if (eligibility.usableForSocialContent()) {
+                usable.add(eligibility.mediaId());
+            }
+        }
+        return List.copyOf(usable);
+    }
+
     private PostCommand postCommand(EventPublishedSocialCommand command, MediaEligibility cover) {
         return new PostCommand(
                 command.socialCaption(),
                 PostVisibility.PUBLIC,
                 null,
-                cover.usableForSocialContent() ? List.of(cover.mediaId()) : List.of(),
+                /*
+                 * F1.6, seconde moitie de la preuve P5. La publication portait
+                 * UNE seule image -- la couverture -- meme quand l'evenement en
+                 * avait cinq. Elle porte maintenant TOUTE la galerie, dans
+                 * l'ordre, couverture en premier, et le fil en fait un carrousel
+                 * sans rien changer de plus : `MediaCarousel` rend une liste des
+                 * qu'elle recoit plus d'un media.
+                 *
+                 * Chaque media est inspecte separement, comme la couverture
+                 * l'etait : un media retire de media-service entre la creation de
+                 * l'evenement et sa publication ne doit pas se retrouver sur une
+                 * page publique. Un media refuse est SAUTE, il ne fait pas echouer
+                 * la publication -- une galerie amoindrie vaut mieux qu'un
+                 * evenement absent du fil.
+                 */
+                usableMedia(command),
                 Set.of(),
                 PostReferenceType.EVENT,
                 command.eventId().toString(),

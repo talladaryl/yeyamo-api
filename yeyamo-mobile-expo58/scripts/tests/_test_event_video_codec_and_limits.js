@@ -139,8 +139,16 @@ scenario('Le badge de lecture ne ment pas', (check) => {
   // Il ne s'affiche que lorsque la lecture est arrêtée : pendant la lecture il
   // masquerait l'image en plein milieu.
   const page = read('app/(events)/[id].tsx');
+  /*
+   * F1.2 a ajoute une condition, sans en retirer : le badge n'apparait que si le
+   * premier media est VRAIMENT une video ET que la lecture est arretee. Avant, il
+   * suffisait que la lecture soit arretee -- or la couverture peut maintenant
+   * etre une image parmi plusieurs, et un badge de lecture pose sur une photo
+   * serait un mensonge.
+   */
   check('il n\'apparaît que la lecture arrêtée',
-    /\{isActive \? null : <VideoPlayBadge \/>\}/.test(page));
+    /\{frame\.isVideo && !isActive \? <VideoPlayBadge \/> : null\}/.test(page));
+  check('et seulement sur une vraie vidéo', /frame\.isVideo/.test(page));
   check('la couverture vidéo passe toujours par le lecteur partagé',
     /<MediaCarousel/.test(page));
 });

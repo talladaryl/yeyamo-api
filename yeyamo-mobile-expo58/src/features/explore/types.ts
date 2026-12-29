@@ -30,6 +30,8 @@ export interface TrendingPlace {
   reviews_count?: number | null;
   distance_km?: number | null;
   image_url?: string | null;
+  /** F1.3 : la galerie, pour le défilement automatique de la carte. */
+  media_ids?: string[];
   category: string;
 }
 

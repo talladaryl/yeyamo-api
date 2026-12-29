@@ -53,8 +53,12 @@ class PlaceCoordinatesContractTest {
     void theSummaryCarriesThemToo() {
         // C'est cette forme que rend GET /places/nearby, donc celle que lit la
         // carte des lieux, d'ou part « Voir le trajet ».
+        // F1.4 : deux champs ajoutes en fin de record -- la ville lisible et la
+        // couverture. Renseignes ici, pour que ce test couvre aussi la forme
+        // complete que rend desormais la carte.
         PlaceSummaryResponse response = new PlaceSummaryResponse(UUID.randomUUID(), "Chez Nkolo", "chez-nkolo",
-                4.0511, 9.7679, "Bonanjo", PlaceStatus.PUBLISHED, "Restaurant", 2.4);
+                4.0511, 9.7679, "Bonanjo", PlaceStatus.PUBLISHED, "Restaurant", 2.4,
+                "Douala 1", UUID.randomUUID());
 
         var json = mapper.readTree(mapper.writeValueAsString(response));
 
@@ -68,8 +72,10 @@ class PlaceCoordinatesContractTest {
         // Zero, zero est un point reel -- au large du golfe de Guinee. Un lieu
         // sans position doit se lire comme inconnu, pour que l'application masque
         // le bouton au lieu d'ouvrir un trajet vers l'ocean.
+        // Ville et couverture nulles : un lieu sans media et sans ville reste un
+        // resume valable, et la carte retombe sur son repli plat.
         PlaceSummaryResponse response = new PlaceSummaryResponse(UUID.randomUUID(), "Sans position", "sans-position",
-                null, null, null, PlaceStatus.DRAFT, null, null);
+                null, null, null, PlaceStatus.DRAFT, null, null, null, null);
 
         var json = mapper.readTree(mapper.writeValueAsString(response));
 

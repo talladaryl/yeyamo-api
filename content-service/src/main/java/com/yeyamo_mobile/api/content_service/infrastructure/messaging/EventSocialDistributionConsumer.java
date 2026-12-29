@@ -67,7 +67,10 @@ public class EventSocialDistributionConsumer {
                 // T2-C 2.4 : `activityKind` est pose par event-service depuis T2-C.
                 // Absent d'un message anterieur : la publication garde alors le
                 // libelle d'avant, et aucun champ existant ne change.
-                text(payload, "activityKind"));
+                text(payload, "activityKind"),
+                // F1.6 : toute la galerie. Absente d'un message anterieur, ce qui
+                // rend une liste vide et ramene au comportement d'avant.
+                uuidList(payload, "mediaIds"));
         distribution.distribute(command);
     }
 
@@ -96,6 +99,34 @@ public class EventSocialDistributionConsumer {
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asText();
+    }
+
+    /**
+     * Une liste d'identifiants, tolerante (F1.6).
+     *
+     * <p>Un champ absent, nul ou qui n'est pas un tableau rend une liste VIDE :
+     * un message d'avant F1.6 ne doit pas faire echouer la projection. Un element
+     * qui n'est pas un identifiant valable est ignore plutot que fatal -- une
+     * galerie amoindrie vaut mieux qu'une publication perdue.</p>
+     */
+    private java.util.List<UUID> uuidList(JsonNode node, String field) {
+        JsonNode array = node.path(field);
+        if (!array.isArray()) {
+            return java.util.List.of();
+        }
+        java.util.List<UUID> ids = new java.util.ArrayList<>();
+        for (JsonNode element : array) {
+            String raw = element.asText(null);
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            try {
+                ids.add(UUID.fromString(raw));
+            } catch (IllegalArgumentException ignored) {
+                // Un identifiant abime ne fait pas tomber la publication entiere.
+            }
+        }
+        return java.util.List.copyOf(ids);
     }
 
     private UUID uuid(JsonNode node, String field) {

@@ -2,11 +2,11 @@ import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpaci
 import { useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter, Stack, useIsFocused, type Href } from 'expo-router';
 import { VideoPlayBadge } from '@/components/media/VideoPlayBadge';
-import { MediaCarousel } from '@/components/media/MediaCarousel';
-import { useMediaAttachment } from '@/features/media/media.hooks';
-import { mediaFrame } from '@/features/feed/media-frame';
+import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
+import { FALLBACK_ASPECT_RATIO } from '@/features/feed/media-frame';
 import { ticketingNotice } from '@/features/ticketing/ticketing-notice';
-import { mediaThumbnailUrl } from '@/services/api/contracts';
+import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
 import { PostActionButton } from '@/components/ui/PostActionButton';
 import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -323,11 +323,19 @@ export default function EventDetailScreen() {
           {event.cover_media_id || event.cover_image_url
             ? <EventCover
                 mediaId={event.cover_media_id ?? null}
+                mediaIds={event.media_ids ?? []}
                 fallbackUri={event.cover_image_url}
                 width={width}
                 visibleHeight={windowHeight}
                 isActive={coverActive}
-              /> : <View style={{ width, height: 280, backgroundColor: colors.elevated }} className="items-center justify-center"><Ionicons name="calendar-outline" size={52} color={colors.textMuted} /></View>}
+              /> : (
+                /*
+                  F1.1. Meme sans aucun media, le bandeau prend la hauteur du
+                  cadre de repli et non un nombre fixe : sinon la page sautait
+                  de hauteur entre un evenement sans photo et un evenement avec.
+                */
+                <View style={{ width, height: Math.round(width / FALLBACK_ASPECT_RATIO), backgroundColor: colors.elevated }} className="items-center justify-center"><Ionicons name="calendar-outline" size={52} color={colors.textMuted} /></View>
+              )}
           {/* Date Badge */}
           <View className="absolute top-4 left-4 bg-[#EF4444] rounded-2xl items-center justify-center px-3 py-2">
             <Text className="text-2xl font-bold text-white">
@@ -739,83 +747,88 @@ function TicketingMetric({ label, value }: { label: string; value: string }) {
  * C'est la raison pour laquelle le serveur n'exige pas une vignette prête pour
  * accepter la vidéo (voir {@code MediaOwnershipClient}).</p>
  */
-function EventCover({ mediaId, fallbackUri, width: coverWidth, visibleHeight, isActive }: {
+function EventCover({ mediaId, mediaIds, fallbackUri, width: coverWidth, visibleHeight, isActive }: {
   mediaId: string | null;
+  /** F1.2. Toute la galerie, couverture en premier. */
+  mediaIds: string[];
   fallbackUri: string | null;
   width: number;
   visibleHeight: number;
   isActive: boolean;
 }) {
   const colors = useThemeStore((state) => state.colors);
-  const media = useMediaAttachment(mediaId);
-  const attachment = media.data;
-  const isVideo = attachment?.type === 'video';
 
-  const frame = useMemo(
-    () => mediaFrame({
-      width: attachment?.width,
-      height: attachment?.height,
-      frameWidth: coverWidth,
-      visibleHeight,
-    }),
-    [attachment?.height, attachment?.width, coverWidth, visibleHeight],
+  /*
+   * F1.2. LE CARROUSEL PORTE TOUTE LA GALERIE.
+   *
+   * Ce composant ne construisait qu'UN element, celui de la couverture, et
+   * `MediaCarousel` rend alors sa page unique sans FlatList, sans compteur et
+   * sans defilement (`MediaCarousel.tsx:188`). C'est la cause de P5 : cinq images
+   * sur le serveur, une seule a l'ecran, et rien ne glisse.
+   *
+   * La galerie arrive maintenant jusqu'ici : `EventResponse.java:50` la rend,
+   * `events.api.ts` la recopie sous `media_ids`, couverture en position 0.
+   */
+  const items = useMemo<CarouselMediaItem[]>(() => {
+    const ids = mediaIds.length ? mediaIds : (mediaId ? [mediaId] : []);
+    return ids.map((id) => ({
+      id,
+      /*
+       * Le TYPE n'est connu que pour le premier media, celui dont on lit les
+       * metadonnees. Les suivants sont declares `image` : une page video non
+       * encore identifiee affiche alors sa vignette, ce que `CarouselImagePage`
+       * fait deja. Rien ne se lit a tort.
+       */
+      type: 'image' as const,
+      url: mediaContentUrl(id),
+      thumbnailUrl: mediaThumbnailUrl(id),
+    }));
+  }, [mediaId, mediaIds]);
+
+  /*
+   * F1.1. Le cadre vient du PREMIER media, par la regle partagee. La hauteur
+   * fixe de 280 points disparait : un paysage n'est plus etire, un portrait
+   * n'est plus coupe.
+   */
+  const first = items[0] ?? null;
+  const frame = useFirstMediaFrame({
+    mediaId: first?.id ?? null,
+    url: first?.url ?? null,
+    frameWidth: coverWidth,
+    visibleHeight,
+  });
+
+  if (!first) {
+    if (!fallbackUri) {
+      return (
+        <View style={{ width: coverWidth, height: frame.height, backgroundColor: colors.elevated }} className="items-center justify-center">
+          <Ionicons name="calendar-outline" size={52} color={colors.textMuted} />
+        </View>
+      );
+    }
+    return <Image source={{ uri: fallbackUri }} style={{ width: coverWidth, height: frame.height }} contentFit={frame.contain ? 'contain' : 'cover'} />;
+  }
+
+  const carouselItems = frame.isVideo
+    ? items.map((item, index) => (index === 0 ? { ...item, type: 'video' as const } : item))
+    : items;
+
+  return (
+    <View style={{ width: coverWidth, height: frame.height, backgroundColor: colors.elevated }}>
+      <MediaCarousel
+        items={carouselItems}
+        width={coverWidth}
+        height={frame.height}
+        contentFit={frame.contain ? 'contain' : 'cover'}
+        isActive={isActive}
+      />
+      {/*
+        Partie 5. Le badge n'apparait QUE lorsque la lecture est arretee --
+        l'ecran n'a plus le focus, ou l'application est passee en arriere-plan.
+        C'est alors la miniature qui est visible, et rien ne dirait qu'il y a une
+        video a regarder. Pendant la lecture il serait au contraire genant.
+      */}
+      {frame.isVideo && !isActive ? <VideoPlayBadge /> : null}
+    </View>
   );
-
-  if (isVideo && attachment) {
-    return (
-      <View style={{ width: coverWidth, height: frame.height }}>
-        <MediaCarousel
-          items={[{
-            id: String(attachment.id),
-            type: 'video',
-            url: attachment.url,
-            thumbnailUrl: attachment.thumbnail_url,
-          }]}
-          width={coverWidth}
-          height={frame.height}
-          contentFit={frame.contain ? 'contain' : 'cover'}
-          isActive={isActive}
-        />
-        {/*
-          Partie 5. Le badge n'apparait QUE lorsque la lecture est arretee --
-          l'ecran n'a plus le focus, ou l'application est passee en arriere-plan.
-          C'est alors la miniature qui est visible, et rien ne dirait qu'il y a une
-          video a regarder. Pendant la lecture il serait au contraire genant : il
-          masquerait l'image en plein milieu.
-        */}
-        {isActive ? null : <VideoPlayBadge />}
-      </View>
-    );
-  }
-
-  /*
-   * Une image, ou un média dont on ne connaît pas encore la nature.
-   *
-   * La hauteur HISTORIQUE de 280 est conservée : la règle de ratio vaut pour le
-   * fil et le détail d'une publication ; la couverture d'un événement est un
-   * bandeau, et le cahier ne demande pas de la changer.
-   *
-   * Tant que le média n'est pas connu, c'est la VIGNETTE qu'on affiche et non
-   * `cover_image_url` : cette dernière est l'adresse du contenu, donc le fichier
-   * entier pour une vidéo -- un composant image y montrerait un cassé le temps
-   * de la requête. La vignette, elle, est une image dans les deux cas.
-   */
-  /*
-   * Partie 5. Tant que la nature du media n'est pas connue, on affiche la
-   * vignette -- et, si elle se revele etre celle d'une VIDEO, le badge de lecture
-   * apparait au rendu suivant, quand `attachment.type` arrive. Entre les deux, la
-   * carte montre une image fixe sans rien promettre : c'est le bon comportement,
-   * un badge pose a tort serait pire.
-   */
-  const uri = attachment?.thumbnail_url
-    ?? attachment?.url
-    ?? (mediaId ? mediaThumbnailUrl(mediaId) : fallbackUri);
-  if (!uri) {
-    return (
-      <View style={{ width: coverWidth, height: 280, backgroundColor: colors.elevated }} className="items-center justify-center">
-        <Ionicons name="calendar-outline" size={52} color={colors.textMuted} />
-      </View>
-    );
-  }
-  return <Image source={{ uri }} style={{ width: coverWidth, height: 280 }} contentFit="cover" />;
 }

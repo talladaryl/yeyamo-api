@@ -142,12 +142,23 @@ scenario('L\'envoi annonce le vrai type, et compresse', (check) => {
 scenario('La couverture s\'affiche, qu\'elle soit image ou vidéo', (check) => {
   const detail = code('src/app/(events)/[id].tsx');
 
+  // F1.2 : la regle de cadre vit maintenant dans ce crochet partage.
+  const frameHook = code('src/features/media/useFirstMediaFrame.ts');
+
   check('la page passe par EventCover', detail.includes('<EventCover'));
-  check('EventCover demande le média au serveur', detail.includes('useMediaAttachment(mediaId)'));
+  /*
+   * F1.2 a deplace ces trois choses, sans en retirer aucune. `EventCover` porte
+   * desormais TOUTE la galerie, et la lecture des metadonnees comme le calcul du
+   * cadre sont partis dans `useFirstMediaFrame`, qui les fait pour les quatre
+   * ecrans au lieu d'un seul. Les garanties verifiees ici sont les memes ; c'est
+   * l'endroit ou elles vivent qui a change.
+   */
+  check('EventCover demande le média au serveur, par la règle partagée',
+    detail.includes('useFirstMediaFrame({') && frameHook.includes('useMediaAttachment(mediaId)'));
   check('une vidéo se lit par MediaCarousel, donc par le contrôleur unique',
-    detail.includes('<MediaCarousel') && detail.includes("type: 'video',"));
-  check('au ratio réel, règle de la phase 3', detail.includes('mediaFrame({'));
-  check('avec la miniature en affiche', detail.includes('thumbnailUrl: attachment.thumbnail_url'));
+    detail.includes('<MediaCarousel') && detail.includes("type: 'video' as const"));
+  check('au ratio réel, règle de la phase 3', frameHook.includes('mediaFrame({'));
+  check('avec la miniature en affiche', detail.includes('thumbnailUrl: mediaThumbnailUrl(id)'));
   check('les événements similaires lisent la vignette',
     detail.includes('mediaThumbnailUrl(similarEvent.cover_media_id)'));
 

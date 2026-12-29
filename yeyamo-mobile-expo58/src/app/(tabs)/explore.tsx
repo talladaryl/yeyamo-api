@@ -9,6 +9,8 @@ import { Icon } from '@/components/ui/Icon';
 import { CategoryCard } from '@/components/explore/CategoryCard';
 import { TrendingPlaceCard } from '@/components/explore/TrendingPlaceCard';
 import { DiscoveryTrendCard } from '@/components/explore/DiscoveryTrendCard';
+import { CardMediaStrip } from '@/components/explore/CardMediaStrip';
+import { useScrollState, VisibleArea } from '@/features/explore/VisibleArea';
 import { ExploreQuickFilters } from '@/components/explore/ExploreQuickFilters';
 import { useCategories, useRegions, useTrendingPlaces } from '@/features/explore/useExplore';
 import type { Region } from '@/features/explore/types';
@@ -43,6 +45,9 @@ import { useCountryProfile, useCountryCities } from '@/features/country/country.
 import { useLocation } from '@/hooks/useLocation';
 import type { Place } from '@/features/places/types';
 import { hasAskedForLocation, nearbyScope, nearbyScopeLabel, rememberLocationAsked } from '@/features/explore/location-consent';
+
+/** La largeur d'une carte de rail, en points : `w-56` de Tailwind. */
+const RAIL_CARD_WIDTH = 224;
 
 const HERO_FALLBACK_COLORS = ['#7F1D1D', '#EF4444', '#F59E0B'] as const;
 
@@ -154,6 +159,10 @@ export default function ExploreHomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDemo]);
 
+  /* F1.3 : position et mouvement de la liste, lus par les bandes media. */
+  const scrollState = useScrollState();
+  const ScrollStateProvider = scrollState.Provider;
+
   const nearbyPlacesQuery = useNearbyPlacesWidening(location.location, localRadiusKm);
   const cityPlacesQuery = usePlacesInCity(location.location ? null : profileCityId);
   /**
@@ -173,11 +182,19 @@ export default function ExploreHomeScreen() {
     () => nearbyPlaces.slice(0, 8).map((place) => ({
       id: place.id,
       name: place.name,
-      city: place.address ?? '',
+      /*
+       * F1.4, preuve P3. C'etait `place.address`, qui donnait « Y » au lieu de
+       * « Yaounde 1 ». Le detour par l'adresse compensait un `city: null` ecrit
+       * en dur dans `basePlace` ; ce null est corrige, la ville est donc lue a
+       * sa place. L'adresse reste le repli : un lieu d'avant la colonne
+       * `city_name` n'a toujours rien d'autre.
+       */
+      city: place.city ?? place.address ?? '',
       region_id: '',
       category: place.category ?? '',
       distance_km: place.distance_km ?? null,
       image_url: place.cover_image_url,
+      media_ids: place.media_ids ?? [],
       rating: place.rating,
     })),
     [nearbyPlaces],
@@ -447,9 +464,18 @@ export default function ExploreHomeScreen() {
         nommés, et le bouton est posé avec les mêmes — déplacer le bouton
         déplace la marge, sans qu'on puisse les désaccorder.</p>
       */}
+      {/*
+        F1.3. Le defilement automatique des cartes n'est permis que pour une
+        section REELLEMENT a l'ecran, et il s'arrete pendant que la liste bouge.
+        Les deux informations sont mesurees ici, sur le seul ScrollView vertical
+        de l'ecran, et mises a disposition par contexte -- voir `VisibleArea` pour
+        la raison de ne pas les faire descendre de prop en prop.
+      */}
+      <ScrollStateProvider value={scrollState.value}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: tabBarHeight + FAB_BOTTOM_GAP + FAB_SIZE + 16 }}
+        {...scrollState.handlers}
       >
         <View className="mt-4 flex-row px-4">
           <TouchableOpacity
@@ -632,7 +658,8 @@ export default function ExploreHomeScreen() {
             ) : filteredTrendingPlaces.length === 0 ? (
               <EmptyRailItem label="Aucun lieu publié pour le moment" />
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              /* F1.3 : les couvertures de ce rail ne defilent que s'il est a l'ecran. */
+              <VisibleArea><ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {filteredTrendingPlaces.slice(0, 8).map((place) => (
                   <PlaceRailCard
                     key={place.id}
@@ -640,7 +667,7 @@ export default function ExploreHomeScreen() {
                     onPress={() => router.push(`/(places)/${place.id}`)}
                   />
                 ))}
-              </ScrollView>
+              </ScrollView></VisibleArea>
             )}
           </View>
 
@@ -724,6 +751,7 @@ export default function ExploreHomeScreen() {
           </TrendRail>
         </View>
       </ScrollView>
+      </ScrollStateProvider>
 
       <TouchableOpacity
         onPress={() => setIsCreateMenuOpen(true)}
@@ -883,23 +911,36 @@ function PlaceRailCard({
   place,
   onPress,
 }: {
-  place: { id: string | number; name: string; city?: string | null; category?: string | null; image_url?: string | null };
+  place: { id: string | number; name: string; city?: string | null; category?: string | null; image_url?: string | null; media_ids?: string[] };
   onPress: () => void;
 }) {
   const colors = useThemeStore((state) => state.colors);
   const fallback = placeCoverFallback(place.category, colors);
   const subtitle = [categoryLabel(place.category), place.city].filter(Boolean).join(' · ');
+  /* F1.3 : un appui long met le defilement de la carte en pause. */
+  const [longPressing, setLongPressing] = useState(false);
+  const mediaIds = place.media_ids ?? [];
   return (
     <TouchableOpacity
       onPress={onPress}
       className="mr-3 w-56 overflow-hidden rounded-2xl border"
       style={{ borderColor: colors.border, backgroundColor: colors.card }}
+      onLongPress={() => setLongPressing(true)}
+      onPressOut={() => setLongPressing(false)}
+      delayLongPress={250}
       activeOpacity={0.82}
       accessibilityRole="button"
       accessibilityLabel={`Ouvrir le lieu ${place.name}`}
     >
-      {place.image_url ? (
-        <Image source={{ uri: place.image_url }} style={{ width: '100%', height: 96 }} contentFit="cover" transition={180} />
+      {mediaIds.length || place.image_url ? (
+        /* F1.3 : la couverture, puis la galerie en fondu toutes les 4 s. */
+        <CardMediaStrip
+          mediaIds={mediaIds}
+          fallbackUrl={place.image_url ?? null}
+          width={RAIL_CARD_WIDTH}
+          height={96}
+          longPressing={longPressing}
+        />
       ) : (
         <View
           style={{ width: '100%', height: 96, backgroundColor: fallback.backgroundColor }}
@@ -1008,12 +1049,13 @@ function TrendRail({
           : <RailFeedback label="Impossible de charger cette sélection" action="Réessayer" onPress={onRetry} />
       ) : null}
       {!isLoading && !isError && !showDiscovery && !showChildren ? <RailFeedback label="Aucun contenu disponible pour le moment" /> : null}
-      {showDiscovery || showChildren ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
+      {/* F1.3 : les cartes de ce rail ne defilent que s'il est a l'ecran. */}
+      {showDiscovery || showChildren ? <VisibleArea><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
         {showDiscovery ? items!.map((item) => {
           const canGiveFeedback = Boolean(onFeedback && recommendationFeedbackTarget(item.type));
           return <DiscoveryTrendCard key={item.id} item={item} onPress={() => onPress(item)} onInterested={canGiveFeedback ? () => onFeedback?.(item, 'INTERESTED') : undefined} onNotInterested={canGiveFeedback ? () => onFeedback?.(item, 'NOT_INTERESTED') : undefined} feedbackDisabled={feedbackDisabled} />;
         }) : children}
-      </ScrollView>
+      </ScrollView></VisibleArea>
       : null}
     </View>
   );
@@ -1064,13 +1106,14 @@ function EventRail({
           <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>Voir tout</Text>
         </TouchableOpacity>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
+      {/* F1.3 : meme regle pour le rail de repli. */}
+      <VisibleArea><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
         {useEvents
           ? events.map((event) => <EventPreviewCard key={event.id} event={event} onPress={() => onOpenEvent(event)} />)
           : !isDemo
             ? fallbackItems.map((item) => <DiscoveryTrendCard key={item.id} item={item} onPress={() => onOpenDiscovery(item)} />)
             : null}
-      </ScrollView>
+      </ScrollView></VisibleArea>
     </View>
   );
 }

@@ -14,7 +14,30 @@ public record PlaceSummaryResponse(
         String address,
         PlaceStatus status,
         String categoryName,
-        Double distanceKm
+        Double distanceKm,
+        /**
+         * Le nom de la ville, lisible (F1.4, preuve P3).
+         *
+         * <p>Il MANQUAIT dans ce resume, et c'est la cause de la ville reduite a
+         * une lettre sur les cartes de « Pres de vous » : faute de ville,
+         * l'application affichait l'ADRESSE a la place. Ajout en fin de record,
+         * donc aucun champ existant ne bouge.</p>
+         *
+         * <p>Il n'est PAS lu depuis {@code place.getCity()} : la relation est
+         * {@code LAZY} et {@code open-in-view} vaut faux, donc y toucher hors
+         * transaction leverait une exception -- et dans la transaction, ce serait
+         * une requete par lieu. Il vient d'une projection en une seule requete.</p>
+         */
+        String cityName,
+        /**
+         * La couverture, par son identifiant de media-service (F1.4).
+         *
+         * <p>Meme raison, meme traitement : {@code place.getMedia()} est une
+         * collection {@code LAZY}. L'identifiant est prefere a l'URL, parce
+         * qu'une URL signee expire alors que l'identifiant non -- et c'est lui
+         * que le mobile donne a media-service pour obtenir une vignette.</p>
+         */
+        UUID coverMediaId
 ) {
     public static PlaceSummaryResponse from(Place place) {
         return from(place, null);
@@ -32,6 +55,18 @@ public record PlaceSummaryResponse(
      * il reste {@code null}, puisqu'il n'y a aucun point de reference.</p>
      */
     public static PlaceSummaryResponse from(Place place, Double distanceKm) {
+        return from(place, distanceKm, null, null);
+    }
+
+    /**
+     * Le resume complet, ville et couverture comprises (F1.4).
+     *
+     * <p>Les deux dernieres valeurs viennent de {@code PlaceCardProjection}, donc
+     * d'une requete unique pour toute la liste. Nulles, le resume est exactement
+     * celui d'avant : c'est ce que rend la surcharge a deux arguments, encore
+     * utilisee la ou la carte n'a pas besoin de couverture.</p>
+     */
+    public static PlaceSummaryResponse from(Place place, Double distanceKm, String cityName, UUID coverMediaId) {
         return new PlaceSummaryResponse(
                 place.getId(),
                 place.getName(),
@@ -41,7 +76,9 @@ public record PlaceSummaryResponse(
                 place.getAddress(),
                 place.getStatus(),
                 place.getCategory() != null ? place.getCategory().getName() : null,
-                distanceKm
+                distanceKm,
+                cityName,
+                coverMediaId
         );
     }
 }

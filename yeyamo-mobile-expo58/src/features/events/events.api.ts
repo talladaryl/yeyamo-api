@@ -39,6 +39,17 @@ interface BackendEvent {
   closedAt?: string | null;
   partnerId?: string | null;
   proposedPlaceStatus?: 'PENDING' | 'MATCHED' | 'VALIDATED' | 'REJECTED' | null;
+  /**
+   * F1.2. La galerie, dans l'ordre, position 0 = couverture.
+   *
+   * <p>Elle etait DEJA declaree ici, et event-service la rend depuis toujours --
+   * `EventResponse.java:50`, remplie par `EventService.java:151` via `gallery()`.
+   * Ce qui manquait, c'est `mapEvent` : il ne recopiait que `coverMediaId`, donc
+   * la page d'un evenement ne recevait jamais qu'un seul media et
+   * `MediaCarousel` rend alors sa page unique sans liste ni compteur
+   * (`MediaCarousel.tsx:188`). C'est la cause du carrousel qui ne defile pas
+   * (preuve P5), et elle tient a une seule ligne de recopie manquante.</p>
+   */
   mediaIds?: string[];
 }
 
@@ -82,6 +93,16 @@ function mapEvent(event: BackendEvent): Event {
     description: event.description ?? null,
     cover_image_url: event.coverMediaId ? mediaContentUrl(event.coverMediaId) : null,
     cover_media_id: event.coverMediaId ?? null,
+    /*
+     * F1.2. La couverture d'abord, puis le reste de la galerie, sans doublon.
+     *
+     * `gallery()` place deja la couverture en position 0, mais une reponse ou
+     * elle manquerait -- ou la porterait deux fois -- ne doit pas produire deux
+     * pages identiques dans le carrousel. Le `Set` s'en charge, et l'ordre
+     * d'insertion d'un `Set` est celui de la galerie.
+     */
+    media_ids: [...new Set([event.coverMediaId, ...(event.mediaIds ?? [])]
+      .filter((mediaId): mediaId is string => Boolean(mediaId)))],
     start_date: event.startAt,
     end_date: event.endAt,
     start_time: new Date(event.startAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),

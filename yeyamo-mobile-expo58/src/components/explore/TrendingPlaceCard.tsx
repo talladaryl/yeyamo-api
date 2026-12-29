@@ -1,28 +1,55 @@
 import { TouchableOpacity, Text, View } from 'react-native';
-import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import type { TrendingPlace } from '@/features/explore/types';
+import { useState } from 'react';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { formatDistanceFr } from '@/features/places/distance';
 import { categoryLabel, placeCoverFallback } from '@/features/places/place-cover';
+import { CardMediaStrip } from '@/components/explore/CardMediaStrip';
+
+/** La largeur de la carte, en points : `w-56` de Tailwind. */
+const CARD_WIDTH = 224;
 
 type TrendingPlaceCardProps = {
   place: TrendingPlace;
   onPress: () => void;
+  /** F1.3 : la section qui porte cette carte est sous les yeux. */
+  isVisible?: boolean;
+  /** F1.3 : la liste défile sous le doigt. */
+  isScrolling?: boolean;
 };
 
-export function TrendingPlaceCard({ place, onPress }: TrendingPlaceCardProps) {
+export function TrendingPlaceCard({ place, onPress, isVisible = false, isScrolling = false }: TrendingPlaceCardProps) {
   const colors = useThemeStore((state) => state.colors);
   const fallback = placeCoverFallback(place.category, colors);
+  /* F1.3. Un appui long met le defilement en pause. */
+  const [longPressing, setLongPressing] = useState(false);
+  const mediaIds = place.media_ids ?? [];
   return (
     <TouchableOpacity
       onPress={onPress}
+      onLongPress={() => setLongPressing(true)}
+      onPressOut={() => setLongPressing(false)}
+      delayLongPress={250}
       className="w-56 mr-4"
       activeOpacity={0.9}
     >
       <View className="overflow-hidden rounded-2xl" style={{ backgroundColor: colors.card }}>
-        {place.image_url ? (
-          <Image source={{ uri: place.image_url }} style={{ width: '100%', height: 148 }} contentFit="cover" />
+        {mediaIds.length || place.image_url ? (
+          /*
+           * F1.3. La couverture d'abord, puis le reste de la galerie toutes les
+           * 4 s, en fondu, avec une pastille « n/N ». Une seule image se comporte
+           * exactement comme avant : rien ne defile, aucune pastille.
+           */
+          <CardMediaStrip
+            mediaIds={mediaIds}
+            fallbackUrl={place.image_url ?? null}
+            width={CARD_WIDTH}
+            height={148}
+            isVisible={isVisible}
+            isScrolling={isScrolling}
+            longPressing={longPressing}
+          />
         ) : (
           /*
            * 3b.2 c (D2). Sans photo, le repli porte l'icone de la CATEGORIE :
@@ -55,7 +82,10 @@ export function TrendingPlaceCard({ place, onPress }: TrendingPlaceCardProps) {
         <View className="flex-row items-center justify-between mt-2">
           {place.rating != null ? (
             <View className="flex-row items-center gap-1"><Icon library="ionicons" name="star" size={14} color="#F59E0B" /><Text className="text-xs" style={{ color: colors.text }}>{place.rating}</Text></View>
-          ) : <Text className="text-xs" style={{ color: colors.textSecondary }}>Informations à découvrir</Text>}
+          ) : <View />}
+          {/* F1.4. Même suppression qu'en `PlaceListItem` : la catégorie et la
+              ville sont déjà sur la ligne au-dessus, et répéter un texte de
+              remplissage en dessous n'apprend rien de plus. */}
           {/* T2-B 5.1 : la distance s'ecrit en francais — « a 850 m », « a 2,4 km » —
               et non « 850m » ou « 2.4km », ce que la mise en forme ad hoc
               d'avant produisait. Une seule fonction la met en forme dans toute

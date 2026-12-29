@@ -1,6 +1,7 @@
 package com.yeyamo_mobile.api.place_service.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.time.Instant;
 
@@ -13,6 +14,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 import com.yeyamo_mobile.api.place_service.dto.PlaceRequest;
 import com.yeyamo_mobile.api.place_service.dto.PlaceResponse;
+import com.yeyamo_mobile.api.place_service.dto.PlaceCardProjection;
 import com.yeyamo_mobile.api.place_service.dto.PlaceSummaryResponse;
 import com.yeyamo_mobile.api.place_service.proposal.PlaceMatching;
 import com.yeyamo_mobile.api.place_service.dto.AdminPlaceResponse;
@@ -107,8 +109,16 @@ public class PlaceService {
     @Transactional(readOnly = true)
     public List<PlaceSummaryResponse> findByCityId(UUID cityId) {
         cityService.getEntityById(cityId);
-        return placeRepository.findByCityId(cityId, PlaceStatus.PUBLISHED).stream()
-                .map(PlaceSummaryResponse::from)
+        /*
+         * F1.4. Ce chemin est le REPLI de « Pres de vous » quand la position est
+         * refusee ou indisponible : il doit porter la couverture et la ville pour
+         * les memes raisons, sans quoi la section change d'apparence selon que la
+         * localisation est accordee ou non.
+         */
+        List<Place> places = placeRepository.findByCityId(cityId, PlaceStatus.PUBLISHED);
+        Map<UUID, PlaceCardProjection> cards = cardFields(places);
+        return places.stream()
+                .map(place -> summaryWithCard(place, null, cards))
                 .toList();
     }
 
@@ -122,9 +132,52 @@ public class PlaceService {
     ) {
         int effectiveLimit = limit == null || limit <= 0 ? DEFAULT_NEARBY_LIMIT : Math.min(limit, 100);
         double radiusMeters = radiusKm * 1000;
-        return placeRepository.findNearby(latitude, longitude, radiusMeters, categoryId, effectiveLimit).stream()
-                .map(place -> PlaceSummaryResponse.from(place, distanceKm(latitude, longitude, place)))
+        List<Place> places = placeRepository.findNearby(latitude, longitude, radiusMeters, categoryId, effectiveLimit);
+        Map<UUID, PlaceCardProjection> cards = cardFields(places);
+        return places.stream()
+                .map(place -> summaryWithCard(place, distanceKm(latitude, longitude, place), cards))
                 .toList();
+    }
+
+    /**
+     * La ville et la couverture de ces lieux, en UNE requete (F1.4).
+     *
+     * <p>Une liste vide ne declenche aucune requete : {@code IN ()} est invalide
+     * en SQL, et il n'y a de toute facon rien a decorer.</p>
+     *
+     * <p>Les colonnes sont lues par position, dans l'ordre du {@code SELECT} de
+     * {@code findCardFieldsByIds}. Le pilote rend un {@code UUID} pour une
+     * colonne {@code uuid} et une {@code String} pour un {@code varchar} ; tout
+     * autre type est traite comme absent plutot que de faire echouer la liste
+     * entiere -- une carte sans couverture reste une carte.</p>
+     */
+    private Map<UUID, PlaceCardProjection> cardFields(List<Place> places) {
+        if (places == null || places.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> ids = places.stream().map(Place::getId).filter(java.util.Objects::nonNull).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, PlaceCardProjection> byId = new java.util.HashMap<>();
+        for (Object[] row : placeRepository.findCardFieldsByIds(ids)) {
+            if (row == null || row.length < 3 || !(row[0] instanceof UUID placeId)) {
+                continue;
+            }
+            String cityName = row[1] instanceof String name ? name : null;
+            UUID coverMediaId = row[2] instanceof UUID media ? media : null;
+            byId.put(placeId, new PlaceCardProjection(placeId, cityName, coverMediaId));
+        }
+        return byId;
+    }
+
+    /** Le resume d'un lieu, decore de sa ville et de sa couverture quand on les a. */
+    private PlaceSummaryResponse summaryWithCard(Place place, Double distanceKm,
+            Map<UUID, PlaceCardProjection> cards) {
+        PlaceCardProjection card = cards.get(place.getId());
+        return PlaceSummaryResponse.from(place, distanceKm,
+                card == null ? null : card.cityName(),
+                card == null ? null : card.coverMediaId());
     }
 
     /**

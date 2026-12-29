@@ -63,7 +63,16 @@ scenario('Le serveur renseigne enfin la distance sur l\'appel de proximité', (c
   check('sans point de référence, elle reste nulle', /from\(Place place\) \{\n\s+return from\(place, null\);/.test(dto));
 
   const service = serverCode('place-service/src/main/java/com/yeyamo_mobile/api/place_service/service/PlaceService.java');
-  check('seul l\'appel de proximité la calcule', /findNearby[\s\S]{0,400}PlaceSummaryResponse\.from\(place, distanceKm\(latitude, longitude, place\)\)/.test(service));
+  /*
+   * F1.4 a interpose `summaryWithCard`, qui ajoute la ville et la couverture --
+   * deux champs que le resume ne portait pas. La distance, elle, suit le meme
+   * chemin qu'avant : seul l'appel de proximite la calcule, et la liste par ville
+   * passe explicitement `null`. C'est cela qu'on mesure, pas la forme de l'appel.
+   */
+  check('seul l\'appel de proximité la calcule',
+    /findNearby[\s\S]{0,600}summaryWithCard\(place, distanceKm\(latitude, longitude, place\), cards\)/.test(service));
+  check('la liste par ville ne prétend aucune distance',
+    /findByCityId[\s\S]{0,900}summaryWithCard\(place, null, cards\)/.test(service));
   check('avec la formule de Haversine déjà présente', /PlaceMatching\.distanceMetres\(latitude, longitude,/.test(service));
   check('arrondie au dixième de kilomètre', /Math\.round\(metres \/ 100\.0\) \/ 10\.0/.test(service));
 });

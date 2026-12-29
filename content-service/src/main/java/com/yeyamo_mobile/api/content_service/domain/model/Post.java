@@ -77,6 +77,38 @@ public class Post{
   return true;}
 
  /**
+  * Ajoute les medias manquants, sans rien retirer ni reecrire (F1.6).
+  *
+  * <p><strong>A quoi cela sert.</strong> Les publications automatiques creees
+  * AVANT F1.6 ne portent que la couverture, parce que le message qui transporte
+  * la galerie n'existait pas encore. Le rattrapage les complete, et il doit
+  * pouvoir repasser autant de fois qu'il le faut sans jamais abimer quoi que ce
+  * soit.</p>
+  *
+  * <p><strong>Ce qu'elle ne fait pas, et c'est le point.</strong> Elle ne touche
+  * NI au texte, NI a la visibilite, NI aux mots-dieses, et elle ne RETIRE aucun
+  * media -- contrairement a {@code applyReferenceUpdate}, qui vide la liste avant
+  * de poser la couverture. Une publication que la personne aurait modifiee a la
+  * main n'est donc pas defaite par le rattrapage.</p>
+  *
+  * <p><strong>L'ordre.</strong> Les medias deja presents gardent leur place, et
+  * les nouveaux sont ajoutes a la suite, dans l'ordre de la galerie. La
+  * couverture, qui est le seul media des publications a rattraper, reste donc en
+  * position 0 -- c'est elle qui decide du cadre du carrousel.</p>
+  *
+  * @return vrai si au moins un media a ete ajoute ; faux si tout etait deja la,
+  *     ce qui rend l'appel idempotent
+  */
+ public boolean addMissingMedia(Collection<UUID> gallery){
+  if(gallery==null||gallery.isEmpty())return false;
+  boolean changed=false;
+  for(UUID mediaId:gallery){
+   if(mediaId==null||mediaIds.contains(mediaId))continue;
+   mediaIds.add(mediaId);changed=true;}
+  if(changed)updatedAt=Instant.now();
+  return changed;}
+
+ /**
   * L'element associe est annule (T2-D 5.2).
   *
   * <p>La publication RESTE visible. Son texte, ses commentaires, ses mentions

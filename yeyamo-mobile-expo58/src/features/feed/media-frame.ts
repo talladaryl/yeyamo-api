@@ -6,7 +6,8 @@
  * une photo très haute était coupée.</p>
  *
  * <p><strong>La règle.</strong> Le ratio affiché est le ratio RÉEL, borné entre
- * 9:16 et 1,91:1, et la hauteur est plafonnée à 75 % de la hauteur visible. Hors
+ * 4:5 et 1,91:1 (F1.1 ; la borne basse valait 9:16 jusque-là), et la hauteur est
+ * plafonnée à 75 % de la hauteur visible. Hors
  * de ces bornes, le média est affiché en ENTIER dans le cadre borné, sur un fond
  * plat uni : jamais de déformation, jamais de recadrage, ni dégradé ni flou.</p>
  *
@@ -21,15 +22,36 @@
  * décision et se teste sans rendre quoi que ce soit : bornes, plafond,
  * dimensions absentes, valeurs absurdes.</p>
  *
- * <p><strong>Aucun saut de mise en page.</strong> Le cadre se calcule sur les
- * dimensions que le SERVEUR a rendues, disponibles avant le premier rendu
- * (`MediaAttachment.width/height`, issues de media-service). Il ne dépend jamais
- * de la mesure de l'image chargée : c'est cette mesure tardive qui ferait sauter
- * la liste.</p>
+ * <p><strong>Le cadre vient du serveur quand il le sait.</strong> Les dimensions
+ * rendues par media-service (`MediaAttachment.width/height`, orientation EXIF et
+ * ffprobe appliquees) sont disponibles AVANT le premier rendu : aucun saut de
+ * mise en page dans ce cas, qui est le cas courant.</p>
+ *
+ * <p><strong>Et sinon, le client mesure (F1.1).</strong> Quand le serveur ne les
+ * transmet pas, `useMeasuredMediaSize` les lit a l'en-tete du fichier et le cadre
+ * se recalcule. Entre les deux, c'est le repli 4:5 qui s'applique -- qui est
+ * aussi la borne la plus haute, donc la correction ne peut qu'ELARGIR le cadre,
+ * jamais le retrecir : la page ne remonte pas sous le doigt.</p>
+ *
+ * <p>Cette fonction, elle, reste PURE : elle ne mesure rien, elle recoit des
+ * dimensions. C'est ce qui la rend verifiable sans rendu.</p>
  */
 
-/** Le portrait le plus haut qu'on affiche : 9:16. */
-export const MIN_ASPECT_RATIO = 9 / 16;
+/**
+ * Le portrait le plus haut qu'on affiche : 4:5.
+ *
+ * <p><strong>F1.1 resserre cette borne, qui valait 9:16.</strong> C'est un
+ * changement VOULU et il remplace la borne de R-a3 : un portrait plus haut que
+ * 4:5 n'occupe plus tout le cadre, il s'y pose en entier sur le fond plat, avec
+ * des bandes sur les cotes. En echange, une fiche ne se transforme plus en
+ * colonne : a 9:16 sur un ecran de 390 points, le cadre faisait 693 points de
+ * haut et chassait tout le reste de la page sous la ligne de flottaison.</p>
+ *
+ * <p>La valeur est la meme que {@link FALLBACK_ASPECT_RATIO}, et ce n'est pas un
+ * hasard : le repli affiche desormais exactement le cadre le plus haut possible,
+ * donc la mesure tardive d'un portrait ne fait plus bouger la mise en page.</p>
+ */
+export const MIN_ASPECT_RATIO = 4 / 5;
 
 /** Le paysage le plus large qu'on affiche : 1,91:1. */
 export const MAX_ASPECT_RATIO = 1.91;

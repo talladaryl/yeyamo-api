@@ -24,6 +24,20 @@ interface BackendPlaceSummary {
   categoryName: string | null;
   /** Renseigné par `GET /places/nearby` seulement : ailleurs, pas de point de référence (T2-B 5.1). */
   distanceKm?: number | null;
+  /**
+   * F1.4, preuve P3. Deux champs AJOUTÉS au résumé côté serveur.
+   *
+   * <p>Ils n'existaient pas : `PlaceSummaryResponse` ne portait ni ville ni
+   * média. D'où les deux symptômes de la capture — l'icône de repli sur une
+   * carte dont le lieu a pourtant une couverture, et la ville réduite à « Y »,
+   * parce que l'écran compensait l'absence de ville par l'ADRESSE.</p>
+   *
+   * <p>Facultatifs ici : une réponse d'un serveur pas encore déployé ne les
+   * portera pas, et la carte retombe alors exactement sur son comportement
+   * d'avant.</p>
+   */
+  cityName?: string | null;
+  coverMediaId?: string | null;
 }
 
 interface BackendPlace extends BackendPlaceSummary {
@@ -167,16 +181,48 @@ interface DiscoveryPage {
   items: DiscoveryDocument[];
 }
 
+/**
+ * Le résumé d'un lieu, tel que les cartes le lisent.
+ *
+ * <p><strong>F1.4, preuve P3. Deux champs manquaient, et ils manquaient CÔTÉ
+ * SERVEUR.</strong> `PlaceSummaryResponse` ne portait ni le nom de la ville ni
+ * la couverture ; ce mappeur les mettait donc à `null`, faute de mieux. Les deux
+ * symptômes de la capture en découlent :</p>
+ *
+ * <ul>
+ *   <li>`cover_image_url: null` laissait les cartes de « Près de vous » sur leur
+ *       icône de repli, alors que « Daryl » a bien une couverture -- visible dans
+ *       la section « Lieux », qui passe par un autre chemin ;</li>
+ *   <li>`city: null` a poussé l'écran d'Explorer à compenser avec l'ADRESSE
+ *       (`explore.tsx`, `city: place.address`), d'où la ville réduite à « Y ».</li>
+ * </ul>
+ *
+ * <p>Le serveur les rend maintenant, par une projection en une seule requête :
+ * la ville est jointe, et la couverture est le média de plus petit
+ * `display_order`. L'identifiant de media-service est préféré à l'URL, parce
+ * qu'une URL signée expire alors que l'identifiant non.</p>
+ */
 function basePlace(item: BackendPlaceSummary): Place {
   return {
     id: item.id,
     name: item.name,
     description: null,
-    city: null,
+    city: item.cityName ?? null,
     address: item.address,
     lat: item.latitude ?? null,
     lng: item.longitude ?? null,
-    cover_image_url: null,
+    cover_image_url: item.coverMediaId ? mediaContentUrl(item.coverMediaId) : null,
+    /**
+     * Le résumé ne porte que la COUVERTURE, pas la galerie entière.
+     *
+     * <p>C'est délibéré : une carte n'affiche qu'une image à la fois, et faire
+     * transiter toute la galerie de trente lieux pour n'en montrer que la
+     * première coûterait de la bande passante pour rien. Le défilement
+     * automatique de F1.3 se contente alors d'une page — c'est-à-dire qu'il ne
+     * défile pas, ce qui est le bon comportement : il n'y a rien à montrer
+     * d'autre tant que la personne n'a pas ouvert la fiche.</p>
+     */
+    media_ids: item.coverMediaId ? [item.coverMediaId] : [],
     category: item.categoryName,
     distance_km: item.distanceKm ?? null,
     rating: null,

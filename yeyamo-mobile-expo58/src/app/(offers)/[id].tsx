@@ -7,7 +7,7 @@ import { Icon } from '@/components/ui/Icon';
 import { ErrorState } from '@/components/ui/ViewStates';
 import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
-import { mediaFrame } from '@/features/feed/media-frame';
+import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePublicOffer } from '@/features/offers/useOffers';
 import { amountDue } from '@/features/offers/deposit';
@@ -44,10 +44,28 @@ export default function PublicOfferScreen() {
     }));
   }, [offer?.coverMediaId, offer?.mediaIds]);
 
-  const coverFrame = useMemo(
-    () => mediaFrame({ frameWidth: width, visibleHeight: height }),
-    [height, width],
-  );
+  /*
+   * F1.1 et preuve P2. Ce cadre etait pose SANS AUCUNE DIMENSION : `mediaFrame`
+   * retombait donc toujours sur le repli, et `contentFit` etait fige a
+   * `contain`. D'ou les grandes bandes vides au-dessus et au-dessous de
+   * « Visite Foumban » (paysage) et sur les cotes de « Visite Park » (portrait).
+   *
+   * Le cadre suit maintenant la proportion reelle du PREMIER media, par la meme
+   * regle que la page d'un evenement et le detail d'une publication.
+   *
+   * Pourquoi la dimension ne vient PAS de booking-service : le client la demande
+   * directement a media-service, qui la connait (orientation EXIF et ffprobe), et
+   * la garde une heure. La faire transiter par booking-service imposerait un
+   * appel a media-service a CHAQUE lecture d'offre -- exactement le defaut de
+   * latence que F0.2 vient de corriger sur la creation d'un lieu, et pour une
+   * donnee que le client sait deja obtenir seul.
+   */
+  const coverFrame = useFirstMediaFrame({
+    mediaId: carouselItems[0]?.id ?? null,
+    url: carouselItems[0]?.url ?? null,
+    frameWidth: width,
+    visibleHeight: height,
+  });
 
   const [day, setDay] = useState<string | null>(null);
   const [slotId, setSlotId] = useState<string | null>(null);
@@ -123,7 +141,9 @@ export default function PublicOfferScreen() {
                 items={carouselItems}
                 width={coverFrame.width}
                 height={coverFrame.height}
-                contentFit="contain"
+                /* F1.1 : `contain` seulement quand le media ne remplit pas le
+                   cadre borne -- sinon il le remplit, sans bandes. */
+                contentFit={coverFrame.contain ? 'contain' : 'cover'}
                 isActive={false}
               />
             </TouchableOpacity>

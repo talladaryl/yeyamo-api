@@ -41,8 +41,15 @@ const CEILING = 585;
 
 const close = (value, expected, tolerance = 0.001) => Math.abs(value - expected) <= tolerance;
 
-scenario('Les bornes sont celles de la règle R-a3', (check) => {
-  check('le portrait le plus haut est 9:16', close(MIN_ASPECT_RATIO, 0.5625), String(MIN_ASPECT_RATIO));
+scenario('Les bornes sont celles de la règle F1.1', (check) => {
+  /*
+   * F1.1 resserre la borne basse de 9:16 a 4:5. Elle vaut desormais la meme chose
+   * que le repli, ce qui est l'interet : la mesure tardive d'un portrait ne peut
+   * plus qu'ELARGIR le cadre, donc la page ne remonte pas sous le doigt.
+   */
+  check('le portrait le plus haut est 4:5', close(MIN_ASPECT_RATIO, 0.8), String(MIN_ASPECT_RATIO));
+  check('la borne basse vaut le repli, par construction',
+    close(MIN_ASPECT_RATIO, FALLBACK_ASPECT_RATIO));
   check('le paysage le plus large est 1,91:1', close(MAX_ASPECT_RATIO, 1.91), String(MAX_ASPECT_RATIO));
   check('le repli est 4:5', close(FALLBACK_ASPECT_RATIO, 0.8), String(FALLBACK_ASPECT_RATIO));
   check('le plafond est 75 %', close(MAX_HEIGHT_SHARE, 0.75), String(MAX_HEIGHT_SHARE));
@@ -65,28 +72,31 @@ scenario('Un paysage 16:9 garde son ratio : il est dans les bornes', (check) => 
   check('rien n\'est posé en entier', frame.contain === false);
 });
 
-scenario('Un portrait 9:16 tient exactement à la borne', (check) => {
+scenario('Un portrait 9:16 est désormais ramené à la borne 4:5', (check) => {
   const frame = mediaFrame({ width: 1080, height: 1920, ...SCREEN });
 
-  // 390 / 0,5625 = 693, au-dessus du plafond de 585 : le plafond joue, et le
-  // ratio RENDU est celui du cadre apres plafonnement, pas la borne. C'est le
-  // contrat : `aspectRatio` decrit le cadre pose, et `contain` dit que le media
-  // n'y tient pas tel quel.
-  check('la hauteur est plafonnée à 75 %', frame.height === CEILING, String(frame.height));
-  check('le ratio rendu est celui du cadre plafonné',
-    close(frame.aspectRatio, 390 / CEILING), String(frame.aspectRatio));
-  check('le ratio du cadre est plus large que la borne basse',
-    frame.aspectRatio > MIN_ASPECT_RATIO);
+  /*
+   * 0,5625 est maintenant SOUS la borne : le cadre est pose a 4:5, soit
+   * 390 / 0,8 = 488 points -- bien en dessous du plafond de 585, qui ne joue
+   * donc plus. Avant F1.1 ce meme media donnait un cadre de 585 points, et
+   * c'est 97 points de page gagnes sur chaque fiche en portrait.
+   */
+  check('le ratio est ramené à 4:5', close(frame.aspectRatio, 0.8), String(frame.aspectRatio));
+  check('la hauteur suit la borne, pas le plafond',
+    frame.height === Math.round(390 / 0.8), String(frame.height));
+  check('le plafond ne joue plus pour ce média', frame.height < CEILING, String(frame.height));
   check('donc le média est posé en entier', frame.contain === true);
 });
 
-scenario('Un portrait plus haut que 9:16 est posé en entier', (check) => {
+scenario('Un portrait plus haut que la borne est posé en entier', (check) => {
   // 1000x2500 = 0,4 : bien en dessous de la borne basse.
   const frame = mediaFrame({ width: 1000, height: 2500, ...SCREEN });
 
   check('le ratio est ramené à la borne basse',
-    close(frame.aspectRatio, 390 / CEILING), String(frame.aspectRatio));
-  check('la hauteur ne dépasse pas le plafond', frame.height === CEILING, String(frame.height));
+    close(frame.aspectRatio, MIN_ASPECT_RATIO), String(frame.aspectRatio));
+  check('la hauteur suit la borne', frame.height === Math.round(390 / MIN_ASPECT_RATIO),
+    String(frame.height));
+  check('et reste sous le plafond', frame.height <= CEILING, String(frame.height));
   check('le média est affiché en entier, jamais recadré', frame.contain === true);
   check('et ce n\'est pas un repli : les dimensions étaient connues', frame.fallback === false);
 });
@@ -145,7 +155,7 @@ scenario('Le plafond suit la hauteur visible, pas une constante', (check) => {
   check('sur un écran court, le plafond vaut 300', small.height === 300, String(small.height));
 
   const tall = mediaFrame({ width: 1000, height: 2000, frameWidth: 390, visibleHeight: 1200 });
-  // 390 / 0,5625 = 693, sous 900 : c'est la borne de ratio qui decide, pas le plafond.
+  // 390 / 0,8 = 488, sous 900 : c'est la borne de ratio qui decide, pas le plafond.
   check('sur un écran haut, c\'est la borne de ratio qui décide',
     tall.height === Math.round(390 / MIN_ASPECT_RATIO), String(tall.height));
 });
@@ -228,9 +238,25 @@ scenario('La règle est écrite une seule fois, et le détail la lit', (check) =
   check('les médias suivants d\'un carrousel sont posés en entier',
     detail.includes("detailFrame.contain || carouselItems.length > 1 ? 'contain' : 'cover'"));
 
-  // La couverture d'un evenement la lit aussi (T2-D 4.3).
-  const event = code('src/app/(events)/[id].tsx');
-  check('la couverture d\'un événement la lit aussi', event.includes('mediaFrame({'));
+  /*
+   * La couverture d'un evenement la lit aussi (T2-D 4.3), mais par le CROCHET
+   * PARTAGE depuis F1.1 : la page d'un evenement, celle d'un lieu, celle d'une
+   * offre et le detail d'une publication posent toutes leur cadre de la meme
+   * facon, et c'est `useFirstMediaFrame` qui appelle `mediaFrame`. Verifier la
+   * presence de `mediaFrame({` dans chaque ecran reviendrait a interdire
+   * justement la mise en facteur que F1.1 demande.
+   */
+  const frameHook = code('src/features/media/useFirstMediaFrame.ts');
+  check('le crochet partagé applique la règle', frameHook.includes('mediaFrame({'));
+  for (const [quoi, chemin] of Object.entries({
+    'événement': 'src/app/(events)/[id].tsx',
+    'lieu': 'src/app/(places)/[id].tsx',
+    'offre': 'src/app/(offers)/[id].tsx',
+    'expérience': 'src/app/(experiences)/[id].tsx',
+  })) {
+    check(quoi + ' : la couverture lit la règle partagée',
+      code(chemin).includes('useFirstMediaFrame({'));
+  }
 
   // La grille du profil garde ses vignettes carrees : meme largeur, meme hauteur.
   const grid = code('src/components/profile/PublicationGrid.tsx');

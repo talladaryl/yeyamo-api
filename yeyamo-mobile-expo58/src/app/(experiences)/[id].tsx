@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { mockExperiences } from '@/features/experiences/mockData';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useCatalogExperience } from '@/features/experiences/experiences.hooks';
@@ -12,8 +12,11 @@ import type { CatalogExperience } from '@/features/experiences/types';
 import { useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
 import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
+import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
+import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
+import { mediaThumbnailUrl } from '@/services/api/contracts';
 
-const { width } = Dimensions.get('window');
+const { width, height: windowHeight } = Dimensions.get('window');
 
 export default function ExperienceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -298,13 +301,28 @@ function CatalogExperienceEnrichedDetail({ experience }: { experience: CatalogEx
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <Stack.Screen options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, headerTitle: 'Expérience', headerLeft: () => <TouchableOpacity onPress={() => router.back()} className="ml-4"><Ionicons name="arrow-back" size={24} color={colors.text} /></TouchableOpacity>, headerRight: () => <View className="mr-3 flex-row"><TouchableOpacity onPress={() => toggleFavorite.mutate(Boolean(favorite.data))} disabled={toggleFavorite.isPending} className="h-10 w-10 items-center justify-center" accessibilityLabel={favorite.data ? 'Retirer des favoris' : 'Enregistrer l’expérience'}><Ionicons name={favorite.data ? 'heart' : 'heart-outline'} size={22} color={colors.text} /></TouchableOpacity><TouchableOpacity onPress={() => void Share.share({ message: `${experience.name} — https://yeyamo.com/experiences/${experience.id}` })} className="h-10 w-10 items-center justify-center" accessibilityLabel="Partager l’expérience"><Ionicons name="share-outline" size={22} color={colors.text} /></TouchableOpacity></View> }} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {/*
+          F1.2. Le carrousel partage remplace celui qui etait ecrit ici a la main.
+
+          Trois defauts dans la version precedente, dont deux figurent mot pour
+          mot dans la liste des causes a chercher :
+            - un `ScrollView horizontal` IMBRIQUE dans le `ScrollView` vertical de
+              la page, sans verrouillage de direction : sur Android, le parent
+              capte le geste et l'enfant ne defile pas ;
+            - une hauteur FIXE de 260 points, donc un paysage etire et un portrait
+              coupe, le meme defaut que la preuve P2 sur les offres ;
+            - un compteur qui annoncait « 5 medias » sans jamais dire LAQUELLE est
+              affichee, la ou la regle demande « n/N ».
+          `MediaCarousel` porte `directionalLockEnabled`, `nestedScrollEnabled`
+          sur Android et `pagingEnabled`, et son compteur suit la page reelle.
+        */}
         {mediaUrls.length > 0 ? (
-          <View>
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
-              {mediaUrls.map((url, index) => <Image key={experience.mediaIds[index]} source={{ uri: url }} style={{ width, height: 260 }} contentFit="cover" />)}
-            </ScrollView>
-            <View className="absolute bottom-3 right-3 rounded-full bg-black/70 px-3 py-1.5"><Text className="text-xs font-medium text-white">{mediaUrls.length} média{mediaUrls.length > 1 ? 's' : ''}</Text></View>
-          </View>
+          <ExperienceGallery
+            mediaIds={experience.mediaIds}
+            urls={mediaUrls}
+            width={width}
+            visibleHeight={windowHeight}
+          />
         ) : null}
 
         <View className="px-5">
@@ -364,4 +382,49 @@ function capacityLabel(min: number | null, max: number | null) {
   if (max !== null) return `Jusqu’à ${max} personnes`;
   if (min !== null) return `Dès ${min} personne${min > 1 ? 's' : ''}`;
   return null;
+}
+
+/**
+ * La galerie d'une experience (F1.2).
+ *
+ * <p>Un composant a part : la regle de cadre lit les metadonnees du premier media
+ * par un crochet, et l'ecran rend aussi des etats de chargement -- un crochet
+ * appele dans une branche serait une faute.</p>
+ */
+function ExperienceGallery({ mediaIds, urls, width: frameWidth, visibleHeight }: {
+  mediaIds: string[];
+  urls: string[];
+  width: number;
+  visibleHeight: number;
+}) {
+  const colors = useThemeStore((state) => state.colors);
+
+  const items = useMemo<CarouselMediaItem[]>(
+    () => urls.map((url, index) => ({
+      id: mediaIds[index] ?? url,
+      type: 'image' as const,
+      url,
+      thumbnailUrl: mediaIds[index] ? mediaThumbnailUrl(mediaIds[index]) : null,
+    })),
+    [mediaIds, urls],
+  );
+
+  const frame = useFirstMediaFrame({
+    mediaId: mediaIds[0] ?? null,
+    url: urls[0] ?? null,
+    frameWidth,
+    visibleHeight,
+  });
+
+  return (
+    <View style={{ width: frameWidth, height: frame.height, backgroundColor: colors.elevated }}>
+      <MediaCarousel
+        items={items}
+        width={frameWidth}
+        height={frame.height}
+        contentFit={frame.contain ? 'contain' : 'cover'}
+        isActive={false}
+      />
+    </View>
+  );
 }

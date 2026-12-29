@@ -15,6 +15,44 @@ import com.yeyamo_mobile.api.place_service.models.Place;
 public interface PlaceRepository extends JpaRepository<Place, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Place> {
 
     /**
+     * La ville et la couverture de plusieurs lieux, en UNE requete (F1.4).
+     *
+     * <p><strong>Pourquoi du SQL natif.</strong> La couverture est « le media de
+     * plus petit {@code display_order} pour ce lieu ». JPQL ne sait pas exprimer
+     * un {@code LIMIT} dans une sous-requete de facon portable ;
+     * {@code DISTINCT ON} de PostgreSQL le dit en une ligne, et ce depot emploie
+     * deja du SQL natif pour la recherche de proximite (PostGIS).</p>
+     *
+     * <p><strong>Pourquoi {@code media_id} et pas {@code url}.</strong> Une URL
+     * signee expire ; l'identifiant non. C'est lui que le mobile donne a
+     * media-service pour obtenir une vignette, qui est la seule chose qu'une
+     * carte affiche.</p>
+     *
+     * <p>Un lieu sans media, ou dont la premiere image n'a pas d'identifiant,
+     * rend {@code null} en troisieme colonne -- la carte retombe alors sur son
+     * repli plat, ce qui est le comportement voulu.</p>
+     *
+     * <p>Une liste vide ne doit PAS atteindre cette requete : {@code IN ()} est
+     * invalide en SQL. L'appelant s'en garde.</p>
+     */
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT p.id AS place_id,
+                   c.name AS city_name,
+                   m.media_id AS cover_media_id
+            FROM places p
+            JOIN cities c ON c.id = p.city_id_uuid
+            LEFT JOIN LATERAL (
+                SELECT pm.media_id
+                FROM place_media pm
+                WHERE pm.place_id = p.id
+                ORDER BY pm.display_order ASC, pm.id ASC
+                LIMIT 1
+            ) m ON TRUE
+            WHERE p.id IN (:ids)
+            """, nativeQuery = true)
+    java.util.List<Object[]> findCardFieldsByIds(@org.springframework.data.repository.query.Param("ids") java.util.Collection<UUID> ids);
+
+    /**
      * Le lieu deja cree sous cette cle de tentative (F0.2).
      *
      * <p>Interroge AVANT toute ecriture : c'est ce qui rend un second envoi

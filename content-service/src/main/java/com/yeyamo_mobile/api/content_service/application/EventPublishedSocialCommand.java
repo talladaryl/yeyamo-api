@@ -25,7 +25,14 @@ public record EventPublishedSocialCommand(
          * <p>Nul pour un message anterieur : la publication garde alors le libelle
          * d'avant, « Voir l'evenement ». Aucune regression.</p>
          */
-        String activityKind) {
+        String activityKind,
+        /**
+         * TOUTE la galerie de l'evenement, dans l'ordre (F1.6).
+         *
+         * <p>Vide pour un message d'avant F1.6 : la publication retombe alors sur
+         * la seule couverture, comme avant. Ajout en fin de record.</p>
+         */
+        java.util.List<UUID> mediaIds) {
 
     /** Forme sans le type d'activite, pour les appelants d'avant T2-C. */
     public EventPublishedSocialCommand(UUID sourceEventId, UUID eventId, String organizerUserId, String title,
@@ -34,6 +41,36 @@ public record EventPublishedSocialCommand(
             String correlationId) {
         this(sourceEventId, eventId, organizerUserId, title, description, startAt, endAt, publicEvent,
                 coverMediaId, publishToFeed, publishToStory, countryCode, languageCode, correlationId, null);
+    }
+
+    /** Forme sans la galerie, pour les appelants d'avant F1.6. */
+    public EventPublishedSocialCommand(UUID sourceEventId, UUID eventId, String organizerUserId, String title,
+            String description, Instant startAt, Instant endAt, boolean publicEvent, UUID coverMediaId,
+            boolean publishToFeed, boolean publishToStory, String countryCode, String languageCode,
+            String correlationId, String activityKind) {
+        this(sourceEventId, eventId, organizerUserId, title, description, startAt, endAt, publicEvent,
+                coverMediaId, publishToFeed, publishToStory, countryCode, languageCode, correlationId,
+                activityKind, java.util.List.of());
+    }
+
+    /**
+     * La galerie a attacher, couverture en premier et sans doublon (F1.6).
+     *
+     * <p>La couverture est remise en tete meme si le message ne l'a pas mise la :
+     * c'est elle qui decide du cadre du carrousel, donc sa position n'est pas
+     * negociable. Un message sans galerie rend la seule couverture.</p>
+     */
+    public java.util.List<UUID> orderedMediaIds() {
+        java.util.LinkedHashSet<UUID> ordered = new java.util.LinkedHashSet<>();
+        if (coverMediaId != null) {
+            ordered.add(coverMediaId);
+        }
+        for (UUID mediaId : mediaIds == null ? java.util.List.<UUID>of() : mediaIds) {
+            if (mediaId != null) {
+                ordered.add(mediaId);
+            }
+        }
+        return java.util.List.copyOf(ordered);
     }
 
     public boolean hasRequestedTarget() {

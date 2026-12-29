@@ -183,7 +183,43 @@ public class EventPublisher {
                 event.getLocationName(),
                 event.getGeography() == null ? null : event.getGeography().getLatitude(),
                 event.getGeography() == null ? null : event.getGeography().getLongitude(),
-                event.activityKind()
+                event.activityKind(),
+                gallery(event.getId())
         );
+    }
+
+    /**
+     * Le depot des medias d'un evenement (F1.6).
+     *
+     * <p>Injecte par MUTATEUR et {@code required = false}, comme le depot des
+     * versions de billet ailleurs dans ce service : les tests qui construisent ce
+     * publieur avec ses deux dependances d'origine continuent de passer, et un
+     * contexte sans ce depot se comporte exactement comme avant -- la galerie est
+     * alors vide et le consommateur retombe sur la couverture.</p>
+     */
+    private com.yeyamo_mobile.api.event_service.repository.EventMediaRepository eventMedia;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEventMedia(
+            com.yeyamo_mobile.api.event_service.repository.EventMediaRepository value) {
+        this.eventMedia = value;
+    }
+
+    /**
+     * La galerie, dans l'ordre d'affichage.
+     *
+     * <p>Lue par le depot et non par {@code event.getMedia()} : la collection est
+     * paresseuse et {@code open-in-view} vaut faux. Une requete de plus par
+     * message publie, ce qui est negligeable -- un evenement n'est publie
+     * qu'une fois.</p>
+     */
+    private java.util.List<UUID> gallery(UUID eventId) {
+        if (eventMedia == null || eventId == null) {
+            return java.util.List.of();
+        }
+        return eventMedia.findByEventIdOrderByPositionAsc(eventId).stream()
+                .map(com.yeyamo_mobile.api.event_service.models.EventMedia::getMediaId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 }
