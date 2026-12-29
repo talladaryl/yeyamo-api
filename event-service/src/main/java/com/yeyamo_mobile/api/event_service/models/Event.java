@@ -192,7 +192,29 @@ public class Event {
      * serveur l'a constate -- il ne le constate jamais, il le calcule.</p>
      */
     public Instant closedAt() {
-        return isClosed() ? endAt : null;
+        return closedAt(Instant.now());
+    }
+
+    /**
+     * La meme regle, a un instant donne (F0.1).
+     *
+     * <p><strong>Pourquoi cette surcharge existe.</strong>
+     * {@code AFinishedActivityRefusesEveryoneTest} figeait un instant
+     * ({@code NOW = 2026-12-24T12:00:00Z}) et construisait des activites
+     * relativement a lui, mais appelait {@code closedAt()} -- qui lisait
+     * {@code Instant.now()}. Tant que la date figee etait dans le futur, le test
+     * passait ; le 28 decembre, l'activite « a venir » du test etait devenue
+     * passee, et le test echouait. <strong>Il aurait echoue tous les jours
+     * suivants</strong>, en accusant un code parfaitement correct.</p>
+     *
+     * <p>{@code isClosedAt(Instant)} existait deja et c'est la forme juste ;
+     * {@code closedAt()} etait le seul chemin qui ne l'offrait pas. L'horloge est
+     * desormais une DONNEE, jamais une lecture cachee -- c'est ce que signifie
+     * « injecter une horloge » pour une entite JPA, qui ne peut pas recevoir de
+     * dependance par construction.</p>
+     */
+    public Instant closedAt(Instant now) {
+        return isClosedAt(now) ? endAt : null;
     }
 
     /**

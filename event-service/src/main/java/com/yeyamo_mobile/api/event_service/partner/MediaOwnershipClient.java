@@ -69,15 +69,77 @@ public class MediaOwnershipClient {
         if (mediaIds == null || mediaIds.isEmpty()) {
             return;
         }
+        List<UUID> distinct = mediaIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (distinct.isEmpty()) {
+            return;
+        }
+
+        /*
+         * F0.2 : LES APPELS PARTENT ENSEMBLE.
+         *
+         * <p>Cette boucle etait SEQUENTIELLE : un aller-retour par media, chacun
+         * avec trois secondes de delai de lecture. Une galerie de cinq medias sur un
+         * media-service a bout de souffle approchait les quinze secondes rien que
+         * pour verifier des proprietes -- au-dela du delai que l'application mobile
+         * s'accorde. Le meme defaut avait fait echouer la creation d'un lieu le
+         * 28/12 ; il est corrige ici a l'identique.</p>
+         *
+         * <p>Les appels sont INDEPENDANTS : chacun porte sur un identifiant
+         * different. En parallele, le temps total devient celui du PLUS LENT et non
+         * leur somme. Les fils sont virtuels : ils attendent du reseau, pas du
+         * processeur.</p>
+         *
+         * <p>Aucun controle n'est relache. Les quatre conditions sont les memes, et
+         * la LISTE des identifiants refuses est conservee telle quelle dans la
+         * reponse : l'indice de chaque resultat designe le meme media que l'indice
+         * correspondant de la liste dedoublonnee.</p>
+         *
+         * <p>Le delai global est EXPLICITE : sans lui, l'executeur attendrait tout
+         * le monde et dix medias bloques tiendraient la requete dix fois trois
+         * secondes malgre le parallelisme.</p>
+         */
+        List<java.util.concurrent.Callable<Boolean>> checks = distinct.stream()
+                .map(mediaId -> (java.util.concurrent.Callable<Boolean>) () -> {
+                    Summary summary = summary(mediaId).orElse(null);
+                    return summary != null
+                            && ownerUserId != null
+                            && ownerUserId.equals(summary.ownerId())
+                            && DISPLAYABLE_TYPES.contains(summary.mediaType())
+                            && "PUBLIC".equals(summary.visibility());
+                })
+                .toList();
+
         List<UUID> refused = new ArrayList<>();
-        for (UUID mediaId : mediaIds.stream().distinct().toList()) {
-            Summary summary = summary(mediaId).orElse(null);
-            if (summary == null
-                    || !ownerUserId.equals(summary.ownerId())
-                    || !DISPLAYABLE_TYPES.contains(summary.mediaType())
-                    || !"PUBLIC".equals(summary.visibility())) {
-                refused.add(mediaId);
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            List<java.util.concurrent.Future<Boolean>> results =
+                    executor.invokeAll(checks, OVERALL_TIMEOUT.toSeconds(),
+                            java.util.concurrent.TimeUnit.SECONDS);
+            for (int index = 0; index < results.size(); index++) {
+                java.util.concurrent.Future<Boolean> result = results.get(index);
+                if (result.isCancelled()) {
+                    // Refus FERME : on ne laisse pas passer un media dont la
+                    // propriete n'a pas pu etre verifiee.
+                    log.warn("event=EVENT_MEDIA_CHECK_TIMEOUT count={} seconds={}",
+                            distinct.size(), OVERALL_TIMEOUT.toSeconds());
+                    throw unavailable();
+                }
+                try {
+                    if (!Boolean.TRUE.equals(result.get())) {
+                        refused.add(distinct.get(index));
+                    }
+                } catch (java.util.concurrent.ExecutionException failed) {
+                    if (failed.getCause() instanceof ApiException api) {
+                        throw api;
+                    }
+                    throw unavailable();
+                }
             }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
         }
         if (!refused.isEmpty()) {
             throw new ApiException("EVENT_MEDIA_INVALID",
@@ -111,8 +173,20 @@ public class MediaOwnershipClient {
                 "Le service des medias est momentanement indisponible", HttpStatus.SERVICE_UNAVAILABLE);
     }
 
+    /** Le plafond de l'ensemble des verifications (F0.2). */
+    private static final Duration OVERALL_TIMEOUT = Duration.ofSeconds(4);
+
     private static JdkClientHttpRequestFactory requestFactory() {
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        /*
+         * F0.2. Le delai de CONNEXION manquait : seul celui de lecture etait pose,
+         * donc une connexion jamais acceptee par media-service attendait sans fin
+         * et c'est la passerelle qui tranchait. Il se pose sur le client du JDK,
+         * la fabrique n'exposant que le delai de lecture.
+         */
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                java.net.http.HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(2))
+                        .build());
         factory.setReadTimeout(Duration.ofSeconds(3));
         return factory;
     }

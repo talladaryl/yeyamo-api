@@ -119,6 +119,9 @@ export const ADDITIONAL_TRANSLATED_CODES = [
   'OWNER_CANNOT_LEAVE',
   'PARTNER_SERVICE_UNAVAILABLE',
   'PENDING_MODERATION',
+  // F0.2 : rendu par place-service quand deux envois simultanes creent le
+  // meme lieu et que la cle de tentative ne permet pas de designer le notre.
+  'PLACE_ALREADY_EXISTS',
   'REGISTRATION_NOT_CONFIRMED',
   'SELF_CONVERSATION_FORBIDDEN',
   'SERVICE_UNAVAILABLE',
@@ -332,6 +335,13 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   CAPACITY_TOO_LOW: 'Le nombre de places est trop faible.',
   INVALID_STATUS_TRANSITION: "Cette action n'est pas possible dans l'état actuel.",
   PLACE_REQUIRED: 'Choisissez un lieu.',
+  /*
+   * F0.2. Le conflit de creation concurrente, quand aucune cle de tentative ne
+   * permet de retrouver le lieu. Il remplace le 500 que la production rendait le
+   * 28/12 a 12:03:56.
+   */
+  PLACE_ALREADY_EXISTS:
+    "Ce lieu vient d’être créé. Ouvrez « Mes lieux » pour le retrouver.",
   PLACE_NOT_FOUND: 'Ce lieu est introuvable.',
   PLACE_NOT_ACTIVE: "Ce lieu n'est plus disponible.",
 
@@ -499,7 +509,8 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   CATALOG_REFERENCE_EXISTS: 'Cette action n\'est pas disponible.',
   CATALOG_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
   INVALID_REFERENCE_TYPE: 'Cette action n\'est pas disponible.',
-  INVALID_SLUG: 'Cette action n\'est pas disponible.',
+  INVALID_SLUG:
+    "Ce nom ne peut pas être transformé en adresse web. Évitez les caractères spéciaux.",
 
   // ---- place-service -------------------------------------------------
   REGION_NOT_FOUND: 'Cette région est introuvable.',
@@ -508,14 +519,19 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   CATEGORY_IN_USE: 'Cette action n\'est pas disponible.',
   CATEGORY_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
   CITY_IN_USE: 'Cette action n\'est pas disponible.',
-  CITY_REGION_MISMATCH: 'Cette action n\'est pas disponible.',
+  CITY_REGION_MISMATCH:
+    "Cette ville n’appartient pas à la région choisie. Vérifiez la région, puis la ville.",
   CITY_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
-  COUNTRY_REGION_MISMATCH: 'Cette action n\'est pas disponible.',
-  DISTRICT_CITY_MISMATCH: 'Cette action n\'est pas disponible.',
+  COUNTRY_REGION_MISMATCH:
+    "Le pays ne correspond pas à la région choisie.",
+  DISTRICT_CITY_MISMATCH:
+    "Cet arrondissement n’appartient pas à la ville choisie.",
   DISTRICT_EXISTS: 'Cette action n\'est pas disponible.',
   DISTRICT_IN_USE: 'Cette action n\'est pas disponible.',
-  PLACE_PROTECTED_FIELD: 'Cette action n\'est pas disponible.',
-  PLACE_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
+  PLACE_PROTECTED_FIELD:
+    "Ce champ ne peut pas être modifié après la publication du lieu.",
+  PLACE_SLUG_EXISTS:
+    "Un lieu porte déjà cette adresse web. Changez légèrement le nom du lieu.",
   REGION_IN_USE: 'Cette action n\'est pas disponible.',
   REGION_SLUG_EXISTS: 'Cette action n\'est pas disponible.',
 

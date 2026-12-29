@@ -39,6 +39,16 @@ import com.yeyamo_mobile.api.place_service.util.SlugUtil;
 @Transactional
 public class PlaceService {
 
+    /**
+     * F0.2. Ce service n'avait aucun journal : la chronologie du 28/12 a du etre
+     * reconstituee depuis la passerelle et PostgreSQL, sans rien de place-service
+     * entre les deux. Les deux evenements qui comptent -- un rejeu reconnu, une
+     * course gagnee par l'autre -- sont desormais traces. Aucune donnee
+     * personnelle : un identifiant de partenaire et un identifiant de lieu.
+     */
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(PlaceService.class);
+
     private static final int DEFAULT_NEARBY_LIMIT = 50;
 
     private final PlaceRepository placeRepository;
@@ -180,6 +190,47 @@ public class PlaceService {
     }
 
     public PlaceResponse create(PlaceRequest request, String actorId) {
+        return create(request, actorId, null);
+    }
+
+    /**
+     * Cree un lieu, une seule fois par cle de tentative (F0.2).
+     *
+     * <p><strong>Ce que la production a montre.</strong> Le 28/12, le lieu
+     * « Falaise A » a ete cree a 12:03:50 ; la personne a vu « Creation
+     * impossible » quatre fois -- un 503 de la passerelle, un 500, puis trois
+     * {@code PLACE_SLUG_EXISTS}. Le lieu existait depuis le premier appel.</p>
+     *
+     * <p><strong>Les trois portes, dans cet ordre.</strong></p>
+     * <ol>
+     *   <li>La cle de tentative est lue AVANT toute ecriture : un second envoi
+     *       rend le lieu deja cree, jamais un doublon.</li>
+     *   <li>Le slug prend un suffixe deterministe au lieu de refuser -- un
+     *       partenaire ne doit jamais etre bloque parce qu'un autre lieu porte un
+     *       nom voisin.</li>
+     *   <li>Une violation d'unicite CONCURRENTE -- deux envois qui passent la
+     *       premiere porte ensemble -- est rattrapee et devient la meme reponse
+     *       idempotente, jamais un 500.</li>
+     * </ol>
+     */
+    public PlaceResponse create(PlaceRequest request, String actorId, String idempotencyKey) {
+        String key = idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey.trim();
+
+        /*
+         * Porte 1 : la cle de tentative, avant toute ecriture.
+         *
+         * <p>Volontairement AVANT les controles de partenaire et de media : un
+         * rejeu n'a pas a repayer dix-neuf secondes d'appels internes pour
+         * s'entendre dire ce qu'il sait deja.</p>
+         */
+        if (key != null && request.getPartnerId() != null) {
+            PlaceResponse existing = findByIdempotencyKey(request.getPartnerId(), key);
+            if (existing != null) {
+                log.info("event=PLACE_CREATE_REPLAYED partnerId={} placeId={}",
+                        request.getPartnerId(), existing.id());
+                return existing;
+            }
+        }
         if (actorId != null) {
             if (partners == null) {
                 throw new ApiException("PARTNER_VALIDATION_UNAVAILABLE", "Validation partenaire indisponible", HttpStatus.SERVICE_UNAVAILABLE);
@@ -239,14 +290,116 @@ public class PlaceService {
             place.setStatus(PlaceStatus.PUBLISHED);
             place.setClaimed(true);
         }
-        String slug = resolveSlug(request.getSlug(), request.getName());
-        if (placeRepository.existsBySlug(slug)) {
-            throw new ApiException("PLACE_SLUG_EXISTS", "Ce slug de lieu existe deja", HttpStatus.CONFLICT);
-        }
+        /*
+         * Porte 2 : le slug est RENDU unique, il n'est plus refuse.
+         *
+         * <p><strong>Le defaut.</strong> {@code existsBySlug} puis 409
+         * {@code PLACE_SLUG_EXISTS}. Deux consequences, toutes deux vues le 28/12 :
+         * un partenaire dont le lieu se normalise comme un lieu existant etait
+         * BLOQUE -- il ne pouvait rien y faire, le slug n'est pas un champ de
+         * l'ecran --, et un rejeu de sa propre creation reussie recevait ce meme
+         * 409, que le mobile traduisait « Cette action n'est pas disponible ».</p>
+         *
+         * <p>Le suffixe est le meme motif que {@code CatalogAssetService:176} : les
+         * huit premiers caracteres de l'identifiant du lieu. DETERMINISTE, donc un
+         * rejeu produit le meme slug -- ce qui est exactement ce qu'il faut pour
+         * que la porte 3 reconnaisse un doublon.</p>
+         */
+        UUID placeId = place.getId() == null ? UUID.randomUUID() : place.getId();
+        place.setId(placeId);
+        String slug = uniqueSlug(resolveSlug(request.getSlug(), request.getName()), placeId);
         place.setSlug(slug);
-        Place saved = placeRepository.save(place);
+        place.setIdempotencyKey(key);
+
+        /*
+         * Porte 3 : la violation d'unicite concurrente.
+         *
+         * <p>C'est le 500 de 12:03:56, concurrent de la fin du premier appel. Deux
+         * envois peuvent passer la porte 1 ensemble -- elle LIT, elle ne verrouille
+         * pas -- et c'est alors l'index unique qui tranche, au `flush`. Le perdant
+         * ne doit pas rendre 500 : il doit rendre ce que le gagnant a cree.</p>
+         *
+         * <p>Le `flush` est explicite : sans lui, la violation surviendrait a la
+         * fermeture de la transaction, hors de ce bloc, et remonterait en 500.</p>
+         */
+        Place saved;
+        try {
+            saved = placeRepository.saveAndFlush(place);
+        } catch (org.springframework.dao.DataIntegrityViolationException concurrent) {
+            PlaceResponse winner = key == null || request.getPartnerId() == null ? null
+                    : findByIdempotencyKey(request.getPartnerId(), key);
+            if (winner != null) {
+                log.info("event=PLACE_CREATE_RACE_RESOLVED partnerId={} placeId={}",
+                        request.getPartnerId(), winner.id());
+                return winner;
+            }
+            // Sans cle de tentative, on ne peut pas savoir lequel est le notre :
+            // le refus reste, mais avec un code que le mobile sait traduire.
+            throw new ApiException("PLACE_ALREADY_EXISTS",
+                    "Ce lieu vient d'etre cree. Ouvrez vos lieux pour le retrouver.",
+                    HttpStatus.CONFLICT);
+        }
         eventPublisher.publishCreated(saved);
         return PlaceResponse.from(placeRepository.findDetailedById(saved.getId()).orElse(saved));
+    }
+
+    /**
+     * Le lieu deja cree sous cette cle, ou {@code null}.
+     *
+     * <p>Lecture seule, reservee au partenaire qui porte la cle : la recherche est
+     * faite sur {@code (partner_id, idempotency_key)}, donc une cle devinee ne rend
+     * rien sans le bon partenaire.</p>
+     */
+    @Transactional(readOnly = true)
+    public PlaceResponse findByIdempotencyKey(UUID partnerId, String idempotencyKey) {
+        if (partnerId == null || idempotencyKey == null || idempotencyKey.isBlank()) {
+            return null;
+        }
+        return placeRepository.findByPartnerIdAndIdempotencyKey(partnerId, idempotencyKey.trim())
+                .map(place -> PlaceResponse.from(
+                        placeRepository.findDetailedById(place.getId()).orElse(place)))
+                .orElse(null);
+    }
+
+    /**
+     * La meme lecture, mais en verifiant que le partenaire appartient a l'appelant
+     * (F0.2).
+     *
+     * <p>C'est la route publique : sans ce controle, connaitre un identifiant de
+     * partenaire et une cle suffirait a lire le lieu d'autrui. Le refus est un
+     * 404 dans TOUS les cas -- partenaire inconnu, partenaire d'autrui, aucune
+     * creation sous cette cle -- pour la meme raison qu'en AP 2.1 b : ne jamais
+     * reveler l'existence d'une ressource d'autrui.</p>
+     */
+    @Transactional(readOnly = true)
+    public PlaceResponse findByIdempotencyKeyAuthorized(UUID partnerId, String idempotencyKey, String actorId) {
+        if (partners == null) {
+            throw new ApiException("PARTNER_VALIDATION_UNAVAILABLE", "Validation partenaire indisponible",
+                    HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        boolean mine = partners.findById(partnerId)
+                .map(partner -> partner.getOwnerUserId().equals(actorId))
+                .orElse(false);
+        PlaceResponse found = mine ? findByIdempotencyKey(partnerId, idempotencyKey) : null;
+        if (found == null) {
+            throw new ApiException("PLACE_NOT_FOUND", "Aucun lieu ne correspond a cette demande",
+                    HttpStatus.NOT_FOUND);
+        }
+        return found;
+    }
+
+    /**
+     * Un slug libre, par suffixe deterministe (F0.2).
+     *
+     * <p>Le suffixe tient aux huit premiers caracteres de l'identifiant du lieu :
+     * rejoue, il produit le meme slug. S'il est pris lui aussi -- un rejeu, donc --
+     * on le rend tel quel : la porte 3 reconnaitra le doublon.</p>
+     */
+    private String uniqueSlug(String desired, UUID placeId) {
+        if (!placeRepository.existsBySlug(desired)) {
+            return desired;
+        }
+        return desired + "-" + placeId.toString().substring(0, 8);
     }
 
     /**

@@ -56,6 +56,26 @@ public class Place {
     @Column(name = "partner_id")
     private UUID partnerId;
 
+    /**
+     * La cle de tentative envoyee par le client (F0.2).
+     *
+     * <p>Portee par la ligne, et unique avec {@code partner_id} : deux partenaires
+     * peuvent envoyer la meme chaine sans se gener. Nulle pour les lieux crees
+     * avant ce changement et pour ceux que la route d'administration importe --
+     * PostgreSQL traitant deux NULL comme distincts dans un index unique, ils ne
+     * se genent pas entre eux.</p>
+     */
+    @Column(name = "idempotency_key", length = 120)
+    private String idempotencyKey;
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private PlaceCategory category;

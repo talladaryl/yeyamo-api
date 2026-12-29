@@ -89,15 +89,20 @@ public class VideoThumbnailStrategy implements ThumbnailStrategy{
  private Attempt extract(Path input,Path output,String seek) throws IOException,InterruptedException{
   Process process=newProcess(command(executable,input,output,seek));
   String stderr;
-  try(java.io.InputStream merged=process.getInputStream()){
-   // The stream is drained while the process runs: ffmpeg writing more than the
-   // pipe buffer would otherwise block forever and only end on the timeout.
-   byte[] captured=merged.readAllBytes();
-   if(!process.waitFor(timeout.toSeconds(),TimeUnit.SECONDS)){
-    process.destroyForcibly();
+  try{
+   // F0.3. Drainage sur un autre fil et delai respecte : voir
+   // ProcessReaper.awaitWithOutput. Lire le tube ici revenait a attendre la mort
+   // du processus AVANT de poser le delai, qui ne servait donc a rien.
+   java.util.Optional<byte[]> captured=com.yeyamo_mobile.api.media_service
+     .application.ProcessReaper.awaitWithOutput(process,timeout);
+   if(captured.isEmpty()){
     throw new IllegalStateException("FFmpeg thumbnail timeout");
    }
-   stderr=new String(captured,java.nio.charset.StandardCharsets.UTF_8);
+   stderr=new String(captured.get(),java.nio.charset.StandardCharsets.UTF_8);
+  }finally{
+   // Le `finally` couvre aussi toute sortie par exception, ou un ffmpeg restait
+   // vivant.
+   com.yeyamo_mobile.api.media_service.application.ProcessReaper.reap(process);
   }
   long size;
   try{ size=Files.size(output); }catch(IOException missing){ size=0L; }

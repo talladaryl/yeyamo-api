@@ -226,6 +226,147 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml stop
 docker compose -f docker-compose.yml -f docker-compose.production.yml up -d
 ```
 
+## Redémarrage du serveur, et remise en route après coupure (F0.3)
+
+Un `docker compose up -d` global au redémarrage de la machine lance plus de vingt JVM
+d'un coup sur huit cœurs. C'est la même cascade qu'à l'étape 4, en pire : au démarrage
+de l'hôte, le démon Docker, Dokploy et Traefik se battent pour les mêmes cœurs.
+
+**L'ordre à tenir, identique à celui des étapes 4 et 5 :**
+
+```bash
+cd <dossier-du-depot>
+
+# 1. L'infrastructure, et elle seule.
+docker compose -f docker-compose.yml -f docker-compose.production.yml \
+  up -d postgres postgres-init redis kafka kafka-init
+
+# 2. Attendre que postgres, redis et kafka soient `healthy`.
+docker compose -f docker-compose.yml -f docker-compose.production.yml ps
+
+# 3. Le socle Spring, qui doit être vert AVANT toute autre JVM.
+docker compose -f docker-compose.yml -f docker-compose.production.yml \
+  up -d config-server registry-service
+
+# 4. Attendre que les deux soient `healthy` -- compter deux à trois minutes.
+docker compose -f docker-compose.yml -f docker-compose.production.yml ps
+
+# 5. Le reste, par les profils.
+COMPOSE_PROFILES=core,discovery,social,experience \
+docker compose -f docker-compose.yml -f docker-compose.production.yml up -d
+```
+
+**Pourquoi `restart: unless-stopped` ne suffit pas.** Cette politique relance bien les
+conteneurs au démarrage de l'hôte, mais **toutes en même temps** : Docker n'honore pas
+`depends_on` à la reprise après redémarrage de la machine — cette condition ne vaut que
+pour un `up`. Les services partent donc avant `config-server` et meurent en
+`ConfigClientFailFastException`. Ils redémarrent en boucle, et la machine passe plusieurs
+minutes à compiler vingt JVM à la fois. Dérouler les cinq étapes ci-dessus à la main
+après chaque redémarrage reste la façon la plus sûre.
+
+**Vérification, une fois tout vert :**
+
+```bash
+# Aucun conteneur ne doit etre en Restarting
+docker compose -f docker-compose.yml -f docker-compose.production.yml ps
+
+# Plus aucun zombie (F0.3) : la colonne doit rester a zero partout
+for c in $(docker ps --format '{{.Names}}'); do \
+  echo -n "$c "; docker exec "$c" sh -c "ps -eo stat 2>/dev/null | grep -c '^Z'" 2>/dev/null || echo "-"; \
+done
+```
+
+---
+
+## Ce que F0.3 change dans les limites
+
+| Élément | Avant | Après | Pourquoi |
+|---|---|---|---|
+| `JAVA_MEMORY_LIMIT` (défaut) | 512 Mio | **640 Mio** | La somme bornée de la JVM valait 256 + 160 = 416 Mio, le cache de code et la mémoire directe n'étant pas bornés ; ils pouvaient atteindre 240 et 256 Mio. Le conteneur pouvait donc dépasser 512 Mio sans qu'aucun garde-fou JVM ne se déclenche, et c'est Docker qui tue — sans trace. |
+| `JAVA_TOOL_OPTIONS` (défaut) | sans borne hors-tas | `-XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m` | Somme bornée : 256 + 160 + 64 + 64 = 544 Mio, soit 96 Mio de marge sous 640 pour les piles de fils. |
+| `MEDIA_CPU_LIMIT` | 1,0 | **2,0** | media-service est le seul service dont le travail est lié au processeur. |
+| media-service, `-XX:TieredStopAtLevel=1` | présent | **retiré** | Seul service au travail réellement lié au processeur : le code produit par C1 seul y est plusieurs fois plus lent. Reste en place partout ailleurs. |
+| `opensearch`, profils | `discovery`, `advanced` | **`advanced`** seulement | Son unique consommateur est analytics-service, lui aussi dans `advanced`. **Ne rend rien à la machine** : `advanced` est actif en production. OpenSearch est REQUIS — toutes les données d'analytics y vivent (`PartnerAnalyticsRepository.java:11` étend `ElasticsearchRepository`) et le tableau de bord partenaire du mobile les lit. |
+| `OPENSEARCH_JAVA_OPTS` | tas 384 Mio | **256 Mio** | Mesuré à 761/768 Mio. Le tas passe de la moitié au tiers de la limite : Lucene dispose de 512 Mio au lieu de 384 pour ses projections. Aucune mémoire supplémentaire demandée. |
+| sonde `opensearch` | 30 s | **60 s** | Sur le chemin critique d'analytics seulement. 2 880 → 1 440 `curl` par jour. |
+| `support-service`, profils | `advanced` | **`later`** | Aucun appelant : sa seule route est `/api/v1/admin/support/**` et la console n'a pas de page support. Rend 3,8 % de processeur et 363 Mio. |
+| `init: true` | services Java seulement | **+ postgres, postgres-init, redis, opensearch, neo4j, kafka, kafka-init** | Leur PID 1 est la base ou le courtier, qui ne récolte pas les orphelins des sondes de santé. |
+
+**`JAVA_MEMORY_LIMIT` est posée dans votre environnement.** Le défaut du fichier est passé
+à 640 Mio, mais une valeur déjà présente dans l'environnement l'emporte : il faut la
+corriger là aussi, sinon le plafond reste à 512 Mio. Idem pour `MEDIA_CPU_LIMIT` et
+`JAVA_TOOL_OPTIONS`.
+
+Effet sur les plafonds, à profils constants : **+128 Mio par service au profil
+standard**, moins **363 Mio** rendus par support-service. OpenSearch ne rend rien — il
+reste démarré. Rappel : un plafond Docker n'est pas une réservation, l'usage réel ne
+change pas ; ce qui disparaît, c'est la mort silencieuse du conteneur.
+
+**`referral-service` est un conteneur résiduel.** Son profil est `later`, absent des
+profils actifs, donc Compose ne le gère plus — mais `restart: unless-stopped` le maintient
+en vie depuis un déploiement antérieur. Mesuré le 28/12 : 13,1 % de processeur et
+451 Mio pour personne. Il s'arrête et se supprime à la main, une seule fois :
+
+```bash
+sudo docker stop <projet>-referral-service-1
+sudo docker rm <projet>-referral-service-1
+```
+
+---
+
+## Rotation de `JWT_SECRET` : planifiée ou après fuite, ce n'est pas la même chose
+
+Le chevauchement de secrets existe de bout en bout : auth-service signe avec
+`jwt.secret` et accepte `jwt.previous-secrets`
+([JwtService.java:38-39](../auth-service/src/main/java/com/yeyamo_mobile/api/auth_service/security/JwtService.java#L38-L39)),
+et **tous** les services valident avec les deux, par
+[HardeningAutoConfiguration.java:33-34](../security-hardening-starter/src/main/java/com/yeyamo/security/hardening/HardeningAutoConfiguration.java#L33-L34).
+La variable `JWT_PREVIOUS_SECRETS` est transmise aux conteneurs par
+`docker-compose.production.yml`, **vide par défaut**.
+
+| | Rotation **planifiée** | Rotation **après fuite** |
+|---|---|---|
+| `JWT_PREVIOUS_SECRETS` | l'ancien secret, puis vidée plus tard | **reste VIDE, toujours** |
+| Jetons d'accès déjà émis | restent valides jusqu'à expiration | **tous invalides immédiatement** |
+| Effet pour la personne | aucun | un rafraîchissement, transparent |
+
+**Après une fuite, ne jamais mettre l'ancien secret dans `JWT_PREVIOUS_SECRETS`.**
+Il resterait accepté, donc utilisable par qui l'a obtenu pour fabriquer des jetons
+valides — ce qui annule exactement ce que la rotation cherche à obtenir. La
+rotation est alors **franche**, et c'est le comportement voulu.
+
+**Ce qu'une rotation franche fait réellement à une session mobile ouverte** — pas
+une déconnexion, un rafraîchissement :
+
+1. Le jeton d'accès, signé avec l'ancien secret, est refusé par tous les services → `401`.
+2. Le client rejoue **un** rafraîchissement, en vol unique
+   ([client.ts:339-370](../yeyamo-mobile-expo58/src/services/api/client.ts#L339-L370)),
+   avec son jeton de rafraîchissement.
+3. Ce jeton est **opaque**, pas un JWT : des octets de `SecureRandom` stockés sous
+   forme de condensat dans `refresh_tokens.token_hash`
+   ([RefreshToken.java:33](../auth-service/src/main/java/com/yeyamo_mobile/api/auth_service/models/RefreshToken.java#L33),
+   [RefreshTokenService.java:42](../auth-service/src/main/java/com/yeyamo_mobile/api/auth_service/service/RefreshTokenService.java#L42)).
+   **Il ne dépend pas de `JWT_SECRET` et survit donc à la rotation.**
+4. auth-service rend un jeton d'accès signé avec le **nouveau** secret, la requête
+   est rejouée une fois, et la session continue.
+
+La reconnexion n'est demandée qu'à qui n'a plus de jeton de rafraîchissement
+valide — session de plus de sa durée de vie, ou jeton révoqué. Il n'y a **pas**
+de boucle d'erreurs : une requête déjà rejouée qui reçoit encore `401` échoue
+seule, sans relancer de rafraîchissement
+([client.ts:331-337](../yeyamo-mobile-expo58/src/services/api/client.ts#L331-L337)).
+
+**Ce que la rotation de `JWT_SECRET` ne touche PAS** :
+
+- **Les QR de réservation.** `BookingQrTokenService.java:48` lit
+  `${yeyamo.bookings.qr.secret:${BOOKING_QR_SECRET:}}` — aucun lien avec
+  `jwt.secret`. `BOOKING_QR_SECRET`, elle, ne doit **jamais** changer après le
+  lancement : la signature est recalculée, pas stockée.
+- **Les QR de billets.** Ils sont signés en **RS256**, avec une paire de clés, pas
+  avec un secret partagé.
+
+---
+
 ## Contrôle de l'affichage des médias
 
 Après tout déploiement qui touche à `media-service` ou à la configuration R2 :

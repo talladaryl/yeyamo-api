@@ -86,6 +86,15 @@ class PartnerEstablishmentIsPublishedTest {
         when(cities.getEntityById(city.getId())).thenReturn(city);
         when(categories.getById(7L)).thenReturn(category);
         when(places.existsBySlug(any())).thenReturn(false);
+        // F0.2 : `create` passe par `saveAndFlush`, pour que la violation
+        // d'unicite concurrente survienne DANS le bloc qui la rattrape et non a
+        // la fermeture de la transaction. Les deux sont stubes : d'autres
+        // chemins de ce service appellent encore `save`.
+        when(places.saveAndFlush(any(Place.class))).thenAnswer(invocation -> {
+            Place saved = invocation.getArgument(0);
+            if (saved.getId() == null) saved.setId(UUID.randomUUID());
+            return saved;
+        });
         when(places.save(any(Place.class))).thenAnswer(invocation -> {
             Place saved = invocation.getArgument(0);
             if (saved.getId() == null) saved.setId(UUID.randomUUID());
@@ -144,6 +153,7 @@ class PartnerEstablishmentIsPublishedTest {
 
         assertEquals("PLACE_COVER_REQUIRED", refused.getCode());
         verify(places, never()).save(any());
+        verify(places, never()).saveAndFlush(any());
         verify(publisher, never()).publishCreated(any());
     }
 
@@ -158,6 +168,7 @@ class PartnerEstablishmentIsPublishedTest {
         assertThrows(ApiException.class, () -> service.create(withoutMedia, "5"));
 
         verify(places, never()).save(any());
+        verify(places, never()).saveAndFlush(any());
     }
 
     private void partnerIs(String status) {
@@ -173,7 +184,7 @@ class PartnerEstablishmentIsPublishedTest {
         service.create(request(PlaceStatus.DRAFT), "5");
 
         org.mockito.ArgumentCaptor<Place> saved = org.mockito.ArgumentCaptor.forClass(Place.class);
-        verify(places).save(saved.capture());
+        verify(places).saveAndFlush(saved.capture());
         assertEquals(PlaceStatus.PUBLISHED, saved.getValue().getStatus(),
                 "le statut demandé par le client est ignoré sur ce chemin");
         assertTrue(saved.getValue().isClaimed(), "l'établissement appartient à son partenaire");
@@ -188,7 +199,7 @@ class PartnerEstablishmentIsPublishedTest {
         service.create(request(null), "5");
 
         org.mockito.ArgumentCaptor<Place> saved = org.mockito.ArgumentCaptor.forClass(Place.class);
-        verify(places).save(saved.capture());
+        verify(places).saveAndFlush(saved.capture());
         assertEquals(PlaceStatus.PUBLISHED, saved.getValue().getStatus());
     }
 
@@ -201,6 +212,7 @@ class PartnerEstablishmentIsPublishedTest {
 
         assertEquals("PARTNER_NOT_APPROVED", refused.getCode());
         verify(places, never()).save(any(Place.class));
+        verify(places, never()).saveAndFlush(any(Place.class));
         verify(publisher, never()).publishCreated(any());
     }
 
@@ -213,6 +225,7 @@ class PartnerEstablishmentIsPublishedTest {
 
         assertEquals("PARTNER_FORBIDDEN", refused.getCode());
         verify(places, never()).save(any(Place.class));
+        verify(places, never()).saveAndFlush(any(Place.class));
     }
 
     @Test
@@ -222,7 +235,7 @@ class PartnerEstablishmentIsPublishedTest {
         service.create(request(PlaceStatus.DRAFT));
 
         org.mockito.ArgumentCaptor<Place> saved = org.mockito.ArgumentCaptor.forClass(Place.class);
-        verify(places).save(saved.capture());
+        verify(places).saveAndFlush(saved.capture());
         assertEquals(PlaceStatus.DRAFT, saved.getValue().getStatus(),
                 "l'administration garde la main sur le statut");
     }

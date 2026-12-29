@@ -68,7 +68,10 @@ class AFinishedActivityRefusesEveryoneTest {
     void theRealOutingOfDecemberEleventhIsClosed() {
         Event outing = activity(Instant.parse("2026-12-11T12:17:00Z"), Instant.parse("2026-12-11T15:17:00Z"));
         assertTrue(outing.isClosedAt(NOW));
-        assertEquals(Instant.parse("2026-12-11T15:17:00Z"), outing.closedAt(),
+        // F0.1 : l'instant est passe ici aussi. Ce cas-ci etait sans danger -- sa
+        // date est dans le passe, et le restera -- mais une forme sans instant
+        // dans ce fichier est exactement ce qui a casse.
+        assertEquals(Instant.parse("2026-12-11T15:17:00Z"), outing.closedAt(NOW),
                 "closedAt est la date de FIN, pas l'instant du constat");
     }
 
@@ -80,10 +83,30 @@ class AFinishedActivityRefusesEveryoneTest {
         assertTrue(activity.isClosedAt(NOW.plusMillis(1)));
     }
 
-    /** Une activite ouverte n'a pas de date de fermeture. */
+    /**
+     * Une activite ouverte n'a pas de date de fermeture.
+     *
+     * <p><strong>F0.1 : l'instant est passe, il n'est plus lu.</strong> Ce test
+     * appelait {@code closedAt()}, qui lisait {@code Instant.now()}, alors que
+     * l'activite etait construite relativement a {@code NOW}, fige au 24 decembre.
+     * Le 28, cette activite « a venir » etait devenue passee et le test echouait --
+     * en accusant un code correct. Il aurait echoue tous les jours suivants.</p>
+     */
     @Test
     void anOpenActivityHasNoClosedAt() {
-        assertNull(activity(NOW.plus(1, ChronoUnit.DAYS), NOW.plus(2, ChronoUnit.DAYS)).closedAt());
+        assertNull(activity(NOW.plus(1, ChronoUnit.DAYS), NOW.plus(2, ChronoUnit.DAYS)).closedAt(NOW));
+    }
+
+    /**
+     * Et le corollaire : une activite terminee rend bien sa date de fin.
+     *
+     * <p>Absent jusqu'ici. Sans lui, remplacer {@code closedAt(now)} par
+     * {@code return null} ferait passer la suite entiere.</p>
+     */
+    @Test
+    void aFinishedActivityReportsItsEndDate() {
+        Instant endedAt = NOW.minus(3, ChronoUnit.HOURS);
+        assertEquals(endedAt, activity(NOW.minus(5, ChronoUnit.HOURS), endedAt).closedAt(NOW));
     }
 
     /** Sans date de fin -- impossible en base, `end_at` est NOT NULL -- jamais terminee. */

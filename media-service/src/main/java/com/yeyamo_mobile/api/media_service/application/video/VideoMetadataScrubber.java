@@ -79,14 +79,20 @@ public final class VideoMetadataScrubber {
             // l'ecraser sans `-y`, que la commande porte.
             Process process = newProcess(command(executable, input, output));
             String stderr;
-            try (InputStream merged = process.getInputStream()) {
-                byte[] captured = merged.readAllBytes();
-                if (!process.waitFor(timeout.toSeconds(), TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
+            try {
+                // F0.3. Drainage sur un autre fil, delai respecte : voir
+                // ProcessReaper.awaitWithOutput.
+                java.util.Optional<byte[]> captured = com.yeyamo_mobile.api.media_service
+                        .application.ProcessReaper.awaitWithOutput(process, timeout);
+                if (captured.isEmpty()) {
                     log.warn("event=VIDEO_SCRUB_TIMEOUT seconds={}", timeout.toSeconds());
                     return discard(output);
                 }
-                stderr = new String(captured, StandardCharsets.UTF_8);
+                stderr = new String(captured.get(), StandardCharsets.UTF_8);
+            } finally {
+                // Le `finally` couvre aussi toute sortie par exception, ou un
+                // ffmpeg restait vivant.
+                com.yeyamo_mobile.api.media_service.application.ProcessReaper.reap(process);
             }
             if (process.exitValue() != 0 || Files.size(output) == 0L) {
                 // Le nom du fichier n'est PAS journalise : il vient de la personne.

@@ -210,15 +210,23 @@ public class VideoProbe {
      */
     private String run(List<String> command) throws IOException, InterruptedException {
         Process process = newProcess(command);
-        try (InputStream merged = process.getInputStream()) {
-            // Le flux est vide pendant que le processus tourne : ffprobe qui
-            // ecrirait plus que le tampon du tube resterait bloque sinon.
-            byte[] captured = merged.readAllBytes();
-            if (!process.waitFor(timeout.toSeconds(), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+        try {
+            // F0.3. Le drainage se fait sur un autre fil et le delai est respecte :
+            // voir ProcessReaper.awaitWithOutput. Lire le tube ici, comme avant,
+            // revenait a attendre la mort du processus avant de poser le delai.
+            java.util.Optional<byte[]> captured =
+                    ProcessReaper.awaitWithOutput(process, timeout);
+            if (captured.isEmpty()) {
                 return null;
             }
-            return process.exitValue() == 0 ? new String(captured, StandardCharsets.UTF_8) : null;
+            return process.exitValue() == 0
+                    ? new String(captured.get(), StandardCharsets.UTF_8)
+                    : null;
+        } finally {
+            // Le `finally` couvre AUSSI l'interruption et toute sortie par
+            // exception, qui laissaient jusqu'ici un ffprobe vivant sur un
+            // conteneur a un coeur.
+            ProcessReaper.reap(process);
         }
     }
 

@@ -14,6 +14,14 @@ import com.yeyamo_mobile.api.place_service.models.Place;
 
 public interface PlaceRepository extends JpaRepository<Place, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Place> {
 
+    /**
+     * Le lieu deja cree sous cette cle de tentative (F0.2).
+     *
+     * <p>Interroge AVANT toute ecriture : c'est ce qui rend un second envoi
+     * inoffensif. La cle est portee par le COMPTE partenaire, pas globale.</p>
+     */
+    java.util.Optional<Place> findByPartnerIdAndIdempotencyKey(UUID partnerId, String idempotencyKey);
+
     Optional<Place> findBySlug(String slug);
 
     /**

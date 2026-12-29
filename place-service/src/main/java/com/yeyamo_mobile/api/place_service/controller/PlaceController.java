@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -91,10 +92,45 @@ public class PlaceController {
         return placeService.getById(id);
     }
 
+    /**
+     * Cree un lieu (F0.2 : avec une cle de tentative facultative).
+     *
+     * <p>L'en-tete {@code Idempotency-Key} est le MEME nom que celui du planning
+     * d'aventure (AP 2.1) : un seul vocabulaire pour un seul mecanisme. Absent, le
+     * comportement est celui d'avant -- la route d'administration et les anciens
+     * clients ne changent pas.</p>
+     *
+     * <p><strong>201 au premier envoi, 201 au rejeu.</strong> Rendre 200 sur le
+     * rejeu obligerait le mobile a distinguer les deux, pour une information dont
+     * il n'a aucun usage : dans les deux cas, le lieu existe et c'est tout ce qui
+     * compte. La consigne autorise l'un ou l'autre.</p>
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public PlaceResponse create(@Valid @RequestBody PlaceRequest request, Authentication authentication) {
-        return placeService.create(request, authentication.getName());
+    public PlaceResponse create(@Valid @RequestBody PlaceRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            Authentication authentication) {
+        return placeService.create(request, authentication.getName(), idempotencyKey);
+    }
+
+    /**
+     * Le lieu deja cree sous cette cle de tentative (F0.2).
+     *
+     * <p><strong>Pourquoi cette route existe.</strong> Le 28/12, le mobile a
+     * abandonne a seize secondes sans statut, alors que le lieu allait etre cree
+     * trois secondes plus tard. A l'expiration de son delai, l'application ne doit
+     * pas conclure a l'echec : elle demande ici si son envoi a abouti.</p>
+     *
+     * <p><strong>Reservee au proprietaire.</strong> La recherche porte sur le
+     * couple (partenaire, cle) et le partenaire doit appartenir a l'appelant --
+     * verifie par le service. Une cle devinee ne rend donc rien.</p>
+     *
+     * <p>404 quand rien n'a ete cree : c'est la reponse qui dit « reessaie ».</p>
+     */
+    @GetMapping("/by-idempotency-key/{key}")
+    public PlaceResponse findByIdempotencyKey(@PathVariable("key") String key,
+            @RequestParam("partnerId") UUID partnerId, Authentication authentication) {
+        return placeService.findByIdempotencyKeyAuthorized(partnerId, key, authentication.getName());
     }
 
     @PutMapping("/{id}")

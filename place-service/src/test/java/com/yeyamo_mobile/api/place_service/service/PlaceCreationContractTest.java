@@ -39,6 +39,15 @@ class PlaceCreationContractTest {
         when(cities.getEntityById(city.getId())).thenReturn(city);
         when(categories.getById(7L)).thenReturn(category);
         when(places.existsBySlug("musee-national")).thenReturn(false);
+        // F0.2 : `create` passe par `saveAndFlush`, pour que la violation
+        // d'unicite concurrente survienne DANS le bloc qui la rattrape et non a
+        // la fermeture de la transaction. Les deux sont stubes : d'autres
+        // chemins de ce service appellent encore `save`.
+        when(places.saveAndFlush(any(Place.class))).thenAnswer(invocation -> {
+            Place saved = invocation.getArgument(0);
+            if (saved.getId() == null) saved.setId(UUID.randomUUID());
+            return saved;
+        });
         when(places.save(any(Place.class))).thenAnswer(invocation -> {
             Place saved = invocation.getArgument(0);
             saved.setId(UUID.randomUUID());

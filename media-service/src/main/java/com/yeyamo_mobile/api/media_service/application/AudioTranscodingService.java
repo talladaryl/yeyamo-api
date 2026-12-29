@@ -73,13 +73,28 @@ public class AudioTranscodingService {
                     output.toString()
             ).redirectErrorStream(true).start();
 
-            boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
-            if (!finished) {
-                process.destroyForcibly();
-                throw new IllegalStateException("FFmpeg transcoding timed out after " + timeoutSeconds + "s");
-            }
-            if (process.exitValue() != 0 || Files.size(output) == 0) {
-                throw new IllegalStateException("FFmpeg exited with code " + process.exitValue());
+            try {
+                /*
+                 * F0.3. Le tube est DRAINE, sur un autre fil. Il ne l'etait pas du
+                 * tout : avec `redirectErrorStream(true)` et personne pour lire, un
+                 * ffmpeg un peu bavard remplissait le tampon du tube et s'arretait
+                 * la, jusqu'au seul depassement de delai. Le reencodage ne
+                 * dependait donc pas de la duree du son mais du volume de ses
+                 * messages. Drainer sur le fil appelant aurait cree l'autre defaut
+                 * -- attendre la mort du processus avant de poser le delai : voir
+                 * ProcessReaper.awaitWithOutput.
+                 */
+                if (ProcessReaper.awaitWithOutput(process,
+                        java.time.Duration.ofSeconds(timeoutSeconds)).isEmpty()) {
+                    throw new IllegalStateException("FFmpeg transcoding timed out after " + timeoutSeconds + "s");
+                }
+                if (process.exitValue() != 0 || Files.size(output) == 0) {
+                    throw new IllegalStateException("FFmpeg exited with code " + process.exitValue());
+                }
+            } finally {
+                // F0.3. Voir ProcessReaper : aucun chemin de sortie ne laisse
+                // desormais un ffmpeg vivant.
+                ProcessReaper.reap(process);
             }
 
             byte[] transcoded = Files.readAllBytes(output);

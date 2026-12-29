@@ -54,7 +54,16 @@ public class MediaOwnershipClient {
             @Value("${yeyamo.services.media-service.url:http://media-service:8101}") String baseUrl,
             @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.internalToken = internalToken == null ? "" : internalToken.trim();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        /*
+         * F0.2. Le delai de CONNEXION manquait : seul celui de lecture etait pose,
+         * donc une connexion jamais acceptee par media-service attendait sans fin
+         * et c'est la passerelle qui tranchait. Il se pose sur le client du JDK,
+         * la fabrique n'exposant que le delai de lecture.
+         */
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                java.net.http.HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(2))
+                        .build());
         factory.setReadTimeout(Duration.ofSeconds(3));
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
     }
@@ -69,22 +78,81 @@ public class MediaOwnershipClient {
         if (mediaIds == null || mediaIds.isEmpty()) {
             return;
         }
-        for (UUID mediaId : List.copyOf(mediaIds).stream().distinct().toList()) {
-            if (mediaId == null) {
-                continue;
+        List<UUID> distinct = List.copyOf(mediaIds).stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (distinct.isEmpty()) {
+            return;
+        }
+
+        /*
+         * F0.2 : LES APPELS PARTENT ENSEMBLE.
+         *
+         * <p>Cette boucle etait SEQUENTIELLE : un aller-retour par media, chacun
+         * avec trois secondes de delai de lecture. Plusieurs medias sur un
+         * media-service a bout de souffle approchaient le delai que l'application
+         * mobile s'accorde, et la passerelle tranchait avant la reponse. Le meme
+         * defaut avait fait echouer la creation d'un lieu le 28/12 ; il est corrige
+         * ici a l'identique.</p>
+         *
+         * <p>Les appels sont INDEPENDANTS : chacun porte sur un identifiant
+         * different. En parallele, le temps total devient celui du PLUS LENT et non
+         * leur somme. Les fils sont virtuels : ils attendent du reseau, pas du
+         * processeur.</p>
+         *
+         * <p>Aucun controle n'est relache : les quatre conditions sont les memes et
+         * le premier refus leve la meme exception, avec le meme code et le meme
+         * message -- qui ne dit toujours pas LEQUEL des refus s'applique.</p>
+         *
+         * <p>Le delai global est EXPLICITE : sans lui, l'executeur attendrait tout
+         * le monde malgre le parallelisme.</p>
+         */
+        List<java.util.concurrent.Callable<Boolean>> checks = distinct.stream()
+                .map(mediaId -> (java.util.concurrent.Callable<Boolean>) () -> {
+                    Summary summary = summary(mediaId).orElse(null);
+                    return summary != null
+                            && ownerUserId != null
+                            && ownerUserId.equals(summary.ownerId())
+                            && DISPLAYABLE_TYPES.contains(summary.mediaType())
+                            && "PUBLIC".equals(summary.visibility());
+                })
+                .toList();
+
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            List<java.util.concurrent.Future<Boolean>> results =
+                    executor.invokeAll(checks, OVERALL_TIMEOUT.toSeconds(),
+                            java.util.concurrent.TimeUnit.SECONDS);
+            for (java.util.concurrent.Future<Boolean> result : results) {
+                if (result.isCancelled()) {
+                    // Refus FERME : on ne laisse pas passer un media dont la
+                    // propriete n'a pas pu etre verifiee.
+                    log.warn("event=CONTENT_MEDIA_CHECK_TIMEOUT count={} seconds={}",
+                            distinct.size(), OVERALL_TIMEOUT.toSeconds());
+                    throw unavailable();
+                }
+                boolean usable;
+                try {
+                    usable = Boolean.TRUE.equals(result.get());
+                } catch (java.util.concurrent.ExecutionException failed) {
+                    if (failed.getCause() instanceof ContentException already) {
+                        throw already;
+                    }
+                    throw unavailable();
+                }
+                if (!usable) {
+                    // Le message ne dit pas LEQUEL des refus s'applique.
+                    throw new ContentException("MEDIA_NOT_OWNED", "Ce media ne peut pas etre utilise");
+                }
             }
-            Summary summary = summary(mediaId).orElse(null);
-            boolean usable = summary != null
-                    && ownerUserId != null
-                    && ownerUserId.equals(summary.ownerId())
-                    && DISPLAYABLE_TYPES.contains(summary.mediaType())
-                    && "PUBLIC".equals(summary.visibility());
-            if (!usable) {
-                // Le message ne dit pas LEQUEL des refus s'applique.
-                throw new ContentException("MEDIA_NOT_OWNED", "Ce media ne peut pas etre utilise");
-            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
         }
     }
+
+    /** Le plafond de l'ensemble des verifications (F0.2). */
+    private static final Duration OVERALL_TIMEOUT = Duration.ofSeconds(4);
 
     private Optional<Summary> summary(UUID mediaId) {
         if (internalToken.isBlank()) {

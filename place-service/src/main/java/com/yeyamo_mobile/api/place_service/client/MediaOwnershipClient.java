@@ -54,7 +54,22 @@ public class MediaOwnershipClient {
             @Value("${yeyamo.services.media-service.url:http://media-service:8101}") String baseUrl,
             @Value("${yeyamo.security.internal-token:}") String internalToken) {
         this.internalToken = internalToken == null ? "" : internalToken.trim();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        /*
+         * F0.2. Le delai de LECTURE etait seul ; celui de CONNEXION ne l'etait pas,
+         * donc il retombait sur le defaut du JDK -- qui n'en a pas. Un
+         * media-service qui n'accepte plus de connexion faisait attendre
+         * indefiniment, et c'est la passerelle qui tranchait a 18 s.
+         *
+         * <p>Il se pose sur le CLIENT, pas sur la fabrique :
+         * {@code JdkClientHttpRequestFactory} n'expose que le delai de lecture,
+         * celui de connexion appartenant au {@code HttpClient} du JDK. Une premiere
+         * version appelait {@code factory.setConnectTimeout(...)} ; elle ne
+         * compilait pas, et le balayage complet l'a attrapee.</p>
+         */
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                java.net.http.HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(2))
+                        .build());
         factory.setReadTimeout(Duration.ofSeconds(3));
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
     }
@@ -70,23 +85,98 @@ public class MediaOwnershipClient {
         if (mediaIds == null || mediaIds.isEmpty()) {
             return;
         }
-        for (UUID mediaId : List.copyOf(mediaIds).stream().distinct().toList()) {
-            if (mediaId == null) {
-                continue;
+        List<UUID> distinct = List.copyOf(mediaIds).stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (distinct.isEmpty()) {
+            return;
+        }
+
+        /*
+         * F0.2 : LES APPELS PARTENT ENSEMBLE.
+         *
+         * <p><strong>La cause des dix-neuf secondes.</strong> Cette boucle etait
+         * SEQUENTIELLE : un aller-retour HTTP par photo, chacun avec trois
+         * secondes de delai de lecture. Cinq photos sur un media-service a bout de
+         * souffle -- un coeur, compilation bridee, 512 Mio, et des envois d'image
+         * qui prenaient deja 10 a 11 s -- donnaient jusqu'a quinze secondes rien
+         * que pour verifier des proprietes. Avec l'appel a partner-service et le
+         * reste, la passerelle tranchait a 18 140 ms. Le 503 du 28/12 est exactement
+         * cette addition.</p>
+         *
+         * <p><strong>Les appels sont INDEPENDANTS</strong> : chacun demande « ce
+         * media appartient-il a ce compte ? » pour un identifiant different. Rien
+         * n'oblige a attendre le premier pour poser le second. En parallele, le
+         * temps total devient celui du PLUS LENT, pas leur somme : cinq photos
+         * passent de ~15 s a ~3 s.</p>
+         *
+         * <p><strong>Aucun controle n'est relache.</strong> Les quatre conditions
+         * sont les memes, evaluees sur le meme resume, et le premier refus leve la
+         * meme exception avec le meme code et le meme message -- qui ne dit
+         * toujours pas LEQUEL des refus s'applique.</p>
+         *
+         * <p><strong>Les fils sont virtuels</strong> : ils attendent du reseau, pas
+         * du processeur. Cinq fils virtuels ne coutent rien, la ou cinq fils
+         * systeme sur un conteneur a un coeur seraient une mauvaise idee.</p>
+         *
+         * <p><strong>Le delai global est EXPLICITE.</strong> Sans lui, dix photos
+         * verrouillees cote media-service tiendraient la requete dix fois trois
+         * secondes malgre le parallelisme -- l'executeur attend tout le monde.</p>
+         */
+        List<java.util.concurrent.Callable<Boolean>> checks = distinct.stream()
+                .map(mediaId -> (java.util.concurrent.Callable<Boolean>) () -> {
+                    Summary summary = summary(mediaId).orElse(null);
+                    return summary != null
+                            && ownerUserId != null
+                            && ownerUserId.equals(summary.ownerId())
+                            && DISPLAYABLE_TYPES.contains(summary.mediaType())
+                            && "PUBLIC".equals(summary.visibility());
+                })
+                .toList();
+
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            List<java.util.concurrent.Future<Boolean>> results =
+                    executor.invokeAll(checks, OVERALL_TIMEOUT.toSeconds(),
+                            java.util.concurrent.TimeUnit.SECONDS);
+            for (java.util.concurrent.Future<Boolean> result : results) {
+                if (result.isCancelled()) {
+                    // Le delai global a expire : media-service est injoignable ou
+                    // trop lent. C'est un refus FERME, comme avant -- on ne laisse
+                    // pas passer un media dont on n'a pas pu verifier la propriete.
+                    log.warn("event=PLACE_MEDIA_CHECK_TIMEOUT count={} seconds={}",
+                            distinct.size(), OVERALL_TIMEOUT.toSeconds());
+                    throw unavailable();
+                }
+                boolean usable;
+                try {
+                    usable = Boolean.TRUE.equals(result.get());
+                } catch (java.util.concurrent.ExecutionException failed) {
+                    if (failed.getCause() instanceof ApiException api) {
+                        throw api;
+                    }
+                    throw unavailable();
+                }
+                if (!usable) {
+                    // Le message ne dit pas LEQUEL des refus s'applique.
+                    throw new ApiException("MEDIA_NOT_OWNED",
+                            "Cette photo ne peut pas etre utilisee", HttpStatus.FORBIDDEN);
+                }
             }
-            Summary summary = summary(mediaId).orElse(null);
-            boolean usable = summary != null
-                    && ownerUserId != null
-                    && ownerUserId.equals(summary.ownerId())
-                    && DISPLAYABLE_TYPES.contains(summary.mediaType())
-                    && "PUBLIC".equals(summary.visibility());
-            if (!usable) {
-                // Le message ne dit pas LEQUEL des refus s'applique.
-                throw new ApiException("MEDIA_NOT_OWNED",
-                        "Cette photo ne peut pas etre utilisee", HttpStatus.FORBIDDEN);
-            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
         }
     }
+
+    /**
+     * Le plafond de l'ensemble des verifications (F0.2).
+     *
+     * <p>Quatre secondes : un peu plus que le delai de lecture d'un seul appel, ce
+     * qui laisse de la marge a un media-service lent sans jamais rendre la creation
+     * d'un lieu dependante du NOMBRE de photos.</p>
+     */
+    private static final Duration OVERALL_TIMEOUT = Duration.ofSeconds(4);
 
     private Optional<Summary> summary(UUID mediaId) {
         if (internalToken.isBlank()) {

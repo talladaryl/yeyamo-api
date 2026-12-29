@@ -53,6 +53,7 @@ livrées) :
 | `culture-service` | `CulturePostgresIntegrationTest` |
 | `graph-service` | `GraphProjectionIntegrationTest` |
 | `partner-service` | `AdminPartnerSearchPostgresTest` |
+| `place-service` | `MigrationsApplyOnPostgresTest` (F0.2) |
 
 **Sur une machine équipée de Docker Engine 29, il faut ajouter
 `-Dapi.version=1.44` à la commande Maven :**
@@ -70,6 +71,27 @@ acceptée. Sans ce drapeau, les tests ne tombent pas en échec : ils sont
 comportement voulu sur une machine sans Docker, mais trompeur ici. Vérifier la
 ligne `Tests run` du module : un `MigrationsApplyOnPostgresTest` ignoré ne
 protège rien.
+
+**Il faut en plus `TESTCONTAINERS_RYUK_DISABLED=true` sur cette machine.**
+Avec le seul `-Dapi.version=1.44`, le client Docker se crée bien, mais le
+conteneur de nettoyage de Testcontainers — *Ryuk* — échoue à l'inspection avec
+un `Status 500`, et la détection de Docker avale cette erreur comme les autres :
+le test repart **ignoré**. Mesuré sur `place-service` le 28/12 — ignoré avec le
+seul drapeau, 2 tests verts en 15,9 s avec les deux :
+
+```bash
+TESTCONTAINERS_RYUK_DISABLED=true \
+  mvn -B -ntp test -pl place-service -Dapi.version=1.44 -Dtest=MigrationsApplyOnPostgresTest
+```
+
+Ce que Ryuk fait : il supprime les conteneurs de test après coup. Le désactiver
+ne change rien au résultat des tests, mais les conteneurs survivent à un build
+interrompu ; `docker ps` puis `docker rm` les enlève.
+
+| Module | Image utilisée | Pourquoi |
+|---|---|---|
+| content, feed, recommendation | `postgres:16-alpine` | Aucune colonne géométrique. |
+| `place-service` | `postgis/postgis:16-3.4` | `V1__create_legacy_place_schema.sql:1` fait `CREATE EXTENSION postgis` et déclare `geometry(Point,4326)` : sur l'image simple, `V1` échoue dès sa première ligne. C'est l'image de la production (`docker-compose.yml:49`). |
 
 Les tests qui demandent en plus `RUN_TESTCONTAINERS=true` (catalog, culture,
 graph, partner) restent sur ce garde-fou explicite.

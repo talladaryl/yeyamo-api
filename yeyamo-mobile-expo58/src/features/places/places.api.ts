@@ -186,6 +186,37 @@ function basePlace(item: BackendPlaceSummary): Place {
   };
 }
 
+/**
+ * L'échec laisse-t-il penser que le serveur a pu écrire quand même ? (F0.2)
+ *
+ * <p>Trois familles, et elles seules : le délai client dépassé, la coupure
+ * réseau, et les passerelles qui abandonnent (502, 503, 504). Dans ces trois cas
+ * la requête est partie et sa réponse s'est perdue — l'écriture a pu aboutir.</p>
+ *
+ * <p>Un 400, un 403, un 409 ou un 422 sont des refus FRANCS : le serveur a
+ * répondu, rien n'a été écrit, et il n'y a rien à retrouver.</p>
+ */
+function placeCreationMayHaveSucceeded(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === 'ECONNABORTED' || code === 'ETIMEDOUT' || code === 'ERR_NETWORK') return true;
+  const status = (error as { response?: { status?: unknown } }).response?.status;
+  return status === 502 || status === 503 || status === 504;
+}
+
+/** Le lieu créé sous cette clé, ou `null`. Une lecture, jamais une écriture. */
+async function findCreatedPlace(partnerId: EntityId, idempotencyKey: string): Promise<BackendPlace | null> {
+  try {
+    return await apiGet<BackendPlace>(
+      `/places/by-idempotency-key/${encodeURIComponent(idempotencyKey)}?partnerId=${encodeURIComponent(String(partnerId))}`,
+    );
+  } catch {
+    // 404 : rien n'a été créé. Toute autre erreur : on ne sait pas, et on laisse
+    // l'erreur d'origine parler plutôt que celle de la vérification.
+    return null;
+  }
+}
+
 export const placesApi = {
   categories: () => apiGet<PlaceCategoryReference[]>('/categories'),
   regions: () => apiGet<PlaceRegionReference[]>('/regions'),
@@ -224,13 +255,49 @@ export const placesApi = {
   updatePlaceMedia: (placeId: EntityId, media: PlaceMediaInput[]) =>
     apiPatch<BackendPlace>(`/places/${encodeURIComponent(String(placeId))}/media`, { media }),
   myPlaces: () => apiGet<PartnerPlacePage>('/places/me?page=0&size=20'),
+  /**
+   * Crée un lieu, avec une clé de tentative et une reprise après expiration (F0.2).
+   *
+   * <p><strong>Ce que la production a montré.</strong> Le 28/12, le mobile a
+   * abandonné à seize secondes sans statut ; le lieu « Falaise À » a été créé
+   * trois secondes plus tard. La personne a vu « Création impossible » quatre fois
+   * pour un lieu qui existait. Le délai client expirant AVANT le serveur est le
+   * pire des cas : on ne sait pas si l'écriture a eu lieu.</p>
+   *
+   * <p><strong>La clé est tirée UNE fois par appel et réutilisée par la
+   * reprise.</strong> Si elle changeait entre l'envoi et la vérification, la
+   * vérification ne trouverait rien — et un nouvel envoi créerait un doublon.</p>
+   *
+   * <p><strong>La reprise n'est pas un nouvel envoi.</strong> C'est une LECTURE
+   * (`GET /places/by-idempotency-key/…`) : elle ne peut rien créer, donc l'appeler
+   * à tort est sans conséquence. Si le serveur a créé le lieu, elle le rend ; s'il
+   * ne l'a pas fait, elle rend 404 et l'erreur d'origine remonte.</p>
+   */
   createPlace: async (input: CreatePlaceInput) => {
+    const idempotencyKey = createIdempotencyKey();
     try {
       traceMediaRuntime('PARTNER_PLACE_CREATE_DISPATCHED', { flow: 'partner-place', url: '/places' });
-      const created = await apiPost<BackendPlace>('/places', input, { yeyamoTrace: { flow: 'partner-place', stage: 'PARTNER_PLACE_CREATE' } });
+      const created = await apiPost<BackendPlace>('/places', input, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+        yeyamoTrace: { flow: 'partner-place', stage: 'PARTNER_PLACE_CREATE' },
+      });
       return created;
     } catch (error) {
       traceMediaRuntime('PARTNER_PLACE_CREATE_ERROR', { flow: 'partner-place', url: '/places' });
+
+      /*
+       * La reprise. Elle ne vaut que pour les échecs où l'écriture a PU avoir
+       * lieu : un délai dépassé, une coupure réseau, un 502/503/504 de la
+       * passerelle. Un 400 ou un 403 sont des refus francs, rien n'a été écrit —
+       * tenter une lecture y serait du bruit.
+       */
+      if (placeCreationMayHaveSucceeded(error) && input.partnerId) {
+        const recovered = await findCreatedPlace(input.partnerId, idempotencyKey);
+        if (recovered) {
+          traceMediaRuntime('PARTNER_PLACE_CREATE_RECOVERED', { flow: 'partner-place', url: '/places' });
+          return recovered;
+        }
+      }
       throw error;
     }
   },
