@@ -74,10 +74,11 @@ public class Ticket {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // G0.1. Nulle a la construction : voir TicketEntity. `@Builder.Default` est
+    // retire avec l'initialiseur, les deux allaient ensemble.
     @Version
     @Column(nullable = false)
-    @Builder.Default
-    private Long version = 0L;
+    private Long version;
     
     /**
      * Mark ticket as issued (payment confirmed, QR generated)

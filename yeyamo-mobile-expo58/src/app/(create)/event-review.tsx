@@ -8,6 +8,7 @@ import { InlineErrorBanner } from '@/components/feedback/InlineErrorBanner';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { YeyamoFormStep } from '@/components/forms/YeyamoFormStep';
 import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { useCreateStore } from '@/features/create/create.store';
 import { useCountryStore } from '@/features/country/country.store';
 import { eventsApi } from '@/features/events/events.api';
@@ -127,7 +128,7 @@ export default function EventReviewScreen() {
   if (createdEvent) {
     return <YeyamoFormScreen><View className="flex-1 items-center justify-center px-6">
       <View className="w-full rounded-3xl border p-6" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
-        <Text className="text-center text-3xl">🎉</Text>
+        <View className="items-center"><Icon name="checkmark-circle" size={40} color={colors.primary} /></View>
         <Text className="mt-4 text-center text-2xl font-extrabold" style={{ color: colors.text }}>{createdEvent.status === 'PUBLISHED' ? 'Sortie publiée' : 'Sortie soumise'}</Text>
         <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>{createdEvent.status === 'PUBLISHED' ? 'Votre sortie est maintenant disponible sur Yeyamo.' : 'Votre sortie est en attente de modération. Elle ne sera visible qu’après publication par le serveur.'}</Text>
         <Text className="mt-2 text-center text-xs" style={{ color: colors.textMuted }}>Statut serveur : {createdEvent.status ?? 'PENDING'}</Text>

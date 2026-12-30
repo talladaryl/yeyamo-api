@@ -42,6 +42,8 @@ public final class SecurityHardeningFilter extends OncePerRequestFilter {
         MDC.put("correlationId", correlationId);
         response.setHeader("X-Correlation-Id", correlationId);
         addSecurityHeaders(request, response);
+        // G0.6 c. Retenu pour que le journal dise le statut REELLEMENT envoye.
+        Throwable escaped = null;
         try {
             String rejection = validateRequest(request);
             if (rejection != null) {
@@ -70,18 +72,98 @@ public final class SecurityHardeningFilter extends OncePerRequestFilter {
                 return;
             }
             chain.doFilter(request, response);
+        } catch (IOException | ServletException | RuntimeException | Error failure) {
+            /*
+             * G0.6 b. Deux exceptions de persistance ne sont PAS des pannes : ce
+             * sont des conflits, et le client doit les lire comme tels.
+             *
+             * <p>Elles sont traitees ICI, dans le filtre, et non dans un
+             * `@RestControllerAdvice` du starter. La raison est l'ordre : un
+             * service qui declare deja son propre gestionnaire pour ces types --
+             * auth-service rend `DATA_CONFLICT`, interaction-service a le sien --
+             * doit garder le sien. Deux `@RestControllerAdvice` sans `@Order`
+             * explicite se departagent de facon non deterministe. Ici la question
+             * ne se pose pas : si un gestionnaire de service les traite, elles
+             * n'arrivent jamais jusqu'au filtre.</p>
+             */
+            String conflict = conflictCodeFor(failure);
+            if (conflict != null && !response.isCommitted()) {
+                reject(request, response, HttpServletResponse.SC_CONFLICT, conflict,
+                        "CONCURRENT_UPDATE".equals(conflict)
+                                ? "Cette donnee vient d'etre modifiee, reessayez"
+                                : "Cette donnee existe deja");
+                return;
+            }
+            /*
+             * G0.6 a. Tout le reste est journalise en ERREUR, ici, avec son type,
+             * sa pile et le correlationId. C'est le filet de securite des 25
+             * services dont le gestionnaire global ne declare aucun
+             * `@ExceptionHandler(Exception.class)` : leur exception remontait a la
+             * servlet sans qu'une seule ligne ne soit ecrite.
+             *
+             * <p>Ni le corps de la requete, ni un en-tete, ni un parametre : le
+             * chemin est deja assaini par `safePath`, et rien d'autre n'est lu.</p>
+             */
+            escaped = failure;
+            LOGGER.error("http_request_failed method={} path={} exception={} correlationId={}",
+                    request.getMethod(), safePath(request.getRequestURI()),
+                    failure.getClass().getName(), correlationId, failure);
+            throw failure;
         } finally {
             long durationMs = java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
             String path = safePath(request.getRequestURI());
-            if (isDiscoveryHeartbeat(request.getRequestURI()) && response.getStatus() < 400) {
+            /*
+             * G0.6 c. Le statut REELLEMENT envoye, meme quand l'exception remonte.
+             *
+             * <p><strong>Le defaut.</strong> Ce bloc lisait `response.getStatus()`.
+             * Quand `chain.doFilter` leve, le `finally` s'execute AVANT que le
+             * conteneur ait pose le 500 : le statut vaut encore 200, sa valeur par
+             * defaut. Le journal ecrivait donc `status=200` alors que le client
+             * recevait 500. C'est exactement ce que montre la trace de
+             * ticket-service du 30/12, et c'est ce qui a fait croire douze fois que
+             * la commande etait passee.</p>
+             */
+            int status = escaped != null && response.getStatus() < 400
+                    ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR
+                    : response.getStatus();
+            if (isDiscoveryHeartbeat(request.getRequestURI()) && status < 400) {
                 LOGGER.debug("http_request_completed method={} path={} status={} durationMs={} correlationId={}",
-                        request.getMethod(), path, response.getStatus(), durationMs, correlationId);
+                        request.getMethod(), path, status, durationMs, correlationId);
             } else {
                 LOGGER.info("http_request_completed method={} path={} status={} durationMs={} correlationId={}",
-                        request.getMethod(), path, response.getStatus(), durationMs, correlationId);
+                        request.getMethod(), path, status, durationMs, correlationId);
             }
             MDC.remove("correlationId");
         }
+    }
+
+    /**
+     * Le code metier du conflit, ou {@code null} si ce n'en est pas un (G0.6 b).
+     *
+     * <p><strong>Compare par NOM DE CLASSE, et non par {@code instanceof}.</strong>
+     * {@code ObjectOptimisticLockingFailureException} vit dans {@code spring-orm},
+     * {@code DataIntegrityViolationException} dans {@code spring-tx} : le starter
+     * ne depend d'aucun des deux, et il est porte par des services sans JPA. Un
+     * {@code instanceof} y leverait {@code NoClassDefFoundError}. Aucune
+     * dependance nouvelle n'est donc ajoutee.</p>
+     *
+     * <p>La chaine des causes est remontee : Hibernate enveloppe, Spring
+     * enveloppe, et la servlet enveloppe encore.</p>
+     */
+    private static String conflictCodeFor(Throwable failure) {
+        for (Throwable cause = failure; cause != null && cause != cause.getCause(); cause = cause.getCause()) {
+            for (Class<?> type = cause.getClass(); type != null; type = type.getSuperclass()) {
+                String name = type.getName();
+                if ("org.springframework.orm.ObjectOptimisticLockingFailureException".equals(name)
+                        || "org.springframework.dao.OptimisticLockingFailureException".equals(name)) {
+                    return "CONCURRENT_UPDATE";
+                }
+                if ("org.springframework.dao.DataIntegrityViolationException".equals(name)) {
+                    return "RESOURCE_CONFLICT";
+                }
+            }
+        }
+        return null;
     }
 
     private String validateRequest(HttpServletRequest request) {

@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -50,6 +52,8 @@ import com.yeyamo_mobile.api.auth_service.service.OAuthTokenVerifier.OAuthUserIn
 
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository userRepository;
     private final OAuthAccountRepository oAuthAccountRepository;
@@ -584,27 +588,56 @@ public class AuthService {
         }
     }
 
+    /**
+     * Les refus de validation de l'inscription, chacun journalise (G0.5).
+     *
+     * <p><strong>Ce qui manquait.</strong> La recette du 30/12 montre
+     * {@code POST /auth/register status=400} en 7 a 99 ms, SANS aucune raison :
+     * ces refus levaient leur {@code ApiException} et rien ne les ecrivait. Du
+     * cote serveur, une inscription refusee etait donc indiscernable d'une
+     * autre, et il a fallu comparer les deux charges utiles du mobile a la main
+     * pour trouver l'ecart (le numero de telephone, qui ne passait pas en
+     * E.164 depuis l'ecran partenaire).</p>
+     *
+     * <p><strong>Ce que la trace contient, et ce qu'elle ne contient pas.</strong>
+     * Le NOM du champ en faute et le CODE du refus. Jamais la valeur : ni
+     * l'adresse, ni le numero, ni le mot de passe, ni le nom affiche. La regle
+     * des journaux est absolue, et un refus de validation est precisement
+     * l'endroit ou il serait tentant d'y deroger.</p>
+     */
     private void validateRegisterRequest(RegisterRequest request) {
         if (request == null || (!hasText(request.email()) && !hasText(request.phone()))) {
-            throw new ApiException("IDENTIFIER_REQUIRED", "Email ou téléphone requis", HttpStatus.BAD_REQUEST);
+            throw registerRefusal("email,phone", "IDENTIFIER_REQUIRED", "Email ou téléphone requis");
         }
         if (!hasText(request.password()) || request.password().length() < 12) {
-            throw new ApiException("WEAK_PASSWORD", "Le mot de passe doit contenir au moins 12 caractères", HttpStatus.BAD_REQUEST);
+            throw registerRefusal("password", "WEAK_PASSWORD",
+                    "Le mot de passe doit contenir au moins 12 caractères");
         }
         if (!hasText(request.countryCode())) {
-            throw new ApiException("COUNTRY_REQUIRED", "Code pays requis", HttpStatus.BAD_REQUEST);
+            throw registerRefusal("countryCode", "COUNTRY_REQUIRED", "Code pays requis");
         }
         if (hasText(request.phone()) && !request.phone().matches("\\+[1-9]\\d{1,14}")) {
-            throw new ApiException("PHONE_INVALID", "Le numÃ©ro doit Ãªtre au format E.164", HttpStatus.BAD_REQUEST);
+            throw registerRefusal("phone", "PHONE_INVALID", "Le numéro doit être au format E.164");
         }
-        DisplayNameRule.require(request.displayName());
+        try {
+            DisplayNameRule.require(request.displayName());
+        } catch (ApiException refused) {
+            log.info("event=REGISTER_VALIDATION_REFUSED field=displayName code={}", refused.getCode());
+            throw refused;
+        }
         if (hasText(request.timezone())) {
             try {
                 ZoneId.of(request.timezone());
             } catch (RuntimeException exception) {
-                throw new ApiException("TIMEZONE_INVALID", "Fuseau horaire IANA invalide", HttpStatus.BAD_REQUEST);
+                throw registerRefusal("timezone", "TIMEZONE_INVALID", "Fuseau horaire IANA invalide");
             }
         }
+    }
+
+    /** Le refus, journalise par NOM DE CHAMP et par CODE, jamais par valeur. */
+    private ApiException registerRefusal(String field, String code, String message) {
+        log.info("event=REGISTER_VALIDATION_REFUSED field={} code={}", field, code);
+        return new ApiException(code, message, HttpStatus.BAD_REQUEST);
     }
 
     private boolean hasText(String value) {

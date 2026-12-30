@@ -57,7 +57,7 @@ export default function Step2Screen() {
           <SocialMetric icon="bookmark" value="" />
         </View>
         <View className="absolute bottom-5 left-5 right-20">
-          <Text className="text-sm font-bold text-white">Un week-end inoubliable à Kribi 🌊</Text>
+          <Text className="text-sm font-bold text-white">Un week-end inoubliable à Kribi</Text>
           <Text className="mt-1 text-xs leading-5 text-white/80">Découvrez, filmez et partagez les plus beaux endroits de votre pays.</Text>
         </View>
       </View>

@@ -16,7 +16,8 @@ import { partnerApi, type PartnerBusinessType } from '@/features/partner/partner
 import { savePartnerRegistrationDraft } from '@/features/partner/partner-registration-draft';
 import { BUSINESS_TYPES } from '@/features/partner-dashboard/business-types';
 import { DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MESSAGE, isValidDisplayName } from '@/utils/validation';
-import { useCountryName } from '@/features/country/country.hooks';
+import { useCountryCallingCode, useCountryName } from '@/features/country/country.hooks';
+import { toE164 } from '@/features/auth/phone';
 import { DEFAULT_COUNTRY_CODE, OPEN_COUNTRY_CODES } from '@/features/country/open-countries';
 
 const TOTAL_STEPS = 4;
@@ -51,6 +52,7 @@ export default function RegisterPartnerScreen() {
   const [phone, setPhone] = useState('');
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const countryName = useCountryName(countryCode);
+  const callingCode = useCountryCallingCode(countryCode);
   const [description, setDescription] = useState('');
 
   const displayNameValid = isValidDisplayName(displayName);
@@ -75,12 +77,21 @@ export default function RegisterPartnerScreen() {
         await register({
           accountType: 'PARTNER', display_name: displayName.trim(),
           email: email.trim(), password, password_confirmation: passwordConfirmation,
-          countryCode: countryCode.trim().toUpperCase(), phone: phone.trim() || undefined,
+          /*
+           * G0.5. Le numero part au format E.164, comme le serveur l'exige
+           * (`\+[1-9]\d{1,14}`). Il partait brut : un numero local, ou meme
+           * international mais espace, revenait en 400 `PHONE_INVALID` en sept
+           * millisecondes, sans raison journalisee. C'est R02.
+           */
+          countryCode: countryCode.trim().toUpperCase(),
+          phone: toE164(phone, callingCode),
         });
       }
       const partnerInput = {
         legalName: legalName.trim(), tradeName: tradeName.trim() || undefined, businessType,
-        contactEmail: email.trim(), contactPhone: phone.trim() || undefined,
+        // Le dossier partenaire porte le MEME numero, mis en forme de la meme
+        // facon : deux formats pour un seul numero serait une incoherence visible.
+        contactEmail: email.trim(), contactPhone: toE164(phone, callingCode),
         description: description.trim() || undefined,
         primaryCountryCode: countryCode.trim().toUpperCase(),
         operatingCountries: [countryCode.trim().toUpperCase()],

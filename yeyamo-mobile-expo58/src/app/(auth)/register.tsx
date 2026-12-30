@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { toE164 } from '@/features/auth/phone';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { SafeScreen } from '@/components/ui/SafeScreen';
@@ -104,7 +105,14 @@ export default function RegisterScreen() {
       Alert.alert('Pays indisponible', 'Sélectionnez un pays dont les inscriptions sont autorisées.'); return;
     }
     try {
-      const phone = data.phone ? `${configuration.data.callingCode ?? ''}${data.phone.replace(/^0+/, '')}` : undefined;
+      /*
+       * G0.5. La mise au format E.164 passe par le module partage : cet ecran la
+       * faisait bien, celui du partenaire ne la faisait pas du tout, et deux
+       * facons de dire la meme regle est exactement ce qui produit un ecart.
+       * Au passage, les separateurs sont maintenant retires -- un numero espace
+       * echouait ici aussi.
+       */
+      const phone = toE164(data.phone, configuration.data.callingCode);
       if (turnstileEnabled && !turnstileToken) { setTurnstileMessage('Veuillez terminer la vérification anti-robot avant de créer votre compte.'); return; }
       await registerUser({ ...data, phone, accountType: 'EXPLORER' }, turnstileToken ?? undefined);
       router.replace({ pathname: '/(auth)/verify-code', params: { email: data.email.trim() } });

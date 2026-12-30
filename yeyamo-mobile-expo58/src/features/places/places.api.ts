@@ -88,7 +88,16 @@ export interface PlaceCityReference {
  */
 export interface PlaceMediaInput { mediaId: string; type: 'IMAGE' | 'VIDEO'; displayOrder: number; }
 
-export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; media?: PlaceMediaInput[]; }
+/**
+ * Les champs d'une création de lieu.
+ *
+ * <p><strong>`idempotencyKey` (G0.3).</strong> Facultative, et c'est l'appelant
+ * qui doit la fournir quand il veut que deux envois comptent pour UN SEUL. Sans
+ * elle, une clé neuve est tirée à chaque appel — ce qui était le défaut : deux
+ * appuis rapides envoyaient deux clés différentes, donc deux tentatives
+ * distinctes aux yeux du serveur, donc deux lieux (R19).</p>
+ */
+export interface CreatePlaceInput { partnerId: string; categoryId: number; regionId: number; cityId: string; name: string; latitude: number; longitude: number; address?: string; phone?: string; website?: string; media?: PlaceMediaInput[]; idempotencyKey?: string; }
 export interface PlaceSuggestionInput {
   name: string;
   address: string;
@@ -310,9 +319,16 @@ export const placesApi = {
    * pour un lieu qui existait. Le délai client expirant AVANT le serveur est le
    * pire des cas : on ne sait pas si l'écriture a eu lieu.</p>
    *
-   * <p><strong>La clé est tirée UNE fois par appel et réutilisée par la
-   * reprise.</strong> Si elle changeait entre l'envoi et la vérification, la
-   * vérification ne trouverait rien — et un nouvel envoi créerait un doublon.</p>
+   * <p><strong>La clé est tirée UNE fois par SOUMISSION, pas par appel</strong>
+   * (G0.3). C'était le défaut de R19 : elle était tirée ici, donc deux appuis
+   * rapides partaient avec deux clés, et la porte d'idempotence du serveur —
+   * qui s'appuie sur `(partner_id, idempotency_key)` — y voyait deux tentatives
+   * légitimes. Résultat : deux lieux. L'écran la garde maintenant dans un
+   * `useRef` et la passe ici.</p>
+   *
+   * <p>Elle est aussi réutilisée par la reprise : si elle changeait entre
+   * l'envoi et la vérification, la vérification ne trouverait rien — et un
+   * nouvel envoi créerait un doublon.</p>
    *
    * <p><strong>La reprise n'est pas un nouvel envoi.</strong> C'est une LECTURE
    * (`GET /places/by-idempotency-key/…`) : elle ne peut rien créer, donc l'appeler
@@ -320,10 +336,18 @@ export const placesApi = {
    * ne l'a pas fait, elle rend 404 et l'erreur d'origine remonte.</p>
    */
   createPlace: async (input: CreatePlaceInput) => {
-    const idempotencyKey = createIdempotencyKey();
+    /*
+     * G0.3. La clé vient de l'appelant quand il en a une. L'écran de création la
+     * garde dans un `useRef` pour toute la durée d'une soumission : c'est la
+     * seule façon que deux appuis, ou un renvoi après une coupure, désignent la
+     * même tentative. Le repli reste une clé neuve, pour les appels qui n'ont
+     * pas de formulaire derrière eux.
+     */
+    const idempotencyKey = input.idempotencyKey ?? createIdempotencyKey();
+    const { idempotencyKey: _ignored, ...body } = input;
     try {
       traceMediaRuntime('PARTNER_PLACE_CREATE_DISPATCHED', { flow: 'partner-place', url: '/places' });
-      const created = await apiPost<BackendPlace>('/places', input, {
+      const created = await apiPost<BackendPlace>('/places', body, {
         headers: { 'Idempotency-Key': idempotencyKey },
         yeyamoTrace: { flow: 'partner-place', stage: 'PARTNER_PLACE_CREATE' },
       });

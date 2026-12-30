@@ -40,7 +40,21 @@ public interface PlaceRepository extends JpaRepository<Place, UUID>, org.springf
                    c.name AS city_name,
                    m.media_id AS cover_media_id
             FROM places p
-            JOIN cities c ON c.id = p.city_id_uuid
+            /*
+             * G0.3. La jointure se fait sur `city_id_uuid` DES DEUX COTES.
+             *
+             * `cities` porte deux identites : `id BIGSERIAL PRIMARY KEY` de
+             * V1, et `city_id_uuid UUID` ajoutee par V5, qui est celle que
+             * l'entite `City` declare en `@Id` et celle que `places` reference
+             * (`Place.city` pointe `@JoinColumn(name = "city_id_uuid")`).
+             * Comparer `c.id` a `p.city_id_uuid` revenait donc a comparer un
+             * bigint a un uuid : PostgreSQL rend
+             * `42883 operator does not exist: bigint = uuid`, et la `Position:
+             * 126` de la trace tombe exactement sur ce signe egal. C'est le 500
+             * de GET /places/nearby, et aussi celui du listing par ville, qui
+             * passe par la meme projection.
+             */
+            JOIN cities c ON c.city_id_uuid = p.city_id_uuid
             LEFT JOIN LATERAL (
                 SELECT pm.media_id
                 FROM place_media pm

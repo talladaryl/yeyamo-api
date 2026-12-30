@@ -11,6 +11,7 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import com.yeyamo_mobile.api.place_service.enums.PlaceStatus;
@@ -23,20 +24,41 @@ import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/**
+ * Un lieu.
+ *
+ * <p><strong>G0.1 — l'identifiant est ASSIGNE, pas genere.</strong> Il l'a
+ * toujours ete en fait : {@code V1__create_legacy_place_schema.sql:25} declare
+ * {@code id UUID PRIMARY KEY} <strong>sans</strong> {@code DEFAULT}, donc la base
+ * n'en fabrique aucun, et les deux chemins de creation le posent eux-memes --
+ * {@code PlaceService:361}, parce que le suffixe de slug deterministe de F0.2 en
+ * derive, et {@code PlaceProposalIntake:128}. Seule l'annotation disait le
+ * contraire.</p>
+ *
+ * <p><strong>Ce que cette contradiction coutait.</strong> Spring Data voyait un
+ * identifiant non nul, concluait « pas neuve » et appelait {@code merge} ;
+ * Hibernate 7.4 ne trouvait pas la ligne, constatait qu'un identifiant GENERE ne
+ * peut pas avoir ete pose a la main, et levait {@code StaleObjectStateException}.
+ * {@code POST /places} rendait donc 500 — R18, R19, R20 de la recette du 30/12.
+ * La ligne fautive de {@code PlaceService} date du 29/12 (commit {@code 2ad3ec27},
+ * l'idempotence de la creation) : c'est exactement la veille, et cela explique
+ * que les lieux crees jusqu'au 28/12 existent.</p>
+ */
 @Entity
 @Table(name = "places")
 @EntityListeners(AuditingEntityListener.class)
@@ -44,14 +66,40 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class Place {
+public class Place implements Persistable<UUID> {
 
     private static final GeometryFactory GEOMETRY_FACTORY =
             new GeometryFactory(new PrecisionModel(), 4326);
 
+    /*
+     * PAS de @GeneratedValue : voir l'en-tete de la classe. La colonne n'a pas de
+     * valeur par defaut en base, donc l'identifiant DOIT venir du code.
+     */
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    /**
+     * Neuf tant qu'il n'a pas ete ecrit ni relu.
+     *
+     * <p>{@code @Transient} : hors base. Il dit a Spring Data d'appeler
+     * {@code persist} au lieu de {@code merge}, ce qui evite a la fois
+     * l'exception et le {@code SELECT} inutile que {@code merge} declenche. Une
+     * mise a jour de lieu, elle, part d'une entite RELUE : {@code @PostLoad}
+     * remet le drapeau a faux, et le chemin reste le {@code merge} d'avant.</p>
+     */
+    @Transient
+    private boolean fresh = true;
+
+    @Override
+    public boolean isNew() {
+        return fresh;
+    }
+
+    @PostPersist
+    @PostLoad
+    void written() {
+        fresh = false;
+    }
 
     @Column(name = "partner_id")
     private UUID partnerId;

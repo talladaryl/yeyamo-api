@@ -125,6 +125,12 @@ public class PlaceProposalIntake {
             return null;
         }
         Place place = new Place();
+        /*
+         * G0.1. L'identifiant est pose ici, et il DOIT l'etre : la colonne
+         * `places.id` n'a pas de valeur par defaut en base. Ce qui etait faux,
+         * c'etait l'annotation `@GeneratedValue` de `Place`, retiree avec le
+         * drapeau `Persistable` qui dit a Spring Data que l'entite est neuve.
+         */
         place.setId(UUID.randomUUID());
         // Region et ville sont obligatoires en base : elles sont deduites du point et
         // du nom de ville saisis, jamais demandees au client.

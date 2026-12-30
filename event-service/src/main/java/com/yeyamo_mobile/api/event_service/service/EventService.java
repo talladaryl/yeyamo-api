@@ -767,12 +767,37 @@ public class EventService {
     /**
      * Remplace la galerie. La position 0 devient {@code coverMediaId}, pour que les
      * lectures existantes continuent de trouver une couverture sans changement.
+     *
+     * <p><strong>G0.2 — pourquoi le {@code flush} est indispensable.</strong> La
+     * table porte {@code CONSTRAINT uk_event_media_position UNIQUE (event_id,
+     * position)} ({@code V13__partner_events.sql:26}). Le retrait derive
+     * {@code deleteByEventId} CHARGE les lignes puis les retire du contexte : les
+     * {@code DELETE} ne sont pas emis tout de suite, ils sont mis en file. Or la
+     * file d'actions d'Hibernate a un ordre FIXE, et les insertions y passent
+     * avant les suppressions ({@code EntityInsertAction} precede
+     * {@code EntityDeleteAction}). L'insertion de la nouvelle ligne en position 0
+     * rencontrait donc l'ancienne, encore presente :
+     * {@code duplicate key value violates unique constraint
+     * "uk_event_media_position", Key (event_id, position)=(..., 0) already exists}.
+     * C'est le 500 de {@code PUT /events/{id}} — R29, R30, R33 et R34 de la
+     * recette du 30/12.</p>
+     *
+     * <p><strong>Ce qui n'a pas ete fait, et pourquoi.</strong> Rendre la
+     * contrainte differable demanderait une migration et affaiblirait la garantie
+     * pour tout le monde. Un {@code @Modifying @Query} en suppression de masse
+     * partirait bien avant les insertions, mais contournerait le contexte de
+     * persistance et y laisserait des entites perimees. Le {@code flush} garde la
+     * contrainte, garde le contexte coherent, et tient dans une seule
+     * transaction : si une insertion echoue, la suppression est annulee avec
+     * elle.</p>
      */
     private void replaceGallery(Event event, java.util.List<UUID> mediaIds) {
         if (eventMedia == null || mediaIds == null) {
             return;
         }
         eventMedia.deleteByEventId(event.getId());
+        // Les DELETE partent MAINTENANT, avant la moindre insertion.
+        eventMedia.flush();
         int position = 0;
         for (UUID mediaId : mediaIds.stream().distinct().toList()) {
             eventMedia.save(new com.yeyamo_mobile.api.event_service.models.EventMedia(event.getId(), mediaId, position));

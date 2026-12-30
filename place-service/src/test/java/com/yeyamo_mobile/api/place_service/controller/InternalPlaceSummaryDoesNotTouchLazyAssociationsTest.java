@@ -89,6 +89,14 @@ class InternalPlaceSummaryDoesNotTouchLazyAssociationsTest {
         City savedCity = cities.save(city);
 
         Place place = new Place();
+        /*
+         * G0.1. L'identifiant est pose, comme le font les deux chemins de
+         * creation de production. Ce montage s'appuyait sur
+         * `@GeneratedValue(strategy = UUID)` -- une annotation qui contredisait
+         * le schema, puisque `places.id` n'a PAS de valeur par defaut en base.
+         * Elle est retiree ; le montage pose donc l'identifiant lui-meme.
+         */
+        place.setId(UUID.randomUUID());
         place.setName("Hotel Mont Febe");
         place.setSlug("hotel-mont-febe-" + UUID.randomUUID());
         place.setRegion(savedRegion);

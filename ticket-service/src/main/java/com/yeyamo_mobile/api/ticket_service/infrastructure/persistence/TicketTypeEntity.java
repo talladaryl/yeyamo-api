@@ -77,9 +77,31 @@ public class TicketTypeEntity {
     @Column(nullable = false, length = 50)
     private String status = "ACTIVE";
     
+    /**
+     * La version d'accès concurrent. <strong>Nulle à la construction</strong> (G0.1).
+     *
+     * <p><strong>Pourquoi ce détail compte.</strong> Spring Data décide « neuve ou
+     * pas » dans {@code JpaMetamodelEntityInformation.isNew} : quand l'entité
+     * porte un {@code @Version} d'un type OBJET, la réponse est
+     * {@code version == null} — l'identifiant n'est plus regardé du tout. Avec
+     * {@code = 0L}, la version n'était jamais nulle, l'entité passait donc
+     * toujours pour ancienne, et {@code save()} appelait {@code merge} au lieu de
+     * {@code persist}.</p>
+     *
+     * <p><strong>Ce que cela coûtait réellement, et ce que cela ne coûtait pas.</strong>
+     * Ici l'identifiant est nul à la construction, et Hibernate traite alors le
+     * {@code merge} comme un {@code persist} : l'émission d'un billet fonctionnait,
+     * au prix d'une copie inutile à chaque billet. Ce n'était donc PAS la cause des
+     * 500 de la recette — celle-là demande un identifiant NON nul, et c'est l'outbox
+     * qui était dans ce cas. Mais c'était un piège armé : le jour où quelqu'un pose
+     * l'identifiant d'un billet, comme le code de l'outbox le faisait, la même
+     * {@code StaleObjectStateException} tombe. Hibernate pose la valeur initiale
+     * lui-même à l'insertion, et la colonne porte {@code DEFAULT 0} : rien ne
+     * dépend de cet initialiseur.</p>
+     */
     @Version
     @Column(nullable = false)
-    private Long version = 0L;
+    private Long version;
     
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

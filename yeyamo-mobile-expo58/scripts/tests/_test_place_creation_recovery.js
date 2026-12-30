@@ -50,7 +50,20 @@ function code(source) {
 scenario('Chaque envoi porte une clé de tentative, et la reprise la réutilise', (check) => {
   const api = code(read('features/places/places.api.ts'));
 
-  check('la clé est tirée une fois par appel', /const idempotencyKey = createIdempotencyKey\(\);/.test(api));
+  /*
+   * G0.3 — la règle a été RESSERRÉE, pas relâchée. Elle disait « une fois par
+   * APPEL » ; c'était précisément le défaut de R19, parce que deux appuis sont
+   * deux appels et donc deux clés, donc deux lieux. Elle dit maintenant « une
+   * fois par SOUMISSION » : la clé vient de l'appelant, et le tirage sur place
+   * n'est plus qu'un repli pour les appels sans formulaire. Les deux moitiés
+   * sont vérifiées, pour qu'aucune ne puisse disparaître.
+   */
+  check('la clé de l’appelant est préférée au tirage sur place',
+    /const idempotencyKey = input\.idempotencyKey \?\? createIdempotencyKey\(\);/.test(api));
+  check('le contrat accepte la clé', /idempotencyKey\?: string;/.test(api));
+  check('la clé ne part pas dans le corps',
+    /const \{ idempotencyKey: _ignored, \.\.\.body \} = input;/.test(api)
+      && /apiPost<BackendPlace>\('\/places', body,/.test(api));
   check('elle part dans l\'en-tête', /'Idempotency-Key': idempotencyKey/.test(api));
   // Si elle changeait entre l'envoi et la vérification, la vérification ne
   // trouverait rien — et un nouvel envoi créerait un doublon.

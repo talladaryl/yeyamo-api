@@ -40,5 +40,22 @@
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!--
+            G0.6 b, en portee TEST uniquement.
+
+            Le starter ne depend PAS de spring-orm ni de spring-tx, et c'est
+            delibere : il est porte par des services sans JPA, et un `instanceof`
+            sur ObjectOptimisticLockingFailureException y leverait
+            NoClassDefFoundError. Le filtre reconnait donc ces deux exceptions par
+            NOM de classe. Mais pour VERIFIER cette reconnaissance, il faut de
+            vraies instances. spring-orm est un artefact de Spring Framework, deja
+            present dans l'arbre de chaque service, versionne par le BOM de Spring
+            Boot, et il n'entre dans aucune image.
+        -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-orm</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

@@ -1,7 +1,7 @@
 # Variables de l'application Dokploy `yeyamo-admin`
 
-`yeyamo-admin` est un **dépôt Git séparé**, déployé sur Dokploy comme une **application
-indépendante** du backend. Il sert :
+`yeyamo-admin` est un **dépôt Git séparé**, déployé sur Dokploy **en service Compose**,
+indépendamment du backend. Il sert :
 
 | Chemin | Rôle |
 |---|---|
@@ -13,6 +13,50 @@ indépendante** du backend. Il sert :
 
 Le backend ne dépend pas de cette application pour se déployer, et elle ne se redéploie pas
 avec lui : **Dokploy la redéploie séparément**, depuis son propre dépôt.
+
+### Comment Dokploy la construit, et comment on le sait
+
+Dokploy range ses services **Compose** sous `/etc/dokploy/compose/`, et ses applications de
+type Dockerfile ou Nixpacks sous `/etc/dokploy/applications/`. Or :
+
+```
+ls /etc/dokploy/compose/ | grep -i admin
+yeyamo-admin-zn0f2u
+```
+
+C'est donc un **service Compose**, exactement comme le backend
+(`/etc/dokploy/compose/yeyamobackend-backend-niwaps/code`). La distinction n'est pas
+cosmétique, et c'est elle qui décide d'où les variables de construction se posent :
+
+| Type | `docker-compose.production.yml` | Où poser les variables de **build** |
+|---|---|---|
+| **Compose** — c'est notre cas | **lu**, et ses `build.args` sont honorés | dans l'**environnement du service Compose**, que Docker Compose interpole vers `build.args` |
+| Application / Dockerfile | **ignoré** | dans les *Build Args* de l'application |
+
+Le dépôt ne contient **pas** de `docker-compose.yml` : le seul fichier est
+`docker-compose.production.yml`. Le *Compose Path* du service doit donc pointer dessus — et
+il le fait déjà, sinon le déploiement échouerait d'emblée.
+
+### Les sept variables lues à la CONSTRUCTION
+
+Ces sept-là sont figées dans le paquet au moment du `build`. Posées trop tard, ou pas du
+tout, elles valent la **chaîne vide** dans le code livré, et aucun redémarrage ne les
+rattrape — l'image démarre, les journaux sont propres, seule la fonctionnalité est muette.
+
+| Variable | Sans elle |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | `API_BASE_URL` suffit |
+| `NEXT_PUBLIC_API_BASE_URL` | `API_BASE_URL` suffit |
+| `NEXT_PUBLIC_APP_URL` | les adresses canoniques et les partages pointent à côté |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `/suppression-compte` affiche « La vérification anti-robot est indisponible, réessayez plus tard » et **refuse l'envoi** ; la connexion affiche son propre message |
+| `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | les deux cartes affichent un message clair et restent utilisables |
+| `NEXT_PUBLIC_APP_STORE_URL` | le badge App Store **n'est pas rendu** |
+| `NEXT_PUBLIC_PLAY_STORE_URL` | le badge Google Play **n'est pas rendu** |
+
+`NextPublicEnvIsDeclaredTest` (`yeyamo-admin/tests/next-public-env-is-declared.test.ts`)
+part du CODE et non de ce tableau : il échoue si une variable `NEXT_PUBLIC_*` lue quelque
+part manque au `Dockerfile` (`ARG` puis `ENV`) ou aux `build.args` du compose. C'est lui, et
+non ce fichier, qui fait foi.
 
 > **Aucune valeur n'apparaît dans ce fichier.** Seuls les noms, la forme attendue et la
 > règle. Les valeurs se posent dans l'interface de Dokploy, dans l'application
@@ -68,8 +112,11 @@ est le premier essayé et le seul qui ne soit pas exposé au navigateur.
 | Variable | Forme attendue | Rôle | Si absente |
 |---|---|---|---|
 | `NEXT_PUBLIC_API_URL` | `https://api.yeyamo.com` | Reprise par le compose de production en `args` de build. | `API_BASE_URL` suffit |
-| `NEXT_PUBLIC_PAYMENTS_ENABLED` | `false` en V1 | Masque tout bouton de paiement ou de commande payante, et les ecrans de revenus. **Faux si absente** : une variable oubliee laisse les paiements fermes. | les paiements restent **fermes** |
+| `PAYMENTS_ENABLED` | `false` en V1 | Masque tout bouton de paiement ou de commande payante, et les ecrans de revenus. **Faux si absente** : une variable oubliee laisse les paiements fermes. | les paiements restent **fermes** |
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | un jeton public Mapbox | La carte des pages explorateur et le sélecteur de position de l'administration. | les deux écrans affichent un message clair et restent utilisables (liste des résultats, saisie des coordonnées) — **aucune clé n'est codée en dur** |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | une clé de site Turnstile | La vérification anti-robot de la connexion, de l'inscription, de la récupération de compte et de `/suppression-compte`. **Lue au build.** | `/suppression-compte` affiche son message d'indisponibilité et **n'envoie rien** |
+| `NEXT_PUBLIC_APP_STORE_URL` | `https://apps.apple.com/...` | Le badge de téléchargement iOS de la page d'accueil. **Lue au build.** | le badge **n'est pas rendu** — aucun lien qui mène nulle part |
+| `NEXT_PUBLIC_PLAY_STORE_URL` | `https://play.google.com/store/apps/details?id=...` | Le badge de téléchargement Android. **Lue au build.** | le badge **n'est pas rendu** |
 | `USER_REFRESH_COOKIE_MAX_AGE` | un nombre de **secondes** | Durée du cookie de rafraîchissement côté explorateur. | 30 jours (`60 * 60 * 24 * 30`) |
 | `PORT` | `3000` | Déjà posé par le compose de production. | `3000` |
 | `HOSTNAME` | `0.0.0.0` | Déjà posé par le compose de production. Nécessaire à la sortie `standalone` de Next.js pour écouter hors de la boucle locale. | `localhost`, et le conteneur devient injoignable |
@@ -150,8 +197,16 @@ git push
 Dokploy détecte le push et reconstruit **cette application seule**. Le backend n'est pas
 touché, et réciproquement : un redéploiement du backend ne met pas à jour le site.
 
-**Consequence a garder en tete** : `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL` et
-`NEXT_PUBLIC_PAYMENTS_ENABLED` sont lues
-**au build** (elles sont passées en `args` du `Dockerfile`). Les changer dans Dokploy sans
-reconstruire l'image ne change rien pour le code côté navigateur. `API_BASE_URL`, elle, est
-lue au démarrage et suffit d'un redémarrage.
+**Consequence a garder en tete** : les **sept** variables `NEXT_PUBLIC_*` listees plus haut
+sont lues **au build** (elles sont passees en `args` du `Dockerfile`, eux-memes alimentes par
+les `build.args` du compose). Les changer dans Dokploy sans reconstruire l'image ne change
+rien pour le code cote navigateur.
+
+`API_BASE_URL`, `NODE_ENV`, `PAYMENTS_ENABLED`, `USER_REFRESH_COOKIE_MAX_AGE`, `PORT` et
+`HOSTNAME` sont lues **au demarrage**, cote serveur : un redemarrage suffit.
+`PAYMENTS_ENABLED` n'a **pas** de prefixe public, et c'est delibere
+([lib/payments-flag.ts:13](../yeyamo-admin/lib/payments-flag.ts#L13)) : elle porte le meme nom
+que celle du backend et ne doit jamais etre exposee au navigateur. Une version anterieure de
+ce fichier l'appelait `NEXT_PUBLIC_PAYMENTS_ENABLED` et la classait parmi celles lues au
+build : les deux etaient faux. Le defaut, lui, etait sauf dans les deux cas -- absente, elle
+vaut faux, donc les paiements restent fermes.

@@ -180,7 +180,12 @@ function Metric({ label, value, change, divided = false }: { label: string; valu
     <View className={`flex-1 ${divided ? 'border-l border-white/25 pl-3' : ''}`}>
       <Text className="text-xs text-white/80">{label}</Text>
       <Text className="mt-1 text-xl font-extrabold text-white">{value}</Text>
-      <Text className="mt-1 text-[10px] font-semibold text-white">↗ {change}</Text>
+      {change ? (
+        <View className="mt-1 flex-row items-center">
+          <Icon name="trending-up" size={10} />
+          <Text className="ml-1 text-[10px] font-semibold text-white">{change}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

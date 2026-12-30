@@ -78,6 +78,25 @@ export function useCountryName(countryCode: string | null | undefined): string |
   return countries.data?.find((country) => country.code.toUpperCase() === wanted)?.name ?? null;
 }
 
+/**
+ * L'indicatif téléphonique de ce pays (G0.5).
+ *
+ * <p>Lu dans la MEME liste que {@link useCountryName}, donc sans requête
+ * supplémentaire. L'écran d'inscription partenaire en a besoin pour mettre le
+ * numéro au format E.164 : sans lui, un numéro local partait tel quel et le
+ * serveur le refusait en 400 `PHONE_INVALID`.</p>
+ *
+ * @returns l'indicatif, ou `null` tant que la liste n'est pas arrivée. La mise
+ *     en forme laisse alors le numéro tel quel plutôt que d'inventer un
+ *     indicatif.
+ */
+export function useCountryCallingCode(countryCode: string | null | undefined): string | null {
+  const countries = useCountries();
+  if (!countryCode) return null;
+  const wanted = String(countryCode).trim().toUpperCase();
+  return countries.data?.find((country) => country.code.toUpperCase() === wanted)?.callingCode ?? null;
+}
+
 export function useCountryConfiguration(countryCode: string | null) {
   const selectCountry = useCountryStore((state) => state.selectCountry);
   const markUnavailable = useCountryStore((state) => state.markConfigurationUnavailable);

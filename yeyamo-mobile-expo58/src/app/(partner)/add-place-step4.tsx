@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
@@ -9,6 +9,7 @@ import { usePartnerStore } from '@/features/partner/partner.store';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { partnerApi } from '@/features/partner/partner.api';
 import { placesApi } from '@/features/places/places.api';
+import { createIdempotencyKey } from '@/services/api/contracts';
 import { PLACE_COVER_REQUIRED_MESSAGE } from '@/components/places/PlacePhotosEditor';
 import { useThemeStore } from '@/features/theme/theme.store';
 
@@ -26,7 +27,32 @@ export default function AddPlaceStep4Screen() {
   const { placeForm, resetPlaceForm } = usePartnerStore();
   const [isPublishing, setIsPublishing] = useState(false);
 
+  /*
+   * G0.3 — la garde SYNCHRONE du double appui.
+   *
+   * <p>`isPublishing` est un état : `setIsPublishing(true)` ne prend effet qu'au
+   * rendu suivant. Deux appuis dans la même image passaient donc tous les deux,
+   * et le bouton désactivé n'y pouvait rien — il ne se désactive qu'au rendu.
+   * Un `useRef` change de valeur TOUT DE SUITE : le second appui est refusé
+   * avant même de lire le formulaire.</p>
+   */
+  const inFlight = useRef(false);
+
+  /*
+   * G0.3 — la clé de tentative, UNE par soumission.
+   *
+   * <p>Tirée au premier envoi et gardée jusqu'au succès : un renvoi après une
+   * coupure, ou un appui qui aurait franchi la garde, désigne la MÊME tentative,
+   * et le serveur rend le lieu déjà créé au lieu d'en créer un second. Elle est
+   * remise à zéro après un succès, pour que la création suivante soit bien une
+   * nouvelle tentative.</p>
+   */
+  const submissionKey = useRef<string | null>(null);
+
   const handlePublish = async () => {
+    if (inFlight.current) {
+      return;
+    }
     if (isDemo) {
       resetPlaceForm();
       router.push('/(tabs)/explore');
@@ -48,7 +74,11 @@ export default function AddPlaceStep4Screen() {
       Alert.alert('Photo manquante', PLACE_COVER_REQUIRED_MESSAGE);
       return;
     }
+    inFlight.current = true;
     setIsPublishing(true);
+    if (!submissionKey.current) {
+      submissionKey.current = createIdempotencyKey();
+    }
     try {
       const partner = await partnerApi.me();
       if (partner.status !== 'APPROVED') {
@@ -56,6 +86,7 @@ export default function AddPlaceStep4Screen() {
         return;
       }
       await placesApi.createPlace({
+        idempotencyKey: submissionKey.current,
         partnerId: partner.id,
         categoryId: placeForm.categoryId,
         regionId: placeForm.regionId,
@@ -79,6 +110,8 @@ export default function AddPlaceStep4Screen() {
         })),
       });
       resetPlaceForm();
+      // La tentative est close : la prochaine création en ouvrira une nouvelle.
+      submissionKey.current = null;
       /*
        * T2-B 1.2. Un partenaire approuvé PUBLIE. Le message annonçait un
        * brouillon « vérifié avant publication » — ce qui n'arrivait jamais,
@@ -90,6 +123,7 @@ export default function AddPlaceStep4Screen() {
     } catch (error) {
       Alert.alert('Création impossible', messageFor(error));
     } finally {
+      inFlight.current = false;
       setIsPublishing(false);
     }
   };
@@ -99,7 +133,7 @@ export default function AddPlaceStep4Screen() {
    * T2-B 2.2 : le pied partagé remplace la barre `absolute bottom-0`.
    */
   return <YeyamoFormScreen
-    footer={<View className="flex-row gap-3 px-4 py-3"><View className="flex-1"><CTAButton title="Retour" variant="secondary" onPress={() => router.back()} disabled={isPublishing} /></View><View className="flex-1"><CTAButton title={isDemo ? 'Publier le lieu' : 'Enregistrer le lieu'} onPress={handlePublish} loading={isPublishing} /></View></View>}
+    footer={<View className="flex-row gap-3 px-4 py-3"><View className="flex-1"><CTAButton title="Retour" variant="secondary" onPress={() => router.back()} disabled={isPublishing} /></View><View className="flex-1"><CTAButton title={isDemo ? 'Publier le lieu' : 'Enregistrer le lieu'} onPress={handlePublish} loading={isPublishing} disabled={isPublishing} /></View></View>}
   >
     <View><View className="px-4 py-6"><Stepper currentStep={5} totalSteps={5} /><View className="mb-6 mt-4 items-center"><View className="mb-4 h-24 w-24 items-center justify-center rounded-full bg-[#EF4444]/20"><Icon library="ionicons" name="checkmark-circle" size={48} color={colors.primary} /></View><Text className="mb-2 text-lg font-bold" style={{ color: colors.text }}>Aperçu</Text><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>Vérifiez les informations avant envoi</Text></View>
       <View className="mb-6 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="p-4"><Text className="mb-1 text-lg font-bold" style={{ color: colors.text }}>{placeForm.name || 'Lieu non renseigné'}</Text><Text className="text-sm" style={{ color: colors.textSecondary }}>{placeForm.category || 'Catégorie non renseignée'}</Text>
