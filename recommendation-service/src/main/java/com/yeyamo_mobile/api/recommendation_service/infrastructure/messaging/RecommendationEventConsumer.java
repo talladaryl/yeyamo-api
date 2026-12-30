@@ -95,7 +95,14 @@ public class RecommendationEventConsumer {
                 required(payload, "name"), text(payload, "categoryCode", null), text(payload, "regionCode", null),
                 text(payload, "countryCode", null), text(payload, "languageCode", null), number(payload, "latitude"), number(payload, "longitude"),
                 0, active, active ? Instant.now() : null, Instant.now(), decimal(payload, "price"),
-                text(payload, "currency", null), firstUuid(payload, "mediaIds"), location(payload), null, null));
+                text(payload, "currency", null), firstUuid(payload, "mediaIds"), location(payload), null, null,
+                /*
+                 * F5.1. L'identifiant EXTERNE, que catalog-service transporte deja
+                 * (`JpaCatalogOutboxAdapter:66`) et que cette projection ignorait.
+                 * C'est lui que la fiche d'un lieu attend ; `assetId`, l'identifiant
+                 * de l'actif, n'ouvre aucune fiche.
+                 */
+                text(payload, "externalId", null)));
     }
 
     private void content(String eventType, JsonNode payload) {
@@ -120,7 +127,9 @@ public class RecommendationEventConsumer {
                 required(payload, "title"), null, null, text(payload, "countryCode", null), text(payload, "languageCode", null),
                 number(payload, "latitude"), number(payload, "longitude"), 0, active,
                 instant(payload, "startAt"), Instant.now(), null, null, uuid(payload, "coverMediaId"),
-                text(payload, "locationName", null), instant(payload, "startAt"), instant(payload, "endAt")));
+                text(payload, "locationName", null), instant(payload, "startAt"), instant(payload, "endAt"),
+                // Un evenement s'ouvre par son propre identifiant : les deux coincident.
+                eventId));
         if (adventureAvailability != null && ("event.cancelled".equals(eventType)
                 || "CANCELLED".equals(text(payload, "status", null)))) {
             adventureAvailability.markEventUnavailable(eventId);

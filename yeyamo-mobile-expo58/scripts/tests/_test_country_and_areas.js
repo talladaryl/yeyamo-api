@@ -114,10 +114,14 @@ scenario('F4.1 : le filtre est posé à la source, pas écran par écran', (chec
     'src/app/(partner-dashboard)/dossier.tsx']) {
     const ecran = code(chemin);
     check(`${chemin} : le code pays ne se saisit plus à la main`,
-      /editable=\{OPEN_COUNTRY_CODES\.length > 1\}/.test(ecran));
-    check(`${chemin} : il porte le pays ouvert`,
-      /placeholder=\{DEFAULT_COUNTRY_CODE\}/.test(ecran)
-      && !/useState\('CM'\)/.test(ecran));
+      /OPEN_COUNTRY_CODES\.length > 1\n?\s*\? <Input label="Code pays"/.test(ecran));
+    // F4 a : c'est le NOM qui s'affiche, jamais le code brut.
+    check(`${chemin} : le nom du pays s’affiche, en lecture seule`,
+      /: <Input label="Pays" value=\{countryName \?\? ''\} editable=\{false\}/.test(ecran));
+    check(`${chemin} : le nom vient du serveur, pas d’une table locale`,
+      /useCountryName\(countryCode\)/.test(ecran));
+    check(`${chemin} : le code part au serveur, inchangé`,
+      !/useState\('CM'\)/.test(ecran) && /useState\(DEFAULT_COUNTRY_CODE\)/.test(ecran));
   }
 
   const register = code('src/app/(auth)/register.tsx');
@@ -178,38 +182,94 @@ scenario('F4.2 : la liste filtrée garde son ordre', (check) => {
     search.filterByLabel(options, '') !== options);
 });
 
-scenario('F4.2 : la région d’abord, puis l’arrondissement de cette région', (check) => {
-  /*
-   * La hierarchie reelle du Cameroun : region → departement → arrondissement.
-   * Un arrondissement n'est donc PAS un enfant direct de la region.
-   */
-  const areas = [
-    { id: 'centre', parentId: null, active: true, name: 'Centre' },
-    { id: 'littoral', parentId: null, active: true, name: 'Littoral' },
-    { id: 'mfoundi', parentId: 'centre', active: true, name: 'Mfoundi' },
-    { id: 'yaounde1', parentId: 'mfoundi', active: true, name: 'Yaoundé 1' },
-    { id: 'yaounde2', parentId: 'mfoundi', active: true, name: 'Yaoundé 2' },
-    { id: 'wouri', parentId: 'littoral', active: true, name: 'Wouri' },
-    { id: 'ancien', parentId: 'centre', active: false, name: 'Zone retirée' },
-  ];
+/**
+ * La hierarchie reelle du Cameroun, telle que le service Pays la rend :
+ * region → departement → arrondissement. Un arrondissement n'est donc PAS un
+ * enfant direct de la region.
+ */
+const CAMEROUN = [
+  { id: 'centre', parentId: null, active: true, name: 'Centre' },
+  { id: 'littoral', parentId: null, active: true, name: 'Littoral' },
+  { id: 'mfoundi', parentId: 'centre', active: true, name: 'Mfoundi' },
+  { id: 'yaounde1', parentId: 'mfoundi', active: true, name: 'Yaoundé 1' },
+  { id: 'yaounde2', parentId: 'mfoundi', active: true, name: 'Yaoundé 2' },
+  { id: 'lekie', parentId: 'centre', active: true, name: 'Lékié' },
+  { id: 'wouri', parentId: 'littoral', active: true, name: 'Wouri' },
+  { id: 'douala1', parentId: 'wouri', active: true, name: 'Douala 1' },
+  { id: 'ancien', parentId: 'mfoundi', active: false, name: 'Zone retirée' },
+];
 
-  const regions = search.regionsOf(areas);
+scenario('F4.2 : la région d’abord, puis l’arrondissement de cette région', (check) => {
+  const regions = search.regionsOf(CAMEROUN);
   check('seules les zones sans parent sont des régions',
     regions.map((item) => item.id).join(',') === 'centre,littoral',
     regions.map((item) => item.id).join(','));
 
-  const centre = search.districtsOf(areas, 'centre');
+  const centre = search.districtsOf(CAMEROUN, 'centre');
   check('l’arrondissement descend de la région, pas seulement en enfant direct',
-    centre.map((item) => item.id).join(',') === 'mfoundi,yaounde1,yaounde2',
-    centre.map((item) => item.id).join(','));
+    centre.some((item) => item.id === 'yaounde1'));
   check('une autre région ne fuit pas',
-    !centre.some((item) => item.id === 'wouri'));
+    !centre.some((item) => item.id === 'wouri' || item.id === 'douala1'));
   check('une zone inactive n’est plus proposée',
     !centre.some((item) => item.id === 'ancien'));
   check('sans région choisie, rien n’est proposé',
-    search.districtsOf(areas, null).length === 0);
+    search.districtsOf(CAMEROUN, null).length === 0);
   check('une région inconnue ne propose rien',
-    search.districtsOf(areas, 'inconnue').length === 0);
+    search.districtsOf(CAMEROUN, 'inconnue').length === 0);
+});
+
+/**
+ * DistrictListShowsOnlyLeavesTest — la liste ne mêle plus les échelons (F4 c).
+ *
+ * <p><strong>Le défaut.</strong> `districtsOf` rendait TOUT ce qui descend de la
+ * région, donc les échelons intermédiaires avec : pour le Centre, « Mfoundi » —
+ * un département — apparaissait dans la même liste que « Yaoundé 1 », son propre
+ * arrondissement. Une liste qui mêle un département et les arrondissements qu'il
+ * contient ne se lit pas, et choisir le département n'est pas choisir un
+ * arrondissement.</p>
+ *
+ * <p>Une FEUILLE est une zone sans enfant actif : c'est le niveau le plus fin que
+ * le service rend. Le critère est structurel, et ne dépend d'aucune numérotation
+ * de niveau — tous les pays ne les emploient pas de la même façon.</p>
+ */
+scenario('DistrictListShowsOnlyLeavesTest', (check) => {
+  const centre = search.districtsOf(CAMEROUN, 'centre').map((item) => item.id);
+
+  check('« Mfoundi », département, n’apparaît plus', !centre.includes('mfoundi'),
+    centre.join(','));
+  check('« Yaoundé 1 » et « Yaoundé 2 », ses arrondissements, restent',
+    centre.includes('yaounde1') && centre.includes('yaounde2'));
+  // Un departement SANS arrondissement dans le referentiel est lui-meme la
+  // feuille : le retirer laisserait la region sans aucun choix.
+  check('« Lékié », sans enfant, reste proposée', centre.includes('lekie'));
+  check('la liste exacte du Centre',
+    centre.join(',') === 'yaounde1,yaounde2,lekie', centre.join(','));
+
+  const littoral = search.districtsOf(CAMEROUN, 'littoral').map((item) => item.id);
+  check('« Wouri », département, n’apparaît pas non plus', !littoral.includes('wouri'));
+  check('« Douala 1 » reste', littoral.join(',') === 'douala1', littoral.join(','));
+
+  /*
+   * Un enfant INACTIF ne fait pas d'une zone un parent : une zone dont tous les
+   * enfants ont ete retires redevient une feuille. Sans cela elle disparaitrait
+   * des DEUX listes a la fois, et la region n'aurait plus rien a proposer.
+   */
+  const retires = [
+    { id: 'nord', parentId: null, active: true, name: 'Nord' },
+    { id: 'benoue', parentId: 'nord', active: true, name: 'Bénoué' },
+    { id: 'garoua1', parentId: 'benoue', active: false, name: 'Garoua 1' },
+  ];
+  check('une zone dont tous les enfants sont retirés redevient une feuille',
+    search.districtsOf(retires, 'nord').map((item) => item.id).join(',') === 'benoue',
+    search.districtsOf(retires, 'nord').map((item) => item.id).join(','));
+
+  // La recherche porte sur ce qui est propose : « yaounde » doit trouver un
+  // arrondissement, jamais le departement qui n'y est plus.
+  const trouves = search.filterByLabel(
+    search.districtsOf(CAMEROUN, 'centre').map((item) => ({ label: item.name, value: item.id })),
+    'yaounde');
+  check('« yaounde » trouve les deux arrondissements', trouves.length === 2,
+    trouves.map((item) => item.value).join(','));
 });
 
 scenario('F4.2 : le champ de recherche est dans le composant partagé', (check) => {
@@ -225,18 +285,29 @@ scenario('F4.2 : le champ de recherche est dans le composant partagé', (check) 
   // de plus : en poser un ici casserait le geste sur Android.
   check('aucun défilement vertical de plus n’est ajouté', !select.includes('<ScrollView'));
 
-  const screen = code('src/app/(create)/suggest-place-step2.tsx');
-  check('la suggestion propose la région', /label="Région \(facultatif\)"/.test(screen));
-  check('puis l’arrondissement', /label="Arrondissement \(facultatif\)"/.test(screen));
+  /*
+   * F4 b. La cascade vit dans le COMPOSANT PARTAGE, plus dans l'ecran : c'est lui
+   * que ce harnais verifie, et les ecrans sont verifies comme l'employant.
+   */
+  const fields = code('src/features/country/components/AdministrativeAreaFields.tsx');
+  check('le composant propose la région', /label=\{`Région\$\{suffix\}`\}/.test(fields));
+  check('puis l’arrondissement', /label=\{`Arrondissement\$\{suffix\}`\}/.test(fields));
   check('l’arrondissement attend la région',
-    /Choisissez d’abord une région/.test(screen));
+    /!value\.regionId \? 'Choisissez d’abord une région'/.test(fields));
   check('les deux listes viennent de la règle partagée',
-    /regionsOf\(administrativeAreas\.data \?\? \[\]\)/.test(screen)
-    && /districtsOf\(administrativeAreas\.data \?\? \[\], regionId\)/.test(screen));
+    /regionsOf\(areas\)/.test(fields) && /districtsOf\(areas, value\.regionId\)/.test(fields));
+  check('la ville vient ensuite, puis le quartier',
+    /label=\{`Ville\$\{suffix\}`\}/.test(fields) && /label="Quartier \/ localité \(facultatif\)"/.test(fields));
+  // Changer de region rend un objet NEUF : l'arrondissement, la ville et la
+  // localite disparaissent du meme geste, sans avoir a les vider un par un.
+  check('changer de région vide tout ce qui en dépend',
+    /onChange\(\{\n\s*regionId: selected\?\.id,\n\s*regionName: selected\?\.name,\n\s*administrativeAreaId: selected\?\.id,\n\s*\}\);/.test(fields));
+  check('la ville se rattache à son parent direct, pas à la région',
+    /isAdministrativeDescendant\(city\.administrativeAreaId, value\.administrativeAreaId, parents\)/.test(fields));
+
+  const screen = code('src/app/(create)/suggest-place-step2.tsx');
   check('plus de liste à plat mêlant les deux niveaux',
     !screen.includes('Zone administrative (facultatif)'));
-  check('changer de région vide l’arrondissement',
-    /setRegionId\(selected\?\.id\);\n\s*setDistrictId\(undefined\);/.test(screen));
 });
 
 scenario('F4.2 : le même composant de liste partout', (check) => {
@@ -246,7 +317,7 @@ scenario('F4.2 : le même composant de liste partout', (check) => {
    * l'inscription et des preferences sont des cas a part, anterieurs, et elles
    * ne portent qu'UNE entree depuis F4.1 -- donc rien a chercher dedans.
    */
-  const roots = ['src/app', 'src/components'];
+  const roots = ['src/app', 'src/components', 'src/features'];
   const files = [];
   const walk = (dir) => {
     const absolute = path.join(PROJECT_ROOT, dir);
@@ -261,13 +332,37 @@ scenario('F4.2 : le même composant de liste partout', (check) => {
 
   const users = files.filter((relative) => code(relative).includes('<FormSelect'));
   check('plusieurs écrans partagent le composant', users.length >= 3, String(users.length));
-  check('la suggestion de lieu en fait partie',
-    users.some((relative) => relative.includes('suggest-place-step2')));
 
   // Un seul fichier definit le composant : il n'en existe pas de copie.
   const definitions = files.filter((relative) => code(relative).includes('export function FormSelect'));
   check('le composant n’est défini qu’une fois', definitions.length === 1,
     definitions.join(', '));
+
+  /*
+   * F4 b. « Region puis arrondissement PARTOUT » : les quatre ecrans qui
+   * proposent une ville ou une zone administrative emploient le MEME composant.
+   * `add-place-step2` n'y figure pas, et c'est explique dans le rapport : il
+   * travaille sur le referentiel de place-service, qui n'a aucun echelon
+   * d'arrondissement et dont les identifiants ne sont pas ceux du service Pays.
+   */
+  const chaine = [
+    'src/app/(create)/suggest-place-step2.tsx',
+    'src/app/(profile)/edit-profile.tsx',
+    'src/app/(explore)/preferences.tsx',
+    'src/app/(auth)/register.tsx',
+  ];
+  for (const chemin of chaine) {
+    check(`${chemin} : emploie l’enchaînement partagé`,
+      code(chemin).includes('<AdministrativeAreaFields'));
+    // Aucun ne refait la cascade dans son coin.
+    check(`${chemin} : ne refait pas la cascade`,
+      !code(chemin).includes('districtsOf(') && !code(chemin).includes('regionsOf('));
+  }
+
+  const definitionsCascade = files
+    .filter((relative) => code(relative).includes('export function AdministrativeAreaFields'));
+  check('l’enchaînement n’est défini qu’une fois', definitionsCascade.length === 1,
+    definitionsCascade.join(', '));
 });
 
 runAll();

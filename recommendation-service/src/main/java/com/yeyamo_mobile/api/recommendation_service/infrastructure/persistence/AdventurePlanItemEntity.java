@@ -29,6 +29,8 @@ public class AdventurePlanItemEntity {
     @Column(name = "snapshot_title", nullable = false, length = 300) private String snapshotTitle;
     @Column(name = "image_media_id") private UUID imageMediaId;
     @Column(name = "location_label", length = 300) private String locationLabel;
+    /** F5.1 : l'identifiant qui ouvre la fiche. Nul sur un planning d'avant V10. */
+    @Column(name = "external_id", length = 120) private String externalId;
     @Column(name = "starts_at") private Instant startsAt;
     @Column(name = "ends_at") private Instant endsAt;
     @Column(precision = 19, scale = 2) private BigDecimal price;
@@ -49,6 +51,7 @@ public class AdventurePlanItemEntity {
     public String getSnapshotTitle() { return snapshotTitle; } public void setSnapshotTitle(String value) { snapshotTitle = value; }
     public UUID getImageMediaId() { return imageMediaId; } public void setImageMediaId(UUID value) { imageMediaId = value; }
     public String getLocationLabel() { return locationLabel; } public void setLocationLabel(String value) { locationLabel = value; }
+    public String getExternalId() { return externalId; } public void setExternalId(String value) { externalId = value; }
     public Instant getStartsAt() { return startsAt; } public void setStartsAt(Instant value) { startsAt = value; }
     public Instant getEndsAt() { return endsAt; } public void setEndsAt(Instant value) { endsAt = value; }
     public BigDecimal getPrice() { return price; } public void setPrice(BigDecimal value) { price = value; }

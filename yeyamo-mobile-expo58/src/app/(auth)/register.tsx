@@ -18,7 +18,8 @@ import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
 import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
 import ENV from '@/config/env';
 import { CountryStatusPill } from '@/features/country/components/CountryStatusPill';
-import { useCountries, useCountryCities, useCountryConfiguration } from '@/features/country/country.hooks';
+import { useCountries, useCountryConfiguration } from '@/features/country/country.hooks';
+import { AdministrativeAreaFields, type AdministrativeAreaSelection } from '@/features/country/components/AdministrativeAreaFields';
 import { preselectedCountryCode } from '@/features/country/open-countries';
 
 const TOTAL_STEPS = 4;
@@ -34,7 +35,7 @@ export default function RegisterScreen() {
   const [countrySelectorVisible, setCountrySelectorVisible] = useState(false);
   const countries = useCountries();
   const configuration = useCountryConfiguration(selectedCountryCode);
-  const cities = useCountryCities(selectedCountryCode);
+  const [area, setArea] = useState<AdministrativeAreaSelection>({});
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileVersion, setTurnstileVersion] = useState(0);
   const [turnstileMessage, setTurnstileMessage] = useState<string | null>(null);
@@ -148,7 +149,12 @@ export default function RegisterScreen() {
             {configuration.isLoading ? <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>Vérification de la configuration…</Text> : null}
             {configuration.data ? <>
               <Text className="mt-4 text-sm font-medium" style={{ color: colors.text }}>Ville (facultatif)</Text>
-              <View className="mt-2 flex-row flex-wrap gap-2">{(cities.data ?? []).filter((city) => city.active).map((city) => <TouchableOpacity key={city.id} onPress={() => selectRegistrationCity(city.id)} className="rounded-full border px-3 py-2" style={{ borderColor: selectedCityId === city.id ? colors.primary : colors.border }}><Text style={{ color: colors.text }}>{city.name}</Text></TouchableOpacity>)}</View>
+              {/*
+                F4 b. Les villes etaient toutes posees a plat, en pastilles.
+                Region, puis arrondissement, puis ville -- par le MEME composant
+                que la suggestion de lieu, le profil et les filtres.
+              */}
+              <View className="mt-2"><AdministrativeAreaFields countryCode={selectedCountryCode} value={area} onChange={(next) => { setArea(next); if (next.cityId) selectRegistrationCity(next.cityId); }} includeLocality={false} /></View>
               <Text className="mt-4 text-sm font-medium" style={{ color: colors.text }}>Langue préférée</Text>
               <View className="mt-2 flex-row flex-wrap gap-2">{configuration.data.languages.map((language) => <TouchableOpacity key={language} onPress={() => setValue('preferredLanguageCode', language, { shouldValidate: true })} className="rounded-full border px-3 py-2" style={{ borderColor: preferredLanguageCode === language ? colors.primary : colors.border }}><Text style={{ color: colors.text }}>{language}</Text></TouchableOpacity>)}</View>
             </> : null}

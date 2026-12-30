@@ -32,6 +32,7 @@ public class JpaRecommendationProjectionAdapter implements RecommendationProject
         e.active = c.active(); e.publishedAt = c.publishedAt(); e.updatedAt = c.updatedAt();
         e.price = c.price(); e.currencyCode = c.currencyCode(); e.imageMediaId = c.imageMediaId();
         e.locationLabel = c.locationLabel(); e.startsAt = c.startsAt(); e.endsAt = c.endsAt();
+        e.externalId = c.externalId();
         candidates.save(e);
     }
 
@@ -162,7 +163,7 @@ public class JpaRecommendationProjectionAdapter implements RecommendationProject
         return new Candidate(e.sourceId, e.targetId, e.kind, e.title, e.categoryCode, e.regionCode,
                 e.countryCode, e.languageCode, e.latitude, e.longitude, e.popularity, e.active,
                 e.publishedAt, e.updatedAt, e.price, e.currencyCode, e.imageMediaId,
-                e.locationLabel, e.startsAt, e.endsAt);
+                e.locationLabel, e.startsAt, e.endsAt, e.externalId);
     }
 
     private Set<String> normalize(Set<String> values, boolean uppercase) {

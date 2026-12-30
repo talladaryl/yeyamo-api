@@ -2,9 +2,10 @@ import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { AdministrativeAreaFields, type AdministrativeAreaSelection } from '@/features/country/components/AdministrativeAreaFields';
 import { CountryStatusPill } from '@/features/country/components/CountryStatusPill';
-import { useCountries, useCountryCities, useSelectCountry, useUpdateCountryLocation } from '@/features/country/country.hooks';
+import { useCountries, useSelectCountry, useUpdateCountryLocation } from '@/features/country/country.hooks';
 import { useCountryStore } from '@/features/country/country.store';
 import { useRegions } from '@/features/explore/useExplore';
 import { useExploreLocationStore } from '@/features/explore/explore-location.store';
@@ -23,7 +24,11 @@ export default function ExploreLocationScreen() {
   const selectedRegionId = useExploreLocationStore((state) => state.selectedRegionId);
   const setSelectedRegionId = useExploreLocationStore((state) => state.setSelectedRegionId);
   const countries = useCountries();
-  const cities = useCountryCities(selectedCountryCode);
+  /*
+   * F4 b. Le composant partage porte desormais les requetes de zones et de
+   * villes ; cet ecran ne retient que la ville choisie, qu'il enregistre.
+   */
+  const [area, setArea] = useState<AdministrativeAreaSelection>({});
   const regions = useRegions();
   const selectCountry = useSelectCountry();
   const updateLocation = useUpdateCountryLocation();
@@ -130,12 +135,28 @@ export default function ExploreLocationScreen() {
         </Section>
 
         <Section title="Ville">
+          {/*
+            F4 b. Les villes etaient toutes posees a plat, en pastilles : celles
+            du pays entier, sans region. Avec les villes du Cameroun cela faisait
+            une mosaique qu'il fallait parcourir des yeux. Region, puis
+            arrondissement, puis ville -- par le MEME composant que la suggestion
+            de lieu et le profil.
+
+            « Toutes les villes » reste, et il reste PREMIER : c'est le choix le
+            plus courant d'un filtre, et il ne doit pas se gagner en traversant
+            trois listes.
+          */}
           {!selectedCountryCode ? <Text className="px-4 py-4 text-sm" style={{ color: colors.textSecondary }}>Choisissez d’abord un pays.</Text> : null}
-          {selectedCountryCode && cities.isLoading ? <View className="items-center py-5"><ActivityIndicator color={colors.primary} /></View> : null}
-          {selectedCountryCode && cities.isError ? <Text className="px-4 py-4 text-sm" style={{ color: colors.textSecondary }}>Les villes sont indisponibles pour le moment.</Text> : null}
-          {selectedCountryCode && !cities.isLoading && !cities.isError ? <View className="flex-row flex-wrap gap-2 p-4">
-            <Choice label="Toutes les villes" selected={selectedCityId === null} onPress={() => void chooseCity(null)} />
-            {(cities.data ?? []).filter((city) => city.active).map((city) => <Choice key={city.id} label={city.name} selected={city.id === selectedCityId} onPress={() => void chooseCity(city.id)} />)}
+          {selectedCountryCode ? <View className="p-4">
+            <Choice label="Toutes les villes" selected={selectedCityId === null} onPress={() => { setArea({}); void chooseCity(null); }} />
+            <View className="mt-3">
+              <AdministrativeAreaFields
+                countryCode={selectedCountryCode}
+                value={area}
+                onChange={(next) => { setArea(next); if (next.cityId) void chooseCity(next.cityId); }}
+                includeLocality={false}
+              />
+            </View>
           </View> : null}
         </Section>
 

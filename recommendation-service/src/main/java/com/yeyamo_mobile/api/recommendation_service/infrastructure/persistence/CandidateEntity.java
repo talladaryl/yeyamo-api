@@ -27,6 +27,8 @@ public class CandidateEntity {
     @Column(name = "currency_code", length = 3) String currencyCode;
     @Column(name = "image_media_id") UUID imageMediaId;
     @Column(name = "location_label", length = 300) String locationLabel;
+    /** F5.1 : l'identifiant qui ouvre la fiche. Nul avant V10. */
+    @Column(name = "external_id", length = 120) String externalId;
     @Column(name = "starts_at") Instant startsAt;
     @Column(name = "ends_at") Instant endsAt;
     @Version long version;

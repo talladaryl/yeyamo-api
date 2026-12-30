@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, LoadingState } from '@/components/ui/ViewStates';
+import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
+import { adventureTargetHref } from '@/features/explore/adventure-target';
+import { mediaThumbnailUrl } from '@/services/api/contracts';
 import { useAdventurePlan, useCreateAdventurePlan, useSkipAdventureRecommendation } from '@/features/explore/adventure.hooks';
 import { useAdventureStore } from '@/features/explore/adventure.store';
 import type { AdventureAvailabilityStatus, AdventureCriteria, AdventureDay, AdventureRecommendation } from '@/features/explore/adventure.types';
@@ -74,6 +77,16 @@ export default function AdventurePlanScreen() {
   const title = useMemo(() => {
     if (!criteria) return isPreview ? 'Aperçu de mon aventure' : 'Mon aventure';
     const period = `${formatDate(criteria.startDate, { day: 'numeric', month: 'short' })} au ${formatDate(criteria.endDate, { day: 'numeric', month: 'short' })}`;
+    /*
+     * F5.3. Le nom vient du serveur, et il est desormais FRANCAIS : la migration
+     * V10 de country-config-service a corrige « Cameroon » en « Cameroun ». Le
+     * titre disait « Aventure au Cameroon ».
+     *
+     * La preposition « au » reste ecrite ici parce qu'un seul pays est ouvert
+     * (F4.1) et qu'elle lui convient. Rouvrir un pays demandera de la choisir
+     * selon le nom -- « en Cote d'Ivoire », « au Senegal » -- et c'est signale
+     * dans le rapport plutot que devine maintenant.
+     */
     return countryName ? `Aventure au ${countryName}, ${period}` : `Aventure du ${period}`;
   }, [countryName, criteria, isPreview]);
 
@@ -196,7 +209,63 @@ function DayRecommendations({ day, isPreview, onSkip, isSkipping }: { day: Adven
         « Jour 0 ». Les onglets, eux, comptaient déjà depuis 1 — les deux se
         contredisaient sur le même écran. */}
     <Text className="text-base font-extrabold capitalize" style={{ color: colors.text }}>Jour {day.position + 1} · {formatDate(day.date, { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
-    {!day.items.length ? <View className="items-center px-3 py-8"><Icon name="compass-outline" size={42} color={colors.textMuted} /><Text className="mt-4 text-center text-lg font-semibold" style={{ color: colors.text }}>Aucune proposition pour ce jour</Text><Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>Aucune activité compatible n’a été trouvée avec cette configuration.</Text></View> : day.items.map((recommendation) => <View key={recommendation.recommendationId} className="mt-4 rounded-xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><View className="flex-row"><View className="h-9 w-9 items-center justify-center rounded-lg" style={{ backgroundColor: `${colors.primary}18` }}><Icon name="sparkles-outline" size={18} color={colors.primary} /></View><View className="ml-3 flex-1"><Text className="font-bold" style={{ color: colors.text }}>{recommendation.title}</Text>{recommendation.locationLabel ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{recommendation.locationLabel}</Text> : null}<Text className="mt-1 text-xs" style={{ color: recommendation.availabilityStatus === 'UNAVAILABLE' || recommendation.availabilityStatus === 'CANCELLED' ? colors.primary : colors.textSecondary }}>{availabilityLabel(recommendation.availabilityStatus)}</Text>{/* P3 b. Un lieu sans prix connu n'est plus écarté : il est proposé, et
-    la carte le dit. Un blanc laisserait croire qu'il est gratuit. */}
-{recommendation.price != null ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{recommendation.price.toLocaleString('fr-FR')} {recommendation.currencyCode ?? ''}</Text> : <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>Prix non communiqué</Text>}</View></View>{!isPreview ? <TouchableOpacity disabled={isSkipping} onPress={() => onSkip(recommendation)} className="mt-3 self-start" accessibilityRole="button"><Text className="text-sm font-bold" style={{ color: isSkipping ? colors.textMuted : colors.primary }}>Ignorer cette proposition</Text></TouchableOpacity> : null}</View>)}</View>;
+    {!day.items.length ? <View className="items-center px-3 py-8"><Icon name="compass-outline" size={42} color={colors.textMuted} /><Text className="mt-4 text-center text-lg font-semibold" style={{ color: colors.text }}>Aucune proposition pour ce jour</Text><Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>Aucune activité compatible n’a été trouvée avec cette configuration.</Text></View> : day.items.map((recommendation) => <RecommendationCard key={recommendation.recommendationId} recommendation={recommendation} isPreview={isPreview} onSkip={onSkip} isSkipping={isSkipping} />)}</View>;
+}
+
+/**
+ * Une proposition : TOUCHABLE, et avec sa COUVERTURE (F5.1 et F5.2).
+ *
+ * <p><strong>Deux défauts d'un coup.</strong> La carte était un `View` sans
+ * action : on voyait une proposition sans pouvoir l'ouvrir. Et elle portait une
+ * icône d'étincelles, la même pour tout le monde — un hôtel, un concert et une
+ * table de restaurant se ressemblaient trait pour trait.</p>
+ *
+ * <p>L'adresse de la fiche vient d'une règle pure, parce que l'identifiant n'est
+ * pas le même selon le type : voir `adventureTargetHref`. Quand il n'y a pas de
+ * fiche — un contenu culturel —, la carte reste non touchable plutôt que de
+ * répondre à un appui par rien.</p>
+ *
+ * <p>Le repli sans couverture est un aplat, pas un dégradé, et son icône suit la
+ * nature de la proposition : c'est la seule chose qui distingue encore un lieu
+ * d'un événement quand l'image manque.</p>
+ */
+function RecommendationCard({ recommendation, isPreview, onSkip, isSkipping }: { recommendation: AdventureRecommendation; isPreview: boolean; onSkip: (recommendation: AdventureRecommendation) => void; isSkipping: boolean }) {
+  const colors = useThemeStore((state) => state.colors);
+  const router = useRouter();
+  const href = adventureTargetHref(recommendation);
+  const cover = <View className="h-16 w-16 overflow-hidden rounded-xl" style={{ backgroundColor: colors.elevated }}>
+    {recommendation.imageMediaId
+      ? <Image source={{ uri: mediaThumbnailUrl(recommendation.imageMediaId) }} style={{ width: 64, height: 64 }} contentFit="cover" />
+      : <View className="h-16 w-16 items-center justify-center"><Icon name={fallbackIcon(recommendation.targetType)} size={22} color={colors.textMuted} /></View>}
+  </View>;
+  const body = <>
+    <View className="flex-row">
+      {cover}
+      <View className="ml-3 flex-1">
+        <Text className="font-bold" style={{ color: colors.text }}>{recommendation.title}</Text>
+        {recommendation.locationLabel ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{recommendation.locationLabel}</Text> : null}
+        <Text className="mt-1 text-xs" style={{ color: recommendation.availabilityStatus === 'UNAVAILABLE' || recommendation.availabilityStatus === 'CANCELLED' ? colors.primary : colors.textSecondary }}>{availabilityLabel(recommendation.availabilityStatus)}</Text>
+        {/* P3 b. Un lieu sans prix connu n'est plus écarté : il est proposé, et
+            la carte le dit. Un blanc laisserait croire qu'il est gratuit. */}
+        {recommendation.price != null ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{recommendation.price.toLocaleString('fr-FR')} {recommendation.currencyCode ?? ''}</Text> : <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>Prix non communiqué</Text>}
+      </View>
+      {href ? <Icon name="chevron-forward" size={20} color={colors.textMuted} /> : null}
+    </View>
+    {!isPreview ? <TouchableOpacity disabled={isSkipping} onPress={() => onSkip(recommendation)} className="mt-3 self-start" accessibilityRole="button"><Text className="text-sm font-bold" style={{ color: isSkipping ? colors.textMuted : colors.primary }}>Ignorer cette proposition</Text></TouchableOpacity> : null}
+  </>;
+  const className = 'mt-4 rounded-xl border p-3';
+  const style = { borderColor: colors.border, backgroundColor: colors.surface };
+  return href
+    ? <TouchableOpacity onPress={() => router.push(href as Href)} activeOpacity={0.8} className={className} style={style} accessibilityRole="button" accessibilityLabel={`Ouvrir ${recommendation.title}`}>{body}</TouchableOpacity>
+    : <View className={className} style={style}>{body}</View>;
+}
+
+/** L'icône du repli, quand la proposition n'a pas de couverture (F5.2). */
+function fallbackIcon(targetType: AdventureRecommendation['targetType']): string {
+  switch (targetType) {
+    case 'EVENT': return 'calendar-outline';
+    case 'ACTIVITY': return 'ticket-outline';
+    case 'CULTURE_CONTENT': return 'book-outline';
+    default: return 'location-outline';
+  }
 }

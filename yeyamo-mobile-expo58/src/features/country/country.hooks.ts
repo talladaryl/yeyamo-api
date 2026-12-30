@@ -60,6 +60,24 @@ export function useAvailableCountries() {
   });
 }
 
+/**
+ * Le NOM d'un pays, tel que le serveur l'écrit (F4 a).
+ *
+ * <p>Un code à deux lettres ne se montre pas : « CM » ne dit rien à qui remplit
+ * un formulaire. Le nom vient de la liste du serveur, jamais d'une table écrite
+ * dans l'application — traduire les noms de pays à la main, c'est se tromper tôt
+ * ou tard, et le service Pays les rend déjà en français.</p>
+ *
+ * @returns le nom, ou `null` tant que la liste n'est pas arrivée ou que le code
+ *     n'y figure pas. L'écran affiche alors son état d'attente, pas le code.
+ */
+export function useCountryName(countryCode: string | null | undefined): string | null {
+  const countries = useCountries();
+  if (!countryCode) return null;
+  const wanted = String(countryCode).trim().toUpperCase();
+  return countries.data?.find((country) => country.code.toUpperCase() === wanted)?.name ?? null;
+}
+
 export function useCountryConfiguration(countryCode: string | null) {
   const selectCountry = useCountryStore((state) => state.selectCountry);
   const markUnavailable = useCountryStore((state) => state.markConfigurationUnavailable);

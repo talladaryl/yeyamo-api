@@ -51,6 +51,15 @@ export interface AdventureRecommendation {
   price: number | null;
   currencyCode: string | null;
   availabilityStatus: AdventureAvailabilityStatus;
+  /**
+   * L'identifiant qui OUVRE la fiche de cette proposition (F5.1).
+   *
+   * <p>Pour un lieu, `targetId` est l'identifiant de l'actif de catalogue, que la
+   * fiche d'un lieu n'accepte pas : elle attend l'identifiant externe. Absent
+   * d'une réponse d'avant F5.1 ; l'écran retombe alors sur `targetId`, ce qui
+   * reste juste pour un événement.</p>
+   */
+  detailId?: string | null;
 }
 
 export interface AdventureDay {

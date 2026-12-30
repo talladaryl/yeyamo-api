@@ -51,7 +51,14 @@ import com.nimbusds.jwt.SignedJWT;
 class RecommendationsRefuseCleanlyTest {
 
     private static final String SECRET = "test-recommendation-secret-that-is-at-least-thirty-two-bytes";
-    private static final String ISSUER = "https://auth.yeyamo.internal";
+    /*
+     * CORRECTION B. L'emetteur de repli du starter valait
+     * « https://auth.yeyamo.internal », une valeur qui n'est emise nulle part :
+     * tout service prive de son document de configuration refusait donc chaque
+     * jeton pourtant valide. Il vaut desormais ce que auth-service signe, et ce
+     * test signe la meme chose.
+     */
+    private static final String ISSUER = "yeyamo-auth";
     private static final String AUDIENCE = "yeyamo-api";
 
     @Autowired private MockMvc mockMvc;

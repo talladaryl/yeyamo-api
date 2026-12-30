@@ -358,7 +358,10 @@ public class AdventurePlanService {
         AdventureRecommendationResponse response = new AdventureRecommendationResponse(UUID.randomUUID(), targetType,
                 candidate.targetId(), candidate.kind() == CandidateKind.EVENT ? candidate.startsAt() : null, List.copyOf(reasons),
                 candidate.title(), candidate.imageMediaId(), candidate.locationLabel(), candidate.startsAt(), candidate.endsAt(),
-                candidate.price(), candidate.currencyCode(), AdventureAvailabilityStatus.UNKNOWN);
+                candidate.price(), candidate.currencyCode(), AdventureAvailabilityStatus.UNKNOWN,
+                // F5.1 : l'identifiant externe quand la source en porte un, sinon celui
+                // de la cible -- juste pour un evenement, dont les deux coincident.
+                candidate.externalId() != null ? candidate.externalId() : candidate.targetId());
         return new GeneratedItem(response, candidate);
     }
 
@@ -475,6 +478,7 @@ public class AdventurePlanService {
         item.setPosition(position); item.setSnapshotTitle(response.title()); item.setImageMediaId(response.imageMediaId());
         item.setLocationLabel(response.locationLabel()); item.setStartsAt(response.startsAt()); item.setEndsAt(response.endsAt());
         item.setPrice(response.price()); item.setCurrencyCode(response.currencyCode()); item.setAvailabilityStatus(response.availabilityStatus());
+        item.setExternalId(response.detailId());
         item.setReasonCodes(String.join(",", response.reasonCodes()));
         return item;
     }
@@ -503,7 +507,9 @@ public class AdventurePlanService {
                 : List.of(item.getReasonCodes().split(","));
         return new AdventureRecommendationResponse(item.getRecommendationId(), item.getTargetType(), item.getTargetId(), item.getScheduledAt(),
                 reasons, item.getSnapshotTitle(), item.getImageMediaId(), item.getLocationLabel(), item.getStartsAt(), item.getEndsAt(),
-                item.getPrice(), item.getCurrencyCode(), item.getAvailabilityStatus());
+                item.getPrice(), item.getCurrencyCode(), item.getAvailabilityStatus(),
+                // Nul sur un planning enregistre avant V10 : l'ecran retombe sur la cible.
+                item.getExternalId() != null ? item.getExternalId() : item.getTargetId());
     }
 
     private AdventureCriteriaResponse criteriaResponse(AdventurePlanEntity plan) {

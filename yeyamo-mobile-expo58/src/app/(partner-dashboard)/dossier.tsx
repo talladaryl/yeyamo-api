@@ -25,6 +25,7 @@ import {
   useSubmitDossier,
 } from '@/features/partner-dashboard/usePartnerDossier';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
+import { useCountryName } from '@/features/country/country.hooks';
 import { DEFAULT_COUNTRY_CODE, OPEN_COUNTRY_CODES } from '@/features/country/open-countries';
 
 const TOTAL_STEPS = 3;
@@ -58,6 +59,7 @@ export default function PartnerDossierScreen() {
   const [businessType, setBusinessType] = useState<string>('INDIVIDUAL');
   const [contactPhone, setContactPhone] = useState('');
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
+  const countryName = useCountryName(countryCode);
   const [description, setDescription] = useState('');
   const [loaded, setLoaded] = useState(false);
 
@@ -203,7 +205,16 @@ export default function PartnerDossierScreen() {
             porte le pays ouvert et ne se saisit pas. Rouvrir un pays rend donc la
             saisie, sans toucher a cet ecran.
           */}
-          <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder={DEFAULT_COUNTRY_CODE} editable={OPEN_COUNTRY_CODES.length > 1} helperText={OPEN_COUNTRY_CODES.length > 1 ? undefined : 'Le Cameroun est le seul pays ouvert pour cette version.'} />
+          {/*
+            F4 a. Le CODE ne s'affiche plus : « CM » ne dit rien a qui remplit le
+            formulaire. Tant qu'un seul pays est ouvert, le champ montre le NOM
+            rendu par le serveur, en lecture seule ; le code, lui, reste celui qui
+            part au serveur, inchange. Des qu'un deuxieme pays s'ouvre, le champ
+            de saisie revient de lui-meme.
+          */}
+          {OPEN_COUNTRY_CODES.length > 1
+            ? <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder={DEFAULT_COUNTRY_CODE} />
+            : <Input label="Pays" value={countryName ?? ''} editable={false} placeholder="Chargement…" helperText="Seul pays ouvert pour cette version." />}
           <Input label="Description (facultative)" value={description} onChangeText={setDescription} multiline placeholder="Présentez votre activité" />
         </View>
       ) : null}

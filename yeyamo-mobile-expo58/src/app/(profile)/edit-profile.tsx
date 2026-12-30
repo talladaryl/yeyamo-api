@@ -8,6 +8,7 @@ import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
 import { useYeyamoMediaPicker } from '@/components/media/useYeyamoMediaPicker';
 import { YeyamoImageFilterEditor } from '@/components/media/YeyamoImageFilterEditor';
 import { FormSelect } from '@/components/ui/FormSelect';
+import { AdministrativeAreaFields, type AdministrativeAreaSelection } from '@/features/country/components/AdministrativeAreaFields';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Button } from '@/components/ui/Button';
@@ -17,7 +18,7 @@ import { useProfileSettings, useUpdateProfileLocation, useUpdateProfileSettings 
 import { useUploadMedia } from '@/features/post/usePost';
 import { useInterestsStore } from '@/features/interests/interests.store';
 import { toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
-import { useCountries, useCountryCities, useCountryConfiguration } from '@/features/country/country.hooks';
+import { useCountries, useCountryConfiguration } from '@/features/country/country.hooks';
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -42,10 +43,13 @@ export default function EditProfileScreen() {
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => { if (profileQuery.data && !settings) setSettings(profileQuery.data); }, [profileQuery.data, settings]);
-  const citiesQuery = useCountryCities(settings?.country_code ?? null);
   const configurationQuery = useCountryConfiguration(settings?.country_code ?? null);
   const countryOptions = useMemo(() => (countriesQuery.data ?? []).map((country) => ({ label: `${country.flag} ${country.name}`, value: country.code })), [countriesQuery.data]);
-  const cityOptions = useMemo(() => (citiesQuery.data ?? []).filter((city) => city.active).map((city) => ({ label: city.name, value: city.id })), [citiesQuery.data]);
+  /*
+   * F4 b. L'enchainement administratif est porte par le composant partage ; cet
+   * ecran ne retient que la ville, le seul champ que le profil enregistre.
+   */
+  const [area, setArea] = useState<AdministrativeAreaSelection>({});
   const busy = updateProfile.isPending || updateLocation.isPending || uploadMedia.isPending;
 
   const handlePickAvatar = async () => {
@@ -120,10 +124,23 @@ export default function EditProfileScreen() {
         <Input label="Nom affiché" value={settings.display_name} onChangeText={(display_name) => setSettings({ ...settings, display_name })} placeholder="Votre nom" maxLength={100} />
         <Input label="Identifiant" value={settings.username} editable={false} helperText="Le changement d’identifiant n’est pas pris en charge par le contrat de profil actuel." autoCapitalize="none" />
         <Input label="Bio" value={settings.bio ?? ''} onChangeText={(bio) => setSettings({ ...settings, bio })} placeholder="Parlez de vous…" multiline numberOfLines={4} maxLength={500} />
-        <FormSelect label="Pays" value={settings.country_code ?? undefined} options={countryOptions} placeholder={countriesQuery.isLoading ? 'Chargement…' : 'Sélectionner un pays'} onChange={(country_code) => setSettings({ ...settings, country_code, city_id: null })} />
+        <FormSelect label="Pays" value={settings.country_code ?? undefined} options={countryOptions} placeholder={countriesQuery.isLoading ? 'Chargement…' : 'Sélectionner un pays'} onChange={(country_code) => { setArea({}); setSettings({ ...settings, country_code, city_id: null }); }} />
         {countriesQuery.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.primary }}>Impossible de charger les pays. Réessayez plus tard.</Text> : null}
-        <FormSelect label="Ville" value={settings.city_id ?? undefined} options={cityOptions} placeholder={!settings.country_code ? 'Choisissez d’abord un pays' : citiesQuery.isLoading ? 'Chargement…' : 'Sélectionner une ville (facultatif)'} onChange={(city_id) => setSettings({ ...settings, city_id })} />
-        {citiesQuery.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.primary }}>Impossible de charger les villes pour ce pays.</Text> : null}
+        {/*
+          F4 b. La ville n'est plus proposee seule : region, puis arrondissement,
+          puis ville, par le MEME composant que la suggestion de lieu et les
+          filtres. Une liste de villes sans region oblige a chercher « Yaounde »
+          parmi toutes les villes du pays.
+
+          Le quartier est ecarte ici : le profil enregistre un pays et une ville,
+          et le serveur n'a pas de champ de localite sur ce chemin.
+        */}
+        <AdministrativeAreaFields
+          countryCode={settings.country_code ?? null}
+          value={area}
+          onChange={(next) => { setArea(next); setSettings({ ...settings, city_id: next.cityId ?? null }); }}
+          includeLocality={false}
+        />
         <MultiSelect label="Centres d’intérêt" values={settings.interests} options={AVAILABLE_INTERESTS.map((interest) => ({ label: interest.label, value: interest.id }))} onChange={(interests) => setSettings({ ...settings, interests })} />
         <Text className="-mt-2 text-xs leading-5" style={{ color: colors.textSecondary }}>Ces centres d’intérêt sont des préférences Explorer enregistrées sur cet appareil. Le profil backend ne fournit pas encore ce champ.</Text>
       </View>
