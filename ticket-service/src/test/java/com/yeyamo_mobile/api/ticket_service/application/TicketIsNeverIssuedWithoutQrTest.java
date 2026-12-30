@@ -128,7 +128,7 @@ class TicketIsNeverIssuedWithoutQrTest {
 
         assertAll(
                 () -> verify(outbox, never()).publishTicketsIssued(anyString(), anyString(), anyString(),
-                        any(), any(), anyString()),
+                        any(), any(), anyString(), any(), any()),
                 () -> verify(orders, never()).save(any(TicketOrderEntity.class)),
                 () -> assertTrue(order.getStatus() != TicketOrderStatus.ISSUED,
                         "la commande ne doit pas etre marquee emise"));

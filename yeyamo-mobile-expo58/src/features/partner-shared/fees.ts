@@ -30,27 +30,8 @@ export const DEFAULT_FEE_SCHEDULE: FeeSchedule = {
   paidTicketsEnabled: false,
 };
 
-/**
- * Les repères du barème, vérifiés au chargement du module en développement.
- *
- * <p>Ce dépôt n'a ni Jest, ni `tsx`, ni `ts-node`, et P4cd n'autorise aucune
- * dépendance nouvelle : ce contrôle remplace le test unitaire. Il n'est pas un
- * contrôle de type — une multiplication ne s'exprime pas dans le système de types —
- * mais une vérification réelle du calcul, qui parle dans la console dès le premier
- * écran de billetterie si le barème dérive.</p>
+/*
+ * F6.4. L'auto-test a quitte l'application, comme dans `recurrence.ts` : il
+ * tournait au CHARGEMENT du module et parlait par `console.warn`. Ses reperes
+ * sont desormais verifies par le harnais, qui execute le vrai module.
  */
-export const FEE_CHECKPOINTS: readonly (readonly [price: number, share: number])[] = [
-  [100, 95],
-  [2500, 2387],
-  [5000, 4775],
-  [0, 0],
-];
-
-if (__DEV__) {
-  for (const [price, expected] of FEE_CHECKPOINTS) {
-    const actual = partnerShare(price, DEFAULT_FEE_SCHEDULE);
-    if (actual !== expected) {
-      console.warn(`[fees] partnerShare(${price}) vaut ${actual}, attendu ${expected}`);
-    }
-  }
-}

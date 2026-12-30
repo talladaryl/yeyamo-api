@@ -90,23 +90,44 @@ public class OutboxService {
     }
     
     @Transactional
+    /**
+     * Les billets emis (F6.1).
+     *
+     * <p><strong>`userId` et `eventTitle` sont AJOUTES.</strong> Sans eux,
+     * notification-service ne pouvait rien faire de cet evenement : son
+     * `recipientFor` n'avait personne a qui adresser la notification, et le
+     * modele n'avait pas de quoi nommer l'evenement. Obtenir un billet ne
+     * produisait donc aucune notification, ni dans l'application ni par
+     * courriel.</p>
+     *
+     * <p>`eventTitle` peut etre nul -- event-service peut ne pas repondre. Le
+     * modele affiche alors un titre vide plutot que rien du tout ; c'est
+     * preferable a l'absence totale de notification.</p>
+     */
     public void publishTicketsIssued(
             String orderId,
             String partnerId,
             String eventId,
             List<String> ticketIds,
             BigDecimal amount,
-            String currency) {
+            String currency,
+            String userId,
+            String eventTitle) {
         
-        Map<String, Object> payload = Map.of(
-            "orderId", orderId,
-            "partnerId", partnerId,
-            "eventId", eventId,
-            "ticketIds", ticketIds,
-            "quantity", ticketIds.size(),
-            "amount", amount,
-            "currency", currency
-        );
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("orderId", orderId);
+        payload.put("partnerId", partnerId);
+        payload.put("eventId", eventId);
+        payload.put("ticketIds", ticketIds);
+        payload.put("quantity", ticketIds.size());
+        payload.put("amount", amount);
+        payload.put("currency", currency);
+        payload.put("userId", userId);
+        // `Map.of` refuse une valeur nulle : la charge utile est donc construite
+        // dans une table qui l'accepte, et le titre absent n'est pas pose.
+        if (eventTitle != null && !eventTitle.isBlank()) {
+            payload.put("eventTitle", eventTitle);
+        }
         
         publishEvent("TicketOrder", orderId, "ticket.issued", payload);
     }

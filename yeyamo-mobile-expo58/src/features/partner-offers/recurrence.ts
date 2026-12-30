@@ -94,33 +94,17 @@ function parseDate(value: string): Date | null {
   return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
 }
 
-/**
- * Les repères du calcul, vérifiés au chargement du module en développement.
+/*
+ * F6.4. L'AUTO-TEST A QUITTE L'APPLICATION.
  *
- * <p>Même raison que pour `deposit.ts` : ce dépôt n'a pas d'outillage de test, et P5
- * n'autorise aucune dépendance nouvelle.</p>
+ * <p>Ce module portait un bloc `if (__DEV__)` qui recalculait quatre repères au
+ * CHARGEMENT et les signalait par `console.warn` : le journal Expo affichait
+ * « [recurrence] 84 jours est la limite : 85 doit etre refuse » à chaque
+ * ouverture. Un test n'a rien à faire dans ce qui est livré — il coûte un calcul
+ * à chaque démarrage et il salit le journal où l'on cherche de vraies erreurs.</p>
+ *
+ * <p>Les quatre repères n'ont pas disparu : ils sont devenus des vérifications
+ * du harnais (`scripts/tests/_test_no_self_tests_in_app.js`), qui exécute ce
+ * module pour de bon. La justification d'origine — « ce dépôt n'a pas
+ * d'outillage de test » — n'est plus vraie depuis que le harnais existe.</p>
  */
-if (__DEV__) {
-  const service = serviceStartTimes('19:00', '21:30', 30);
-  if (service.length !== 6 || service[0] !== '19:00' || service[5] !== '21:30') {
-    console.warn(`[recurrence] serviceStartTimes(19:00, 21:30, 30) vaut ${service.join(',')}`);
-  }
-  // Quatre samedis de suite, une heure de début : quatre créneaux.
-  const saturdays = countOccurrences(['SAT'], ['10:00'], '2026-12-01', '2026-12-28');
-  if (saturdays !== 4) {
-    console.warn(`[recurrence] countOccurrences(4 samedis) vaut ${saturdays}, attendu 4`);
-  }
-  // Cinq jours, cinq heures, deux semaines : cinquante créneaux.
-  const dinners = countOccurrences(
-    ['TUE', 'WED', 'THU', 'FRI', 'SAT'],
-    ['19:00', '19:30', '20:00', '20:30', '21:00'],
-    '2026-12-01',
-    '2026-12-14',
-  );
-  if (dinners !== 50) {
-    console.warn(`[recurrence] countOccurrences(2 semaines de service) vaut ${dinners}, attendu 50`);
-  }
-  if (periodWithinLimit('2026-12-01', '2027-02-23')) {
-    console.warn('[recurrence] 84 jours est la limite : 85 doit etre refuse');
-  }
-}

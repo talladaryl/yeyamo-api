@@ -167,14 +167,14 @@ scenario('F5.1 : la carte est touchable, et le serveur dit quelle fiche ouvrir',
     /retries\.schedule\(\(\) -> attempt\(attempt \+ 1\)/.test(backfill)
     && /RETRY_MINUTES = \{ 1, 2, 5, 10, 15 \}/.test(backfill));
   check('il n’écrase aucune valeur existante',
-    /if \(externalId == null \|\| candidate\.externalId != null\) \{\n\s*continue;/.test(backfill));
+    /if \(externalId == null \|\| candidate\.getExternalId\(\) != null\) \{\n\s*continue;/.test(backfill));
   check('il est borné : une boucle ne tourne pas sans fin',
     /for \(int page = 0; page < MAX_PAGES; page\+\+\)/.test(backfill)
     && /ids\.equals\(previous\)/.test(backfill));
   check('un démarrage ne peut pas échouer à cause de lui',
     /catch \(RuntimeException failure\) \{\n\s*scheduleRetry/.test(backfill));
   check('il remplit aussi les propositions déjà enregistrées',
-    /items\.findBySourceIdAndExternalIdIsNull\(candidate\.sourceId\)/.test(backfill));
+    /items\.findBySourceIdAndExternalIdIsNull\(candidate\.getSourceId\(\)\)/.test(backfill));
   check('il ne cherche que les candidats de type lieu sans identifiant',
     /findPlaceCandidatesWithoutExternalId/.test(backfill));
 

@@ -137,7 +137,7 @@ transaction. **Ne coche AUCUNE case de la catégorie « Informations financière
 
 | Donnée | Type (console) | Finalité | Partage | Transit | Suppression | O/F |
 |---|---|---|---|---|---|---|
-| **Pièce d'identité** (carte nationale ou passeport, recto et verso) | **Informations personnelles > Pièce d'identité officielle** | Vérification d'un dossier partenaire | Non | Chiffré | **À CONFIRMER** (voir ci-dessous) | Facultatif |
+| **Pièce d'identité** (carte nationale ou passeport, recto et verso) | **Informations personnelles > Pièce d'identité officielle** | Vérification d'un dossier partenaire | Non | Chiffré | **Oui, 90 jours après la décision** (voir ci-dessous) | Facultatif |
 | Raison sociale, registre de commerce | Informations personnelles > Autres | Vérification du dossier | Non | Chiffré | Conservés | Facultatif |
 
 **C'est la ligne la plus sensible du formulaire.**
@@ -148,9 +148,30 @@ catégorie déclenche un examen renforcé. Deux conséquences :
 
 1. Elle doit être déclarée. L'omettre est un motif de retrait.
 2. La politique de confidentialité doit dire **combien de temps** ces pièces sont
-   conservées et **qui** y accède. Je n'ai pas trouvé de purge automatique des
-   documents d'identité après approbation d'un dossier : à trancher avant la
-   soumission. **Ne devine pas une durée.**
+   conservées et **qui** y accède.
+
+**La durée est désormais tranchée, et appliquée par le code (F6.2) : le fichier
+est effacé 90 jours après la décision du dossier**, qu'elle soit une approbation
+ou un refus. C'est `IdentityDocumentPurge`
+(`partner-service/.../infrastructure/retention/IdentityDocumentPurge.java`), une
+tâche planifiée qui balaie toutes les heures.
+
+Ce qui est **conservé au-delà**, et c'est délibéré : le **type** de pièce
+(`identity_document_kind`), la **face** (`document_side`), la **date de dépôt**
+(`uploaded_at`) et le **résultat** du dossier (`partners.status`,
+`status_reason`, `status_changed_at`). Une vérification d'identité doit pouvoir
+être prouvée des années plus tard ; c'est le fichier qui n'a plus de raison
+d'exister, pas la trace de son examen. La colonne `purged_at`
+(`V9__identity_document_retention.sql`) dit quand il a été effacé.
+
+Ce qu'il faut écrire dans la politique de confidentialité, mot pour mot :
+« La pièce d'identité que vous transmettez pour un dossier partenaire est
+supprimée **90 jours après la décision** sur ce dossier. Nous conservons ensuite
+uniquement le type de pièce, la date de dépôt et le résultat de la vérification,
+afin de pouvoir prouver que celle-ci a bien été faite. »
+
+**Qui y accède**, pendant ces 90 jours : les administrateurs qui examinent les
+dossiers, par la console. Aucun partage avec un tiers.
 
 ### notification-service
 

@@ -220,6 +220,19 @@ public class EventNotificationPolicy {
             case "ticket.reminder.due" -> "TICKET_REMINDER";
             // T2-D 5.1 : l'invitation adressee a quelqu'un qui n'a pas de compte.
             case "ticket.staff.invitation_pending" -> "EVENT_STAFF_INVITATION_PENDING";
+            /*
+             * F6.1. LE BILLET CONFIRME.
+             *
+             * <p>`ticket.issued` n'etait mappe NULLE PART : `notificationType`
+             * rendait null, et aucune notification n'etait creee -- ni dans
+             * l'application, ni par courriel. Obtenir un billet ne produisait
+             * donc rien du tout.</p>
+             *
+             * <p>Le nom est TICKET_CONFIRMED, et non TICKET_PURCHASED : un billet
+             * gratuit n'est pas achete. C'est aussi le nom deja inscrit dans
+             * `EmailPolicy.IMMEDIATE`, qui autorise le courriel immediat.</p>
+             */
+            case "ticket.issued" -> "TICKET_CONFIRMED";
             default -> eventType.startsWith("ArtworkOrder") ? "ARTWORK_ORDER_UPDATED" : null;
         };
     }
@@ -227,6 +240,8 @@ public class EventNotificationPolicy {
     private String recipientFor(String eventType, JsonNode payload) {
         return switch (eventType) {
             case "user.created", "user.role_added", "user.password_changed" -> required(payload, "userId");
+            // F6.1 : ticket-service porte desormais `userId` dans la charge utile.
+            case "ticket.issued" -> required(payload, "userId");
             case "social.followed" -> required(payload, "followeeAuthUserId");
             case "interaction.like.added", "interaction.post.shared" -> postOwnerUnlessSelf(payload);
             case "interaction.comment.created" -> replyRecipient(payload);

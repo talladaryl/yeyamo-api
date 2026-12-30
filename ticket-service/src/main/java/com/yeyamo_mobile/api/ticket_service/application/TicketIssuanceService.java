@@ -132,7 +132,16 @@ public class TicketIssuanceService {
             order.getEventId(),
             tickets.stream().map(TicketEntity::getId).map(UUID::toString).toList(),
             order.getTotalAmount(),
-            order.getCurrency()
+            order.getCurrency(),
+            /*
+             * F6.1. Le DESTINATAIRE et le TITRE.
+             *
+             * <p>Sans eux, notification-service n'avait personne a qui adresser
+             * la confirmation, et aucun moyen de nommer l'evenement : obtenir un
+             * billet ne produisait aucune notification.</p>
+             */
+            order.getUserId(),
+            eventTitleOf(order.getEventId())
         );
         
         logger.info("Issued {} tickets for order: {}", tickets.size(), orderId);
@@ -181,6 +190,36 @@ public class TicketIssuanceService {
         return ticket;
     }
     
+    /**
+     * Le titre de l'evenement, pour la notification de confirmation (F6.1).
+     *
+     * <p>Le client est pose par un SETTEUR facultatif, et non par le
+     * constructeur : une dizaine de tests construisent ce service a cinq
+     * arguments, et leur imposer une dependance dont ils n'ont pas besoin serait
+     * du bruit. Absent ou muet, le titre vaut `null` et la notification part
+     * quand meme -- une confirmation sans titre vaut mieux qu'aucune.</p>
+     */
+    private EventDetailsClient eventDetails;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEventDetails(EventDetailsClient value) {
+        this.eventDetails = value;
+    }
+
+    private String eventTitleOf(String eventId) {
+        if (eventDetails == null || eventId == null) {
+            return null;
+        }
+        try {
+            return eventDetails.find(eventId).map(EventDetailsClient.EventDetails::title).orElse(null);
+        } catch (RuntimeException unavailable) {
+            // Une notification ne doit JAMAIS faire echouer l'emission d'un billet.
+            logger.warn("event=TICKET_EVENT_TITLE_UNAVAILABLE eventId={} reason={}",
+                    eventId, unavailable.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     /**
      * La place de ce billet dans sa commande, et la taille de la commande (F3.2).
      *

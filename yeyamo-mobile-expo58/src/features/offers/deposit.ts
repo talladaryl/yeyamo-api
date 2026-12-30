@@ -33,25 +33,8 @@ export function amountDue(
   return unitPrice * partySize;
 }
 
-/**
- * Les repères du calcul, vérifiés au chargement du module en développement.
- *
- * <p>Ce dépôt n'a ni Jest, ni `tsx`, ni `ts-node`, et P5 n'autorise aucune dépendance
- * nouvelle : ce contrôle remplace le test unitaire. Les trois premiers viennent du
- * cahier des charges, le quatrième de l'arrondi vers le haut.</p>
+/*
+ * F6.4. L'auto-test a quitte l'application, comme dans `recurrence.ts` : il
+ * tournait au CHARGEMENT du module et parlait par `console.warn`. Ses reperes
+ * sont desormais verifies par le harnais, qui execute le vrai module.
  */
-export const DEPOSIT_CHECKPOINTS: readonly (readonly [price: number, party: number, rate: number, deposit: number])[] = [
-  [7500, 2, 20, 3000],
-  [300, 1, 10, 100],
-  [0, 4, 20, 0],
-  [3333, 1, 15, 500],
-];
-
-if (__DEV__) {
-  for (const [price, party, rate, expected] of DEPOSIT_CHECKPOINTS) {
-    const actual = depositAmount(price, party, rate);
-    if (actual !== expected) {
-      console.warn(`[deposit] depositAmount(${price}, ${party}, ${rate}) vaut ${actual}, attendu ${expected}`);
-    }
-  }
-}
