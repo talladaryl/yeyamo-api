@@ -25,6 +25,7 @@ import {
   useSubmitDossier,
 } from '@/features/partner-dashboard/usePartnerDossier';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
+import { DEFAULT_COUNTRY_CODE, OPEN_COUNTRY_CODES } from '@/features/country/open-countries';
 
 const TOTAL_STEPS = 3;
 /** Délai d'examen annoncé au partenaire, et tenu côté console administrateur. */
@@ -56,7 +57,7 @@ export default function PartnerDossierScreen() {
   const [tradeName, setTradeName] = useState('');
   const [businessType, setBusinessType] = useState<string>('INDIVIDUAL');
   const [contactPhone, setContactPhone] = useState('');
-  const [countryCode, setCountryCode] = useState('CM');
+  const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const [description, setDescription] = useState('');
   const [loaded, setLoaded] = useState(false);
 
@@ -66,7 +67,7 @@ export default function PartnerDossierScreen() {
     setTradeName(profile.tradeName ?? '');
     setBusinessType(profile.businessType);
     setContactPhone(profile.contactPhone ?? '');
-    setCountryCode(profile.primaryCountryCode ?? 'CM');
+    setCountryCode(profile.primaryCountryCode ?? DEFAULT_COUNTRY_CODE);
     setDescription(profile.description ?? '');
     setLoaded(true);
   }, [profile, loaded]);
@@ -194,7 +195,15 @@ export default function PartnerDossierScreen() {
             </View>
           </View>
           <Input label="Téléphone professionnel (facultatif)" value={contactPhone} onChangeText={setContactPhone} keyboardType="phone-pad" placeholder="+237…" />
-          <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder="CM" />
+          {/*
+            F4.1. Le code pays etait saisi A LA MAIN : deux lettres, n'importe
+            lesquelles. C'etait le dernier endroit par ou un pays FERME pouvait
+            entrer, et le serveur devait le refuser apres coup. Le champ reste,
+            mais il n'est modifiable que si plus d'un pays est ouvert -- sinon il
+            porte le pays ouvert et ne se saisit pas. Rouvrir un pays rend donc la
+            saisie, sans toucher a cet ecran.
+          */}
+          <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder={DEFAULT_COUNTRY_CODE} editable={OPEN_COUNTRY_CODES.length > 1} helperText={OPEN_COUNTRY_CODES.length > 1 ? undefined : 'Le Cameroun est le seul pays ouvert pour cette version.'} />
           <Input label="Description (facultative)" value={description} onChangeText={setDescription} multiline placeholder="Présentez votre activité" />
         </View>
       ) : null}

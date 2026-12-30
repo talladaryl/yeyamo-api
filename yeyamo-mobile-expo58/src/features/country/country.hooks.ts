@@ -3,6 +3,7 @@ import { useAuthStore } from '@/features/auth/auth.store';
 import { countryApi } from './country.api';
 import { mapCountryConfiguration, mapCountrySummary } from './country.mappers';
 import { useCountryStore } from './country.store';
+import { openCountriesOnly } from './open-countries';
 import { traceCountryRuntime } from './country.runtime-trace';
 import type { CountryConfiguration, CountryFeatureCode, CountrySummary } from './country.types';
 
@@ -20,8 +21,24 @@ export function useCountryFeature(featureCode: CountryFeatureCode): boolean {
   return useCountryStore((state) => state.countryConfiguration?.features[featureCode] ?? false);
 }
 
+/**
+ * Les pays proposables (F4.1).
+ *
+ * <p><strong>Le filtre est ici, et nulle part ailleurs.</strong> Dix écrans
+ * choisissent un pays — inscription, profil, préférences, création, suggestion,
+ * filtres d'Explorer. Les filtrer un par un aurait laissé passer celui qu'on
+ * oublie. Les deux crochets qui rendent une liste de pays passent par
+ * {@link openCountriesOnly}, donc tous ces écrans ne voient que le Cameroun
+ * sans qu'aucun n'ait à le savoir.</p>
+ *
+ * <p>Rien n'est supprimé : la requête part entière, le serveur rend tout, et la
+ * liste des pays ouverts suffit à en rouvrir un.</p>
+ */
 export function useCountries() {
-  return useQuery({ queryKey: countryKeys.all, queryFn: async () => (await countryApi.countries()).map(mapCountrySummary) });
+  return useQuery({
+    queryKey: countryKeys.all,
+    queryFn: async () => openCountriesOnly((await countryApi.countries()).map(mapCountrySummary)),
+  });
 }
 
 export function useAvailableCountries() {
@@ -29,15 +46,15 @@ export function useAvailableCountries() {
     queryKey: countryKeys.available(),
     queryFn: async () => {
       try {
-        return (await countryApi.available()).map(mapCountrySummary);
+        return openCountriesOnly((await countryApi.available()).map(mapCountrySummary));
       } catch (error) {
         // The legacy production endpoint interprets `/available` as a country
         // code. Fall back to the complete public list while that route is
         // being deployed, without masking unrelated failures.
         if (!isLegacyCountryEndpointError(error)) throw error;
-        return (await countryApi.countries())
+        return openCountriesOnly((await countryApi.countries())
           .map(mapCountrySummary)
-          .filter((country) => country.status === 'LIVE' || country.status === 'BETA');
+          .filter((country) => country.status === 'LIVE' || country.status === 'BETA'));
       }
     },
   });

@@ -16,6 +16,7 @@ import { partnerApi, type PartnerBusinessType } from '@/features/partner/partner
 import { savePartnerRegistrationDraft } from '@/features/partner/partner-registration-draft';
 import { BUSINESS_TYPES } from '@/features/partner-dashboard/business-types';
 import { DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MESSAGE, isValidDisplayName } from '@/utils/validation';
+import { DEFAULT_COUNTRY_CODE, OPEN_COUNTRY_CODES } from '@/features/country/open-countries';
 
 const TOTAL_STEPS = 4;
 /**
@@ -47,7 +48,7 @@ export default function RegisterPartnerScreen() {
   const [tradeName, setTradeName] = useState('');
   const [businessType, setBusinessType] = useState<PartnerBusinessType | null>(null);
   const [phone, setPhone] = useState('');
-  const [countryCode, setCountryCode] = useState('CM');
+  const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const [description, setDescription] = useState('');
 
   const displayNameValid = isValidDisplayName(displayName);
@@ -151,7 +152,15 @@ export default function RegisterPartnerScreen() {
             </TouchableOpacity>;
           })}</View>
           <Input label="Téléphone professionnel (facultatif)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+237…" />
-          <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder="CM" />
+          {/*
+            F4.1. Le code pays etait saisi A LA MAIN : deux lettres, n'importe
+            lesquelles. C'etait le dernier endroit par ou un pays FERME pouvait
+            entrer, et le serveur devait le refuser apres coup. Le champ reste,
+            mais il n'est modifiable que si plus d'un pays est ouvert -- sinon il
+            porte le pays ouvert et ne se saisit pas. Rouvrir un pays rend donc la
+            saisie, sans toucher a cet ecran.
+          */}
+          <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder={DEFAULT_COUNTRY_CODE} editable={OPEN_COUNTRY_CODES.length > 1} helperText={OPEN_COUNTRY_CODES.length > 1 ? undefined : 'Le Cameroun est le seul pays ouvert pour cette version.'} />
         </View> : null}
 
         {step === 4 ? <View className="gap-4">

@@ -19,6 +19,7 @@ import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
 import ENV from '@/config/env';
 import { CountryStatusPill } from '@/features/country/components/CountryStatusPill';
 import { useCountries, useCountryCities, useCountryConfiguration } from '@/features/country/country.hooks';
+import { preselectedCountryCode } from '@/features/country/open-countries';
 
 const TOTAL_STEPS = 4;
 
@@ -50,6 +51,20 @@ export default function RegisterScreen() {
   const countryLoadingError = countries.isError && isCountryServiceUnavailable(countries.error)
     ? 'Le service des pays est momentanément indisponible. Réessayez dans quelques instants.'
     : 'Impossible de charger les pays. Réessayez plus tard.';
+
+  /*
+   * F4.1. Le Cameroun est PRESELECTIONNE des que la liste arrive.
+   *
+   * <p>V1 n'ouvre qu'un pays : demander de le choisir dans une liste a une seule
+   * entree est un geste pour rien. La presélection ne se fait qu'a partir de ce
+   * que le SERVEUR a rendu -- jamais un code invente -- et elle ne recouvre pas
+   * un choix deja fait.</p>
+   */
+  useEffect(() => {
+    if (selectedCountryCode || !countries.data?.length) return;
+    const preselected = preselectedCountryCode(countries.data, selectedCountryCode);
+    if (preselected) setSelectedCountryCode(preselected);
+  }, [countries.data, selectedCountryCode]);
 
   useEffect(() => {
     if (!configuration.data) return;
