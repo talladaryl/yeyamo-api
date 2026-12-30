@@ -22,16 +22,43 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Test QR token security features
  */
-@SpringBootTest
-@ActiveProfiles("test")
-@Import(TicketServiceTestConfiguration.class)
+/**
+ * La signature des QR de la pile HERITEE de billetterie.
+ *
+ * <p><strong>F3.3 : ce test ne passe plus par le contexte Spring, et c'est
+ * necessaire.</strong> Les deux classes qu'il eprouve --
+ * {@code infrastructure/security/QrTokenService} et son
+ * {@code QrSigningKeyManager} -- appartiennent a la pile heritee, desormais
+ * entierement conditionnee a {@code @Profile("legacy-ticket-api")}. Elles etaient
+ * les deux seules a ne pas l'etre : elles etaient donc creees en production pour
+ * n'etre injectees nulle part, et {@code init()} generait une paire RSA 2048 a
+ * chaque demarrage, pour rien.</p>
+ *
+ * <p><strong>Pourquoi pas {@code @ActiveProfiles("legacy-ticket-api")}.</strong>
+ * Parce que ce profil est INDEMARRABLE. Les deux {@code UserTicketController} --
+ * celui de {@code interfaces/rest} et celui de {@code presentation/controller} --
+ * portent le meme nom de classe, donc le meme nom de bean par defaut. Activer le
+ * profil fait echouer le contexte sur
+ * {@code ConflictingBeanDefinitionException: ... bean name 'userTicketController'
+ * ... conflicts with existing ...}. La pile heritee n'est donc pas seulement
+ * dormante : elle ne peut pas demarrer.</p>
+ *
+ * <p>Construire les deux classes directement est donc la seule voie, et c'est
+ * aussi la plus juste : elles ne dependent de rien d'autre que d'elles-memes, et
+ * la signature se verifie sans base ni serveur.</p>
+ */
 class QrTokenSecurityTest {
-    
-    @Autowired
-    private QrTokenService qrTokenService;
-    
-    @Autowired
-    private QrSigningKeyManager keyManager;
+
+    private final QrSigningKeyManager keyManager = newKeyManager();
+    private final QrTokenService qrTokenService = new QrTokenService(keyManager);
+
+    /** Le gestionnaire de cles, amorce comme Spring le ferait. */
+    private static QrSigningKeyManager newKeyManager() {
+        QrSigningKeyManager manager = new QrSigningKeyManager();
+        // `@PostConstruct` n'est pas appele hors contexte : on l'appelle ici.
+        manager.init();
+        return manager;
+    }
     
     @Test
     void testGenerateValidToken() {

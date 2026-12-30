@@ -161,6 +161,26 @@ export interface Reservation {
   offer_id?: string | null;
   /** Le debut du creneau, quand la reservation en porte un. */
   slot_starts_at?: string | null;
+  /**
+   * Ce que la CARTE affiche (F3.1). Nuls sur une reservation sans offre.
+   *
+   * <p>Avant eux, la carte n'avait que `activity_id` pour situer la
+   * reservation, et elle l'affichait tel quel. Le serveur les pose en une seule
+   * requete pour la page entiere.</p>
+   */
+  offer_title?: string | null;
+  offer_location_name?: string | null;
+  offer_cover_media_id?: string | null;
+  /**
+   * Ce qui reste a regler SUR PLACE, distinct de `total_amount`.
+   *
+   * <p>`total_amount` est ce qui est du EN LIGNE : il vaut zero tant que les
+   * paiements sont fermes. La carte annoncait donc « 0 » pour une offre
+   * payante.</p>
+   */
+  amount_due_on_site?: number | null;
+  /** Combien de personnes sont deja entrees (F3.2) ; zero si jamais scannee. */
+  checked_in_count?: number | null;
   reservation_date: string;
   guests_count: number;
   /**

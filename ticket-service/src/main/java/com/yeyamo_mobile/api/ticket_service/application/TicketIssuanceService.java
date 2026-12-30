@@ -87,13 +87,34 @@ public class TicketIssuanceService {
             
             ticket = ticketRepository.save(ticket);
             
-            // Generate QR token
+            /*
+             * C.1. UN BILLET N'EST JAMAIS EMIS SANS SON QR.
+             *
+             * <p><strong>Ce que faisait ce bloc.</strong> Il rattrapait
+             * {@code Exception}, journalisait, et continuait -- « QR can be
+             * regenerated later if needed ». Le billet etait donc enregistre
+             * VALID, la commande passait a ISSUED, la place etait consommee et
+             * l'evenement « billets emis » partait, pour un billet sans aucune
+             * accreditation en base. C'est exactement ce qui se produit quand la
+             * cle de signature manque (F3.3) : la generation leve
+             * « No active signing key available », et l'acheteur repartait avec un
+             * billet impossible a presenter a l'entree.</p>
+             *
+             * <p>L'echec remonte desormais. Les deux appelants sont
+             * transactionnels : la commande gratuite annule tout -- commande,
+             * reservation de place, consommation -- et le paiement confirme
+             * annule sa transaction, donc Kafka redelivre et l'emission est
+             * reessayee. Dans les deux cas, rien n'est enregistre a moitie.</p>
+             *
+             * <p>Le journal ne porte que des identifiants techniques : ni porteur,
+             * ni jeton, ni cle.</p>
+             */
             try {
-                String qrToken = qrTokenService.generateQrToken(ticket);
-                logger.debug("Generated QR token for ticket: {}", ticket.getId());
-            } catch (Exception e) {
-                logger.error("Failed to generate QR token for ticket: " + ticket.getId(), e);
-                // Continue - QR can be regenerated later if needed
+                qrTokenService.generateQrToken(ticket);
+            } catch (RuntimeException failure) {
+                logger.error("event=TICKET_QR_GENERATION_FAILED orderId={} ticketId={} reason={}",
+                        orderId, ticket.getId(), failure.getClass().getSimpleName());
+                throw new QrGenerationFailedException(orderId, failure);
             }
             
             tickets.add(ticket);
@@ -161,6 +182,46 @@ public class TicketIssuanceService {
     }
     
     /**
+     * La place de ce billet dans sa commande, et la taille de la commande (F3.2).
+     *
+     * <p><strong>Pourquoi c'est necessaire.</strong> Une commande de trois places
+     * emet DEJA trois billets, chacun avec son numero de serie et son QR -- la
+     * boucle d'emission le fait depuis l'origine. Mais rien ne le DISAIT : les
+     * trois billets etaient identiques a l'ecran, et la personne ne savait ni
+     * lequel presenter ni combien elle en avait. « Billet 2 sur 3 » repond aux
+     * deux.</p>
+     *
+     * <p>Le rang vient de l'ordre d'emission, stable parce que les billets sont
+     * lus par {@code createdAt} croissant ; le numero de serie departage deux
+     * billets emis dans la meme milliseconde. Rien n'est stocke : un rang en
+     * colonne devrait etre maintenu a chaque annulation partielle, alors qu'il se
+     * deduit sans ambiguite.</p>
+     *
+     * @return le rang, de 1 a la taille de la commande, et la taille ; les deux
+     *     nuls quand la commande n'a qu'un billet -- l'ecran n'affiche alors rien
+     */
+    @Transactional(readOnly = true)
+    public int[] seatOf(TicketEntity ticket) {
+        if (ticket.getOrderId() == null) {
+            return new int[] { 0, 0 };
+        }
+        List<TicketEntity> siblings = new java.util.ArrayList<>(
+                ticketRepository.findByOrderIdOrderByCreatedAtAsc(ticket.getOrderId()));
+        siblings.sort(java.util.Comparator
+                .comparing(TicketEntity::getCreatedAt, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                .thenComparing(TicketEntity::getSerialNumber, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
+        if (siblings.size() <= 1) {
+            return new int[] { 0, 0 };
+        }
+        for (int index = 0; index < siblings.size(); index++) {
+            if (siblings.get(index).getId().equals(ticket.getId())) {
+                return new int[] { index + 1, siblings.size() };
+            }
+        }
+        return new int[] { 0, siblings.size() };
+    }
+
+    /**
      * Get valid tickets for user
      */
     @Transactional(readOnly = true)
@@ -215,4 +276,18 @@ public class TicketIssuanceService {
         TicketEntity ticket,
         String qrToken
     ) {}
+
+    /**
+     * La generation du QR a echoue : AUCUN billet n'est emis (C.1).
+     *
+     * <p>Traduite en 503 {@code TICKET_QR_UNAVAILABLE} par
+     * {@code TicketBusinessExceptionHandler} : c'est une indisponibilite, pas une
+     * faute de l'acheteur, et elle se reessaie.</p>
+     */
+    public static class QrGenerationFailedException extends RuntimeException {
+        public QrGenerationFailedException(UUID orderId, Throwable cause) {
+            super("Le billet n'a pas pu etre emis : son QR n'a pas pu etre signe (commande "
+                    + orderId + "). Aucun billet n'a ete enregistre.", cause);
+        }
+    }
 }

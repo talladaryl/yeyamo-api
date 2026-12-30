@@ -20,6 +20,30 @@ import jakarta.servlet.Filter;
 @ConditionalOnProperty(prefix = "yeyamo.security", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class HardeningAutoConfiguration {
 
+    /**
+     * L'emetteur attendu a defaut de configuration, et c'est CELUI QUE
+     * auth-service signe (correction B).
+     *
+     * <p><strong>Le defaut ferme.</strong> Ce repli valait
+     * {@code https://auth.yeyamo.internal} -- une valeur qui n'est emise nulle
+     * part. auth-service pose {@code jwt.issuer=${JWT_ISSUER:yeyamo-auth}}
+     * (cloud-conf-yeyamo/auth-service.properties:34). Tout service qui ne
+     * recevait pas le document partage attendait donc un emetteur imaginaire et
+     * refusait en 401 chaque jeton pourtant valide, signe du bon secret. Le repli
+     * et la valeur deployee etant desormais la meme chaine, un document manquant
+     * ne peut plus produire ce desaccord muet.</p>
+     *
+     * <p>Les deux cles restent facultatives a dessein : les rendre obligatoires
+     * transformerait un document manquant en refus de demarrage pour TOUS les
+     * services a la fois. Le secret, lui, est deja obligatoire --
+     * {@code getRequiredProperty("jwt.secret")} ci-dessous --, et c'est lui qui
+     * protege la signature.</p>
+     */
+    static final String DEFAULT_ISSUER = "yeyamo-auth";
+
+    /** Deja identique a la valeur deployee ; nomme par symetrie. */
+    static final String DEFAULT_AUDIENCE = "yeyamo-api";
+
     @Bean
     static BeanPostProcessor strictJwtDecoderPostProcessor(Environment environment) {
         return new BeanPostProcessor() {
@@ -33,8 +57,8 @@ public class HardeningAutoConfiguration {
                         environment.getRequiredProperty("jwt.secret"),
                         environment.getProperty("jwt.previous-secrets", ""),
                         environment.getProperty("jwt.jwk-set-uri", ""),
-                        environment.getProperty("jwt.issuer", "https://auth.yeyamo.internal"),
-                        environment.getProperty("jwt.audience", "yeyamo-api"));
+                        environment.getProperty("jwt.issuer", DEFAULT_ISSUER),
+                        environment.getProperty("jwt.audience", DEFAULT_AUDIENCE));
             }
         };
     }

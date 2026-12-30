@@ -171,12 +171,25 @@ export interface SlotParticipant {
 
 /** `OfferBookingService.CheckInResult`. */
 export interface CheckInResult {
-  result: 'CHECKED_IN' | 'ALREADY_CHECKED_IN' | 'WRONG_SLOT' | 'NOT_CONFIRMED' | 'INVALID' | 'ACCESS_DENIED';
+  result: 'CHECKED_IN' | 'ALREADY_CHECKED_IN' | 'WRONG_SLOT' | 'NOT_CONFIRMED' | 'INVALID' | 'ACCESS_DENIED'
+  /** F3.2 : la clé de tentative manquait. L'écran l'envoie toujours ; un refus ici est un défaut de l'application. */
+  | 'IDEMPOTENCY_KEY_REQUIRED';
   bookingId: string | null;
   reference: string | null;
   partySize: number | null;
   status: BookingStatus | null;
   checkedInAt: string | null;
+  /**
+   * L'entrée partielle (F3.2). Absents d'une réponse d'avant F3.2.
+   *
+   * <p>`checkedInCount` est le cumul des entrées de la réservation, `remaining`
+   * ce qui peut encore entrer, et `entered` combien viennent d'entrer PAR CE
+   * SCAN — le seul qui permette au compteur de session d'être juste quand un
+   * groupe entre d'un coup.</p>
+   */
+  checkedInCount?: number | null;
+  remaining?: number | null;
+  entered?: number | null;
 }
 
 export {

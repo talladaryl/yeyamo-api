@@ -39,11 +39,19 @@ public class InternalEventCapacityController {
                 event.getOwnerUserId(), event.getStartAt(), event.getEndAt(),
                 event.getGeography() == null ? null : event.getGeography().getCountryCode(),
                 event.getTitle(), event.getPlaceId(), event.getLocationName(),
-                event.getStatus() == null ? null : event.getStatus().name());
+                event.getStatus() == null ? null : event.getStatus().name(),
+                event.getCoverMediaId());
     }
 
-    /** {@code capacity} est nul quand le partenaire n'a pas fixe de plafond global. */
+    /**
+     * {@code capacity} est nul quand le partenaire n'a pas fixe de plafond global.
+     *
+     * <p>{@code coverMediaId} est ajoute en FIN de record (F3.1) : aucun champ
+     * existant ne bouge, et un appelant plus ancien l'ignore. Il sert a
+     * « Mes billets », dont la carte n'avait ni nom ni image et affichait
+     * l'identifiant de l'evenement.</p>
+     */
     public record EventCapacity(UUID eventId, Integer capacity, String partnerId, String ownerUserId,
             java.time.Instant startAt, java.time.Instant endAt, String countryCode, String title,
-            UUID placeId, String locationName, String status) {}
+            UUID placeId, String locationName, String status, UUID coverMediaId) {}
 }

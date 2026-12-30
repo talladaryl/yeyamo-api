@@ -13,10 +13,9 @@ import { useInteractionStatus, useToggleInteraction } from '@/features/interacti
 import { reviewsApi, usePublicReviews } from '@/features/reviews/reviews.api';
 import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedReviewSheet';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
-import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
 import { mediaThumbnailUrl } from '@/services/api/contracts';
 
-const { width, height: windowHeight } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
 export default function ExperienceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -309,8 +308,6 @@ function CatalogExperienceEnrichedDetail({ experience }: { experience: CatalogEx
             - un `ScrollView horizontal` IMBRIQUE dans le `ScrollView` vertical de
               la page, sans verrouillage de direction : sur Android, le parent
               capte le geste et l'enfant ne defile pas ;
-            - une hauteur FIXE de 260 points, donc un paysage etire et un portrait
-              coupe, le meme defaut que la preuve P2 sur les offres ;
             - un compteur qui annoncait « 5 medias » sans jamais dire LAQUELLE est
               affichee, la ou la regle demande « n/N ».
           `MediaCarousel` porte `directionalLockEnabled`, `nestedScrollEnabled`
@@ -321,7 +318,6 @@ function CatalogExperienceEnrichedDetail({ experience }: { experience: CatalogEx
             mediaIds={experience.mediaIds}
             urls={mediaUrls}
             width={width}
-            visibleHeight={windowHeight}
           />
         ) : null}
 
@@ -391,11 +387,26 @@ function capacityLabel(min: number | null, max: number | null) {
  * par un crochet, et l'ecran rend aussi des etats de chargement -- un crochet
  * appele dans une branche serait une faute.</p>
  */
-function ExperienceGallery({ mediaIds, urls, width: frameWidth, visibleHeight }: {
+/**
+ * La hauteur de la galerie d'une experience : celle d'AVANT F1 (correction D).
+ *
+ * <p>Prouvee par {@code git show 2ad3ec27:yeyamo-mobile-expo58/src/app/(experiences)/[id].tsx},
+ * le commit qui precede F1 : la galerie y etait une rangee de
+ * {@code style={{ width, height: 260 }} contentFit="cover"}. Le bandeau de tete,
+ * lui, valait 240 et F1 ne l'a jamais touche -- il ne change pas non plus ici.</p>
+ *
+ * <p>F1.1 avait remplace cette hauteur par la regle proportionnelle. C'etait une
+ * mauvaise consigne : la preuve P2 ne portait que sur les OFFRES. Ce qui etait
+ * reellement casse dans cette galerie -- pas de verrouillage de direction, pas de
+ * defilement page par page, un compteur qui ne disait pas laquelle est affichee --
+ * reste corrige par {@code MediaCarousel}.</p>
+ */
+const EXPERIENCE_GALLERY_HEIGHT = 260;
+
+function ExperienceGallery({ mediaIds, urls, width: frameWidth }: {
   mediaIds: string[];
   urls: string[];
   width: number;
-  visibleHeight: number;
 }) {
   const colors = useThemeStore((state) => state.colors);
 
@@ -409,20 +420,13 @@ function ExperienceGallery({ mediaIds, urls, width: frameWidth, visibleHeight }:
     [mediaIds, urls],
   );
 
-  const frame = useFirstMediaFrame({
-    mediaId: mediaIds[0] ?? null,
-    url: urls[0] ?? null,
-    frameWidth,
-    visibleHeight,
-  });
-
   return (
-    <View style={{ width: frameWidth, height: frame.height, backgroundColor: colors.elevated }}>
+    <View style={{ width: frameWidth, height: EXPERIENCE_GALLERY_HEIGHT, backgroundColor: colors.elevated }}>
       <MediaCarousel
         items={items}
         width={frameWidth}
-        height={frame.height}
-        contentFit={frame.contain ? 'contain' : 'cover'}
+        height={EXPERIENCE_GALLERY_HEIGHT}
+        contentFit="cover"
         isActive={false}
       />
     </View>

@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from '@/services/api/client';
+import { createIdempotencyKey } from '@/services/api/contracts';
 import type { CheckInResult, SlotParticipant } from './partner-offers.types';
 
 /**
@@ -23,7 +24,21 @@ export const participantsApi = {
   markAttendance: (bookingId: string, status: 'PRESENT' | 'NO_SHOW') =>
     apiPost<SlotParticipant>(`/bookings/${bookingId}/attendance`, { status }),
 
-  /** Contrôle à l'entrée, par le partenaire propriétaire de l'offre. */
-  checkIn: (token: string, slotId: string | null) =>
-    apiPost<CheckInResult>('/bookings/check-in', { token, slotId }),
+  /**
+   * Contrôle à l'entrée, par le partenaire propriétaire de l'offre.
+   *
+   * <p>**La clé de tentative est obligatoire** (F3.2) : la route l'exige en
+   * en-tête, et le service la redemande. Sans elle, deux lectures du même QR —
+   * ce que fait une caméra qui relit le code pendant que la réponse arrive —
+   * comptaient deux entrées. Une clé par geste, pas par QR : le même groupe peut
+   * donc entrer en deux fois, volontairement.</p>
+   *
+   * @param people combien de personnes entrent maintenant ; `null` fait entrer
+   *     tout ce qui reste, comme avant
+   */
+  checkIn: (token: string, slotId: string | null, people: number | null = null,
+      idempotencyKey = createIdempotencyKey()) =>
+    apiPost<CheckInResult>('/bookings/check-in', { token, slotId, people }, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
 };

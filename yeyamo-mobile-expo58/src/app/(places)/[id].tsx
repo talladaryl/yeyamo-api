@@ -13,10 +13,9 @@ import { CreateVerifiedReviewSheet } from '@/components/reviews/CreateVerifiedRe
 import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
 import { routeScreenHref } from '@/features/maps/directions';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
-import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
 import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
 
-const { width, height: windowHeight } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
 export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -119,7 +118,6 @@ export default function PlaceDetailScreen() {
             photos={place.photos ?? []}
             coverUrl={place.cover_image_url ?? null}
             width={width}
-            visibleHeight={windowHeight}
           />
         </View>
 
@@ -369,12 +367,24 @@ export default function PlaceDetailScreen() {
  * l'identifiant non. `photos` ne sert que de repli pour un lieu d'avant la
  * galerie, dont les medias n'ont pas d'identifiant.</p>
  */
-function PlaceGallery({ mediaIds, photos, coverUrl, width: frameWidth, visibleHeight }: {
+/**
+ * La hauteur de la galerie d'un lieu : celle d'AVANT F1 (correction D).
+ *
+ * <p>Prouvee par {@code git show 2ad3ec27:yeyamo-mobile-expo58/src/app/(places)/[id].tsx},
+ * le commit qui precede F1 : la couverture y valait
+ * {@code style={{ width, height: 300 }} contentFit="cover"}.</p>
+ *
+ * <p>La regle proportionnelle de F1.1 est retiree d'ici : la preuve P2 ne
+ * portait que sur les OFFRES. Le carrousel de F1.2, son defilement page par page
+ * et son compteur restent en place -- ils n'ont jamais dependu de la hauteur.</p>
+ */
+const PLACE_GALLERY_HEIGHT = 300;
+
+function PlaceGallery({ mediaIds, photos, coverUrl, width: frameWidth }: {
   mediaIds: string[];
   photos: string[];
   coverUrl: string | null;
   width: number;
-  visibleHeight: number;
 }) {
   const colors = useThemeStore((state) => state.colors);
 
@@ -388,31 +398,35 @@ function PlaceGallery({ mediaIds, photos, coverUrl, width: frameWidth, visibleHe
       }));
     }
     // Repli : des URL sans identifiant. La cle est l'adresse elle-meme.
-    return photos.filter(Boolean).map((url) => ({ id: url, type: 'image' as const, url, thumbnailUrl: null }));
-  }, [mediaIds, photos]);
-
-  const frame = useFirstMediaFrame({
-    mediaId: mediaIds[0] ?? null,
-    url: items[0]?.url ?? coverUrl,
-    frameWidth,
-    visibleHeight,
-  });
+    const fromPhotos = photos.filter(Boolean)
+      .map((url) => ({ id: url, type: 'image' as const, url, thumbnailUrl: null }));
+    if (fromPhotos.length) return fromPhotos;
+    /*
+     * CORRECTION D. Dernier repli : la seule couverture, comme avant F1.
+     *
+     * <p>L'ecran d'avant F1 n'affichait QUE `cover_image_url`. F1.2 a mis un
+     * carrousel a sa place, mais un lieu qui ne porte ni media ni galerie se
+     * retrouvait avec une page vide alors qu'il a une couverture. Elle redevient
+     * l'unique page du carrousel.</p>
+     */
+    return coverUrl ? [{ id: coverUrl, type: 'image' as const, url: coverUrl, thumbnailUrl: null }] : [];
+  }, [coverUrl, mediaIds, photos]);
 
   if (!items.length) {
     return (
-      <View style={{ width: frameWidth, height: frame.height, backgroundColor: colors.elevated }} className="items-center justify-center">
+      <View style={{ width: frameWidth, height: PLACE_GALLERY_HEIGHT, backgroundColor: colors.elevated }} className="items-center justify-center">
         <Ionicons name="image-outline" size={52} color={colors.textMuted} />
       </View>
     );
   }
 
   return (
-    <View style={{ width: frameWidth, height: frame.height, backgroundColor: colors.elevated }}>
+    <View style={{ width: frameWidth, height: PLACE_GALLERY_HEIGHT, backgroundColor: colors.elevated }}>
       <MediaCarousel
         items={items}
         width={frameWidth}
-        height={frame.height}
-        contentFit={frame.contain ? 'contain' : 'cover'}
+        height={PLACE_GALLERY_HEIGHT}
+        contentFit="cover"
         isActive={false}
       />
     </View>

@@ -1,10 +1,9 @@
-import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpacity, Dimensions, Linking, Share, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Modal, View, Text, ScrollView, TouchableOpacity, Dimensions, Linking, Share } from 'react-native';
 import { useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter, Stack, useIsFocused, type Href } from 'expo-router';
 import { VideoPlayBadge } from '@/components/media/VideoPlayBadge';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
-import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
-import { FALLBACK_ASPECT_RATIO } from '@/features/feed/media-frame';
+import { useMediaAttachment } from '@/features/media/media.hooks';
 import { ticketingNotice } from '@/features/ticketing/ticketing-notice';
 import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
 import { PostActionButton } from '@/components/ui/PostActionButton';
@@ -51,7 +50,6 @@ export default function EventDetailScreen() {
    * (75 %, règle R-a3), et le focus décide si elle a le droit de jouer :
    * c'est la même garde que le fil, le contrôleur unique de CP 1.
    */
-  const { height: windowHeight } = useWindowDimensions();
   const coverActive = useIsFocused();
 
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -327,15 +325,14 @@ export default function EventDetailScreen() {
                 coverMediaType={event.cover_media_type ?? null}
                 fallbackUri={event.cover_image_url}
                 width={width}
-                visibleHeight={windowHeight}
                 isActive={coverActive}
               /> : (
                 /*
-                  F1.1. Meme sans aucun media, le bandeau prend la hauteur du
-                  cadre de repli et non un nombre fixe : sinon la page sautait
+                  CORRECTION D. Le bandeau sans media reprend la hauteur fixe
+                  d'avant F1, la meme que la couverture : aucune page ne saute
                   de hauteur entre un evenement sans photo et un evenement avec.
                 */
-                <View style={{ width, height: Math.round(width / FALLBACK_ASPECT_RATIO), backgroundColor: colors.elevated }} className="items-center justify-center"><Ionicons name="calendar-outline" size={52} color={colors.textMuted} /></View>
+                <View style={{ width, height: EVENT_COVER_HEIGHT, backgroundColor: colors.elevated }} className="items-center justify-center"><Ionicons name="calendar-outline" size={52} color={colors.textMuted} /></View>
               )}
           {/* Date Badge */}
           <View className="absolute top-4 left-4 bg-[#EF4444] rounded-2xl items-center justify-center px-3 py-2">
@@ -748,7 +745,23 @@ function TicketingMetric({ label, value }: { label: string; value: string }) {
  * C'est la raison pour laquelle le serveur n'exige pas une vignette prête pour
  * accepter la vidéo (voir {@code MediaOwnershipClient}).</p>
  */
-function EventCover({ mediaId, mediaIds, coverMediaType, fallbackUri, width: coverWidth, visibleHeight, isActive }: {
+/**
+ * La hauteur de la couverture d'un evenement : celle d'AVANT F1 (correction D).
+ *
+ * <p>Prouvee par {@code git show 2ad3ec27:yeyamo-mobile-expo58/src/app/(events)/[id].tsx},
+ * le commit qui precede F1 : la couverture y valait
+ * {@code style={{ width: coverWidth, height: 280 }} contentFit="cover"}, et le
+ * substitut sans media la meme chose.</p>
+ *
+ * <p>F1.1 l'avait remplacee par la regle proportionnelle. C'etait une mauvaise
+ * consigne, et elle a ete retiree des QUATRE ecrans de detail : chacun a repris
+ * son cadre d'avant F1, l'offre comprise. Un cadre de detail ne depend donc plus
+ * d'aucun media -- c'est ce que le carrousel exige, toutes ses pages ayant la
+ * meme hauteur.</p>
+ */
+const EVENT_COVER_HEIGHT = 280;
+
+function EventCover({ mediaId, mediaIds, coverMediaType, fallbackUri, width: coverWidth, isActive }: {
   mediaId: string | null;
   /** F1.2. Toute la galerie, couverture en premier. */
   mediaIds: string[];
@@ -756,7 +769,6 @@ function EventCover({ mediaId, mediaIds, coverMediaType, fallbackUri, width: cov
   coverMediaType: string | null;
   fallbackUri: string | null;
   width: number;
-  visibleHeight: number;
   isActive: boolean;
 }) {
   const colors = useThemeStore((state) => state.colors);
@@ -789,17 +801,20 @@ function EventCover({ mediaId, mediaIds, coverMediaType, fallbackUri, width: cov
   }, [mediaId, mediaIds]);
 
   /*
-   * F1.1. Le cadre vient du PREMIER media, par la regle partagee. La hauteur
-   * fixe de 280 points disparait : un paysage n'est plus etire, un portrait
-   * n'est plus coupe.
+   * CORRECTION D. La hauteur est de nouveau FIXE, celle d'avant F1.
+   *
+   * <p>F1.1 avait pose la regle proportionnelle ici. C'etait une mauvaise
+   * consigne : la preuve P2 ne portait que sur les OFFRES. La couverture d'un
+   * evenement est un bandeau, pas une image a regarder en entier, et son cadre
+   * d'avant F1 etait le bon -- 280 points, en remplissage `cover`, verifie par
+   * {@code git show 2ad3ec27:...(events)/[id].tsx}.</p>
+   *
+   * <p>Une hauteur fixe est aussi ce que le carrousel exige : toutes les pages
+   * d'un meme carrousel doivent avoir la MEME hauteur, sinon le defilement page
+   * par page saute. La regle proportionnelle, elle, ne connait que le PREMIER
+   * media.</p>
    */
   const first = items[0] ?? null;
-  const frame = useFirstMediaFrame({
-    mediaId: first?.id ?? null,
-    url: first?.url ?? null,
-    frameWidth: coverWidth,
-    visibleHeight,
-  });
 
   /*
    * F2.2. La nature de la couverture est SUE AVANT la reponse de media-service.
@@ -810,17 +825,27 @@ function EventCover({ mediaId, mediaIds, coverMediaType, fallbackUri, width: cov
    * premier rendu. Les deux sont lus : le champ du serveur d'abord, la requete en
    * repli pour un evenement que le rattrapage n'a pas encore atteint.</p>
    */
-  const isVideoCover = coverMediaType === 'VIDEO' || frame.isVideo;
+  /*
+   * CORRECTION D. La nature du media est lue DIRECTEMENT, sans passer par la
+   * regle de cadre : seul le badge de lecture en depend desormais, puisque la
+   * hauteur ne vient plus du media. C'est la lecture d'avant F1.
+   *
+   * <p>F2.2 reste en place : `cover_media_type` arrive avec l'evenement, donc des
+   * le premier rendu ; la requete ne sert que de repli pour un evenement que le
+   * rattrapage n'a pas encore atteint.</p>
+   */
+  const coverAttachment = useMediaAttachment(first?.id ?? null).data;
+  const isVideoCover = coverMediaType === 'VIDEO' || coverAttachment?.type === 'video';
 
   if (!first) {
     if (!fallbackUri) {
       return (
-        <View style={{ width: coverWidth, height: frame.height, backgroundColor: colors.elevated }} className="items-center justify-center">
+        <View style={{ width: coverWidth, height: EVENT_COVER_HEIGHT, backgroundColor: colors.elevated }} className="items-center justify-center">
           <Ionicons name="calendar-outline" size={52} color={colors.textMuted} />
         </View>
       );
     }
-    return <Image source={{ uri: fallbackUri }} style={{ width: coverWidth, height: frame.height }} contentFit={frame.contain ? 'contain' : 'cover'} />;
+    return <Image source={{ uri: fallbackUri }} style={{ width: coverWidth, height: EVENT_COVER_HEIGHT }} contentFit="cover" />;
   }
 
   const carouselItems = isVideoCover
@@ -828,12 +853,12 @@ function EventCover({ mediaId, mediaIds, coverMediaType, fallbackUri, width: cov
     : items;
 
   return (
-    <View style={{ width: coverWidth, height: frame.height, backgroundColor: colors.elevated }}>
+    <View style={{ width: coverWidth, height: EVENT_COVER_HEIGHT, backgroundColor: colors.elevated }}>
       <MediaCarousel
         items={carouselItems}
         width={coverWidth}
-        height={frame.height}
-        contentFit={frame.contain ? 'contain' : 'cover'}
+        height={EVENT_COVER_HEIGHT}
+        contentFit="cover"
         isActive={isActive}
       />
       {/*

@@ -64,7 +64,7 @@ public class EventDetailsClient {
     /** {@code capacity} est nul quand le partenaire n'a pas fixé de plafond global. */
     public record EventDetails(UUID eventId, Integer capacity, String partnerId, String ownerUserId,
             Instant startAt, Instant endAt, String countryCode, String title, UUID placeId,
-            String locationName, String status) {}
+            String locationName, String status, UUID coverMediaId) {}
 
     /** Une écriture dont la légalité dépend d'event-service, qui ne répond pas. */
     public static class DependencyUnavailableException extends RuntimeException {

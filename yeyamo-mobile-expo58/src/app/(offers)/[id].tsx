@@ -7,7 +7,6 @@ import { Icon } from '@/components/ui/Icon';
 import { ErrorState } from '@/components/ui/ViewStates';
 import { mediaContentUrl, mediaThumbnailUrl } from '@/services/api/contracts';
 import { MediaCarousel, type CarouselMediaItem } from '@/components/media/MediaCarousel';
-import { useFirstMediaFrame } from '@/features/media/useFirstMediaFrame';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { usePublicOffer } from '@/features/offers/useOffers';
 import { amountDue } from '@/features/offers/deposit';
@@ -17,11 +16,29 @@ import { conditionsSentence } from '@/features/offers/cancellation';
 import { formatDoualaDay, formatDoualaTime, formatPrice } from '@/features/partner-shared/douala-time';
 import type { OfferSlot } from '@/features/offers/offers.types';
 
+/**
+ * La hauteur de la couverture d'une offre (correction D).
+ *
+ * <p>La MEME valeur et le MEME remplissage que la couverture d'un evenement :
+ * 280 points, en `cover`. C'est la demande de Daryl, et c'est net -- une image
+ * remplit son cadre, sans bande vide, quelle que soit sa proportion reelle.</p>
+ *
+ * <p>Les deux formes precedentes laissaient l'image a sa dimension reelle :
+ * F1.1 faisait epouser au cadre la proportion du premier media, et avant F1 le
+ * cadre valait le repli 4:5 de la largeur avec un remplissage `contain`. Dans les
+ * deux cas une photo paysage laissait du vide au-dessus et au-dessous, et une
+ * photo portrait sur les cotes.</p>
+ *
+ * <p>Une hauteur fixe est aussi ce que le carrousel exige : toutes ses pages ont
+ * la meme hauteur, sinon le defilement page par page saute.</p>
+ */
+const OFFER_COVER_HEIGHT = 280;
+
 export default function PublicOfferScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const offerId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const colors = useThemeStore((state) => state.colors);
   const query = usePublicOffer(offerId);
   const offer = query.data;
@@ -44,28 +61,6 @@ export default function PublicOfferScreen() {
     }));
   }, [offer?.coverMediaId, offer?.mediaIds]);
 
-  /*
-   * F1.1 et preuve P2. Ce cadre etait pose SANS AUCUNE DIMENSION : `mediaFrame`
-   * retombait donc toujours sur le repli, et `contentFit` etait fige a
-   * `contain`. D'ou les grandes bandes vides au-dessus et au-dessous de
-   * « Visite Foumban » (paysage) et sur les cotes de « Visite Park » (portrait).
-   *
-   * Le cadre suit maintenant la proportion reelle du PREMIER media, par la meme
-   * regle que la page d'un evenement et le detail d'une publication.
-   *
-   * Pourquoi la dimension ne vient PAS de booking-service : le client la demande
-   * directement a media-service, qui la connait (orientation EXIF et ffprobe), et
-   * la garde une heure. La faire transiter par booking-service imposerait un
-   * appel a media-service a CHAQUE lecture d'offre -- exactement le defaut de
-   * latence que F0.2 vient de corriger sur la creation d'un lieu, et pour une
-   * donnee que le client sait deja obtenir seul.
-   */
-  const coverFrame = useFirstMediaFrame({
-    mediaId: carouselItems[0]?.id ?? null,
-    url: carouselItems[0]?.url ?? null,
-    frameWidth: width,
-    visibleHeight: height,
-  });
 
   const [day, setDay] = useState<string | null>(null);
   const [slotId, setSlotId] = useState<string | null>(null);
@@ -115,15 +110,13 @@ export default function PublicOfferScreen() {
 
           Le composant partage porte deja le defilement horizontal, la pastille
           « 2/5 » (`carouselCounterLabel`) et son masquage pour une image unique.
-          Le cadre vient de `mediaFrame`, la meme regle que le fil : borne entre
-          9:16 et 1,91:1, plafonne a 75 % de la hauteur visible.
 
-          `contain` : l'offre ne transporte PAS les dimensions de ses medias --
-          `PublicOffer` n'a ni largeur ni hauteur --, donc le cadre prend le repli
-          documente de la regle. Afficher le media EN ENTIER dans ce cadre est
-          alors la seule facon de ne jamais le recadrer, quel que soit son vrai
-          rapport. Pour que le cadre epouse ce rapport, il faudrait que le serveur
-          rende les dimensions, comme il le fait pour le fil.
+          CORRECTION D. Le cadre est traite EXACTEMENT comme celui d'un
+          evenement : une hauteur fixe en points, la meme pour toutes les pages,
+          et un remplissage `cover`. Les deux formes precedentes sont ecartees --
+          la proportion du premier media (F1.1) et le repli 4:5 en `contain`
+          (avant F1) -- parce que toutes deux laissaient l'image a sa dimension
+          reelle dans le cadre, donc des bandes vides sur les cotes ou au-dessus.
         */}
         <View style={{ backgroundColor: colors.elevated }}>
           {carouselItems.length ? (
@@ -139,16 +132,14 @@ export default function PublicOfferScreen() {
             >
               <MediaCarousel
                 items={carouselItems}
-                width={coverFrame.width}
-                height={coverFrame.height}
-                /* F1.1 : `contain` seulement quand le media ne remplit pas le
-                   cadre borne -- sinon il le remplit, sans bandes. */
-                contentFit={coverFrame.contain ? 'contain' : 'cover'}
+                width={width}
+                height={OFFER_COVER_HEIGHT}
+                contentFit="cover"
                 isActive={false}
               />
             </TouchableOpacity>
           ) : (
-            <View style={{ height: coverFrame.height }} className="items-center justify-center">
+            <View style={{ height: OFFER_COVER_HEIGHT }} className="items-center justify-center">
               <Icon library="feather" name="image" size={30} color={colors.textMuted} />
             </View>
           )}

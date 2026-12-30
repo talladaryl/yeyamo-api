@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { useIsFocused } from '@react-navigation/native';
 import { Icon } from '@/components/ui/Icon';
 import { VideoPlayBadge } from '@/components/media/VideoPlayBadge';
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -83,10 +82,19 @@ export function CardMediaStrip({
   borderRadius,
 }: CardMediaStripProps) {
   const colors = useThemeStore((state) => state.colors);
-  const isFocused = useIsFocused();
+  /*
+   * REGRESSION F1, corrigee. Cette ligne appelait `useIsFocused()` de
+   * `@react-navigation/native`. expo-router 58 ne depend plus de React
+   * Navigation -- sa seule copie dans node_modules vient de
+   * `@react-navigation/bottom-tabs` -- donc aucun conteneur de navigation
+   * n'etait monte, et le crochet jetait « Couldn't find a navigation object »
+   * a chaque ouverture d'Explorer. Le focus vient maintenant de l'ECRAN, par le
+   * contexte : un composant de liste ne doit rien demander a la navigation.
+   */
   const fromContext = useCardVisibility();
   const visible = isVisible ?? fromContext.isVisible;
   const scrolling = isScrolling ?? fromContext.isScrolling;
+  const isFocused = fromContext.isFocused;
 
   const items = useMemo(() => {
     if (mediaIds.length) return mediaIds.map((mediaId) => ({ key: mediaId, uri: mediaThumbnailUrl(mediaId), mediaId }));

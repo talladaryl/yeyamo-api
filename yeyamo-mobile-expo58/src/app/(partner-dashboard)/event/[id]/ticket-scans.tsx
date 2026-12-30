@@ -12,7 +12,14 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import type { ScanResult } from '@/features/ticketing/types';
 import { normalizeApiError } from '@/services/api/errors';
 import { participantsApi } from '@/features/partner-offers/participants.api';
+import {
+  CHECK_IN_PARTY_CHOICES,
+  checkInDetail,
+  enteredByThisScan,
+  partyChoiceLabel,
+} from '@/features/partner-offers/check-in-detail';
 import { BOOKING_QR_PREFIX } from '@/features/partner-offers/partner-offers.types';
+import { createIdempotencyKey } from '@/services/api/contracts';
 import { formatDoualaDateTime } from '@/features/partner-shared/douala-time';
 import { ticketCategoryLabel } from '@/features/ticketing/ticket-category';
 
@@ -24,7 +31,8 @@ import { ticketCategoryLabel } from '@/features/ticketing/ticket-category';
  * billets d'evenement.</p>
  */
 type UiScanResult = ScanResult | 'NETWORK_ERROR' | 'SERVER_ERROR' | 'STAFF_FORBIDDEN'
-  | 'CHECKED_IN' | 'ALREADY_CHECKED_IN' | 'WRONG_SLOT' | 'NOT_CONFIRMED';
+  | 'CHECKED_IN' | 'ALREADY_CHECKED_IN' | 'WRONG_SLOT' | 'NOT_CONFIRMED'
+  | 'IDEMPOTENCY_KEY_REQUIRED';
 const SCAN_RESET_DELAY_MS = 1800;
 const RESULT: Record<UiScanResult, { title: string; color: string; icon: string; feedback: Haptics.NotificationFeedbackType }> = {
   VALID: { title: 'Billet valide', color: '#22C55E', icon: 'checkmark-circle', feedback: Haptics.NotificationFeedbackType.Success },
@@ -44,6 +52,7 @@ const RESULT: Record<UiScanResult, { title: string; color: string; icon: string;
   ALREADY_CHECKED_IN: { title: 'Déjà contrôlé', color: '#F59E0B', icon: 'warning', feedback: Haptics.NotificationFeedbackType.Warning },
   WRONG_SLOT: { title: 'Autre créneau', color: '#F59E0B', icon: 'swap-horizontal', feedback: Haptics.NotificationFeedbackType.Warning },
   NOT_CONFIRMED: { title: 'Réservation non confirmée', color: '#EF4444', icon: 'close-circle', feedback: Haptics.NotificationFeedbackType.Error },
+  IDEMPOTENCY_KEY_REQUIRED: { title: 'Validation non enregistrée', color: '#EF4444', icon: 'close-circle', feedback: Haptics.NotificationFeedbackType.Error },
 };
 
 export default function TicketScansScreen() {
@@ -66,6 +75,16 @@ export default function TicketScansScreen() {
   const [history, setHistory] = useState<UiScanResult[]>([]);
   const [gate, setGate] = useState('Porte principale');
   const [checkedInCount, setCheckedInCount] = useState(0);
+  /**
+   * Combien de personnes font entrer au prochain scan (F3.2).
+   *
+   * <p>`null` fait entrer tout le groupe : c'est le cas courant, et c'est ce que
+   * faisait l'ecran avant. Le choix est pris AVANT le scan, parce qu'un QR lu est
+   * deja un geste : demander apres coup supposerait une lecture sans effet, que le
+   * serveur n'expose pas -- et n'exposera pas, un QR lisible sans controle d'acces
+   * etant precisement ce qu'on evite.</p>
+   */
+  const [party, setParty] = useState<number | null>(null);
   /** La phrase secondaire de l'ecran de resultat, quand le serveur en dit plus. */
   const [detail, setDetail] = useState<string | null>(null);
 
@@ -136,14 +155,19 @@ export default function TicketScansScreen() {
   const handleBookingScan = async (token: string) => {
     let code: UiScanResult;
     try {
-      const outcome = await participantsApi.checkIn(token, slotId);
+      // Une cle par GESTE : deux lectures du meme QR pendant l'aller-retour sont
+      // un seul geste et comptent une fois, mais un second passage volontaire du
+      // meme groupe porte une autre cle et fait bien entrer le reste.
+      const outcome = await participantsApi.checkIn(token, slotId, party, createIdempotencyKey());
       code = outcome.result;
       if (outcome.result === 'CHECKED_IN') {
-        setCheckedInCount((count) => count + 1);
-        setDetail(outcome.partySize ? `${outcome.partySize} personne${outcome.partySize === 1 ? '' : 's'}` : null);
+        setCheckedInCount((count) => count + enteredByThisScan(outcome.entered));
+        setDetail(checkInDetail(outcome.partySize, outcome.checkedInCount, outcome.remaining));
       }
-      if (outcome.result === 'ALREADY_CHECKED_IN' && outcome.checkedInAt) {
-        setDetail(`Contrôlée le ${formatDoualaDateTime(outcome.checkedInAt)}.`);
+      if (outcome.result === 'ALREADY_CHECKED_IN') {
+        setDetail(outcome.checkedInAt
+          ? `Tout le monde est entré, le ${formatDoualaDateTime(outcome.checkedInAt)}.`
+          : 'Tout le monde est déjà entré.');
       }
       if (outcome.result === 'WRONG_SLOT') {
         setDetail('Cette réservation concerne un autre créneau.');
@@ -159,6 +183,14 @@ export default function TicketScansScreen() {
     setTimeout(() => { setResult(null); setBlocked(false); setDetail(null); }, SCAN_RESET_DELAY_MS);
   };
 
+  /** Le selecteur « combien entrent », pose avant le scan. */
+  const changeParty = () => Alert.alert('Combien de personnes entrent ?',
+    'Ce choix s’applique au prochain contrôle.',
+    [...CHECK_IN_PARTY_CHOICES.map((choice) => ({
+      text: partyChoiceLabel(choice),
+      onPress: () => setParty(choice),
+    })), { text: 'Annuler', style: 'cancel' as const }]);
+
   const changeGate = () => Alert.alert('Changer de porte', undefined, [
     { text: 'Porte principale', onPress: () => setGate('Porte principale') },
     { text: 'Entrée VIP', onPress: () => setGate('Entrée VIP') },
@@ -168,7 +200,7 @@ export default function TicketScansScreen() {
   if (!permission) return <SafeScreen><View className="flex-1 items-center justify-center"><ActivityIndicator color="#EF4444" /></View></SafeScreen>;
   if (!permission.granted) return <SafeScreen><Header title={eventTitle} count={checkedInCount} onBack={() => router.back()} /><View className="flex-1 items-center justify-center px-8"><Icon name="camera-outline" size={44} color={colors.textMuted} /><Text className="mt-4 text-center font-bold" style={{ color: colors.text }}>Accès caméra nécessaire</Text><View className="mt-5"><Button label="Autoriser la caméra" onPress={requestPermission} /></View></View></SafeScreen>;
 
-  return <SafeScreen style={{ backgroundColor: '#000000' }}><Header title={eventTitle} count={checkedInCount} onBack={() => router.back()} /><View className="flex-1 overflow-hidden"><CameraView style={{ flex: 1 }} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={blocked || scan.isPending ? undefined : handleScan} /><View pointerEvents="none" className="absolute inset-0 items-center justify-center"><View className="h-64 w-64 rounded-3xl border-4 border-white/90" /><Text className="mt-5 rounded-full bg-black/60 px-4 py-2 text-xs font-semibold text-white">Cadrez le QR YeYamo</Text></View>{result ? <ResultOverlay code={result} detail={detail} /> : null}</View><View className="border-t border-white/10 bg-black px-4 pb-4 pt-3"><Text className="mb-3 text-xs text-white/60">{gate}</Text><View className="flex-row justify-around"><Action icon={torch ? 'flash' : 'flash-outline'} label="Flash" onPress={() => setTorch((value) => !value)} /><Action icon="time-outline" label="Historique" onPress={() => Alert.alert('Historique', history.length ? `${history.length} scan(s) durant cette session` : 'Aucun scan')} /><Action icon="enter-outline" label="Changer porte" onPress={changeGate} /></View></View></SafeScreen>;
+  return <SafeScreen style={{ backgroundColor: '#000000' }}><Header title={eventTitle} count={checkedInCount} onBack={() => router.back()} /><View className="flex-1 overflow-hidden"><CameraView style={{ flex: 1 }} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={blocked || scan.isPending ? undefined : handleScan} /><View pointerEvents="none" className="absolute inset-0 items-center justify-center"><View className="h-64 w-64 rounded-3xl border-4 border-white/90" /><Text className="mt-5 rounded-full bg-black/60 px-4 py-2 text-xs font-semibold text-white">Cadrez le QR YeYamo</Text></View>{result ? <ResultOverlay code={result} detail={detail} /> : null}</View><View className="border-t border-white/10 bg-black px-4 pb-4 pt-3"><Text className="mb-3 text-xs text-white/60">{gate}</Text><View className="flex-row justify-around"><Action icon={torch ? 'flash' : 'flash-outline'} label="Flash" onPress={() => setTorch((value) => !value)} /><Action icon="time-outline" label="Historique" onPress={() => Alert.alert('Historique', history.length ? `${history.length} scan(s) durant cette session` : 'Aucun scan')} /><Action icon="people-outline" label={party === null ? 'Groupe entier' : partyChoiceLabel(party)} onPress={changeParty} /><Action icon="enter-outline" label="Changer porte" onPress={changeGate} /></View></View></SafeScreen>;
 }
 
 function Header({ title, count, onBack }: { title: string; count: number; onBack: () => void }) { return <View className="flex-row items-center bg-black px-4 py-2"><TouchableOpacity onPress={onBack} className="mr-3 h-11 w-11 items-center justify-center rounded-full bg-white/10" accessibilityRole="button" accessibilityLabel="Retour"><Icon name="arrow-back" size={21} color="#FFFFFF" /></TouchableOpacity><View className="flex-1"><Text className="text-sm font-bold text-white" numberOfLines={1}>{title}</Text><Text className="text-[10px] text-white/60">Contrôle des billets</Text></View><Text className="text-lg font-extrabold text-white">{count}</Text></View>; }

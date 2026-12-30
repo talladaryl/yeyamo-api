@@ -33,22 +33,83 @@ public class QrTokenService {
     public QrTokenService(
             SpringTicketQrCredentialRepository credentialRepository,
             @Value("${yeyamo.tickets.qr.token-ttl-days:30}") int tokenTtlDays) {
-        this(credentialRepository, tokenTtlDays, "", "", "");
+        this(credentialRepository, tokenTtlDays, "", "", "", "");
     }
 
     @Autowired
     public QrTokenService(
             SpringTicketQrCredentialRepository credentialRepository,
             @Value("${yeyamo.tickets.qr.token-ttl-days:30}") int tokenTtlDays,
-            @Value("${yeyamo.tickets.qr.key-id:}") String configuredKeyId,
-            @Value("${yeyamo.tickets.qr.private-key-base64:}") String privateKeyBase64,
-            @Value("${yeyamo.tickets.qr.public-key-base64:}") String publicKeyBase64) {
+            /*
+             * F3.3 : SUBSTITUANT IMBRIQUE, comme booking le fait depuis toujours.
+             *
+             * <p><strong>Le defaut ferme.</strong> Ces trois proprietes n'etaient
+             * declarees NULLE PART -- il n'existe aucun `ticket-service.properties`
+             * dans cloud-conf-yeyamo -- et la forme simple `${...:}` ne retombe
+             * PAS sur une variable d'environnement du meme nom. Les variables
+             * {@code TICKET_QR_PRIVATE_KEY_BASE64} et
+             * {@code TICKET_QR_PUBLIC_KEY_BASE64} etaient donc bien transmises au
+             * conteneur ({@code docker-compose.production.yml:197-198}) et ne se
+             * liaient a rien : la liaison relachee de Spring aurait attendu
+             * {@code YEYAMO_TICKETS_QR_PRIVATE_KEY_BASE64}.</p>
+             *
+             * <p><strong>La consequence.</strong> Les cles etant vides,
+             * {@code initializeKeys} partait dans sa branche de GENERATION et
+             * fabriquait une paire RSA neuve a chaque demarrage. Tout redemarrage
+             * de ticket-service rendait donc INVERIFIABLES les QR deja emis : leur
+             * `kid` n'existait plus dans le magasin en memoire.</p>
+             *
+             * <p>La forme imbriquee est celle de
+             * {@code BookingQrTokenService.java:48}, qui fonctionne : le repli va
+             * chercher la variable d'environnement par son nom.</p>
+             */
+            @Value("${yeyamo.tickets.qr.key-id:${TICKET_QR_KEY_ID:}}") String configuredKeyId,
+            @Value("${yeyamo.tickets.qr.private-key-base64:${TICKET_QR_PRIVATE_KEY_BASE64:}}") String privateKeyBase64,
+            @Value("${yeyamo.tickets.qr.public-key-base64:${TICKET_QR_PUBLIC_KEY_BASE64:}}") String publicKeyBase64,
+            /**
+             * Les profils actifs, pour interdire la generation en production (F3.3).
+             *
+             * <p>Lus ainsi plutot que par un {@code Environment} injecte : un
+             * {@code @Value} se teste sans contexte Spring, et ce constructeur est
+             * deja appele directement par plusieurs tests.</p>
+             */
+            @Value("${spring.profiles.active:}") String activeProfiles) {
         this.credentialRepository = credentialRepository;
         this.tokenTtlDays = tokenTtlDays;
-        initializeKeys(configuredKeyId, privateKeyBase64, publicKeyBase64);
+        initializeKeys(configuredKeyId, privateKeyBase64, publicKeyBase64, activeProfiles);
     }
     
-    private void initializeKeys(String configuredKeyId, String privateKeyBase64, String publicKeyBase64) {
+    /**
+     * Charge la cle de signature, ou ECHOUE en production (F3.3).
+     *
+     * <p><strong>Pourquoi l'echec est obligatoire en production.</strong> La
+     * generation de repli fabrique une paire neuve a chaque demarrage. Un billet
+     * emis avant un redemarrage porte dans son en-tete le `kid` de l'ancienne
+     * cle, qui n'existe plus : son QR devient inverifiable, et la personne se
+     * presente a l'entree avec un billet paye que le scan refuse. Mieux vaut un
+     * service qui ne demarre pas -- le defaut se voit tout de suite, et aucun
+     * billet n'est emis entre-temps.</p>
+     *
+     * <p><strong>La generation reste permise hors production</strong>, pour qu'un
+     * poste de developpement et la suite de tests n'aient pas besoin d'une vraie
+     * paire de cles.</p>
+     *
+     * <p><strong>La cle n'est JAMAIS journalisee</strong>, ni en entier, ni en
+     * partie, ni sa longueur -- seuls son existence et son identifiant le sont. Le
+     * message d'echec nomme les VARIABLES a renseigner, jamais leur contenu.</p>
+     */
+    private void initializeKeys(String configuredKeyId, String privateKeyBase64, String publicKeyBase64,
+            String activeProfiles) {
+        if (privateKeyBase64.isBlank() || publicKeyBase64.isBlank()) {
+            if (isProduction(activeProfiles)) {
+                throw new IllegalStateException(
+                        "TICKET_QR_PRIVATE_KEY_BASE64 et TICKET_QR_PUBLIC_KEY_BASE64 sont obligatoires en "
+                                + "production : sans elles, une paire de cles serait generee a chaque "
+                                + "demarrage et tous les QR de billets deja emis deviendraient "
+                                + "inverifiables.");
+            }
+            logger.warn("event=TICKET_QR_KEY_GENERATED reason=NO_CONFIGURED_KEY profile=non-production");
+        }
         try {
             if (!privateKeyBase64.isBlank() && !publicKeyBase64.isBlank()) {
                 KeyFactory factory = KeyFactory.getInstance("RSA");
@@ -75,10 +136,41 @@ public class QrTokenService {
             
             logger.info("Initialized QR token signing key: {}", keyId);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new RuntimeException("Failed to initialize RSA key pair", e);
+            /*
+             * F3.3. Une cle PRESENTE mais invalide -- base64 abime, mauvais format
+             * d'encodage -- arrete le demarrage, et sans jamais afficher la cle. Le
+             * message ne porte que le nom des variables et la nature de l'erreur.
+             */
+            throw new IllegalStateException(
+                    "TICKET_QR_PRIVATE_KEY_BASE64 ou TICKET_QR_PUBLIC_KEY_BASE64 n'est pas une cle RSA "
+                            + "valide encodee en base64 (" + e.getClass().getSimpleName() + ").", e);
         }
     }
     
+    /**
+     * Si ce service tourne en PRODUCTION (F3.3).
+     *
+     * <p>La liste des profils est lue telle que Spring la rend : des noms separes
+     * par des virgules. {@code prod} est celui que pose
+     * {@code docker-compose.production.yml} ; {@code production} est accepte aussi,
+     * parce qu'une variante de nom ne doit pas RELACHER la regle.</p>
+     *
+     * <p>Aucun profil du tout vaut « pas la production » : c'est l'etat d'un poste
+     * de developpement et de la suite de tests.</p>
+     */
+    static boolean isProduction(String activeProfiles) {
+        if (activeProfiles == null || activeProfiles.isBlank()) {
+            return false;
+        }
+        for (String profile : activeProfiles.split(",")) {
+            String name = profile.trim().toLowerCase(java.util.Locale.ROOT);
+            if ("prod".equals(name) || "production".equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Le billet courant, pour comparer la version du jeton a la sienne (T2-C 9.1).
      *

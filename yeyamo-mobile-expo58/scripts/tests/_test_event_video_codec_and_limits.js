@@ -155,8 +155,14 @@ scenario('Le badge de lecture ne ment pas', (check) => {
    */
   check('il n\'apparaît que la lecture arrêtée',
     /\{isVideoCover && !isActive \? <VideoPlayBadge \/> : null\}/.test(page));
+  /*
+   * CORRECTION D. La nature du media ne vient plus de la regle de cadre : la
+   * hauteur est fixe, donc plus rien ne la relie au media. Elle est lue
+   * directement, comme avant F1. F2.2 reste en place : le champ du serveur
+   * d'abord, la requete en repli.
+   */
   check('et seulement sur une vraie vidéo',
-    /coverMediaType === 'VIDEO' \|\| frame\.isVideo/.test(page));
+    /coverMediaType === 'VIDEO' \|\| coverAttachment\?\.type === 'video'/.test(page));
   check('la couverture vidéo passe toujours par le lecteur partagé',
     /<MediaCarousel/.test(page));
 });

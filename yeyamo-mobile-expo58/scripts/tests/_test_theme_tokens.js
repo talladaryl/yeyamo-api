@@ -46,9 +46,12 @@ const WHITELIST = [
   ['src/components/feed/VideoCard.tsx', 'composant mort : aucun écran ne le monte'],
   ['src/components/network/OfflineBanner.tsx', 'bandeau système, neutre par construction'],
   ['src/app/(onboarding)/', 'accueil : fond propre, indépendant du thème'],
-  // Dette nommée, à reprendre : des tables d'état au niveau MODULE, où `colors`
-  // n'est pas en portée. Les convertir demande d'en faire des fonctions du thème.
-  ['src/components/profile/ReservationCard.tsx', 'table d’état au niveau module (dette nommée)'],
+  // Dette nommée, à reprendre : une table d'état au niveau MODULE, où `colors`
+  // n'est pas en portée. La convertir demande d'en faire une fonction du thème.
+  //
+  // F3.1 : les deux cartes de réservation et de billet en sont sorties. Leur
+  // table ne rend plus une couleur mais une TONALITÉ, que le composant traduit
+  // en jetons ; les libellés vivent dans un module que le harnais exécute.
   ['src/components/social/ActivityItem.tsx', 'table d’état au niveau module (dette nommée)'],
 ];
 
@@ -102,7 +105,8 @@ scenario('Chaque entrée de la liste blanche porte sa raison', () => {
 
 scenario('Les jetons d’état existent dans les DEUX thèmes', () => {
   const theme = read('src/constants/theme.ts');
-  for (const token of ['onPrimary', 'success', 'successSoft', 'danger', 'dangerSoft']) {
+  for (const token of ['onPrimary', 'success', 'successSoft', 'danger', 'dangerSoft',
+    'warning', 'warningSoft']) {
     const count = (theme.match(new RegExp(`\\b${token}:`, 'g')) ?? []).length;
     assert.ok(count >= 2, `${token} doit être défini dans le thème clair ET le sombre (vu ${count})`);
   }
@@ -132,8 +136,13 @@ scenario('Le reste des couleurs littérales ne peut que baisser', () => {
    * rouge destructeur au jeton `colors.danger`, et la feuille des stories ses
    * quatre couleurs de fond et de texte aux jetons du thème sombre. Le plafond
    * SUIT la baisse : le laisser à 801 aurait rouvert douze places.
+   *
+   * MISE A JOUR F3.1 : 789 -> 776. Les cartes de réservation et de billet ont
+   * rendu leurs treize couleurs d'état aux jetons, dont les deux nouveaux
+   * `warning` et `warningSoft` ; leur table ne rend plus une couleur mais une
+   * tonalité, traduite dans le composant où `colors` est en portée.
    */
-  const CEILING = 789;
+  const CEILING = 776;
   let total = 0;
   for (const relative of files()) {
     total += (read(relative).match(/#[0-9A-Fa-f]{6}\b/g) ?? []).length;

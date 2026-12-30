@@ -259,7 +259,8 @@ class PartnerTicketRulesTests {
 
     private static EventDetailsClient.EventDetails details(String country, Integer capacity) {
         return new EventDetailsClient.EventDetails(UUID.fromString(EVENT), capacity, "partner-1", "owner-1",
-                START, START.plusSeconds(10_800), country, "Concert", null, "Place du Gouvernement", "PUBLISHED");
+                START, START.plusSeconds(10_800), country, "Concert", null, "Place du Gouvernement", "PUBLISHED",
+                null);
     }
 
     private TicketTypeEntity type(int quantity, String status) {

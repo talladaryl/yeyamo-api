@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.yeyamo_mobile.api.ticket_service.application.EventDetailsClient;
 import com.yeyamo_mobile.api.ticket_service.application.InventoryService;
 import com.yeyamo_mobile.api.ticket_service.application.OrderService;
+import com.yeyamo_mobile.api.ticket_service.application.TicketIssuanceService;
 import com.yeyamo_mobile.api.ticket_service.application.TicketManagementService;
 import com.yeyamo_mobile.api.ticket_service.staff.StaffInvitationService;
 
@@ -118,6 +119,20 @@ public class TicketBusinessExceptionHandler {
     @ExceptionHandler(StaffInvitationService.StaffRoleForbiddenException.class)
     ResponseEntity<Problem> staffRole(StaffInvitationService.StaffRoleForbiddenException exception) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new Problem("STAFF_ROLE_FORBIDDEN",
+                exception.getMessage(), Map.of(), Instant.now()));
+    }
+
+    /**
+     * Le QR n'a pas pu etre signe : aucun billet n'a ete emis (C.1).
+     *
+     * <p>503 et non 500 : la cause est une indisponibilite -- typiquement une cle
+     * de signature absente --, l'acheteur n'y est pour rien, et le geste se
+     * reessaie. Le message dit explicitement que rien n'a ete enregistre, pour
+     * qu'une personne qui le lit ne cherche pas un billet qui n'existe pas.</p>
+     */
+    @ExceptionHandler(TicketIssuanceService.QrGenerationFailedException.class)
+    ResponseEntity<Problem> qrUnavailable(TicketIssuanceService.QrGenerationFailedException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new Problem("TICKET_QR_UNAVAILABLE",
                 exception.getMessage(), Map.of(), Instant.now()));
     }
 

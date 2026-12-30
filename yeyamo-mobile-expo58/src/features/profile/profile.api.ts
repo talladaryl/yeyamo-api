@@ -77,6 +77,12 @@ interface BackendBooking {
   /** Ajoutes par P5 sur `BookingDtos.BookingView` ; nuls avant. */
   offerId: string | null;
   slotStartsAt: string | null;
+  /** Ajoutes par F3.1 sur la meme vue, en fin de record ; nuls avant. */
+  offerTitle: string | null;
+  offerLocationName: string | null;
+  offerCoverMediaId: string | null;
+  amountDueOnSite: number | null;
+  checkedInCount: number | null;
 }
 
 interface BackendReview {
@@ -133,8 +139,19 @@ function mapReservation(booking: BackendBooking): Reservation {
     automatic_refund_available: booking.automaticRefundAvailable,
     offer_id: booking.offerId ?? null,
     slot_starts_at: booking.slotStartsAt ?? null,
-    // booking-service returns references and amounts, not an activity/place summary.
-    place: emptyPlace(booking.activityId, 'Informations de réservation non fournies'),
+    offer_title: booking.offerTitle ?? null,
+    offer_location_name: booking.offerLocationName ?? null,
+    offer_cover_media_id: booking.offerCoverMediaId ?? null,
+    amount_due_on_site: booking.amountDueOnSite ?? null,
+    checked_in_count: booking.checkedInCount ?? null,
+    /*
+     * F3.1. booking-service ne rend ni lieu ni activité : il rend des champs de
+     * carte. Le résumé de lieu reste donc vide, mais il porte désormais le NOM
+     * de l'offre quand le serveur le donne, pour que tout écran qui lirait
+     * `place.name` affiche un nom plutôt qu'une phrase d'excuse.
+     */
+    place: emptyPlace(booking.activityId,
+      booking.offerTitle?.trim() || 'Informations de réservation non fournies'),
     reservation_date: booking.createdAt,
     guests_count: booking.quantity,
     status: booking.status.toLowerCase() as Reservation['status'],

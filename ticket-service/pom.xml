@@ -267,6 +267,23 @@
 						<include>**/*Test.java</include>
 						<include>**/*Tests.java</include>
 					</includes>
+					<systemPropertyVariables>
+						<!--
+						  CORRECTION B. La lecture du document partage n'est plus
+						  facultative et s'arrete en cas d'echec : c'etait la cause des
+						  401, un service qui tournait sans sa configuration. Les tests
+						  n'ont pas de config-server, donc le client est coupe ICI, par
+						  une propriete systeme presente des le demarrage du contexte.
+
+						  Pourquoi pas dans application-test.properties : un document
+						  propre a un profil est lu APRES la resolution des imports,
+						  donc trop tard pour que le resolveur de configuration le voie.
+						  Et pourquoi pas un application.properties de test : il
+						  masquerait entierement celui du service, dont les tests
+						  dependent.
+						-->
+						<spring.cloud.config.enabled>false</spring.cloud.config.enabled>
+					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 		</plugins>

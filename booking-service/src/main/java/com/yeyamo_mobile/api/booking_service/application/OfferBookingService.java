@@ -23,6 +23,7 @@ import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.Activity
 import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferEntity;
 import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookableOfferRepository;
 import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingEntity;
+import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingCheckInEntity;
 import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingHistoryEntity;
 import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingHistoryRepository;
 import com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingRepository;
@@ -53,6 +54,26 @@ public class OfferBookingService {
     private final ParticipantIdentityResolver identities;
     /** R2 lot B : ce que l'acheteur doit vraiment avancer. */
     private final PaymentsPolicy payments;
+
+    /**
+     * Le journal des entrees (F3.2).
+     *
+     * <p>Injecte par MUTATEUR et {@code required = false}, comme les autres
+     * dependances ajoutees apres coup dans ce depot : les constructeurs existants
+     * ne bougent pas, donc aucun test n'a besoin d'etre modifie pour compiler.</p>
+     *
+     * <p><strong>Absent, l'idempotence n'est plus protegee</strong> -- c'est l'etat
+     * d'un test qui construit ce service a la main et ne s'interesse pas au double
+     * scan. En production, Spring l'injecte toujours : le bean existe des que le
+     * depot est sur le chemin de classes.</p>
+     */
+    private com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingCheckInRepository checkIns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCheckIns(
+            com.yeyamo_mobile.api.booking_service.infrastructure.persistence.BookingCheckInRepository value) {
+        this.checkIns = value;
+    }
 
     /**
      * Forme a sept arguments, sans {@link PaymentsPolicy}.
@@ -139,6 +160,48 @@ public class OfferBookingService {
      */
     @Transactional
     public CheckInResult checkIn(String token, UUID slotId, String actor, String correlation) {
+        /*
+         * F3.2. La forme sans cle derive la sienne du JETON.
+         *
+         * <p>Elle ne sert plus de route : l'entree par scan passe par la forme a six
+         * arguments, dont la cle est obligatoire. Celle-ci reste pour les appelants
+         * internes et les tests, et doit donc fournir une cle -- sans quoi elle
+         * tomberait sur le refus ci-dessous.</p>
+         *
+         * <p>Le jeton est un choix sur : il identifie la reservation, il est stable,
+         * et il n'est pas devinable. Deux appels successifs avec le meme jeton sont
+         * donc vus comme UN SEUL geste -- ce qui est exactement le comportement
+         * attendu de cette forme, qui fait entrer tout l'effectif d'un coup.</p>
+         */
+        return checkIn(token, slotId, null, "token:" + String.valueOf(token).hashCode(), actor, correlation);
+    }
+
+    /**
+     * Le meme controle, pour un nombre de personnes donne (F3.2).
+     *
+     * @param people combien de personnes font entrer ; {@code null} ou zero fait
+     *     entrer tout le reste, comme avant
+     * @param idempotencyKey la cle de la validation, fournie par l'ecran de
+     *     l'equipe ; {@code null} accepte, mais le double scan n'est alors plus
+     *     protege
+     */
+    @Transactional
+    public CheckInResult checkIn(String token, UUID slotId, Integer people, String idempotencyKey,
+            String actor, String correlation) {
+        /*
+         * F3.2. La cle de tentative est OBLIGATOIRE sur un scan.
+         *
+         * <p>La route l'exige deja -- {@code @RequestHeader("Idempotency-Key")} sans
+         * {@code required = false} --, mais le refus est redit ICI : un appelant
+         * interne, ou une route ajoutee plus tard, ne doit pas pouvoir contourner la
+         * protection du double scan en omettant simplement l'en-tete.</p>
+         *
+         * <p>Le refus est un resultat NOMME, pas une exception : le scanner affiche
+         * et continue, comme pour tous les autres refus de ce chemin.</p>
+         */
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return CheckInResult.of("IDEMPOTENCY_KEY_REQUIRED", null);
+        }
         Optional<BookingQrTokenService.Parsed> parsed = tokens.read(token);
         if (parsed.isEmpty()) {
             return CheckInResult.of("INVALID", null);
@@ -164,12 +227,44 @@ public class OfferBookingService {
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             return CheckInResult.of("NOT_CONFIRMED", booking);
         }
-        booking.checkIn(actor);
+
+        /*
+         * F3.2. L'ENTREE PARTIELLE.
+         *
+         * <p>Sans nombre demande, tout l'effectif entre : c'est le comportement
+         * d'avant, et c'est ce que fait la presence marquee a la main. Avec un
+         * nombre, seules ces personnes entrent et la reservation garde le reste --
+         * elle demeure CONFIRMED tant qu'il reste du monde, pour que le scan
+         * suivant la retrouve.</p>
+         *
+         * <p>Le double scan est idempotent par la CLE DE TENTATIVE : rejouer la
+         * meme validation rend le meme resultat sans rien compter de plus. Sans
+         * cle -- un appelant d'avant F3.2 --, l'entree est enregistree telle
+         * quelle : on ne refuse pas une entree parce que l'ecran est ancien.</p>
+         */
+        if (checkIns != null && idempotencyKey != null && !idempotencyKey.isBlank()) {
+            var replayed = checkIns.findByBookingAndKey(booking.getId(), idempotencyKey.trim());
+            if (replayed.isPresent()) {
+                // Le rejeu rend le MEME nombre d'entrants que la premiere fois :
+                // l'ecran affiche la meme phrase, et rien n'est compte deux fois.
+                return CheckInResult.of("CHECKED_IN", booking, replayed.get().getPeople());
+            }
+        }
+
+        int entering = booking.checkIn(people == null || people <= 0 ? booking.remainingToCheckIn() : people, actor);
+        if (entering <= 0) {
+            return CheckInResult.of("ALREADY_CHECKED_IN", booking);
+        }
         bookings.save(booking);
-        history.save(new BookingHistoryEntity(booking.getId(), actor, "CHECKED_IN", "QR scanne"));
+        if (checkIns != null && idempotencyKey != null && !idempotencyKey.isBlank()) {
+            checkIns.save(new BookingCheckInEntity(booking, entering, actor, idempotencyKey.trim()));
+        }
+        // Le journal porte le COMBIEN : « 2 personnes entrees, 1 restante ».
+        history.save(new BookingHistoryEntity(booking.getId(), actor, "CHECKED_IN",
+                entering + " personne(s) entree(s), " + booking.remainingToCheckIn() + " restante(s)"));
         outbox.append(BookingApplicationService.BOOKING_EVENTS, "booking.checked_in",
                 booking.getId().toString(), correlation, attendancePayload(booking));
-        return CheckInResult.of("CHECKED_IN", booking);
+        return CheckInResult.of("CHECKED_IN", booking, entering);
     }
 
     // -------------------------------------------------------------- annulation
@@ -393,14 +488,39 @@ public class OfferBookingService {
 
     /** Le résultat d'un contrôle, de la même forme que le scan d'un billet. */
     public record CheckInResult(String result, UUID bookingId, String reference, Integer partySize,
-            BookingStatus status, Instant checkedInAt) {
+            BookingStatus status, Instant checkedInAt,
+            /**
+             * Combien de personnes sont DEJA entrees (F3.2).
+             *
+             * <p>C'est ce que l'ecran de l'equipe affiche : « 3 personnes ·
+             * 1 entree ». Ajout en fin de record, donc aucun appel positionnel
+             * existant ne se decale.</p>
+             */
+            Integer checkedInCount,
+            /** Combien peuvent encore entrer. Zero quand tout le monde est entre. */
+            Integer remaining,
+            /**
+             * Combien de personnes viennent d'entrer, PAR CE SCAN (F3.2).
+             *
+             * <p>Distinct de {@code checkedInCount}, qui est le cumul de la
+             * reservation. Sans lui, l'ecran de l'equipe ne pouvait qu'ajouter 1 a
+             * son compteur de session : un groupe de trois entrant d'un seul scan
+             * y comptait pour une personne. Nul sur un refus, et sur les chemins
+             * qui ne font entrer personne.</p>
+             */
+            Integer entered) {
 
         static CheckInResult of(String result, BookingEntity booking) {
+            return of(result, booking, null);
+        }
+
+        static CheckInResult of(String result, BookingEntity booking, Integer entered) {
             if (booking == null) {
-                return new CheckInResult(result, null, null, null, null, null);
+                return new CheckInResult(result, null, null, null, null, null, null, null, entered);
             }
             return new CheckInResult(result, booking.getId(), booking.getReference(), booking.getQuantity(),
-                    booking.getStatus(), booking.getCheckedInAt());
+                    booking.getStatus(), booking.getCheckedInAt(),
+                    booking.getCheckedInCount(), booking.remainingToCheckIn(), entered);
         }
     }
 

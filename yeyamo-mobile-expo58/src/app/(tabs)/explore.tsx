@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
@@ -160,7 +160,13 @@ export default function ExploreHomeScreen() {
   }, [isDemo]);
 
   /* F1.3 : position et mouvement de la liste, lus par les bandes media. */
-  const scrollState = useScrollState();
+  /*
+   * Le focus est calcule ICI, une seule fois, avec le crochet d'expo-router --
+   * celui de l'ecran. Les sections et les cartes le recoivent par le contexte de
+   * defilement : aucune d'elles n'interroge la navigation.
+   */
+  const isFocused = useIsFocused();
+  const scrollState = useScrollState(isFocused);
   const ScrollStateProvider = scrollState.Provider;
 
   const nearbyPlacesQuery = useNearbyPlacesWidening(location.location, localRadiusKm);

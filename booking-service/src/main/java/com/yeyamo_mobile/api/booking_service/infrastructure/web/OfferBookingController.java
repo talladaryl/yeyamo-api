@@ -48,13 +48,31 @@ public class OfferBookingController {
         return new QrResponse(id, service.qrToken(id, authentication.getName()));
     }
 
-    /** Contrôle à l'entrée, par le partenaire propriétaire de l'offre. */
+    /**
+     * Controle a l'entree, par le partenaire proprietaire de l'offre.
+     *
+     * <p>F3.2 : {@code people} permet l'ENTREE PARTIELLE, et {@code Idempotency-Key}
+     * est OBLIGATOIRE.</p>
+     *
+     * <p><strong>Pourquoi obligatoire, et non facultative.</strong> Sans cle, un
+     * double appui dans un hall bruyant fait entrer deux personnes pour un seul
+     * geste, et la reservation d'une famille de trois est epuisee par deux
+     * pressions. La rendre facultative laisserait ce trou ouvert a tout ecran non
+     * mis a jour. Le build de l'application part avec cette correction, donc les
+     * deux arrivent ensemble : il n'y a pas d'ecran ancien a menager.</p>
+     *
+     * <p>{@code people} reste facultatif : absent, tout l'effectif entre -- ce qui
+     * est le bon defaut pour un partenaire qui ne compte pas ses clients un a
+     * un.</p>
+     */
     @PostMapping("/api/v1/bookings/check-in")
     public CheckInResult checkIn(
             Authentication authentication,
             @Valid @RequestBody CheckInRequest body,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlation) {
-        return service.checkIn(body.token(), body.slotId(), authentication.getName(), correlation);
+        return service.checkIn(body.token(), body.slotId(), body.people(), idempotencyKey,
+                authentication.getName(), correlation);
     }
 
     /** Annulation d'une réservation d'offre, selon la copie de ses conditions. */
@@ -95,7 +113,15 @@ public class OfferBookingController {
 
     public record QrResponse(UUID bookingId, String token) {}
 
-    public record CheckInRequest(@NotBlank String token, UUID slotId) {}
+    /**
+     * Le corps d'un controle a l'entree.
+     *
+     * <p>{@code people} est AJOUTE en F3.2, et facultatif : absent, tout l'effectif
+     * entre -- le comportement d'avant. Un ecran ancien continue donc de
+     * fonctionner.</p>
+     */
+    public record CheckInRequest(@NotBlank String token, UUID slotId,
+            @jakarta.validation.constraints.Min(1) Integer people) {}
 
     public record CancelRequest(@Size(max = 500) String reason) {}
 

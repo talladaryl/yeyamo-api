@@ -5,12 +5,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import javax.crypto.spec.SecretKeySpec;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -21,9 +20,10 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
+
+import com.yeyamo.security.hardening.StrictJwtDecoders;
 
 @Configuration
 @EnableWebSecurity
@@ -72,13 +72,35 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Le decodeur, construit EXACTEMENT comme celui des autres services
+     * (correction B).
+     *
+     * <p>Il etait fabrique ici a la main : un decodeur Nimbus nu, sans emetteur,
+     * sans audience et sans rotation de secret. Il etait bien remplace a
+     * chaud par {@code HardeningAutoConfiguration.strictJwtDecoderPostProcessor},
+     * donc le comportement reel venait du starter -- mais la lecture du fichier
+     * faisait croire le contraire, et la chaine effective n'etait ecrite nulle
+     * part. L'appel est desormais explicite, comme dans campaign-service, et il
+     * porte la rotation {@code jwt.previous-secrets}, que la version locale
+     * ignorait.</p>
+     *
+     * <p>Aucun defaut de secret : {@code jwt.secret} n'a pas de repli, ni ici ni
+     * dans {@code application.properties}. Sans {@code JWT_SECRET}, le service ne
+     * demarre pas.</p>
+     */
     @Bean
-    public JwtDecoder jwtDecoder(@Value("${jwt.secret}") String secret) {
-        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+    public JwtDecoder jwtDecoder(Environment environment) {
+        String secret = environment.getRequiredProperty("jwt.secret");
+        if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalArgumentException("JWT_SECRET must contain at least 32 bytes");
         }
-        return NimbusJwtDecoder.withSecretKey(
-                new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256")).build();
+        return StrictJwtDecoders.create(
+                secret,
+                environment.getProperty("jwt.previous-secrets", ""),
+                environment.getProperty("jwt.jwk-set-uri", ""),
+                environment.getProperty("jwt.issuer", "yeyamo-auth"),
+                environment.getProperty("jwt.audience", "yeyamo-api"));
     }
 
     @Bean

@@ -93,7 +93,7 @@ class FreeTicketJourneyTest {
         when(events.require(EVENT)).thenReturn(new EventDetailsClient.EventDetails(
                 UUID.fromString(EVENT), 500, "partner-1", "owner-1",
                 Instant.now().plus(4, ChronoUnit.DAYS), Instant.now().plus(5, ChronoUnit.DAYS),
-                "CM", "Concert", UUID.randomUUID(), null, null));
+                "CM", "Concert", UUID.randomUUID(), null, null, null));
     }
 
     private TicketHoldEntity hold(int quantity, String key) {
@@ -173,7 +173,7 @@ class FreeTicketJourneyTest {
         when(events.require(EVENT)).thenReturn(new EventDetailsClient.EventDetails(
                 UUID.fromString(EVENT), 500, "partner-1", "owner-1",
                 Instant.now().minus(3, ChronoUnit.DAYS), ended,
-                "CM", "Concert", UUID.randomUUID(), null, null));
+                "CM", "Concert", UUID.randomUUID(), null, null, null));
 
         assertThatThrownBy(() -> hold(1, "key-closed"))
                 .isInstanceOf(InventoryService.EventClosedException.class)

@@ -43,7 +43,9 @@ public class SecurityConfig {
                 environment.getProperty("jwt.secret"),
                 environment.getProperty("jwt.previous-secrets", ""),
                 environment.getProperty("jwt.jwk-set-uri", ""),
-                environment.getProperty("jwt.issuer", "https://auth.yeyamo.internal"),
+                // Correction B : le repli est celui que auth-service signe. Voir
+                // HardeningAutoConfiguration.DEFAULT_ISSUER pour le defaut ferme.
+                environment.getProperty("jwt.issuer", "yeyamo-auth"),
                 environment.getProperty("jwt.audience", "yeyamo-api"));
     }
 

@@ -29,6 +29,34 @@ import java.util.UUID;
  * - Hash storage (not full token)
  */
 @Slf4j
+/*
+ * F3.3. Derriere @Profile("legacy-ticket-api"), comme tout le reste de cette pile.
+ *
+ * <p><strong>Pourquoi.</strong> Cette classe appartient a la pile HERITEE de
+ * billetterie -- `presentation/controller/*` et `application/service/*` --, qui est
+ * entierement conditionnee a ce profil. Celui-ci n'est active NULLE PART : ni dans
+ * `cloud-conf-yeyamo`, ni dans `docker-compose.production.yml`, ni dans aucun
+ * fichier de proprietes. La pile vivante est `interfaces/rest/*` ->
+ * `application/*` -> `infrastructure/crypto/QrTokenService`.</p>
+ *
+ * <p>Ces deux beans-ci n'etaient pourtant PAS conditionnes : ils etaient donc
+ * crees en production pour n'etre injectes nulle part, et
+ * {@code QrSigningKeyManager.init()} generait une paire RSA 2048 a chaque
+ * demarrage -- du temps de demarrage depense pour rien, sur un service dont les
+ * trente autres attendent l'enregistrement.</p>
+ *
+ * <p><strong>Le profil est d'ailleurs INDEMARRABLE</strong>, ce qui acheve de
+ * montrer que cette pile est morte : les deux {@code UserTicketController} --
+ * celui de {@code interfaces/rest} et celui de {@code presentation/controller} --
+ * portent le meme nom de classe, donc le meme nom de bean par defaut, et
+ * l'activer fait echouer le contexte sur
+ * {@code ConflictingBeanDefinitionException}.</p>
+ *
+ * <p>Aucun controle n'est perdu : {@code QrTokenSecurityTest} construit desormais
+ * ces deux classes DIRECTEMENT, sans contexte Spring -- elles ne dependent que
+ * d'elles-memes, et la signature se verifie sans base ni serveur.</p>
+ */
+@org.springframework.context.annotation.Profile("legacy-ticket-api")
 @Service("ticketSecurityQrTokenService")
 @RequiredArgsConstructor
 public class QrTokenService {

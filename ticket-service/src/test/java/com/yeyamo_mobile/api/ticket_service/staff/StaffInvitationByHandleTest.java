@@ -174,7 +174,8 @@ class StaffInvitationByHandleTest {
             @Override
             public EventDetails require(String eventId) {
                 return new EventDetails(UUID.randomUUID(), 100, "partner-1", "owner-1",
-                        START, END, "CM", "Concert au Palais", null, "Palais des sports", "PUBLISHED");
+                        START, END, "CM", "Concert au Palais", null, "Palais des sports", "PUBLISHED",
+                        null);
             }
         });
         when(tickets.assign(anyString(), anyString(), anyString(), any(), any(), any()))

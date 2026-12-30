@@ -128,6 +128,17 @@ export const MOCK_RESERVATIONS: Reservation[] = [
     guests_count: 2,
     status: 'confirmed',
     created_at: '2024-03-01T10:00:00Z',
+    /*
+     * F3.1 : le mode démo montre la MÊME carte que le mode connecté. Sans ces
+     * champs, la démonstration affichait le libellé de repli « Réservation » et
+     * aucun montant, donc pas ce qu'une vraie réservation donne.
+     */
+    reference: 'YM-4F7K2',
+    offer_title: 'Nuit en bord de mer à La Falaise',
+    offer_location_name: 'La Falaise Resort, Kribi',
+    amount_due_on_site: 75000,
+    checked_in_count: 0,
+    slot_starts_at: '2025-03-20T14:00:00Z',
   },
 ];
 

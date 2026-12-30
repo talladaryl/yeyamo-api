@@ -142,22 +142,26 @@ scenario('L\'envoi annonce le vrai type, et compresse', (check) => {
 scenario('La couverture s\'affiche, qu\'elle soit image ou vidéo', (check) => {
   const detail = code('src/app/(events)/[id].tsx');
 
-  // F1.2 : la regle de cadre vit maintenant dans ce crochet partage.
-  const frameHook = code('src/features/media/useFirstMediaFrame.ts');
-
   check('la page passe par EventCover', detail.includes('<EventCover'));
   /*
    * F1.2 a deplace ces trois choses, sans en retirer aucune. `EventCover` porte
    * desormais TOUTE la galerie, et la lecture des metadonnees comme le calcul du
-   * cadre sont partis dans `useFirstMediaFrame`, qui les fait pour les quatre
-   * ecrans au lieu d'un seul. Les garanties verifiees ici sont les memes ; c'est
-   * l'endroit ou elles vivent qui a change.
+   * cadre avaient ete mis en facteur par F1.2. La correction D a ramene le cadre
+   * a sa hauteur d'avant F1 sur les quatre ecrans de detail ; la lecture des
+   * metadonnees, elle, reste ici, parce que le badge de lecture en depend.
    */
-  check('EventCover demande le média au serveur, par la règle partagée',
-    detail.includes('useFirstMediaFrame({') && frameHook.includes('useMediaAttachment(mediaId)'));
+  /*
+   * CORRECTION D. EventCover interroge toujours media-service pour savoir si la
+   * couverture est une video -- c'est ce dont le badge de lecture depend --, mais
+   * plus par la regle de cadre : sa hauteur est de nouveau fixe. La lecture est
+   * celle d'avant F1, directe.
+   */
+  check('EventCover demande le média au serveur',
+    detail.includes('useMediaAttachment(first?.id ?? null)'));
   check('une vidéo se lit par MediaCarousel, donc par le contrôleur unique',
     detail.includes('<MediaCarousel') && detail.includes("type: 'video' as const"));
-  check('au ratio réel, règle de la phase 3', frameHook.includes('mediaFrame({'));
+  check('la hauteur est celle d\'avant F1, nommée une seule fois',
+    detail.includes('const EVENT_COVER_HEIGHT = 280;'));
   check('avec la miniature en affiche', detail.includes('thumbnailUrl: mediaThumbnailUrl(id)'));
   check('les événements similaires lisent la vignette',
     detail.includes('mediaThumbnailUrl(similarEvent.cover_media_id)'));

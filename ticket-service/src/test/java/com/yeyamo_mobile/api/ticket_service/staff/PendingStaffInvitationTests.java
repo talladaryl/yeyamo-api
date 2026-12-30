@@ -273,7 +273,8 @@ class PendingStaffInvitationTests {
             @Override
             public EventDetails require(String eventId) {
                 return new EventDetails(UUID.randomUUID(), 100, PARTNER, "owner-1",
-                        START, END, "CM", "Concert au Palais", null, "Palais des sports", "PUBLISHED");
+                        START, END, "CM", "Concert au Palais", null, "Palais des sports", "PUBLISHED",
+                        null);
             }
         };
         return new PendingStaffInvitationConsumer(new ObjectMapper(), invitations, tickets, events, null);

@@ -222,6 +222,7 @@ class TicketTypeOnSaleUntilEventEndTest {
 
     private EventDetailsClient.EventDetails details() {
         return new EventDetailsClient.EventDetails(UUID.fromString(EVENT), 1000, "partner-1", "owner-1",
-                EVENT_START, EVENT_END, "CM", "Concert Daryl", null, "Palais des sports", "PUBLISHED");
+                EVENT_START, EVENT_END, "CM", "Concert Daryl", null, "Palais des sports", "PUBLISHED",
+                null);
     }
 }

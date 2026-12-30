@@ -68,6 +68,19 @@ export const themeColors = {
     success: '#15803D',
     /** Son fond doux, comme `dangerSoft` l'est pour `danger`. */
     successSoft: '#DCFCE7',
+    /**
+     * F3.1 : l'etat EN ATTENTE -- une reservation non encore confirmee, un
+     * paiement en cours.
+     *
+     * <p>Il manquait : les cartes l'ecrivaient en dur (`#F59E0B`), donc hors du
+     * theme, alors que `success` et `danger` avaient deja leur jeton. L'ambre
+     * clair n'ayant pas le contraste requis sur un fond clair, le theme clair
+     * prend la nuance sombre et le theme sombre la nuance claire, comme
+     * `danger`.</p>
+     */
+    warning: '#B45309',
+    /** Son fond doux, comme `successSoft` l'est pour `success`. */
+    warningSoft: '#FEF3C7',
   },
   dark: {
     primary: '#EF4444',
@@ -97,6 +110,9 @@ export const themeColors = {
     /** Eclairci pour le fond sombre, comme `danger` : #15803D y manque de contraste. */
     success: '#4ADE80',
     successSoft: '#14331F',
+    /** Eclairci pour le fond sombre, comme `danger` : #B45309 y manque de contraste. */
+    warning: '#FBBF24',
+    warningSoft: '#3B2F15',
   },
 } as const;
 

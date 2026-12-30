@@ -126,7 +126,50 @@ public final class BookingDtos {
             Instant slotStartsAt,
             Instant cancellationDeadline,
             BigDecimal amountRetained,
-            Instant checkedInAt
+            Instant checkedInAt,
+            /**
+             * Combien de personnes sont DEJA entrees (F3.2).
+             *
+             * <p>Zero pour une reservation jamais scannee. C'est ce que l'ecran de
+             * l'equipe affiche : « 3 personnes · 1 entree ».</p>
+             */
+            Integer checkedInCount,
+            /**
+             * Le NOM de l'offre (F3.1, preuve P6).
+             *
+             * <p>La carte affichait « Reference activite : 271be567-… » -- un
+             * identifiant technique, parce que la vue ne portait que
+             * {@code activityId}. Nul sur une reservation d'activite sans offre, et
+             * sur les chemins unitaires qui n'ont pas besoin de la carte.</p>
+             */
+            String offerTitle,
+            /**
+             * Le LIEU, tel que l'offre le porte (F3.1).
+             *
+             * <p>{@code bookable_offers.location_name}, pose par
+             * {@code attachPlace}. Aucun appel a place-service n'est fait : la
+             * donnee est deja la, et la demander par reservation reintroduirait le
+             * defaut de latence que F0.2 vient de corriger ailleurs.</p>
+             */
+            String offerLocationName,
+            /** La COUVERTURE de l'offre : son media de position 0 (F3.1). */
+            UUID offerCoverMediaId,
+            /**
+             * Ce qui reste a regler SUR PLACE (F3.1, preuve P6).
+             *
+             * <p><strong>Pourquoi un champ a part de {@code totalAmount}.</strong>
+             * {@code totalAmount} est ce qui est du EN LIGNE, et il vaut ZERO quand
+             * les paiements sont fermes -- {@code PaymentsPolicy.amountDue} le met a
+             * zero. La carte affichait donc « Total : 0 XAF » pour une offre a
+             * 2 500 FCFA par personne et trois participants. Ce champ-ci porte ce
+             * que la personne devra vraiment payer a l'arrivee : prix unitaire ×
+             * participants, calcule PAR LE SERVEUR.</p>
+             *
+             * <p>Zero pour une offre gratuite -- l'ecran affiche alors
+             * « Gratuit » -- et nul quand la reservation n'a pas de prix unitaire
+             * connu.</p>
+             */
+            BigDecimal amountDueOnSite
     ) {
         /** La forme d'avant P5, pour les appelants qui ne portent pas d'offre. */
         public BookingView(UUID id, String reference, String userId, String activityId, UUID slotId, int quantity,
@@ -137,7 +180,7 @@ public final class BookingDtos {
             this(id, reference, userId, activityId, slotId, quantity, unitPrice, totalAmount, currency, countryCode,
                     status, paymentStatus, cancellationReason, createdAt, confirmedAt, cancelledAt, completedAt,
                     activityType, automaticRefundAvailable, null, null, null, null, null, null, null,
-                    BigDecimal.ZERO, null);
+                    BigDecimal.ZERO, null, null, null, null, null, null);
         }
     }
 

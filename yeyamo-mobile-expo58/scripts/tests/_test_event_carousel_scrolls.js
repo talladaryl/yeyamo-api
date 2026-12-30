@@ -57,10 +57,18 @@ scenario('EventCarouselScrollsTest : la galerie arrive jusqu\'à l\'écran', (ch
     /event\.coverMediaId,\s*\.\.\.\(event\.mediaIds \?\? \[\]\)/.test(api));
   check('l\'écran passe toute la galerie', /mediaIds=\{event\.media_ids \?\? \[\]\}/.test(screen));
   check('et la transmet au carrousel', /items=\{carouselItems\}/.test(screen));
-  // Une hauteur fixe de 280 rendait un paysage etire et un portrait coupe.
-  check('la hauteur fixe de 280 a disparu de la couverture',
-    !/height: 280/.test(screen));
-  check('le cadre vient de la règle partagée', /useFirstMediaFrame\(/.test(screen));
+  /*
+   * CORRECTION D. Ces deux verifications disaient l'inverse de la decision de
+   * Daryl : la regle proportionnelle ne vaut QUE pour les offres, et la hauteur
+   * d'avant F1 etait la bonne pour un evenement. Ce que ce harnais doit tenir,
+   * c'est que la galerie ARRIVE jusqu'au carrousel -- pas la facon de calculer la
+   * hauteur. Le cadre fixe est verifie par EventAndPlaceDetailKeepFixedFrameTest,
+   * dans _test_media_frame.js.
+   */
+  check('la hauteur est celle d\'avant F1, nommée une seule fois',
+    /const EVENT_COVER_HEIGHT = 280;/.test(screen));
+  check('toutes les pages du carrousel ont la même hauteur',
+    /height=\{EVENT_COVER_HEIGHT\}/.test(screen));
 });
 
 scenario('Le carrousel partagé sait défiler, et il est le seul utilisé', (check) => {

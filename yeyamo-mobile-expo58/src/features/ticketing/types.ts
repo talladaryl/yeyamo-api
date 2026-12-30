@@ -135,6 +135,17 @@ export interface TicketSummary {
   issuedAt: string; usedAt: string | null;
   /** La catégorie, posée par le serveur (T2-C 4.4). Absente d'une réponse d'avant T2-C. */
   category?: string | null;
+  /**
+   * Ce que la CARTE affiche (F3.1) : le nom de l'événement, l'heure de la
+   * séance et sa couverture.
+   *
+   * <p>Sans eux, la carte n'avait que `eventId` pour situer le billet, et elle
+   * l'affichait tel quel. Nuls quand event-service ne répond pas : la carte
+   * retombe alors sur un libellé neutre, jamais sur l'identifiant.</p>
+   */
+  eventTitle?: string | null;
+  eventStartsAt?: string | null;
+  eventCoverMediaId?: string | null;
 }
 export interface TicketQrResponse {
   ticketId: string; serialNumber: string; eventId: string; status: TicketStatus; qrToken: string;
@@ -144,6 +155,18 @@ export interface TicketDetailResponse {
   serialNumber: string; status: TicketStatus; issuedAt: string | null;
   usedAt: string | null; cancelledAt: string | null; refundedAt: string | null;
   createdAt: string;
+  /**
+   * « Billet 2 sur 3 » (F3.2). Nuls quand la commande n'a qu'un billet.
+   *
+   * <p>Une commande de trois places émet déjà trois billets distincts, chacun
+   * avec son QR ; rien ne le disait, et les trois écrans étaient identiques.</p>
+   */
+  seatIndex?: number | null;
+  orderSize?: number | null;
+  /** Le nom, l'heure et la couverture de l'événement (F3.1). */
+  eventTitle?: string | null;
+  eventStartsAt?: string | null;
+  eventCoverMediaId?: string | null;
 }
 export interface ScanRequest {
   qrToken: string; eventId: string; gateId: string | null; deviceId: string | null;

@@ -19,6 +19,41 @@ import jakarta.persistence.LockModeType;
 
 public interface BookableOfferRepository extends JpaRepository<BookableOfferEntity, UUID> {
 
+    /**
+     * Le titre, le lieu et la couverture de plusieurs offres, en UNE requete (F3.1).
+     *
+     * <p><strong>Pourquoi du SQL natif.</strong> La couverture est « le media de plus
+     * petite position pour cette offre ». JPQL ne sait pas exprimer un {@code LIMIT}
+     * dans une sous-requete de facon portable ; {@code LEFT JOIN LATERAL} le dit en
+     * une ligne, et ce depot emploie deja du SQL natif ailleurs.</p>
+     *
+     * <p><strong>Pourquoi une seule requete.</strong> Lire l'offre par reservation
+     * donnerait une requete par ligne de « Mes reservations » -- exactement le defaut
+     * de latence que F0.2 a corrige sur la creation d'un lieu. Une liste de vingt
+     * reservations ne doit couter qu'une requete de plus.</p>
+     *
+     * <p>Une liste vide ne doit PAS atteindre cette requete : {@code IN ()} est
+     * invalide en SQL. L'appelant s'en garde.</p>
+     */
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT o.id AS offer_id,
+                   o.title AS title,
+                   o.location_name AS location_name,
+                   m.media_id AS cover_media_id
+            FROM bookable_offers o
+            LEFT JOIN LATERAL (
+                SELECT om.media_id
+                FROM bookable_offer_media om
+                WHERE om.offer_id = o.id
+                ORDER BY om.position ASC
+                LIMIT 1
+            ) m ON TRUE
+            WHERE o.id IN (:ids)
+            """, nativeQuery = true)
+    java.util.List<Object[]> findCardFieldsByIds(
+            @org.springframework.data.repository.query.Param("ids") java.util.Collection<java.util.UUID> ids);
+
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from BookableOfferEntity o where o.id = :id")
     Optional<BookableOfferEntity> findLocked(@Param("id") UUID id);

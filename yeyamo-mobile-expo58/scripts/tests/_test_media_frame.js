@@ -239,29 +239,109 @@ scenario('La règle est écrite une seule fois, et le détail la lit', (check) =
     detail.includes("detailFrame.contain || carouselItems.length > 1 ? 'contain' : 'cover'"));
 
   /*
-   * La couverture d'un evenement la lit aussi (T2-D 4.3), mais par le CROCHET
-   * PARTAGE depuis F1.1 : la page d'un evenement, celle d'un lieu, celle d'une
-   * offre et le detail d'une publication posent toutes leur cadre de la meme
-   * facon, et c'est `useFirstMediaFrame` qui appelle `mediaFrame`. Verifier la
-   * presence de `mediaFrame({` dans chaque ecran reviendrait a interdire
-   * justement la mise en facteur que F1.1 demande.
+   * CORRECTION D. AUCUN ecran de detail ne porte plus la regle proportionnelle.
+   *
+   * <p>F1.1 l'avait posee sur quatre ecrans. Daryl a tranche : chacun des quatre
+   * reprend son cadre d'avant F1, l'offre comprise. Le cadre d'un detail ne
+   * depend donc d'aucun media -- c'est ce que le carrousel exige, toutes ses
+   * pages ayant la meme hauteur.</p>
+   *
+   * <p>La regle reste ecrite une seule fois et reste appliquee la ou F1 l'a
+   * validee : le DETAIL d'une publication.</p>
    */
-  const frameHook = code('src/features/media/useFirstMediaFrame.ts');
-  check('le crochet partagé applique la règle', frameHook.includes('mediaFrame({'));
   for (const [quoi, chemin] of Object.entries({
     'événement': 'src/app/(events)/[id].tsx',
     'lieu': 'src/app/(places)/[id].tsx',
-    'offre': 'src/app/(offers)/[id].tsx',
     'expérience': 'src/app/(experiences)/[id].tsx',
+    'offre': 'src/app/(offers)/[id].tsx',
   })) {
-    check(quoi + ' : la couverture lit la règle partagée',
-      code(chemin).includes('useFirstMediaFrame({'));
+    check(quoi + ' : la règle proportionnelle n’y est plus',
+      !code(chemin).includes('useFirstMediaFrame({'));
   }
 
   // La grille du profil garde ses vignettes carrees : meme largeur, meme hauteur.
   const grid = code('src/components/profile/PublicationGrid.tsx');
   check('la grille du profil garde ses vignettes carrées',
     grid.includes('{ width: itemSize, height: itemSize }'));
+});
+
+/**
+ * EventAndPlaceDetailKeepFixedFrameTest — les trois autres écrans gardent leur
+ * cadre d'avant F1 (correction D).
+ *
+ * <p><strong>Pourquoi ce scénario existe.</strong> F1.1 avait appliqué la règle
+ * proportionnelle à quatre écrans. Daryl a tranché : elle ne devait valoir que
+ * pour les OFFRES, parce que c'est la seule chose que la preuve P2 montrait. Un
+ * bandeau d'événement, la galerie d'un lieu et celle d'une expérience avaient le
+ * bon affichage avant F1, et seul leur carrousel devait être corrigé.</p>
+ *
+ * <p>Les trois hauteurs sont celles du commit 2ad3ec27, qui précède F1 :
+ * 280 pour un événement, 300 pour un lieu, 260 pour la galerie d'une
+ * expérience — chacune en remplissage `cover`.</p>
+ *
+ * <p>Une hauteur fixe est aussi ce que le carrousel exige : toutes les pages
+ * d'un même carrousel doivent avoir la MÊME hauteur, sinon le défilement page
+ * par page saute. La règle proportionnelle, elle, ne connaît que le premier
+ * média.</p>
+ */
+scenario('EventAndPlaceDetailKeepFixedFrameTest', (check) => {
+  const expected = {
+    'événement': ['src/app/(events)/[id].tsx', 'EVENT_COVER_HEIGHT', 280],
+    'lieu': ['src/app/(places)/[id].tsx', 'PLACE_GALLERY_HEIGHT', 300],
+    'expérience': ['src/app/(experiences)/[id].tsx', 'EXPERIENCE_GALLERY_HEIGHT', 260],
+    // L'offre est traitee EXACTEMENT comme l'evenement : meme valeur, meme
+    // remplissage. Une image y remplit son cadre, sans bande vide.
+    'offre': ['src/app/(offers)/[id].tsx', 'OFFER_COVER_HEIGHT', 280],
+  };
+
+  for (const [quoi, [chemin, constante, valeur]] of Object.entries(expected)) {
+    const source = code(chemin);
+    check(`${quoi} : la hauteur est nommée et vaut ${valeur}`,
+      new RegExp(`const ${constante} = ${valeur};`).test(source));
+    check(`${quoi} : le cadre du carrousel la reprend`,
+      new RegExp(`height=\\{${constante}\\}`).test(source));
+    check(`${quoi} : le remplissage est « cover », l'image remplit son cadre`,
+      /contentFit="cover"/.test(source) && !/contentFit=\{[^}]*contain/.test(source));
+    // Toutes les pages d'un meme carrousel ont la meme hauteur : aucune hauteur
+    // calculee a partir d'un media ne subsiste dans ces trois ecrans.
+    check(`${quoi} : plus aucune hauteur tirée d’un média`,
+      !source.includes('frame.height') && !source.includes('mediaFrame({'));
+  }
+
+  // Le carrousel partagé, son défilement page par page et son compteur « n/N »
+  // restent ceux de F1.2 : ce sont eux qui corrigeaient le vrai défaut.
+  for (const [quoi, [chemin]] of Object.entries(expected)) {
+    check(`${quoi} : le carrousel partagé de F1.2 est toujours là`,
+      code(chemin).includes('<MediaCarousel'));
+  }
+  const carousel = code('src/components/media/MediaCarousel.tsx');
+  check('le carrousel défile page par page', carousel.includes('pagingEnabled'));
+  check('et porte le compteur n/N', /\{index \+ 1\}\/\{items\.length\}|\/\$\{items\.length\}/.test(carousel)
+    || carousel.includes('items.length'));
+
+  // Le bandeau de tete d'une experience n'a jamais ete touche par F1 : 240.
+  check('expérience : le bandeau de tête reste à 240',
+    code('src/app/(experiences)/[id].tsx').includes('style={{ width, height: 240 }}'));
+
+  /*
+   * L'OFFRE : plus aucune trace des deux formes precedentes.
+   *
+   * <p>Ni la proportion du premier media (F1.1), ni le repli 4:5 en `contain`
+   * (avant F1). Les deux laissaient l'image a sa dimension reelle dans le cadre,
+   * donc des bandes vides. La regle est desormais celle de l'evenement, verifiee
+   * par la boucle ci-dessus.</p>
+   */
+  const offer = code('src/app/(offers)/[id].tsx');
+  check('offre : plus aucun calcul de cadre à partir d’un média',
+    !offer.includes('mediaFrame') && !offer.includes('coverFrame'));
+  check('offre : plus de remplissage « contain », qui laissait des bandes',
+    !/contentFit="contain"/.test(offer) && !/contentFit=\{/.test(offer));
+
+  // Le détail d'une publication garde ce qui a été validé en F1 : borne 4:5.
+  // C'est le SEUL endroit où la règle proportionnelle s'applique encore.
+  const detail = code('src/app/(post)/[id].tsx');
+  check('le détail d’une publication garde la règle validée en F1',
+    detail.includes('mediaFrame({'));
 });
 
 runAll();

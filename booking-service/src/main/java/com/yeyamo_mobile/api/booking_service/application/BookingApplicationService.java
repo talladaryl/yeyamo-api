@@ -433,12 +433,65 @@ public class BookingApplicationService {
         domainEvent("booking.refunded", booking, correlation);
     }
 
+    /**
+     * « Mes reservations » (F3.1, preuve P6).
+     *
+     * <p><strong>Ce que la carte montrait.</strong> « Reference activite :
+     * 271be567-… » au lieu du nom, et « Total : 0 XAF » pour une offre a 2 500 FCFA
+     * par personne et trois participants. Le premier parce que la vue ne portait que
+     * {@code activityId} ; le second parce que {@code totalAmount} est ce qui est du
+     * EN LIGNE, et qu'il vaut zero tant que les paiements sont fermes.</p>
+     *
+     * <p><strong>Une seule requete de plus.</strong> Le titre, le lieu et la
+     * couverture viennent d'une projection pour TOUTE la page. Les lire par
+     * reservation donnerait vingt requetes pour vingt lignes -- le defaut de latence
+     * que F0.2 a corrige ailleurs, et qu'il n'est pas question de reintroduire.</p>
+     */
     @Transactional(readOnly = true)
     public Page<BookingView> mine(String user, Pageable pageable) {
         var safe = org.springframework.data.domain.PageRequest.of(Math.max(0, pageable.getPageNumber()),
                 Math.max(1, Math.min(pageable.getPageSize(), 100)), pageable.getSort());
-        return bookings.findByUserIdOrderByCreatedAtDesc(user, safe).map(this::bookingView);
+        // F3.1 : les prochaines d'abord, puis le passe du plus recent au plus ancien.
+        var page = bookings.findMineUpcomingFirst(user, java.time.Instant.now(), safe);
+        var cards = offerCards(page.getContent());
+        return page.map(booking -> bookingView(booking, cards.get(booking.getOfferId())));
     }
+
+    /**
+     * Le titre, le lieu et la couverture des offres de ces reservations (F3.1).
+     *
+     * <p>Une liste sans offre ne declenche aucune requete : {@code IN ()} est
+     * invalide en SQL, et une reservation d'activite n'a pas d'offre.</p>
+     *
+     * <p>Les colonnes sont lues par POSITION, dans l'ordre du {@code SELECT} de
+     * {@code findCardFieldsByIds}. Un type inattendu est traite comme absent plutot
+     * que de faire echouer la page entiere : une carte sans couverture reste une
+     * carte lisible.</p>
+     */
+    private java.util.Map<UUID, OfferCard> offerCards(java.util.List<BookingEntity> page) {
+        java.util.List<UUID> ids = page.stream()
+                .map(BookingEntity::getOfferId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, OfferCard> byId = new java.util.HashMap<>();
+        for (Object[] row : offers.findCardFieldsByIds(ids)) {
+            if (row == null || row.length < 4 || !(row[0] instanceof UUID offerId)) {
+                continue;
+            }
+            byId.put(offerId, new OfferCard(
+                    row[1] instanceof String title ? title : null,
+                    row[2] instanceof String place ? place : null,
+                    row[3] instanceof UUID cover ? cover : null));
+        }
+        return byId;
+    }
+
+    /** Ce qu'une carte de reservation ajoute a la vue (F3.1). */
+    private record OfferCard(String title, String locationName, UUID coverMediaId) {}
 
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<BookingView> partnerMine(String owner, org.springframework.data.domain.Pageable pageable) {
@@ -597,9 +650,43 @@ public class BookingApplicationService {
      * {@code null}.</p>
      */
     private BookingView bookingView(BookingEntity b) {
+        return bookingView(b, null);
+    }
+
+    /**
+     * La meme vue, decoree de la carte de son offre (F3.1).
+     *
+     * <p>{@code card} nul sur les chemins unitaires -- une annulation, une
+     * confirmation -- qui n'affichent pas de carte : les quatre champs y sont nuls,
+     * et aucune requete n'est faite pour rien.</p>
+     */
+    private BookingView bookingView(BookingEntity b, OfferCard card) {
         return new BookingView(b.getId(), b.getReference(), b.getUserId(), b.getActivityId(), b.getSlot().getId(), b.getQuantity(), b.getUnitPrice(), b.getTotalAmount(), b.getCurrency(), b.getCountryCode(), b.getStatus(), b.getPaymentStatus(), b.getCancellationReason(), b.getCreatedAt(), b.getConfirmedAt(), b.getCancelledAt(), b.getCompletedAt(), b.getActivityType(), false,
                 b.getOfferId(), b.getOfferKind(), b.getDepositRate(), b.getCancellationWindow(),
                 b.getLateToleranceMinutes(), b.getSlotStartsAt(), b.cancellationDeadline(),
-                b.getAmountRetained(), b.getCheckedInAt());
+                b.getAmountRetained(), b.getCheckedInAt(),
+                b.getCheckedInCount(),
+                card == null ? null : card.title(),
+                card == null ? null : card.locationName(),
+                card == null ? null : card.coverMediaId(),
+                amountDueOnSite(b));
+    }
+
+    /**
+     * Ce qui reste a regler sur place : prix unitaire x participants (F3.1).
+     *
+     * <p>Calcule ICI, par le serveur, et jamais par le mobile : c'est la regle de
+     * F3.1, et elle evite qu'un arrondi ou une devise differente apparaisse selon
+     * l'appareil.</p>
+     *
+     * <p>Nul quand le prix unitaire est inconnu -- une reservation d'avant P5.
+     * ZERO pour une offre gratuite, ce que l'ecran traduit par « Gratuit ».</p>
+     */
+    private static java.math.BigDecimal amountDueOnSite(BookingEntity b) {
+        java.math.BigDecimal unit = b.getUnitPrice();
+        if (unit == null) {
+            return null;
+        }
+        return unit.multiply(java.math.BigDecimal.valueOf(Math.max(0, b.getQuantity())));
     }
 }

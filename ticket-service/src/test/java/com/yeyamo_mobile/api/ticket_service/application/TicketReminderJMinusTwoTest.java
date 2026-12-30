@@ -71,7 +71,7 @@ class TicketReminderJMinusTwoTest {
         when(events.find(EVENT)).thenReturn(Optional.of(new EventDetailsClient.EventDetails(
                 UUID.fromString(EVENT), 500, "partner-1", "owner-1", startAt,
                 startAt.plus(3, ChronoUnit.HOURS), "CM", "Concert", UUID.randomUUID(),
-                "Palais des sports", "PUBLISHED")));
+                "Palais des sports", "PUBLISHED", null)));
     }
 
     /** Un billet a J-2 recoit exactement un rappel. */

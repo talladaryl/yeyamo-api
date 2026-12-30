@@ -17,19 +17,35 @@ import { isSectionVisible, type SectionBox } from '@/features/explore/section-vi
  * une carte se croit invisible et ne lance aucun minuteur. Une carte oubliée hors
  * du fournisseur ne peut donc pas faire chauffer le téléphone en silence.</p>
  */
-const ScrollStateContext = createContext<{ scrollY: number; viewportHeight: number; isScrolling: boolean }>({
+const ScrollStateContext = createContext<{
+  scrollY: number;
+  viewportHeight: number;
+  isScrolling: boolean;
+  isFocused: boolean;
+}>({
   scrollY: 0,
   viewportHeight: 0,
   isScrolling: false,
+  isFocused: false,
 });
 
 const VisibilityContext = createContext<boolean>(false);
 
-/** La bande média d'une carte lit ces deux-là. */
-export function useCardVisibility(): { isVisible: boolean; isScrolling: boolean } {
+/**
+ * La bande média d'une carte lit ces trois-là.
+ *
+ * <p><strong>Pourquoi `isFocused` passe par ici (régression F1).</strong> La
+ * bande média appelait `useIsFocused()` de `@react-navigation/native`. Or
+ * expo-router 58 ne dépend plus du tout de React Navigation : il n'en monte
+ * aucun conteneur, donc le contexte lu n'existait nulle part dans l'arbre et
+ * l'écran Explorer tombait à l'ouverture. Le focus est désormais calculé UNE
+ * FOIS par l'écran, avec le crochet d'expo-router, et descendu par ce
+ * contexte : aucun composant de liste n'interroge plus la navigation.</p>
+ */
+export function useCardVisibility(): { isVisible: boolean; isScrolling: boolean; isFocused: boolean } {
   const isVisible = useContext(VisibilityContext);
-  const { isScrolling } = useContext(ScrollStateContext);
-  return { isVisible, isScrolling };
+  const { isScrolling, isFocused } = useContext(ScrollStateContext);
+  return { isVisible, isScrolling, isFocused };
 }
 
 /**
@@ -41,12 +57,15 @@ export function useCardVisibility(): { isVisible: boolean; isScrolling: boolean 
  * paires de rappels sont nécessaires, un glissement court ne produisant jamais
  * d'événement d'inertie.</p>
  */
-export function useScrollState() {
+export function useScrollState(isFocused = false) {
   const [scrollY, setScrollY] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [isScrolling, setIsScrolling] = useState(false);
 
-  const value = useMemo(() => ({ scrollY, viewportHeight, isScrolling }), [isScrolling, scrollY, viewportHeight]);
+  const value = useMemo(
+    () => ({ scrollY, viewportHeight, isScrolling, isFocused }),
+    [isFocused, isScrolling, scrollY, viewportHeight],
+  );
 
   const handlers = useMemo(
     () => ({

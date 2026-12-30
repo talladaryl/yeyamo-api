@@ -108,7 +108,15 @@ scenario('Le composant est câblé sur ces règles, et nettoie derrière lui', (
 
   check('il lit la décision partagée', /shouldAutoplay\(/.test(strip));
   check('il écoute le passage en arrière-plan', /AppState\.addEventListener/.test(strip));
-  check('il écoute le focus de l\'écran', /useIsFocused\(\)/.test(strip));
+  /*
+   * Corrige apres la regression F1 : cette verification exigeait
+   * `useIsFocused()` DANS le composant. C'etait precisement le defaut -- expo
+   * router 58 ne monte aucun conteneur de React Navigation, donc le crochet
+   * tombait a chaque ouverture d'Explorer. Le focus vient de l'ecran, par le
+   * contexte ; voir _test_no_navigation_hook_in_list_components.js.
+   */
+  check('il écoute le focus de l\'écran, fourni par l\'écran',
+    /fromContext\.isFocused/.test(strip) && !/useIsFocused\(\)/.test(strip));
   check('il écoute « réduire les animations »',
     /AccessibilityInfo\.isReduceMotionEnabled/.test(strip));
   check('et son basculement pendant l\'affichage',

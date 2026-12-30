@@ -60,6 +60,15 @@ public class BookingEntity {
     @Column(name = "amount_retained", nullable = false, precision = 12, scale = 2)
     private BigDecimal amountRetained = BigDecimal.ZERO;
     @Column(name = "checked_in_at") private Instant checkedInAt;
+    /**
+     * Le nombre de personnes DEJA entrees (F3.2).
+     *
+     * <p>Zero pour une reservation jamais scannee ; egal a {@code quantity} pour
+     * une reservation entierement entree. La migration V12 l'initialise a
+     * {@code quantity} pour les reservations deja CHECKED_IN, sans quoi elles
+     * autoriseraient N entrees de plus.</p>
+     */
+    @Column(name = "checked_in_count", nullable = false) private int checkedInCount;
     @Column(name = "attendance_marked_by", length = 120) private String attendanceMarkedBy;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "confirmed_at") private Instant confirmedAt;
@@ -181,13 +190,59 @@ public class BookingEntity {
         updatedAt = cancelledAt;
     }
 
-    /** Controle a l'entree : le QR a ete scanne, ou la presence marquee a la main. */
+    /**
+     * Controle a l'entree, pour TOUT l'effectif.
+     *
+     * <p>Conservee pour la presence marquee a la main par le partenaire, qui ne
+     * compte pas les personnes une a une. Elle delegue a l'entree partielle avec
+     * le reste a entrer, pour qu'il n'existe qu'UNE seule ecriture du compteur.</p>
+     */
     public void checkIn(String markedBy) {
+        checkIn(remainingToCheckIn(), markedBy);
+    }
+
+    /**
+     * Fait entrer {@code people} personnes, jamais plus que le reste (F3.2).
+     *
+     * <p><strong>Ce qui ne marchait pas.</strong> Cette methode etait
+     * TOUT-OU-RIEN : le statut passait de CONFIRMED a CHECKED_IN pour la
+     * reservation entiere, et un second scan rendait {@code ALREADY_CHECKED_IN}.
+     * Une famille de trois dont deux arrivent en avance devait donc attendre, ou
+     * bien tout faire entrer d'un coup sans que personne ne compte.</p>
+     *
+     * <p><strong>Le statut ne bascule qu'a la FIN.</strong> Tant qu'il reste du
+     * monde, la reservation demeure CONFIRMED : c'est ce qui permet au scan
+     * suivant de la retrouver. Elle passe CHECKED_IN quand le compteur atteint
+     * l'effectif, et c'est la que `checkedInAt` est pose -- la date de l'entree
+     * COMPLETE, celle qui a un sens pour le partenaire.</p>
+     *
+     * <p><strong>Le depassement est impossible par construction</strong> : le
+     * nombre demande est borne par le reste, et la base porte la meme regle
+     * ({@code ck_bookings_checked_in_count}) pour trancher si deux scans
+     * concurrents passent le controle applicatif ensemble.</p>
+     *
+     * @param people le nombre de personnes a faire entrer, au moins 1
+     * @return le nombre REELLEMENT entre, qui peut etre inferieur au demande
+     * @throws IllegalStateException si la reservation n'est pas confirmee
+     */
+    public int checkIn(int people, String markedBy) {
         if (status != BookingStatus.CONFIRMED) throw invalid();
-        status = BookingStatus.CHECKED_IN;
-        checkedInAt = Instant.now();
+        int remaining = remainingToCheckIn();
+        if (remaining <= 0) return 0;
+        int entering = Math.max(1, Math.min(people, remaining));
+        checkedInCount += entering;
         attendanceMarkedBy = markedBy;
-        updatedAt = checkedInAt;
+        updatedAt = Instant.now();
+        if (checkedInCount >= quantity) {
+            status = BookingStatus.CHECKED_IN;
+            checkedInAt = updatedAt;
+        }
+        return entering;
+    }
+
+    /** Combien de personnes peuvent encore entrer. Jamais negatif. */
+    public int remainingToCheckIn() {
+        return Math.max(0, quantity - checkedInCount);
     }
 
     /** Absent : le montant paye reste acquis au partenaire, sans remboursement. */
@@ -248,5 +303,6 @@ public class BookingEntity {
     public Instant getSlotStartsAt() { return slotStartsAt; }
     public BigDecimal getAmountRetained() { return amountRetained == null ? BigDecimal.ZERO : amountRetained; }
     public Instant getCheckedInAt() { return checkedInAt; }
+    public int getCheckedInCount() { return checkedInCount; }
     public String getAttendanceMarkedBy() { return attendanceMarkedBy; }
 }
