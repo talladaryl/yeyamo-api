@@ -23,7 +23,17 @@ public class GlobalExceptionHandler{
    case "SIGNED_URL_EXPIRED",
         "SIGNED_URL_INVALID",
         "SIGNED_URL_REQUIRED"    -> HttpStatus.UNAUTHORIZED;
-   case "USAGE_TYPE_MISMATCH",
+   // G1. Un refus de la garde video est un 422, pas un 400.
+   //
+   // La requete est bien formee -- le fichier est un vrai media, la route et le
+   // type de contenu sont corrects : ce qui est refuse, c'est le CONTENU. C'est
+   // la meme famille que USAGE_TYPE_MISMATCH juste en dessous. Avant, les deux
+   // codes tombaient dans le `default` et sortaient en 400, ce qui accusait la
+   // requete. Ils ne sont jamais sortis en 500 : MediaException est bien
+   // attrapee ici, et la recette ne montre pas de 500 sur ce chemin.
+   case "EVENT_VIDEO_TOO_LONG",
+        "EVENT_VIDEO_CODEC_UNSUPPORTED",
+        "USAGE_TYPE_MISMATCH",
         "UNSUPPORTED_DOCUMENT_TYPE" -> HttpStatus.UNPROCESSABLE_ENTITY;
    default                       -> HttpStatus.BAD_REQUEST;
   };

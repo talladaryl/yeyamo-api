@@ -45,11 +45,21 @@ export const postApi = {
   // C3 M2.2. `timeoutMs` vient de l'appelant parce que lui seul connait la taille
   // du fichier : la FormData ne la porte pas, et son contexte de trace n'en garde
   // qu'un intervalle, volontairement.
-  uploadMedia: async (formData: FormData, onProgress?: (ratio: number) => void, timeoutMs?: number): Promise<{ data: UploadedMedia }> => {
+  /**
+   * Televerse un media.
+   *
+   * <p><strong>`signal` (G1, R30).</strong> `uploadMediaFormData` l'accepte
+   * depuis longtemps, mais cette fonction ne le transmettait pas : aucun de ses
+   * appelants ne pouvait donc annuler un envoi en cours. Pour une video de
+   * trente secondes sur un reseau mobile camerounais, cela veut dire plusieurs
+   * minutes sans aucune sortie possible.</p>
+   */
+  uploadMedia: async (formData: FormData, onProgress?: (ratio: number) => void, timeoutMs?: number,
+      signal?: AbortSignal): Promise<{ data: UploadedMedia }> => {
     // React Native must generate the multipart boundary itself. Supplying a
     // bare multipart Content-Type makes valid Expo assets unreadable by the
     // server on some Android/iOS transports.
-    const media = await uploadMediaFormData(formData, '/media', onProgress, timeoutMs) as BackendMedia;
+    const media = await uploadMediaFormData(formData, '/media', onProgress, timeoutMs, signal) as BackendMedia;
     return {
       data: {
         id: media.id,

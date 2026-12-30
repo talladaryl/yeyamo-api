@@ -224,6 +224,7 @@ public class AuthService {
         loginAttemptService.assertAllowed(identifier);
         User user = userRepository.findByEmail(identifier)
                 .or(() -> userRepository.findByPhone(identifier))
+                .or(() -> userRepository.findByPhone(internationalForm(identifier)))
                 .orElse(null);
         if (user == null) {
             loginAttemptService.failed(identifier);
@@ -646,5 +647,41 @@ public class AuthService {
 
     private String clean(String value) {
         return hasText(value) ? value.trim().toLowerCase() : null;
+    }
+
+    /**
+     * La forme internationale d'un identifiant fait UNIQUEMENT de chiffres.
+     *
+     * <p><strong>Ce que cela repare.</strong> L'inscription n'enregistre que du
+     * E.164 -- {@code validateRegisterRequest} refuse tout le reste avant meme le
+     * controle d'unicite. La connexion, elle, cherchait l'identifiant tel quel :
+     * « 237655123456 » ne trouvait pas le compte enregistre sous
+     * « +237655123456 », et la personne lisait « Identifiant ou mot de passe
+     * invalide » alors que son mot de passe etait bon.</p>
+     *
+     * <p><strong>Pourquoi seulement le signe plus, et aucun indicatif.</strong>
+     * Ajouter un indicatif supposerait de connaitre le pays -- or on ne connait
+     * pas encore la personne, c'est justement ce qu'on cherche. Et auth-service
+     * n'a aucun acces a l'indicatif : {@code CountryValidationResult} porte la
+     * langue, le fuseau et la devise, pas le code telephonique. Prefixer le signe
+     * plus, en revanche, ne suppose rien : la valeur obtenue ne peut correspondre
+     * qu'au compte dont le E.164 est exactement celui-la. Aucune ambiguite, et
+     * aucune recherche supplementaire quand la premiere a deja trouve.</p>
+     *
+     * <p><strong>La forme NATIONALE (« 655123456 ») reste du ressort du client</strong>,
+     * qui connait l'indicatif : {@code normalizeLoginIdentifier} de
+     * {@code src/features/auth/phone.ts} la met au format avant l'envoi. Un client
+     * qui ne le ferait pas ne sera pas reconnu -- c'est une limite assumee, et la
+     * fermer demanderait soit l'indicatif dans le resultat de validation du pays,
+     * soit une colonne normalisee, donc une migration.</p>
+     *
+     * @return la forme prefixee, ou une chaine vide si l'identifiant n'est pas
+     *     fait de chiffres -- une chaine vide ne correspond a aucun compte.
+     */
+    private String internationalForm(String identifier) {
+        if (identifier == null || identifier.isBlank() || !identifier.matches("[0-9]{6,15}")) {
+            return "";
+        }
+        return "+" + identifier;
     }
 }

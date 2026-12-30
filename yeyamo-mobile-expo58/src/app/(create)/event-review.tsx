@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -14,6 +14,7 @@ import { useCountryStore } from '@/features/country/country.store';
 import { eventsApi } from '@/features/events/events.api';
 import type { Event } from '@/features/events/types';
 import { postApi } from '@/features/post/post.api';
+import { uploadWasCancelled } from '@/features/media/media.api';
 import { toMediaFormData, type PickedMediaAsset } from '@/features/media/media.utils';
 import { compressVideoForUpload } from '@/features/media/video-compression';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -39,6 +40,20 @@ export default function EventReviewScreen() {
   const setEventForm = useCreateStore((state) => state.setEventForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /**
+   * La progression du televersement de la couverture, de 0 a 1 (G1, R30).
+   *
+   * <p>`null` quand rien n'est en vol. Le mecanisme existait deja --
+   * `uploadMediaFormData` accepte `onProgress` depuis la partie 5, et
+   * `publication.tsx` comme `story.tsx` s'en servent -- mais cet ecran ne le
+   * branchait pas : une video de trente secondes laissait un bouton fige
+   * plusieurs minutes, sans rien dire.</p>
+   */
+  const [uploadRatio, setUploadRatio] = useState<number | null>(null);
+
+  /** De quoi ANNULER un envoi en cours, et non seulement l'attendre. */
+  const uploadAbort = useRef<AbortController | null>(null);
   const [createdEvent, setCreatedEvent] = useState<Event | null>(null);
   const [submissionKey, setSubmissionKey] = useState<string | null>(null);
 
@@ -90,7 +105,25 @@ export default function EventReviewScreen() {
             height: 0,
           };
           const prepared = isVideo ? await compressVideoForUpload(picked, { flow: 'outing-cover' }) : picked;
-          coverMediaId = String((await postApi.uploadMedia(await toMediaFormData(prepared, 'outing'))).data.id);
+          /*
+           * G1 R30. La progression et l'annulation. Le controleur est cree ICI,
+           * pour cet envoi : un nouvel essai en ouvre un neuf, et un controleur
+           * deja annule ne bloque donc pas la tentative suivante.
+           */
+          const controller = new AbortController();
+          uploadAbort.current = controller;
+          setUploadRatio(0);
+          try {
+            coverMediaId = String((await postApi.uploadMedia(
+              await toMediaFormData(prepared, 'outing'),
+              (ratio) => setUploadRatio(ratio),
+              undefined,
+              controller.signal,
+            )).data.id);
+          } finally {
+            uploadAbort.current = null;
+            setUploadRatio(null);
+          }
           setEventForm({ cover_media_id: coverMediaId, cover_media_uri: eventForm.cover_image_url });
         }
       }
@@ -118,6 +151,15 @@ export default function EventReviewScreen() {
       traceCreateRuntime('OUTING_CREATE_RESPONSE', { flow: 'outing', outingId: created.id, status: created.status ?? 'UNKNOWN' });
       resetEventForm();
     } catch (submissionError) {
+      /*
+       * G1 R30. Une annulation demandee par la personne n'est pas une panne :
+       * elle ne doit pas s'afficher en banniere rouge. `uploadWasCancelled`
+       * reconnait la forme qu'`AbortController.abort()` produit a travers Axios.
+       */
+      if (uploadWasCancelled(submissionError)) {
+        traceCreateRuntime('OUTING_COVER_UPLOAD_CANCELLED', { flow: 'outing' });
+        return;
+      }
       traceCreateRuntime('OUTING_CREATE_ERROR', { flow: 'outing', errorType: submissionError instanceof Error ? submissionError.name : 'UnknownError' });
       setError(getUserMessage(submissionError));
     } finally {
@@ -140,7 +182,25 @@ export default function EventReviewScreen() {
 
   return <YeyamoFormScreen
     banner={<InlineErrorBanner message={error} onDismiss={() => setError(null)} onRetry={() => { setError(null); void submit(); }} />}
-    footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel="Créer la sortie" loading={isSubmitting} disabled={isSubmitting} />}>
+    footer={uploadRatio === null
+      ? <YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel="Créer la sortie" loading={isSubmitting} disabled={isSubmitting} />
+      : (
+        /*
+         * G1 R30. Pendant l'envoi de la couverture, le pied dit OU on en est et
+         * laisse sortir. Le pourcentage est arrondi : un chiffre qui bouge de
+         * dixième en dixième ne se lit pas.
+         */
+        <View className="px-4 py-3">
+          <Text className="mb-2 text-center text-sm" style={{ color: colors.textSecondary }}>
+            {`Envoi de la couverture… ${Math.round(uploadRatio * 100)} %`}
+          </Text>
+          <Button
+            label="Annuler l’envoi"
+            variant="secondary"
+            onPress={() => uploadAbort.current?.abort()}
+          />
+        </View>
+      )}>
     <YeyamoFormProgress currentStep={5} totalSteps={5} label="Créer une sortie" />
     <YeyamoFormStep title="Vérifiez votre sortie" description="Vous pouvez revenir sur chaque section pour la modifier avant de créer la sortie.">
       <View className="gap-4">

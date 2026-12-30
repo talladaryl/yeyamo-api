@@ -1,3 +1,5 @@
+import { normalizeLoginIdentifier } from '@/features/auth/phone';
+import { useCountryStore } from '@/features/country/country.store';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/services/api/client';
 import type {
   AuthApiUser,
@@ -11,9 +13,19 @@ import type {
 } from './types';
 
 export const authApi = {
+  /**
+   * La connexion. L'identifiant est mis au format E.164 quand c'est un numéro.
+   *
+   * <p>Ici, et non dans l'écran : tout appelant de `authApi.login` en bénéficie.
+   * L'indicatif vient du magasin de pays, lu hors React — s'il n'est pas encore
+   * résolu, le numéro part tel quel, c'est-à-dire exactement comme avant.</p>
+   */
   login: (credentials: LoginCredentials, turnstileToken?: string) =>
     apiPost<AuthResponse>('/auth/login', {
-      identifier: credentials.email.trim(),
+      identifier: normalizeLoginIdentifier(
+        credentials.email,
+        useCountryStore.getState().countryConfiguration?.callingCode,
+      ),
       password: credentials.password,
       turnstileToken: turnstileToken ?? undefined,
     }),

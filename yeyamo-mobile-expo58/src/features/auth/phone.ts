@@ -74,5 +74,55 @@ export function toE164(input: string | null | undefined, callingCode: string | n
     return national;
   }
   const digits = prefix.replace(/\D/g, '');
-  return digits ? `+${digits}${national}` : national;
+  if (!digits) return national;
+
+  /*
+   * Le numéro porte DÉJÀ l'indicatif, sans le « + » : « 237655123456 ». Sans ce
+   * contrôle il repartait en « +237237655123456 » — l'indicatif deux fois.
+   *
+   * <p>Le seuil de huit chiffres restants est ce qui distingue les deux lectures
+   * possibles. Un numéro national camerounais fait neuf chiffres : « 237655123456 »
+   * (douze) moins l'indicatif (trois) en laisse neuf, donc il portait bien
+   * l'indicatif. « 237655123 » (neuf) n'en laisserait que six : c'est alors un
+   * numéro national qui commence par 237, et il reçoit le préfixe. Huit est la
+   * borne basse des longueurs nationales des pays que nous ouvrons.</p>
+   *
+   * <p>Un numéro national plus court qui commencerait par l'indicatif reçoit donc
+   * le préfixe — c'est le choix prudent : il part en E.164, et c'est le serveur
+   * qui dira non, avec son code, plutôt que d'être tronqué ici.</p>
+   */
+  if (national.startsWith(digits) && national.length - digits.length >= 8) {
+    return `+${national}`;
+  }
+  return `+${digits}${national}`;
+}
+
+/**
+ * L'identifiant de connexion, mis au format E.164 quand c'est un numéro.
+ *
+ * <p><strong>Le défaut que cela ferme (G1, point 1).</strong> L'écran de
+ * connexion annonce « Email ou numéro de téléphone », et le serveur cherche par
+ * {@code findByEmail(...).or(findByPhone(identifier))} sans rien normaliser
+ * (`AuthService:222-226`, `CustomUserDetailsService:21-22`). Or l'inscription
+ * n'enregistre QUE du E.164 : quelqu'un inscrit avec « +237655123456 » qui tape
+ * « 655123456 » ne se trouvait pas, et recevait « Identifiant ou mot de passe
+ * invalide » — un message qui accuse son mot de passe alors que c'est son numéro
+ * qui n'a pas été reconnu. Pire, le compteur de tentatives échouées est tenu par
+ * identifiant : deux orthographes du même numéro comptaient séparément.</p>
+ *
+ * <p><strong>Ce qui n'est PAS touché.</strong> Une adresse électronique passe
+ * telle quelle. La reconnaissance est volontairement prudente : la présence d'un
+ * « @ » ou d'une lettre suffit à ne rien transformer. Une chaîne de chiffres purs
+ * est seule traitée comme un numéro — un identifiant qui n'en est pas ne peut
+ * donc pas être abîmé ici.</p>
+ */
+export function normalizeLoginIdentifier(
+  input: string | null | undefined,
+  callingCode: string | null | undefined,
+): string {
+  const trimmed = (input ?? '').trim();
+  if (!trimmed) return trimmed;
+  // Une adresse, ou tout ce qui porte une lettre : on ne touche à rien.
+  if (trimmed.includes('@') || /[A-Za-z]/.test(trimmed)) return trimmed;
+  return toE164(trimmed, callingCode) ?? trimmed;
 }

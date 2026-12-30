@@ -217,4 +217,45 @@ scenario('Un événement publié exige toujours un média, vidéo comprise', (ch
     !service.includes('requireOwnedImages'));
 });
 
+// ---------------------------------------------------------------------------
+// G1 R30 — la progression s'affiche, et Annuler fonctionne
+// ---------------------------------------------------------------------------
+
+scenario('L\'envoi de la couverture annonce sa progression', (check) => {
+  const screen = code('src/app/(create)/event-review.tsx');
+  /*
+   * Le mecanisme existait deja -- `uploadMediaFormData` accepte `onProgress`
+   * depuis la partie 5, et `publication.tsx` comme `story.tsx` s'en servent --
+   * mais cet ecran ne le branchait pas. Une video de trente secondes laissait
+   * un bouton fige plusieurs minutes, sans un mot.
+   */
+  check('un etat de progression existe', /const \[uploadRatio, setUploadRatio\]/.test(screen));
+  check('il est branche sur l\'envoi', /\(ratio\) => setUploadRatio\(ratio\)/.test(screen));
+  check('le pourcentage est affiche', /Math\.round\(uploadRatio \* 100\)/.test(screen));
+  check('et il est remis a zero quoi qu\'il arrive',
+    /finally \{[\s\S]{0,200}setUploadRatio\(null\);/.test(screen));
+});
+
+scenario('Annuler interrompt vraiment l\'envoi, et n\'est pas une panne', (check) => {
+  const screen = code('src/app/(create)/event-review.tsx');
+  check('un controleur d\'annulation existe',
+    /const uploadAbort = useRef<AbortController \| null>\(null\)/.test(screen));
+  check('il est cree POUR cet envoi', /const controller = new AbortController\(\)/.test(screen));
+  check('son signal part avec la requete', /controller\.signal/.test(screen));
+  check('un bouton l\'actionne', /uploadAbort\.current\?\.abort\(\)/.test(screen));
+  // Une annulation demandee ne doit pas s'afficher en banniere rouge.
+  check('une annulation n\'est pas traitee comme une erreur',
+    /uploadWasCancelled\(submissionError\)/.test(screen));
+  check('elle est tracee pour elle-meme', /OUTING_COVER_UPLOAD_CANCELLED/.test(screen));
+});
+
+scenario('Le signal traverse bien la couche d\'API', (check) => {
+  const api = code('src/features/post/post.api.ts');
+  check('uploadMedia accepte un signal', /signal\?: AbortSignal/.test(api));
+  check('et le transmet', /uploadMediaFormData\(formData, '\/media', onProgress, timeoutMs, signal\)/.test(api));
+  const media = code('src/features/media/media.api.ts');
+  check('uploadWasCancelled existe pour le reconnaitre',
+    /export function uploadWasCancelled/.test(media));
+});
+
 runAll();

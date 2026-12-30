@@ -39,7 +39,7 @@ function strip(source) {
 }
 const code = (relative) => strip(read(relative));
 
-const { toE164 } = require(PROJECT_ROOT + '/src/features/auth/phone.ts');
+const { toE164, normalizeLoginIdentifier } = require(PROJECT_ROOT + '/src/features/auth/phone.ts');
 const { getUserMessage } = require(PROJECT_ROOT + '/src/services/api/errors.ts');
 
 /** Le motif que le serveur exige, recopie de `RegisterRequest.phone`. */
@@ -149,6 +149,47 @@ scenario('Aucun message du mobile n’est doublement encode', (check) => {
     .filter(([, line]) => /Ã|Â/.test(line));
   check('aucune ligne doublement encodee', offenders.length === 0,
     offenders.map(([line]) => line).join(', '));
+});
+
+scenario('A la connexion, les deux orthographes du numero deviennent le meme identifiant', (check) => {
+  /*
+   * G1 point 1. L'ecran annonce « Email ou numero de telephone », et le serveur
+   * cherche l'identifiant tel quel. L'inscription n'enregistrant que du E.164,
+   * quelqu'un inscrit sous « +237655123456 » qui tapait « 655123456 » lisait
+   * « Identifiant ou mot de passe invalide » -- un message qui accuse son mot de
+   * passe. La mise au format se fait donc avant l'envoi, avec l'indicatif que le
+   * client connait et que le serveur, lui, ne connait pas.
+   */
+  for (const typed of ['655123456', '0655123456', '6 55 12 34 56', '+237 655 123 456', '237655123456']) {
+    check(`« ${typed} » devient « +237655123456 »`,
+      normalizeLoginIdentifier(typed, '+237') === '+237655123456',
+      String(normalizeLoginIdentifier(typed, '+237')));
+  }
+});
+
+scenario('Une adresse, un pseudonyme et le vide traversent intacts', (check) => {
+  const untouched = ['personne@example.com', 'awa', 'awa.diop', 'Awa Diop', ''];
+  for (const value of untouched) {
+    check(`« ${value} » n’est pas transforme`,
+      normalizeLoginIdentifier(value, '+237') === value.trim(),
+      String(normalizeLoginIdentifier(value, '+237')));
+  }
+  // Sans indicatif resolu, le numero part tel quel : exactement comme avant.
+  check('sans indicatif, rien n’est devine',
+    normalizeLoginIdentifier('655123456', null) === '655123456');
+});
+
+scenario('La connexion passe bien par le module partage', (check) => {
+  const api = code('src/features/auth/auth.api.ts');
+  check('auth.api.ts importe la normalisation',
+    /normalizeLoginIdentifier/.test(api) && api.includes("from '@/features/auth/phone'"));
+  check('l’identifiant de connexion y passe',
+    /identifier: normalizeLoginIdentifier\(/.test(api));
+  check('l’indicatif vient du magasin de pays, lu hors React',
+    /useCountryStore\.getState\(\)\.countryConfiguration\?\.callingCode/.test(api));
+  // Le `.trim()` nu a disparu : c'etait lui qui laissait passer le numero local.
+  check('plus de trim() nu sur l’identifiant',
+    !/identifier: credentials\.email\.trim\(\)/.test(api));
 });
 
 runAll();

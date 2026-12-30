@@ -11,7 +11,9 @@ import { YeyamoFormStep } from '@/components/forms/YeyamoFormStep';
 import { useYeyamoMediaPicker } from '@/components/media/useYeyamoMediaPicker';
 import { YeyamoImageFilterEditor } from '@/components/media/YeyamoImageFilterEditor';
 import { isVideoAsset, resolveMediaMimeType, type PickedMediaAsset } from '@/features/media/media.utils';
+import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
 import { MAX_VIDEO_SECONDS, rejectUnusableVideo } from '@/features/media/video-limits';
+import { videoDurationSeconds } from '@/features/media/video-compression';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
@@ -62,10 +64,32 @@ export default function CreateEventScreen() {
       if (!asset) return;
       const refusal = rejectUnusableVideo([asset]);
       if (refusal) {
+        /*
+         * G1 R31. Le refus est TRACE.
+         *
+         * <p>C'est l'explication des « trois PICK vidéo d'affilée sans suite »
+         * du journal du 30/12 : `PICK` est tracé après une sélection réussie,
+         * puis ni le refus ni l'acceptation n'écrivaient quoi que ce soit. Du
+         * journal seul, on ne pouvait donc pas savoir si la garde des soixante
+         * secondes avait joué ou si la vidéo avait été retenue — et c'est
+         * exactement la question que la recette posait.</p>
+         *
+         * <p>Aucune donnée personnelle : le type du média et la durée mesurée,
+         * jamais le nom du fichier ni son chemin.</p>
+         */
+        traceMediaRuntime('EVENT_COVER_VIDEO_REJECTED', {
+          flow: 'outing-cover',
+          seconds: videoDurationSeconds(asset) === null ? null : Math.round(videoDurationSeconds(asset) as number),
+          limit: MAX_VIDEO_SECONDS,
+        });
         Alert.alert('Vidéo trop longue ou trop lourde', refusal);
         return;
       }
       if (isVideoAsset(asset)) {
+        traceMediaRuntime('EVENT_COVER_VIDEO_ACCEPTED', {
+          flow: 'outing-cover',
+          seconds: videoDurationSeconds(asset) === null ? null : Math.round(videoDurationSeconds(asset) as number),
+        });
         acceptVideoCover(asset);
         return;
       }
