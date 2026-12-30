@@ -11,6 +11,15 @@ import com.yeyamo_mobile.api.recommendation_service.application.adventure.Advent
 import java.util.UUID;
 
 public interface AdventurePlanItemRepository extends JpaRepository<AdventurePlanItemEntity, UUID> {
+
+    /**
+     * Les propositions deja enregistrees d'une source, encore sans identifiant de
+     * fiche (F5 a).
+     *
+     * <p>Un planning sauvegarde garde sa COPIE de l'identifiant : rattraper le
+     * candidat ne suffit pas, la proposition resterait non touchable.</p>
+     */
+    java.util.List<AdventurePlanItemEntity> findBySourceIdAndExternalIdIsNull(String sourceId);
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update AdventurePlanItemEntity i set i.availabilityStatus = :status "
             + "where i.targetType = :targetType and i.targetId = :targetId")

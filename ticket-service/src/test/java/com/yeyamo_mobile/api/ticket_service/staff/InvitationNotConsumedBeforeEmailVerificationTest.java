@@ -3,6 +3,7 @@ package com.yeyamo_mobile.api.ticket_service.staff;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -54,8 +55,20 @@ class InvitationNotConsumedBeforeEmailVerificationTest {
     private static final String EMAIL = "scanneur@exemple.test";
     private static final String EVENT = "event-1";
     private static final String PARTNER = "partner-1";
-    private static final Instant START = Instant.parse("2026-12-29T18:00:00Z");
-    private static final Instant END = Instant.parse("2026-12-29T23:00:00Z");
+    /*
+     * Les dates sont RELATIVES a maintenant, et non figees.
+     *
+     * <p>Elles valaient « 2026-12-29T18:00:00Z » et « 2026-12-29T23:00:00Z ».
+     * Ces tests ont donc vecu un jour : le 30/12, l'evenement etait passe, et
+     * l'invitation expirait au lieu d'attendre. Sept verifications sont tombees
+     * d'un coup, sans qu'une seule ligne de code ait change.</p>
+     *
+     * <p>Une date de test qui se perime est un faux rouge qui finit par etre
+     * ignore. Les deux bornes suivent desormais l'horloge, en gardant le meme
+     * ecart de cinq heures.</p>
+     */
+    private static final Instant START = Instant.now().plus(Duration.ofDays(2));
+    private static final Instant END = START.plus(Duration.ofHours(5));
 
     // ---- le coeur de la regle --------------------------------------------
 

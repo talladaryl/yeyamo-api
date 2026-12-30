@@ -73,8 +73,8 @@ scenario('F5.1 : chaque type ouvre la bonne fiche, avec le bon identifiant', (ch
     target.adventureTargetHref({ targetType: 'CULTURE_CONTENT', targetId: 'c-1', detailId: 'c-1' }) === null);
 
   // Un planning enregistre AVANT F5.1 ne porte pas d'identifiant de fiche :
-  // on retombe sur la cible, ce qui reste juste pour un evenement.
-  check('sans identifiant de fiche, on retombe sur la cible',
+  // on retombe sur la cible, ce qui reste juste pour un EVENEMENT seulement.
+  check('sans identifiant de fiche, un événement retombe sur sa cible',
     target.adventureTargetHref({ targetType: 'EVENT', targetId: 'e-2', detailId: null })
       === '/(events)/e-2');
   check('un identifiant vide ne produit aucune adresse',
@@ -83,6 +83,50 @@ scenario('F5.1 : chaque type ouvre la bonne fiche, avec le bon identifiant', (ch
     target.adventureTargetHref({ targetType: 'PLACE', targetId: 'a b/c', detailId: 'a b/c' })
       === '/(places)/a%20b%2Fc',
     String(target.adventureTargetHref({ targetType: 'PLACE', targetId: 'a b/c', detailId: 'a b/c' })));
+});
+
+/**
+ * PlaceWithoutDetailIdIsNotTouchableTest — un lieu sans identifiant de fiche
+ * n'est JAMAIS touchable (F5 b).
+ *
+ * <p><strong>Pourquoi le repli était dangereux.</strong> La première version
+ * retombait sur `targetId` pour tous les types. Pour un LIEU, `targetId` est
+ * l'identifiant de l'ACTIF DE CATALOGUE : la carte n'aurait pas ouvert une fiche
+ * vide, elle aurait ouvert une MAUVAISE fiche, ou un 404 — « Hôtel Mont Fébé »
+ * porte `0e6838f8` au catalogue et `30603b89` chez place-service, et c'est
+ * exactement le défaut corrigé au lot 3b sur discovery.</p>
+ *
+ * <p>Mieux vaut une carte qu'on ne peut pas ouvrir qu'une carte qui ouvre autre
+ * chose. Le rattrapage de F5 a remplit ces identifiants ; en attendant, la carte
+ * reste un simple cadre.</p>
+ */
+scenario('PlaceWithoutDetailIdIsNotTouchableTest', (check) => {
+  for (const detailId of [null, undefined, '', '   ']) {
+    check(`un lieu avec detailId ${JSON.stringify(detailId)} n’est pas touchable`,
+      target.adventureTargetHref({ targetType: 'PLACE', targetId: 'asset-42', detailId }) === null,
+      String(target.adventureTargetHref({ targetType: 'PLACE', targetId: 'asset-42', detailId })));
+  }
+
+  // Une ACTIVITE non plus : son identifiant de catalogue n'ouvre pas davantage
+  // la fiche d'une offre.
+  check('une activité sans identifiant de fiche n’est pas touchable non plus',
+    target.adventureTargetHref({ targetType: 'ACTIVITY', targetId: 'asset-9', detailId: null }) === null);
+
+  // Le repli reste RESERVE aux evenements, dont les deux identifiants coincident.
+  check('seul un événement conserve son repli',
+    target.adventureTargetHref({ targetType: 'EVENT', targetId: 'e-3', detailId: undefined })
+      === '/(events)/e-3');
+
+  // Et des que le rattrapage a rempli l'identifiant, le lieu redevient touchable.
+  check('un lieu rattrapé redevient touchable',
+    target.adventureTargetHref({ targetType: 'PLACE', targetId: 'asset-42', detailId: 'place-7' })
+      === '/(places)/place-7');
+
+  const module = code('src/features/explore/adventure-target.ts');
+  check('la liste des types à repli est nommée et close',
+    /const FALLBACK_ON_TARGET_ID: readonly AdventureTargetType\[\] = \['EVENT'\];/.test(module));
+  check('le repli n’est consenti qu’à ces types-là',
+    /FALLBACK_ON_TARGET_ID\.includes\(recommendation\.targetType\)/.test(module));
 });
 
 scenario('F5.1 : la carte est touchable, et le serveur dit quelle fiche ouvrir', (check) => {
@@ -107,6 +151,43 @@ scenario('F5.1 : la carte est touchable, et le serveur dit quelle fiche ouvrir',
   const consumer = serverCode('recommendation-service/src/main/java/com/yeyamo_mobile/api/recommendation_service/infrastructure/messaging/RecommendationEventConsumer.java');
   check('la projection lit enfin l’identifiant externe du catalogue',
     /text\(payload, "externalId", null\)\)\);/.test(consumer));
+
+  /*
+   * F5 a. Le RATTRAPAGE : une migration `ADD COLUMN` laisse les lignes existantes
+   * a NUL, et catalog-service ne republie pas ses actifs. Sans rattrapage, les
+   * candidats de type lieu deja projetes resteraient non touchables pour toujours.
+   */
+  const backfill = serverCode('recommendation-service/src/main/java/com/yeyamo_mobile/api/recommendation_service/infrastructure/backfill/AdventureExternalIdBackfill.java');
+  check('il lit la référence interne du catalogue',
+    /\/internal\/catalog\/assets\/references/.test(backfill)
+    && /queryParam\("source", "place-service"\)/.test(backfill));
+  check('il garde une trace, pour ne pas se rejouer',
+    /marks\.save\(new RecommendationBackfillEntity\(RUN_ID, filled, Instant\.now\(\)\)\)/.test(backfill));
+  check('il réessaie SEUL, sans attendre un redémarrage',
+    /retries\.schedule\(\(\) -> attempt\(attempt \+ 1\)/.test(backfill)
+    && /RETRY_MINUTES = \{ 1, 2, 5, 10, 15 \}/.test(backfill));
+  check('il n’écrase aucune valeur existante',
+    /if \(externalId == null \|\| candidate\.externalId != null\) \{\n\s*continue;/.test(backfill));
+  check('il est borné : une boucle ne tourne pas sans fin',
+    /for \(int page = 0; page < MAX_PAGES; page\+\+\)/.test(backfill)
+    && /ids\.equals\(previous\)/.test(backfill));
+  check('un démarrage ne peut pas échouer à cause de lui',
+    /catch \(RuntimeException failure\) \{\n\s*scheduleRetry/.test(backfill));
+  check('il remplit aussi les propositions déjà enregistrées',
+    /items\.findBySourceIdAndExternalIdIsNull\(candidate\.sourceId\)/.test(backfill));
+  check('il ne cherche que les candidats de type lieu sans identifiant',
+    /findPlaceCandidatesWithoutExternalId/.test(backfill));
+
+  const repository = serverCode('recommendation-service/src/main/java/com/yeyamo_mobile/api/recommendation_service/infrastructure/persistence/CandidateRepository.java');
+  check('la requête se limite aux lieux du catalogue',
+    /c\.externalId is null/.test(repository) && /CandidateKind\.PLACE/.test(repository)
+    && /c\.sourceId like 'catalog:%'/.test(repository));
+
+  const marks = read('../recommendation-service/src/main/resources/db/migration/V11__recommendation_backfills.sql', PROJECT_ROOT);
+  check('la table de rattrapage est idempotente',
+    /CREATE TABLE IF NOT EXISTS recommendation_backfills/.test(marks));
+  check('et sa date est en TIMESTAMP WITH TIME ZONE',
+    /completed_at TIMESTAMP WITH TIME ZONE NOT NULL/.test(marks));
 
   const migration = read('../recommendation-service/src/main/resources/db/migration/V10__adventure_detail_identifier.sql', PROJECT_ROOT);
   check('la migration ajoute la colonne aux deux tables',

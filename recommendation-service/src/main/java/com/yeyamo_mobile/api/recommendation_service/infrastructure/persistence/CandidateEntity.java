@@ -29,6 +29,21 @@ public class CandidateEntity {
     @Column(name = "location_label", length = 300) String locationLabel;
     /** F5.1 : l'identifiant qui ouvre la fiche. Nul avant V10. */
     @Column(name = "external_id", length = 120) String externalId;
+
+    /*
+     * F5 a. Les trois seuls accesseurs de cette entite, pour le RATTRAPAGE, qui
+     * vit dans un autre paquet. Les champs restent de paquet : rien d'autre n'est
+     * ouvert, et c'est le meme cablage que `DiscoveryDocumentEntity`, dont le
+     * rattrapage de discovery lit et ecrit la meme chose.
+     */
+    public String getSourceId() { return sourceId; }
+    public void setSourceId(String value) { sourceId = value; }
+    public String getTargetId() { return targetId; }
+    public void setTargetId(String value) { targetId = value; }
+    public com.yeyamo_mobile.api.recommendation_service.domain.CandidateKind getKind() { return kind; }
+    public void setKind(com.yeyamo_mobile.api.recommendation_service.domain.CandidateKind value) { kind = value; }
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String value) { externalId = value; }
     @Column(name = "starts_at") Instant startsAt;
     @Column(name = "ends_at") Instant endsAt;
     @Version long version;

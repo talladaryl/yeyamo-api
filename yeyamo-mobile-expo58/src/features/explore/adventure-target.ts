@@ -10,6 +10,10 @@
  *
  * <p>La fonction est pure pour que le harnais l'exécute : c'est le genre de
  * correspondance qu'on ne vérifie pas à l'œil.</p>
+ *
+ * <p><strong>Aucun repli hasardeux (F5 b).</strong> Pour un lieu, `targetId` est
+ * l'identifiant du catalogue : s'en servir ouvrirait une mauvaise fiche. Mieux
+ * vaut une carte qu'on ne peut pas ouvrir qu'une carte qui ouvre autre chose.</p>
  */
 
 import type { AdventureRecommendation, AdventureTargetType } from './adventure.types';
@@ -28,18 +32,37 @@ const ROUTES: Record<AdventureTargetType, string | null> = {
 };
 
 /**
+ * Les types dont `targetId` ouvre la BONNE fiche, à défaut de `detailId`.
+ *
+ * <p><strong>Un LIEU n'en fait pas partie, et c'est le point (F5 b).</strong>
+ * Son `targetId` est l'identifiant de l'ACTIF DE CATALOGUE. Retomber dessus
+ * n'ouvrirait pas une fiche vide : cela ouvrirait une MAUVAISE fiche, ou un 404
+ * — « Hôtel Mont Fébé » porte `0e6838f8` au catalogue et `30603b89` chez
+ * place-service. Un lieu sans identifiant de fiche reste donc NON touchable,
+ * jusqu'à ce que le rattrapage l'ait rempli.</p>
+ *
+ * <p>Un événement, lui, est émis avec le même identifiant des deux côtés : son
+ * repli est sûr, et il garde les plannings d'avant F5.1 ouvrables.</p>
+ */
+const FALLBACK_ON_TARGET_ID: readonly AdventureTargetType[] = ['EVENT'];
+
+/**
  * L'adresse de la fiche, ou `null` quand il n'y en a pas.
  *
- * <p>L'identifiant vient de `detailId` quand le serveur le donne, sinon de
- * `targetId` : une proposition enregistrée avant F5.1 reste ouvrable si son type
- * emploie le même identifiant des deux côtés, et c'est le cas d'un événement.</p>
+ * <p>L'identifiant vient de `detailId` quand le serveur le donne. À défaut, le
+ * repli sur `targetId` n'est consenti qu'aux types pour lesquels il désigne la
+ * même chose — voir {@link FALLBACK_ON_TARGET_ID}.</p>
  */
 export function adventureTargetHref(
     recommendation: Pick<AdventureRecommendation, 'targetType' | 'targetId' | 'detailId'>,
 ): string | null {
   const folder = ROUTES[recommendation.targetType] ?? null;
   if (!folder) return null;
-  const id = (recommendation.detailId ?? recommendation.targetId ?? '').trim();
+  const detailId = (recommendation.detailId ?? '').trim();
+  const fallback = FALLBACK_ON_TARGET_ID.includes(recommendation.targetType)
+    ? (recommendation.targetId ?? '').trim()
+    : '';
+  const id = detailId || fallback;
   if (!id) return null;
   return `/${folder}/${encodeURIComponent(id)}`;
 }
