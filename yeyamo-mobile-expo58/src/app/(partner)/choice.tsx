@@ -1,5 +1,5 @@
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { CreationOptionCard } from '@/components/create/CreationOptionCard';
@@ -48,7 +48,6 @@ export default function PartnerChoiceScreen() {
   if (!partnerAccess.canUsePartnerFeatures) {
     return (
       <>
-        <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
         <PartnerStatusScreen />
       </>
     );
@@ -56,7 +55,11 @@ export default function PartnerChoiceScreen() {
 
   return (
     <SafeScreen>
-      <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
+      {/* F6.4. La presentation vient du layout, et de lui seul. Declaree ICI,
+          elle ecrasait la correction du groupe : `choice` redevenait la
+          premiere route modale de sa pile native, donc expo-router
+          l'avertissait de nouveau. Le layout declare deja `headerShown: false`
+          et `presentation: 'card'` pour cette route. */}
       <View className="flex-row items-center justify-between px-5 pb-3 pt-2">
         <View className="rounded-full bg-[#FEE2E2] px-3 py-1.5"><Text className="text-xs font-extrabold text-[#E60012]">ESPACE PARTENAIRE</Text></View>
         <TouchableOpacity onPress={() => router.replace('/(tabs)')} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityLabel="Fermer">
@@ -65,7 +68,7 @@ export default function PartnerChoiceScreen() {
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
         <View className="pb-6 pt-3">
-          <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>Bonjour {user?.display_name?.split(' ')[0] ?? 'partenaire'} 👋</Text>
+          <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>Bonjour {user?.display_name?.split(' ')[0] ?? 'partenaire'}</Text>
           <Text className="mt-2 text-3xl font-extrabold leading-9" style={{ color: colors.text }}>Que souhaitez-vous créer aujourd’hui ?</Text>
           <Text className="mt-2 text-sm leading-5" style={{ color: colors.textSecondary }}>Développez votre activité et faites rayonner vos offres sur Yeyamo.</Text>
         </View>

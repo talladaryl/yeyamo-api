@@ -50,8 +50,15 @@ import { clearLocalDevelopmentSession } from '@/features/auth/dev-session';
 
 
 
+/*
+ * F6.4. `initialRouteName` est DEPRECIE par expo-router 58, qui avertit
+ * « `unstable_settings.initialRouteName` is deprecated. Use
+ * `unstable_settings.anchor` instead. » a chaque demarrage. Les deux autres
+ * layouts du projet -- `(create)` et `(partner)` -- emploient deja `anchor` ;
+ * celui-ci etait le dernier a ne pas suivre.
+ */
 export const unstable_settings = {
-  initialRouteName: 'index',
+  anchor: 'index',
 };
 
 /**

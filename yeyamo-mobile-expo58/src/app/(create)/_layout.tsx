@@ -8,13 +8,27 @@ import { useCreationAccess } from '@/features/partner-dashboard/useCreationAcces
 import { LoadingState } from '@/components/ui/ViewStates';
 
 /**
- * T2-A 3.2. L'écran d'ancrage de cette pile.
+ * F6.4. L'écran d'ancrage de cette pile, et pourquoi il n'est PAS une modale.
  *
- * <p>`choice` est le premier écran du groupe ET il est présenté en modale.
- * expo-router avertissait « Route "choice" uses presentation "modal" but is the
- * first screen in its native stack » : une modale suppose quelque chose en
- * dessous, et il n'y avait rien. L'ancre le déclare explicitement, ce qui éteint
- * l'avertissement sans changer le rendu.</p>
+ * <p>L'ancre place `choice` sous les autres routes du groupe : un lien profond
+ * vers une étape garde donc un écran en dessous, et le retour fonctionne.</p>
+ *
+ * <p>Mais l'ancre seule ne suffisait pas. expo-router n'avertit pas parce qu'une
+ * route modale manque d'ancre : il avertit parce que la PREMIÈRE route de la
+ * pile native est déclarée modale, et il le dit mot pour mot dans
+ * `react-navigation/native-stack/views/NativeStackView.native.js:110` — « is the
+ * first screen in its native stack, so it is rendered as a card. Add
+ * unstable_settings.anchor to the stack layout to place a NON-MODAL screen
+ * before this route. » Déclarer `anchor: 'choice'` désignait la modale
+ * elle-même, donc la condition `index === 0 && isPresentationModal` restait
+ * vraie et l'avertissement sortait toujours.</p>
+ *
+ * <p>La correction est donc la seconde moitié : `choice` est déclaré `card`.
+ * Le rendu ne change pas d'un pixel, puisque expo-router le rendait DÉJÀ comme
+ * une carte — c'est exactement ce que son message annonçait. Cela éteint du même
+ * coup l'avertissement iOS des étapes empilées au-dessus (« uses presentation
+ * "card" above a modal screen », même fichier, ligne 112), qui n'existait que
+ * parce que `choice` se déclarait modale sous elles.</p>
  */
 export const unstable_settings = {
   anchor: 'choice',
@@ -109,7 +123,9 @@ export default function CreateLayout() {
       name="choice"
       options={{
         ...headerOptions,
-        presentation: 'modal',
+        // Voir l'ancre en haut de ce fichier : une première route de pile
+        // native déclarée modale est rendue comme une carte de toute façon.
+        presentation: 'card',
         // Exactement ce que l'écran posait lui-même : une barre vide, sans
         // flèche de retour. La fermeture se fait par le bouton rond en bas.
         headerTitle: '',

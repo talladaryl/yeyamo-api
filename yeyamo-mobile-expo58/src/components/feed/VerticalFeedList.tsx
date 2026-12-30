@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FeedShareSheet } from './FeedShareSheet';
 import { SponsoredFeedCard } from './SponsoredFeedCard';
 import { VerticalFeedItem } from './VerticalFeedItem';
+import { sameArrayIfUnchanged, sameSetIfUnchanged } from '@/features/feed/structural-sharing';
 import { CommentsSheet, type CommentsSheetHandle } from './CommentsSheet';
 import { PostActionsSheet, type PostAction, type PostActionsSheetHandle } from './PostActionsSheet';
 import { CaptionEditSheet, type CaptionEditSheetHandle } from './CaptionEditSheet';
@@ -152,10 +153,19 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
    * telephone.</p>
    */
   const bottomOverlayInset = tabBar.obstruction + FEED_OVERLAY_GAP;
-  const visiblePosts = useMemo(
-    () => posts.filter((post) => isSponsoredFeedItem(post) || !hiddenPostIds.has(post.id)),
-    [hiddenPostIds, posts],
-  );
+  /*
+   * F6.4 c. `filter` rend TOUJOURS un tableau neuf, meme quand il ne retire
+   * rien -- et il ne retire rien tant qu'aucune publication n'a ete masquee,
+   * c'est-a-dire presque toujours. La liste recevait donc une nouvelle donnee a
+   * chaque rafraichissement, ce qui lui fait reparcourir ses cellules.
+   */
+  const previousVisible = useRef<FeedItem[]>([]);
+  const visiblePosts = useMemo(() => {
+    const filtered = posts.filter((post) => isSponsoredFeedItem(post) || !hiddenPostIds.has(post.id));
+    const shared = sameArrayIfUnchanged(previousVisible.current, filtered);
+    previousVisible.current = shared;
+    return shared;
+  }, [hiddenPostIds, posts]);
 
   // Les onglets d'expo-router restent montes quand on en change : sans garde de
   // focus, `activeIndex` ne bouge pas en quittant le Feed, `shouldPlay` reste
@@ -181,12 +191,27 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   // `activeIndex` ne bouge pas dans ces cas.
   useEffect(() => { setManuallyPausedPostId(null); }, [activeIndex]);
 
+  /*
+   * F6.4 c. Le MEME ensemble tant que ses membres n'ont pas change.
+   *
+   * <p>Cet effet se declenche a chaque changement d'identite de `posts`, donc a
+   * chaque rafraichissement automatique du fil -- y compris quand le serveur
+   * rapporte exactement les memes abonnements. Il posait alors un `Set` neuf
+   * pour un contenu identique : nouvel etat, donc rendu de la liste, donc
+   * `renderItem` recree, donc passage sur toutes les cellules. Le `React.memo`
+   * des cartes tenait ce passage, mais sans aucune marge.</p>
+   *
+   * <p>La forme fonctionnelle de `setState` est indispensable ici : comparer au
+   * `followedAuthorIds` du rendu obligerait a le mettre en dependance, et
+   * l'effet se relancerait a chaque fois qu'il se met lui-meme a jour.</p>
+   */
   useEffect(() => {
-    setFollowedAuthorIds(new Set(posts
+    const next = new Set(posts
       .filter((post): post is FeedPost => !isSponsoredFeedItem(post))
       .filter((post) => post.author_is_following)
       .map((post) => post.author_profile_id)
-      .filter((profileId): profileId is EntityId => profileId !== null && profileId !== undefined)));
+      .filter((profileId): profileId is EntityId => profileId !== null && profileId !== undefined));
+    setFollowedAuthorIds((current) => sameSetIfUnchanged(current, next));
   }, [posts]);
 
   /**

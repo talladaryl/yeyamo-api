@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Platform, Text, TouchableOpacity, View } from 'react-native';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 
@@ -11,10 +11,27 @@ export function DateTimeField({ label, value, onChange, mode = 'date', minimumDa
   const colors = useThemeStore((state) => state.colors);
   const [visible, setVisible] = useState(false);
   const selectedDate = parseValue(value, mode);
-  const handleChange = (event: DateTimePickerEvent, date?: Date) => { if (Platform.OS === 'android') setVisible(false); if (event.type !== 'dismissed' && date) onChange(serialize(date, mode)); };
+  /*
+   * F6.4. `onChange` est DEPRECIE par @react-native-community/datetimepicker 9.2
+   * ({@code src/index.d.ts:42}) : « Use onValueChange, onDismiss, and
+   * onNeutralButtonPress instead ». Le journal Expo l'annoncait a chaque
+   * ouverture d'un selecteur de date, c'est-a-dire a chaque creation d'offre ou
+   * d'evenement.
+   *
+   * La separation est aussi plus claire que l'ancienne : `onChange` encodait le
+   * rejet DANS le type d'evenement (`event.type !== 'dismissed'`), ce qu'il
+   * fallait penser a tester. Les deux cas ont maintenant chacun leur rappel.
+   */
+  const handleValueChange = (_event: unknown, date: Date) => {
+    // Android ferme le selecteur lui-meme ; iOS le garde ouvert jusqu'a
+    // « Termine », pour qu'on puisse corriger son choix.
+    if (Platform.OS === 'android') setVisible(false);
+    if (date) onChange(serialize(date, mode));
+  };
+  const handleDismiss = () => setVisible(false);
   const display = value ? mode === 'date' ? selectedDate.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) : value : mode === 'date' ? 'Choisir une date' : 'Choisir une heure';
   return <View className="mb-4"><Text className="mb-2 text-sm font-semibold" style={{ color: colors.textSecondary }}>{label}{required ? <Text style={{ color: colors.primary }}> *</Text> : null}</Text>
     <TouchableOpacity onPress={() => setVisible((current) => !current)} className="min-h-12 flex-row items-center rounded-xl border px-4" style={{ backgroundColor: colors.surface, borderColor: error ? colors.primary : colors.border }} accessibilityRole="button"><Icon name={mode === 'date' ? 'calendar-outline' : 'time-outline'} size={20} color={colors.textSecondary} /><Text className="ml-3 flex-1 text-sm" style={{ color: value ? colors.text : colors.textMuted }}>{display}</Text><Icon name="chevron-down" size={17} color={colors.textMuted} /></TouchableOpacity>
-    {visible ? <View className="mt-2 overflow-hidden rounded-2xl border p-2" style={{ backgroundColor: colors.card, borderColor: colors.border }}><DateTimePicker value={selectedDate} mode={mode} display={Platform.OS === 'ios' ? (mode === 'date' ? 'inline' : 'spinner') : 'default'} minimumDate={minimumDate} maximumDate={maximumDate} onChange={handleChange} themeVariant={colors.background.startsWith('#0') ? 'dark' : 'light'} />{Platform.OS === 'ios' ? <TouchableOpacity onPress={() => setVisible(false)} className="mt-1 self-end rounded-xl px-4 py-2" style={{ backgroundColor: colors.primary }}><Text className="font-bold text-white">Terminé</Text></TouchableOpacity> : null}</View> : null}
+    {visible ? <View className="mt-2 overflow-hidden rounded-2xl border p-2" style={{ backgroundColor: colors.card, borderColor: colors.border }}><DateTimePicker value={selectedDate} mode={mode} display={Platform.OS === 'ios' ? (mode === 'date' ? 'inline' : 'spinner') : 'default'} minimumDate={minimumDate} maximumDate={maximumDate} onValueChange={handleValueChange} onDismiss={handleDismiss} themeVariant={colors.background.startsWith('#0') ? 'dark' : 'light'} />{Platform.OS === 'ios' ? <TouchableOpacity onPress={() => setVisible(false)} className="mt-1 self-end rounded-xl px-4 py-2" style={{ backgroundColor: colors.primary }}><Text className="font-bold text-white">Terminé</Text></TouchableOpacity> : null}</View> : null}
     {error ? <Text className="mt-1 text-xs" style={{ color: colors.primary }}>{error}</Text> : null}</View>;
 }

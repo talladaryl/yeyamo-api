@@ -2,6 +2,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toSpringPage } from '@/services/api/contracts';
 import { useAuthStore } from '@/features/auth/auth.store';
+import { useAccountQueriesEnabled } from '@/features/auth/account-queries';
 import { profileApi } from './profile.api';
 import { MOCK_USER_PUBLICATIONS, MOCK_USER_FAVORITES, MOCK_USER_EVENTS, MOCK_USER_RESERVATIONS, MOCK_USER_REVIEWS } from './mockData';
 
@@ -26,11 +27,13 @@ export function isArchivedPublication(publication: { status?: string | null }): 
 export function useUserPublications() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const userId = useAuthStore((state) => state.user?.id);
+  const accountQueries = useAccountQueriesEnabled();
   return useQuery({
     queryKey: profileKey(isDemo ? 'demo' : 'backend', userId, 'posts'),
     queryFn: () =>
       isDemo ? Promise.resolve(MOCK_USER_PUBLICATIONS) : profileApi.getUserPublications(),
     select: (publications) => publications.filter((publication) => !isArchivedPublication(publication)),
+    enabled: accountQueries,
     staleTime: 1000 * 60 * 5,
     placeholderData: isDemo ? MOCK_USER_PUBLICATIONS : undefined,
   });
@@ -40,11 +43,13 @@ export function useUserPublications() {
 export function useUserArchivedPublications() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const userId = useAuthStore((state) => state.user?.id);
+  const accountQueries = useAccountQueriesEnabled();
   return useQuery({
     queryKey: profileKey(isDemo ? 'demo' : 'backend', userId, 'posts'),
     queryFn: () =>
       isDemo ? Promise.resolve(MOCK_USER_PUBLICATIONS) : profileApi.getUserPublications(),
     select: (publications) => publications.filter(isArchivedPublication),
+    enabled: accountQueries,
     staleTime: 1000 * 60 * 5,
   });
 }
@@ -55,11 +60,13 @@ export function useUserArchivedPublications() {
 export function useUserFavorites() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const userId = useAuthStore((state) => state.user?.id);
+  const accountQueries = useAccountQueriesEnabled();
   return useQuery({
     queryKey: ['profile', isDemo ? 'demo' : 'backend', 'favorites', String(userId ?? 'anonymous')],
     queryFn: () =>
       isDemo ? Promise.resolve(MOCK_USER_FAVORITES) : profileApi.getUserFavorites(),
     staleTime: 1000 * 60 * 5,
+    enabled: accountQueries,
     placeholderData: isDemo ? MOCK_USER_FAVORITES : undefined,
   });
 }
@@ -70,11 +77,13 @@ export function useUserFavorites() {
 export function useUserEvents() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const userId = useAuthStore((state) => state.user?.id);
+  const accountQueries = useAccountQueriesEnabled();
   return useQuery({
     queryKey: ['profile', isDemo ? 'demo' : 'backend', 'events', String(userId ?? 'anonymous')],
     queryFn: () =>
       isDemo ? Promise.resolve(MOCK_USER_EVENTS) : profileApi.getUserEvents(),
     staleTime: 1000 * 60 * 5,
+    enabled: accountQueries,
     placeholderData: isDemo ? MOCK_USER_EVENTS : undefined,
   });
 }
@@ -85,6 +94,7 @@ export function useUserEvents() {
 export function useUserReservations() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const userId = useAuthStore((state) => state.user?.id);
+  const accountQueries = useAccountQueriesEnabled();
   return useInfiniteQuery({
     queryKey: ['reservations', isDemo ? 'demo' : 'backend', String(userId ?? 'anonymous')],
     initialPageParam: 0,
@@ -94,6 +104,7 @@ export function useUserReservations() {
         : profileApi.getUserReservations(Number(pageParam), 20),
     getNextPageParam: (lastPage) => lastPage.last ? undefined : lastPage.number + 1,
     staleTime: 1000 * 60 * 5,
+    enabled: accountQueries,
   });
 }
 
@@ -115,11 +126,13 @@ export function useCancelUserReservation() {
 export function useUserReviews() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const userId = useAuthStore((state) => state.user?.id);
+  const accountQueries = useAccountQueriesEnabled();
   return useQuery({
     queryKey: ['profile', isDemo ? 'demo' : 'backend', 'reviews', String(userId ?? 'anonymous')],
     queryFn: () =>
       isDemo ? Promise.resolve(MOCK_USER_REVIEWS) : profileApi.getUserReviews(),
     staleTime: 1000 * 60 * 5,
+    enabled: accountQueries,
     placeholderData: isDemo ? MOCK_USER_REVIEWS : undefined,
   });
 }
@@ -130,6 +143,7 @@ export function useUserReviews() {
 export function useProfileStats() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const userId = useAuthStore((state) => state.user?.id);
+  const accountQueries = useAccountQueriesEnabled();
   return useQuery({
     queryKey: profileKey(isDemo ? 'demo' : 'backend', userId, 'stats'),
     queryFn: () =>
@@ -143,6 +157,7 @@ export function useProfileStats() {
           })
         : profileApi.getProfileStats(),
     staleTime: 1000 * 60 * 2,
+    enabled: accountQueries,
     placeholderData: isDemo ? {
       publications_count: 128,
       followers_count: 2300,

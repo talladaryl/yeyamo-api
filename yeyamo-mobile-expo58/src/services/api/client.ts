@@ -4,6 +4,7 @@ import axios, {
   InternalAxiosRequestConfig,
   isAxiosError,
 } from 'axios';
+import { SESSION_CLOSED_CODE } from './session-closed';
 import ENV from '@/config/env';
 import { secureStore } from '@/services/storage/secure-store';
 import { normalizeApiError } from './errors';
@@ -142,7 +143,7 @@ export function markSessionClosed(): void {
 }
 
 /** L'erreur rendue a une requete authentifiee emise apres une deconnexion. */
-export const SESSION_CLOSED_CODE = 'SESSION_CLOSED';
+export { SESSION_CLOSED_CODE };
 
 function isPublicRequest(config: InternalAxiosRequestConfig): boolean {
   const url = config.url ?? '';

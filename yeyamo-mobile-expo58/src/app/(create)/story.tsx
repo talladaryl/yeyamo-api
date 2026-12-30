@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { usePausableMediaPlayback } from '@/features/media/usePlaybackGate';
@@ -213,7 +213,9 @@ export default function CreateStoryScreen() {
 
   return (
     <KeyboardAvoidingView className="flex-1 bg-black" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <Stack.Screen options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+      {/* F6.4. La presentation vient du layout, qui declare pour cette route
+          exactement les memes valeurs. La redeclarer ici n'ajoutait rien et
+          rouvrait la porte a une divergence entre les deux endroits. */}
       <AndroidLightSystemBars />
       {asset ? (
         <View className="absolute inset-0">

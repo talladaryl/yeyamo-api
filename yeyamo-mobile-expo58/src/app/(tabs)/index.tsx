@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { AndroidLightSystemBars } from '@/components/navigation/AndroidLightSystemBars';
 import { VerticalFeedList } from '@/components/feed/VerticalFeedList';
+import { sameArrayIfUnchanged } from '@/features/feed/structural-sharing';
 import { Icon } from '@/components/ui/Icon';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ViewStates';
 import { useFeed } from '@/features/feed/useFeed';
@@ -41,9 +42,40 @@ export default function FeedScreen() {
   const feed = useFeed(audience);
   const following = useFollowing(audience === 'FOLLOWING');
 
+  /*
+   * F6.4 c. La liste aplatie garde son tableau quand son contenu n'a pas change.
+   *
+   * <p>`flatMap` puis `filter` rendent deux tableaux neufs a chaque fois, meme
+   * quand le rafraichissement rapporte exactement les memes publications. La
+   * bibliotheque a pourtant deja partage la structure des donnees : chaque
+   * publication inchangee EST le meme objet. Il ne manquait que de le dire au
+   * tableau qui les porte, sans quoi la liste recoit une donnee differente a
+   * chaque rafraichissement et reparcourt toutes ses cellules.</p>
+   */
+  const previousPosts = useRef<FeedItem[]>([]);
   const posts = useMemo<FeedItem[]>(() => {
-    return deduplicateFeed(feed.data?.pages.flatMap((page) => page.data) ?? []);
+    const flattened = deduplicateFeed(feed.data?.pages.flatMap((page) => page.data) ?? []);
+    const shared = sameArrayIfUnchanged(previousPosts.current, flattened);
+    previousPosts.current = shared;
+    return shared;
   }, [feed.data]);
+
+  /*
+   * F6.4 c. Les trois rappels passes a la liste sont STABLES.
+   *
+   * <p>Ecrits en ligne, ils changeaient de reference a chaque rendu de cet
+   * ecran, donc la liste se redessinait meme quand rien d'autre n'avait bouge.
+   * `feed` est un objet recree par la bibliotheque a chaque rendu : les rappels
+   * passent donc par une reference, pour ne dependre de rien.</p>
+   */
+  const feedRef = useRef(feed);
+  feedRef.current = feed;
+  const handleEndReached = useCallback(() => {
+    const current = feedRef.current;
+    if (current.hasNextPage && !current.isFetchingNextPage) void current.fetchNextPage();
+  }, []);
+  const handleRefresh = useCallback(() => { void feedRef.current.refetch(); }, []);
+  const handleRetryNextPage = useCallback(() => { void feedRef.current.fetchNextPage(); }, []);
 
   // ─── Guide de premiere utilisation (C2 G1) ──────────────────────────────────
   // Une seule fois par appareil, APRES la bienvenue, et seulement si le fil a du
@@ -121,12 +153,12 @@ export default function FeedScreen() {
               posts={posts}
               firstItemActionRefs={actionRefs}
               suspended={coachMarksShowing}
-              onEndReached={() => { if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage(); }}
-              onRefresh={() => void feed.refetch()}
+              onEndReached={handleEndReached}
+              onRefresh={handleRefresh}
               refreshing={feed.isRefetching && !feed.isFetchingNextPage}
               isFetchingNextPage={feed.isFetchingNextPage}
               nextPageError={feed.isFetchNextPageError ? feed.error.message : null}
-              onRetryNextPage={() => void feed.fetchNextPage()}
+              onRetryNextPage={handleRetryNextPage}
             />}
 
     <SafeAreaView pointerEvents="box-none" edges={['top']} className="absolute left-0 right-0 top-0 z-20">

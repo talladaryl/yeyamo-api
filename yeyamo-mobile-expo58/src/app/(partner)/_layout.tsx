@@ -8,12 +8,13 @@ import { useCreationAccess } from '@/features/partner-dashboard/useCreationAcces
 import { LoadingState } from '@/components/ui/ViewStates';
 
 /**
- * T2-A 3.2. L'écran d'ancrage de cette pile.
+ * F6.4. L'écran d'ancrage de cette pile, et pourquoi il n'est PAS une modale.
  *
- * <p>`choice` est le premier écran du groupe ET il est présenté en modale.
- * expo-router avertissait « Route "choice" uses presentation "modal" but is the
- * first screen in its native stack ». L'ancre le déclare, sans rien changer au
- * rendu.</p>
+ * <p>Même cause et même correction que dans `(create)/_layout.tsx` : l'ancre
+ * place `choice` sous les autres routes, mais l'avertissement d'expo-router
+ * porte sur la PREMIÈRE route de la pile native déclarée modale, pas sur
+ * l'absence d'ancre. `choice` est donc déclaré `card`, ce qui est déjà la façon
+ * dont il était rendu.</p>
  */
 export const unstable_settings = {
   anchor: 'choice',
@@ -27,8 +28,8 @@ export const unstable_settings = {
  * commune. `(partner)/choice` portait bien un garde depuis C3, mais les sept
  * autres ecrans restaient atteignables par une route directe.</p>
  *
- * <p>Les presentations modales suivent ici : `choice` en `modal` et `story` en
- * `fullScreenModal`, exactement comme la pile racine les declarait.</p>
+ * <p>`story` reste en `fullScreenModal`, exactement comme la pile racine le
+ * declarait. `choice`, lui, est une carte : voir l'ancre ci-dessus.</p>
  */
 export default function PartnerCreateLayout() {
   const colors = useThemeStore((state) => state.colors);
@@ -72,7 +73,7 @@ export default function PartnerCreateLayout() {
         contentStyle: { backgroundColor: colors.background },
       }}
     >
-      <Stack.Screen name="choice" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="choice" options={{ presentation: 'card' }} />
       <Stack.Screen name="story" options={{ presentation: 'fullScreenModal' }} />
       <Stack.Screen name="add-place-step1" options={{ presentation: 'card' }} />
       <Stack.Screen name="add-place-step2" options={{ presentation: 'card' }} />
