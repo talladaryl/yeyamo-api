@@ -91,7 +91,7 @@ public interface PlaceRepository extends JpaRepository<Place, UUID>, org.springf
     @Query("""
             SELECT new com.yeyamo_mobile.api.place_service.dto.InternalPlaceSummary(
                    p.id, p.name, p.address, c.name, p.countryCode,
-                   p.latitude, p.longitude, cast(p.status as string))
+                   p.latitude, p.longitude, cast(p.status as string), p.partnerId)
             FROM Place p
             LEFT JOIN p.city c
             WHERE p.id = :id

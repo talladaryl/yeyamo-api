@@ -101,9 +101,89 @@ export async function prepareEventPhoto(uri: string): Promise<{ uri: string; wid
  * @throws si la photo n'atteint pas `READY` : l'appelant marque la vignette en échec
  *     et propose de réessayer.
  */
-export async function uploadEventPhoto(localUri: string): Promise<string> {
+/** Combien de photos partent en meme temps. Deux : voir `uploadPhotosInPairs`. */
+export const UPLOAD_CONCURRENCY = 2;
+
+/**
+ * Applique une tache a une liste, au plus `limit` a la fois (G2.1).
+ *
+ * <p>Pur et generique, donc verifiable sans reseau : c'est la fonction que le
+ * harnais conduit pour mesurer le parallelisme reel.</p>
+ */
+
+/**
+ * Envoie des photos DEUX PAR DEUX, en rendant compte de chacune (G2.1).
+ *
+ * <p><strong>Pourquoi deux, et pas toutes.</strong> Cinq envois simultanes sur un
+ * reseau mobile camerounais se partagent la meme bande passante : aucun n'aboutit
+ * vite, et le delai de la passerelle finit par tomber sur plusieurs d'un coup --
+ * c'est la coupure `ERR_NETWORK` du journal du 30/12. Deux, c'est assez pour
+ * couvrir la latence d'un aller-retour pendant que l'autre televerse, et assez
+ * peu pour qu'aucun ne meure de faim.</p>
+ *
+ * <p><strong>Pourquoi pas toutes en serie non plus.</strong> C'est ce que faisait
+ * l'editeur de photos de lieu -- une boucle `for` avec un `await` -- et cinq
+ * photos y prenaient la somme de leurs temps.</p>
+ *
+ * <p>Un echec n'arrete pas les autres : chaque photo est rendue avec son sort, et
+ * l'appelant decide. Perdre une photo sur cinq vaut mieux que perdre les cinq.</p>
+ */
+export async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  task: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+
+  async function worker(): Promise<void> {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      results[index] = await task(items[index], index);
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, () => worker()),
+  );
+  return results;
+}
+
+export async function uploadPhotosInPairs(
+  uris: string[],
+  onPhotoProgress: (uri: string, ratio: number) => void,
+  /*
+   * L'envoyeur est INJECTABLE, et c'est ce qui rend cette fonction verifiable :
+   * sans cela, le harnais ne pourrait observer le parallelisme qu'en faisant de
+   * vrais envois. Le defaut reste `uploadEventPhoto`, donc aucun appelant ne
+   * change.
+   */
+  upload: (uri: string, onProgress: (ratio: number) => void) => Promise<string> = uploadEventPhoto,
+): Promise<{ uri: string; mediaId: string | null }[]> {
+  return mapWithConcurrency(uris, UPLOAD_CONCURRENCY, async (uri) => {
+    try {
+      const mediaId = await upload(uri, (ratio) => onPhotoProgress(uri, ratio));
+      onPhotoProgress(uri, 1);
+      return { uri, mediaId };
+    } catch {
+      // Un echec n'arrete pas les autres : perdre une photo sur cinq vaut mieux
+      // que perdre les cinq.
+      return { uri, mediaId: null };
+    }
+  });
+}
+
+export async function uploadEventPhoto(
+  localUri: string,
+  onProgress?: (ratio: number) => void,
+): Promise<string> {
   const prepared = await prepareEventPhoto(localUri);
-  const uploaded = await uploadMedia({ uri: prepared.uri, mimeType: 'image/jpeg', type: 'image' });
+  const uploaded = await uploadMedia(
+    { uri: prepared.uri, mimeType: 'image/jpeg', type: 'image' },
+    { onProgress },
+  );
   const mediaId = String(uploaded.id);
   const status = typeof uploaded.status === 'string' ? uploaded.status : null;
   if (status === 'READY') return mediaId;

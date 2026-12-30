@@ -18,6 +18,12 @@ import java.util.UUID;
  * <p>Les noms des composants reprennent ceux de l'ancien
  * {@code InternalPlaceSummaryController.PlaceSummary} : le contrat JSON rendu a
  * event-service et a booking-service est inchange.</p>
+ * <p><strong>{@code partnerId} (G2.3).</strong> Ajoute en DERNIER, pour que
+ * l'ordre des composants existants ne bouge pas. event-service en a besoin pour
+ * distinguer « ce lieu ne vous appartient pas » de « ce lieu n'est pas publie » :
+ * sans lui, les deux situations sortaient sous le meme
+ * {@code EVENT_PLACE_INVALID}, et la personne ne savait pas quoi faire. Il peut
+ * etre nul -- un lieu de reference importe n'a pas de partenaire.</p>
  */
 public record InternalPlaceSummary(UUID id, String name, String address, String city, String countryCode,
-        Double latitude, Double longitude, String status) {}
+        Double latitude, Double longitude, String status, UUID partnerId) {}

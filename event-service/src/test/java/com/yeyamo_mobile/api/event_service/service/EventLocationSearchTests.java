@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -95,8 +96,8 @@ class EventLocationSearchTests {
     @Test
     @DisplayName("Un lieu de YeYamo efface la reference de la recherche")
     void aPublishedPlaceClearsTheReference() {
-        when(places.requirePublished(PLACE)).thenReturn(new PlaceSummaryClient.PlaceSummary(PLACE,
-                "Hotel du Centre", "Bonanjo, Douala", "Douala", "CM", 4.0469, 9.6966, "PUBLISHED"));
+        when(places.requireUsable(eq(PLACE), any())).thenReturn(new PlaceSummaryClient.PlaceSummary(PLACE,
+                "Hotel du Centre", "Bonanjo, Douala", "Douala", "CM", 4.0469, 9.6966, "PUBLISHED", null));
         EventRequest request = explorerRequest();
         request.setOrganizerType(OrganizerType.PARTNER);
         request.setCapacity(100);

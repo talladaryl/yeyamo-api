@@ -655,7 +655,9 @@ public class EventService {
         if (placeSummaries == null) {
             return;
         }
-        var place = placeSummaries.requirePublished(placeId);
+        // G2.3. Le partenaire de l'evenement est passe : c'est lui qui permet de
+        // distinguer « ce lieu ne vous appartient pas » des autres refus.
+        var place = placeSummaries.requireUsable(placeId, event.getPartnerId());
         event.setPlaceId(place.id());
         event.setLocationName(place.name());
         event.setLocationAddress(place.address());
@@ -698,7 +700,13 @@ public class EventService {
         event.setProposedPlaceStatus(status);
         if (placeId != null && placeSummaries != null) {
             try {
-                var place = placeSummaries.requirePublished(placeId);
+                /*
+                 * G2.3. Le meme controle qu'a la creation : ce chemin RATTACHE un
+                 * lieu a un evenement apres la decision de moderation, donc la
+                 * propriete y compte autant. Un refus est deja rattrape juste en
+                 * dessous -- l'evenement garde son adresse et reste visible.
+                 */
+                var place = placeSummaries.requireUsable(placeId, event.getPartnerId());
                 event.setPlaceId(place.id());
                 event.setLocationName(place.name());
                 event.setLocationAddress(place.address());

@@ -125,6 +125,9 @@ export const ADDITIONAL_TRANSLATED_CODES = [
   // comprehensible, et que la consigne a suivre est toujours dite.
   'EVENT_VIDEO_CODEC_UNSUPPORTED',
   'EVENT_VIDEO_TOO_LONG',
+  'EVENT_PLACE_NOT_OWNED',
+  'EVENT_PLACE_NOT_PUBLISHED',
+  'EVENT_PLACE_SUSPENDED',
   'VIDEO_PROCESSING_FAILED',
   // F0.2 : rendu par place-service quand deux envois simultanes creent le
   // meme lieu et que la cle de tentative ne permet pas de designer le notre.
@@ -619,6 +622,18 @@ const serverMessages: Record<TranslatedErrorCode, string> = {
   EVENT_MEDIA_TOO_MANY: 'Cinq photos au maximum par événement.',
   EVENT_MEDIA_INVALID: 'Une des images ne peut pas être utilisée. Réessayez de l’ajouter.',
   EVENT_PLACE_INVALID: 'Ce lieu n’est pas disponible. Choisissez-en un autre.',
+  /*
+   * G2.3 (R27). Trois raisons distinctes, là où un seul code disait « Ce lieu
+   * n’est pas disponible. Choisissez-en un autre. » — un conseil faux dans deux
+   * cas sur trois, puisque la bonne action est de publier le lieu, pas d’en
+   * changer. Chaque message dit CE QU’IL FAUT FAIRE.
+   */
+  EVENT_PLACE_NOT_OWNED:
+    'Ce lieu appartient à un autre établissement. Choisissez l’un des vôtres.',
+  EVENT_PLACE_NOT_PUBLISHED:
+    'Ce lieu n’est pas encore publié. Publiez-le depuis vos lieux, puis revenez.',
+  EVENT_PLACE_SUSPENDED:
+    'Ce lieu est suspendu par la modération. Contactez le support avant de l’utiliser.',
   EVENT_PLACE_CONFLICT: 'Choisissez un lieu existant ou un nouveau lieu, pas les deux.',
   EVENT_PLACE_REQUIRED: 'Choisissez un lieu pour votre événement.',
   /*

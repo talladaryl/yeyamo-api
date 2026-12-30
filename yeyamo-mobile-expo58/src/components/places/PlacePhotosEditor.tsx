@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media/useYeyamoMediaPicker';
-import { uploadMedia } from '@/features/media/media.api';
+import { uploadPhotosInPairs } from '@/features/partner-shared/media-photos';
 import { mediaThumbnailUrl } from '@/services/api/contracts';
 import { useThemeStore } from '@/features/theme/theme.store';
 
@@ -48,28 +48,80 @@ export function PlacePhotosEditor({
   const colors = useThemeStore((state) => state.colors);
   const { pickFromLibrary, captureFromCamera } = useYeyamoMediaPicker();
   const [isUploading, setIsUploading] = useState(false);
+  /** La progression de chaque photo, par URI locale, de 0 a 1 (G2.1). */
+  const [progress, setProgress] = useState<Record<string, number>>({});
+
+  /**
+   * Combien de photos sont parties, et combien sont terminees (G2.1).
+   *
+   * <p>Derive de `progress` : une photo compte pour terminee a 1. C'est ce que
+   * la personne veut savoir -- « trois sur cinq » --, pas le detail octet par
+   * octet.</p>
+   */
+  const pending = useMemo(() => {
+    const ratios = Object.values(progress);
+    return { total: ratios.length, done: ratios.filter((ratio) => ratio >= 1).length };
+  }, [progress]);
   const remaining = MAX_PLACE_PHOTOS - mediaIds.length;
 
+  /**
+   * Ajoute des photos — G2.1, LA correction de la lenteur.
+   *
+   * <p><strong>Ce que la recette a mesuré.</strong> De 26 à 89 secondes par
+   * photo, et une coupure `ERR_NETWORK` (R18, R22, R24), contre 6 à 10 secondes
+   * sur le parcours événement. Deux causes, cumulées.</p>
+   *
+   * <p><strong>Première cause : l'image partait BRUTE.</strong> Cet écran passait
+   * `asset.uri` directement à `uploadMedia`, sans la moindre préparation. Un HEIC
+   * d'iPhone converti en JPEG pleine taille, c'est plusieurs mégaoctets ; le
+   * parcours événement, lui, passe par `prepareEventPhoto`, qui réduit à 1600 px
+   * et compresse à 0,85. Les photos passent désormais par le MÊME préparateur —
+   * `uploadEventPhoto` —, pas par une copie de sa logique : une règle recopiée
+   * est une règle qui diverge.</p>
+   *
+   * <p><strong>Seconde cause : les envois étaient en SÉRIE.</strong> Une boucle
+   * `for` avec un `await` : cinq photos prenaient la somme de leurs temps. Elles
+   * partent maintenant deux par deux ({@code uploadPhotosInPairs}), avec la
+   * progression de chacune.</p>
+   *
+   * <p>Les options du sélecteur sont celles des événements, `exif: false`
+   * compris — il manquait, et l'EXIF d'une photo porte la position GPS.</p>
+   */
   const add = async (source: 'library' | 'camera') => {
     if (remaining <= 0 || disabled || isUploading) return;
     setIsUploading(true);
+    setProgress({});
     try {
+      // Les memes options que le parcours evenement (`media-photos.ts:219-223`).
+      const options = {
+        mediaTypes: ['images'] as ['images'],
+        allowsEditing: false,
+        quality: 1,
+        exif: false,
+      };
       const picked = source === 'library'
-        ? await pickFromLibrary({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: remaining })
-        : await captureFromCamera('photo', {});
+        ? await pickFromLibrary({ ...options, allowsMultipleSelection: true, selectionLimit: remaining })
+        : await captureFromCamera('photo', options);
       if (picked.cancelled) return;
-      const uploaded: string[] = [];
-      for (const asset of picked.assets.slice(0, remaining)) {
-        const response = await uploadMedia({
-          uri: asset.uri,
-          name: asset.fileName,
-          mimeType: asset.mimeType,
-          type: 'image',
-        });
-        const id = response.mediaId ?? response.id;
-        if (id) uploaded.push(String(id));
-      }
+
+      const uris = picked.assets.slice(0, remaining).map((asset) => asset.uri);
+      setProgress(Object.fromEntries(uris.map((uri) => [uri, 0])));
+      const results = await uploadPhotosInPairs(uris, (uri, ratio) => {
+        setProgress((current) => ({ ...current, [uri]: ratio }));
+      });
+
+      const uploaded = results.filter((result) => result.mediaId).map((result) => String(result.mediaId));
       if (uploaded.length > 0) onChange([...mediaIds, ...uploaded]);
+      // Un echec sur cinq ne doit pas faire perdre les quatre autres.
+      const failed = results.length - uploaded.length;
+      if (failed > 0) {
+        Alert.alert(
+          failed === results.length ? 'Photo non ajoutée' : 'Certaines photos n’ont pas été ajoutées',
+          failed === results.length
+            ? 'L’envoi de la photo a échoué. Vérifiez votre connexion et réessayez.'
+            : `${failed} photo${failed > 1 ? 's' : ''} sur ${results.length} n’${failed > 1 ? 'ont' : 'a'} pas pu être envoyée${failed > 1 ? 's' : ''}. Réessayez de les ajouter.`,
+        );
+      }
     } catch (error) {
       Alert.alert(
         'Photo non ajoutée',
@@ -79,6 +131,7 @@ export function PlacePhotosEditor({
       );
     } finally {
       setIsUploading(false);
+      setProgress({});
     }
   };
 
@@ -179,7 +232,21 @@ export function PlacePhotosEditor({
               accessibilityLabel="Choisir une photo dans la galerie"
             >
               {isUploading
-                ? <ActivityIndicator color={colors.primary} />
+                ? (
+                  /*
+                   * G2.1. La progression, et pas seulement un rond qui tourne.
+                   * Le compte des photos terminees d'abord -- c'est ce qu'on
+                   * regarde -- puis le pourcentage de celles en vol.
+                   */
+                  <View className="items-center">
+                    <ActivityIndicator color={colors.primary} />
+                    {pending.total > 0 ? (
+                      <Text className="mt-1 text-[11px] font-bold" style={{ color: colors.primary }}>
+                        {`${pending.done}/${pending.total}`}
+                      </Text>
+                    ) : null}
+                  </View>
+                )
                 : <Icon library="ionicons" name="images-outline" size={26} color={colors.textSecondary} />}
               <Text className="mt-2 text-xs font-bold" style={{ color: colors.textSecondary }}>
                 {mediaIds.length === 0 ? 'Ajouter la couverture' : 'Ajouter une photo'}

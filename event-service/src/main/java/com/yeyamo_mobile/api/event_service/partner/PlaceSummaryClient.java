@@ -43,11 +43,55 @@ public class PlaceSummaryClient {
      *     répond pas — jamais une acceptation à l'aveugle.
      */
     public PlaceSummary requirePublished(UUID placeId) {
+        return requireUsable(placeId, null);
+    }
+
+    /**
+     * Le lieu utilisable par CE partenaire, avec la raison exacte s'il ne l'est
+     * pas (G2.3).
+     *
+     * <p><strong>Ce que la recette a montre (R27).</strong> Trois situations
+     * differentes sortaient sous le meme {@code EVENT_PLACE_INVALID}, traduit
+     * « Ce lieu n'est pas disponible. Choisissez-en un autre. » : le lieu
+     * n'existe pas, le lieu n'est pas encore publie, le lieu est suspendu par la
+     * moderation. Dans deux de ces trois cas, « choisissez-en un autre » est un
+     * mauvais conseil -- le bon, c'est « publiez-le ». Et un quatrieme cas
+     * n'etait pas verifie du tout : le lieu peut appartenir a un AUTRE
+     * partenaire.</p>
+     *
+     * <p><strong>Ce qui n'a PAS ete invente.</strong> La consigne prevoyait un
+     * code de creneau deja pris « seulement si cette regle existe dans le code ».
+     * Elle n'existe pas : {@code grep -rniE "slot|creneau"} sur event-service ne
+     * rend rien. Aucun code de creneau n'est donc ajoute.</p>
+     *
+     * @param partnerId le partenaire qui cree l'evenement, ou {@code null} pour
+     *     ne pas controler la propriete -- c'est le cas des chemins internes qui
+     *     n'ont pas de partenaire sous la main.
+     */
+    public PlaceSummary requireUsable(UUID placeId, UUID partnerId) {
         PlaceSummary summary = find(placeId).orElseThrow(this::invalid);
+
+        /*
+         * La propriete AVANT le statut : a quelqu'un qui n'est pas proprietaire,
+         * dire « ce lieu n'est pas encore publie » revelerait l'etat du lieu d'un
+         * autre partenaire. L'ordre est donc une regle de confidentialite, pas
+         * une preference.
+         */
+        if (partnerId != null && summary.partnerId() != null
+                && !partnerId.equals(summary.partnerId())) {
+            throw refusal("EVENT_PLACE_NOT_OWNED", "Ce lieu ne vous appartient pas");
+        }
+        if ("SUSPENDED".equals(summary.status())) {
+            throw refusal("EVENT_PLACE_SUSPENDED", "Ce lieu est suspendu par la moderation");
+        }
         if (!"PUBLISHED".equals(summary.status())) {
-            throw invalid();
+            throw refusal("EVENT_PLACE_NOT_PUBLISHED", "Ce lieu n'est pas encore publie");
         }
         return summary;
+    }
+
+    private ApiException refusal(String code, String message) {
+        return new ApiException(code, message, HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
     private Optional<PlaceSummary> find(UUID placeId) {
@@ -86,6 +130,7 @@ public class PlaceSummaryClient {
         return factory;
     }
 
+    /** {@code partnerId} : le proprietaire, nul pour un lieu de reference importe. */
     public record PlaceSummary(UUID id, String name, String address, String city, String countryCode,
-            Double latitude, Double longitude, String status) {}
+            Double latitude, Double longitude, String status, UUID partnerId) {}
 }

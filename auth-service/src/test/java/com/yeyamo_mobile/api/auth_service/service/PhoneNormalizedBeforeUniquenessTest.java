@@ -213,8 +213,14 @@ class PhoneNormalizedBeforeUniquenessTest {
          * La forme internationale d'une adresse est une chaine VIDE, qui ne
          * correspond a aucun compte : aucune recherche parasite, et surtout
          * aucun « +personne@example.com ».
+         *
+         * <p>`atLeastOnce` et non `times(1)` : depuis G2, une seconde forme de
+         * repli -- la forme nationale des comptes d'avant la regle E.164 -- rend
+         * elle aussi une chaine vide pour une adresse. Deux recherches a vide sur
+         * une colonne UNIQUE indexee ne coutent rien, et la garantie qui compte
+         * est qu'AUCUNE ne porte l'adresse.</p>
          */
-        verify(users).findByPhone("");
+        verify(users, org.mockito.Mockito.atLeastOnce()).findByPhone("");
         verify(users, never()).findByPhone("+personne@example.com");
     }
 

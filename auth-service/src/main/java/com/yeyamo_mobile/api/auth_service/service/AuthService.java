@@ -74,6 +74,33 @@ public class AuthService {
     private boolean allowComingSoonRegistration;
 
     /**
+     * L'indicatif des numeros ENREGISTRES AVANT la regle E.164 (G2, point 3).
+     *
+     * <p><strong>Pourquoi cette propriete existe.</strong> Le motif
+     * {@code \+[1-9]\d{1,14}} est exige depuis le 13/08/2026 (commit
+     * {@code c083a8a9}) : aucun numero local ne peut plus etre ECRIT. Mais les
+     * comptes crees avant cette date peuvent porter un numero local, et G1 a
+     * change la donne pour eux : le mobile envoie desormais la forme
+     * internationale, donc {@code findByPhone("+237655123456")} ne trouve plus la
+     * ligne stockee « 655123456 ». La connexion par numero de ces comptes-la est
+     * donc cassee par une correction que j'ai faite.</p>
+     *
+     * <p><strong>Vide par defaut, donc inactive.</strong> Tant que la variable
+     * n'est pas posee, le comportement est exactement celui d'aujourd'hui. Une
+     * fois les chiffres connus, elle s'active, et elle se retire quand la base est
+     * normalisee.</p>
+     *
+     * <p><strong>Pourquoi pas une heuristique.</strong> Deviner la longueur de
+     * l'indicatif en essayant les prefixes de un a quatre chiffres marcherait,
+     * mais ferait chercher des valeurs qui peuvent appartenir a un AUTRE compte.
+     * Une correspondance fausse n'ouvrirait pas la session -- le mot de passe est
+     * verifie sur la ligne trouvee -- mais produirait un echec incomprehensible.
+     * Un indicatif declare ne devine rien.</p>
+     */
+    @Value("${yeyamo.auth.legacy-phone-calling-code:}")
+    private String legacyPhoneCallingCode;
+
+    /**
      * Le service de suppression, injecte par mutateur.
      *
      * <p>Pas par constructeur : les quatorze parametres existants sont fournis
@@ -225,6 +252,7 @@ public class AuthService {
         User user = userRepository.findByEmail(identifier)
                 .or(() -> userRepository.findByPhone(identifier))
                 .or(() -> userRepository.findByPhone(internationalForm(identifier)))
+                .or(() -> userRepository.findByPhone(legacyNationalForm(identifier)))
                 .orElse(null);
         if (user == null) {
             loginAttemptService.failed(identifier);
@@ -269,7 +297,26 @@ public class AuthService {
         }
 
         try {
-            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(identifier, request.password()));
+            /*
+             * G2 point 3 — l'identifiant RESOLU, pas celui qui a ete tape.
+             *
+             * <p><strong>Le defaut que cela corrige, et il etait dans ma propre
+             * correction.</strong> La recherche ci-dessus accepte trois formes
+             * d'un numero : celle tapee, la forme internationale prefixee, et la
+             * forme nationale des comptes d'avant la regle E.164. Mais
+             * `authenticate` recevait l'identifiant TAPE, et Spring Security le
+             * repasse a `CustomUserDetailsService`, qui ne connait que les deux
+             * premieres recherches. Un compte retrouve par une forme de repli
+             * passait donc tous les controles de statut, puis echouait ici en
+             * `UsernameNotFoundException` -- et ressortait en
+             * `INVALID_CREDENTIALS`. La connexion restait cassee.</p>
+             *
+             * <p>L'adresse ou le numero STOCKES, eux, sont resolvables par
+             * definition : ce sont les valeurs que la recherche a trouvees.</p>
+             */
+            String resolved = hasText(user.getEmail()) ? user.getEmail() : user.getPhone();
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(resolved, request.password()));
         } catch (AuthenticationException failure) {
             loginAttemptService.failed(identifier);
             throw invalidCredentials();
@@ -678,6 +725,34 @@ public class AuthService {
      * @return la forme prefixee, ou une chaine vide si l'identifiant n'est pas
      *     fait de chiffres -- une chaine vide ne correspond a aucun compte.
      */
+    /**
+     * La forme NATIONALE d'un identifiant international, pour les comptes
+     * anterieurs a la regle E.164 (G2, point 3).
+     *
+     * <p>« +237655123456 » devient « 655123456 » lorsque l'indicatif declare est
+     * « +237 ». Aucune reecriture en base : c'est une recherche de PLUS, la
+     * derniere, et elle ne part que si la propriete est posee.</p>
+     *
+     * <p>Le prefixe « 0 » n'est pas remis : un numero local etait enregistre tel
+     * qu'il avait ete saisi, et le mobile ne l'a jamais envoye avec un zero de
+     * tete -- {@code toE164} le retire depuis toujours.</p>
+     *
+     * @return la forme nationale, ou une chaine vide si elle ne s'applique pas --
+     *     une chaine vide ne correspond a aucun compte.
+     */
+    private String legacyNationalForm(String identifier) {
+        if (legacyPhoneCallingCode == null || legacyPhoneCallingCode.isBlank()) {
+            return "";
+        }
+        String prefix = legacyPhoneCallingCode.trim();
+        if (identifier == null || !identifier.startsWith(prefix) || identifier.length() <= prefix.length()) {
+            return "";
+        }
+        String national = identifier.substring(prefix.length());
+        // Six chiffres au moins : en deca, ce n'est pas un numero national.
+        return national.matches("[0-9]{6,15}") ? national : "";
+    }
+
     private String internationalForm(String identifier) {
         if (identifier == null || identifier.isBlank() || !identifier.matches("[0-9]{6,15}")) {
             return "";

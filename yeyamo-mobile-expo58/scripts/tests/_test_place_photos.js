@@ -112,10 +112,27 @@ scenario('ExplorerSuggestionFlowHasNoImageStepTest — la suggestion reste sans 
 
 scenario('Le téléversement passe par media-service, sans route nouvelle', (check) => {
   const editor = code('src/components/places/PlacePhotosEditor.tsx');
-  check('il appelle le chemin partagé', /uploadMedia\(\{/.test(editor));
+  /*
+   * G2.1 — la règle est RESSERRÉE, pas relâchée. Elle exigeait un appel direct
+   * à `uploadMedia`, ce qui était précisément le défaut de R18 : l'asset partait
+   * BRUT, sans réduction ni compression. L'éditeur passe maintenant par
+   * `uploadPhotosInPairs`, donc par `uploadEventPhoto`, donc par
+   * `prepareEventPhoto` — le même chemin que les événements, 1600 px et 0,85.
+   * On vérifie les deux : qu'il passe bien par le partagé, et qu'il n'envoie
+   * PLUS rien en direct.
+   */
+  check('il passe par le chemin partagé des partenaires',
+    /uploadPhotosInPairs\(/.test(editor)
+      && editor.includes("from '@/features/partner-shared/media-photos'"));
+  check('il n’envoie plus l’asset brut en direct', !/uploadMedia\(\{\s*\n?\s*uri: asset\.uri/.test(editor));
   check('il ne compose aucune requête à la main', !/apiPost\(|FormData\(/.test(editor));
-  check('il ne garde que l\'identifiant rendu', /response\.mediaId \?\? response\.id/.test(editor));
-  check('jamais une URI locale dans la liste', !/asset\.uri\)/.test(editor.replace(/uri: asset\.uri,/g, '')));
+  check('il ne garde que les identifiants rendus',
+    /results\.filter\(\(result\) => result\.mediaId\)\.map\(\(result\) => String\(result\.mediaId\)\)/
+      .test(editor));
+  // La liste ne doit jamais contenir une URI locale : seules les clefs de
+  // progression le sont, et elles ne sortent pas de l'écran.
+  check('jamais une URI locale dans la liste des médias',
+    !/onChange\(\[\.\.\.mediaIds, \.\.\.uris\]\)/.test(editor));
 
   const api = code('src/features/places/places.api.ts');
   check('la requête de création porte des identifiants', /export interface PlaceMediaInput \{ mediaId: string;/.test(api));

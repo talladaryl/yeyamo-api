@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -86,7 +87,7 @@ class EventPlaceSelectionTests {
     @Test
     @DisplayName("Un lieu publié est accepté, et ses champs sont recopiés sur l'événement")
     void publishedPlaceIsAcceptedAndCopied() {
-        when(places.requirePublished(PLACE)).thenReturn(summary("PUBLISHED"));
+        when(places.requireUsable(eq(PLACE), any())).thenReturn(summary("PUBLISHED"));
 
         EventRequest request = partnerRequest();
         request.setPlaceId(PLACE);
@@ -110,7 +111,7 @@ class EventPlaceSelectionTests {
     @Test
     @DisplayName("Un lieu qui n'est pas publié est refusé")
     void unpublishedPlaceIsRefused() {
-        when(places.requirePublished(PLACE)).thenThrow(new ApiException("EVENT_PLACE_INVALID",
+        when(places.requireUsable(eq(PLACE), any())).thenThrow(new ApiException("EVENT_PLACE_INVALID",
                 "Ce lieu n'est pas disponible", HttpStatus.UNPROCESSABLE_ENTITY));
 
         EventRequest request = partnerRequest();
@@ -221,7 +222,7 @@ class EventPlaceSelectionTests {
     void matchedDecisionAttachesThePlace() {
         Event event = proposedEvent();
         when(events.findById(event.getId())).thenReturn(Optional.of(event));
-        when(places.requirePublished(PLACE)).thenReturn(summary("PUBLISHED"));
+        when(places.requireUsable(eq(PLACE), any())).thenReturn(summary("PUBLISHED"));
 
         service.applyPlaceDecision(event.getId(), PLACE, ProposedPlaceStatus.MATCHED);
 
@@ -235,7 +236,7 @@ class EventPlaceSelectionTests {
     void validatedDecisionAttachesThePlace() {
         Event event = proposedEvent();
         when(events.findById(event.getId())).thenReturn(Optional.of(event));
-        when(places.requirePublished(PLACE)).thenReturn(summary("PUBLISHED"));
+        when(places.requireUsable(eq(PLACE), any())).thenReturn(summary("PUBLISHED"));
 
         service.applyPlaceDecision(event.getId(), PLACE, ProposedPlaceStatus.VALIDATED);
 
@@ -310,7 +311,7 @@ class EventPlaceSelectionTests {
         Event event = proposedEvent();
         when(events.findById(event.getId())).thenReturn(Optional.of(event));
         when(summaries.require(event.getId())).thenReturn(summary(1, 0, 100));
-        when(places.requirePublished(PLACE)).thenReturn(summary("PUBLISHED"));
+        when(places.requireUsable(eq(PLACE), any())).thenReturn(summary("PUBLISHED"));
 
         EventUpdateRequest request = updateRequest();
         request.setPlaceId(PLACE);
@@ -338,8 +339,12 @@ class EventPlaceSelectionTests {
     }
 
     private static PlaceSummaryClient.PlaceSummary summary(String status) {
+        // G2.3. Le resume porte desormais le proprietaire. Nul ici : ces montages
+        // eprouvent le STATUT, pas la propriete, et un lieu de reference importe
+        // n'a pas de partenaire -- c'est le cas qui ne doit jamais etre refuse
+        // pour propriete.
         return new PlaceSummaryClient.PlaceSummary(PLACE, "Hotel du Centre", "Bonanjo, Douala", "Douala",
-                "CM", 4.0469, 9.6966, status);
+                "CM", 4.0469, 9.6966, status, null);
     }
 
     private static TicketSummaryClient.Summary summary(int activeTypes, long issued, int totalQuantity) {
