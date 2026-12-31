@@ -80,12 +80,20 @@ scenario('La casse de la catégorie ne change pas le repli', () => {
 
 scenario('La carte porte le nom, la catégorie et la localité', () => {
   const card = read('src/components/explore/TrendingPlaceCard.tsx');
-  assert.ok(card.includes('placeCoverFallback(place.category, colors)'));
-  assert.ok(card.includes("[categoryLabel(place.category), place.city].filter(Boolean).join(' · ')"),
+  /*
+   * T2b.1 : les deux fonctions prennent desormais la LANGUE. Ce que la regle
+   * garantit ne change pas -- la carte passe par le module partage et porte bien
+   * la categorie a cote de la ville -- donc le motif accepte l'argument, au lieu
+   * de figer une signature.
+   */
+  assert.ok(/placeCoverFallback\(place\.category, colors(, language)?\)/.test(card));
+  assert.ok(/\[categoryLabel\(place\.category(, language)?\), place\.city\]\.filter\(Boolean\)\.join\(' · '\)/.test(card),
     'la catégorie manquait : deux lieux de la même ville étaient indistinguables');
-  // Un code technique ne s'affiche jamais : « Hôtel », pas « hotel ».
-  assert.equal(categoryLabel('hotel'), 'Hôtel');
-  assert.equal(categoryLabel('inconnue'), '');
+  // Un code technique ne s'affiche jamais : « Hôtel », pas « hotel » -- et la
+  // langue est maintenant explicite, au lieu de dependre de l'etat du store.
+  assert.equal(categoryLabel('hotel', 'fr'), 'Hôtel');
+  assert.equal(categoryLabel('hotel', 'en'), 'Hotel');
+  assert.equal(categoryLabel('inconnue', 'fr'), '');
 });
 
 // ---- 3b.1 b : l'identifiant qui ouvre vraiment la fiche -------------------

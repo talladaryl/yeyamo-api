@@ -2,6 +2,8 @@ import { TouchableOpacity, Text, View } from 'react-native';
 import { useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT, useAppLanguage } from '@/features/language/useT';
+import { categoryLabel } from '@/features/places/place-cover';
 import { formatDistanceFr } from '@/features/places/distance';
 import { CardMediaStrip } from '@/components/explore/CardMediaStrip';
 
@@ -14,7 +16,10 @@ export type PlaceListItemModel = {
   reviews_count?: number | null;
   distance_km?: number | null;
   /** F1.4 : remplace le texte de remplissage quand il n'y a pas encore de note. */
+  /** T2b.1 : le SLUG quand le serveur l'envoie, le nom francais sinon. */
   category?: string | null;
+  /** Le nom du serveur, repli d'affichage pour un slug inconnu. */
+  categoryName?: string | null;
   /** F1.3 : la galerie, pour le défilement automatique de la carte. */
   media_ids?: string[];
 };
@@ -30,6 +35,8 @@ type PlaceListItemProps = {
 };
 
 export function PlaceListItem({ place, onPress, onBookmark, isVisible = false, isScrolling = false }: PlaceListItemProps) {
+  const t = useT();
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
   /*
    * F1.3. Un appui long met le defilement en pause : la personne regarde la
@@ -90,10 +97,10 @@ export function PlaceListItem({ place, onPress, onBookmark, isVisible = false, i
             <View className="flex-row items-center gap-1">
               <Icon library="ionicons" name="star" size={16} color="#F59E0B" />
               <Text className="text-sm font-semibold" style={{ color: colors.text }}>{place.rating}</Text>
-              {place.reviews_count != null ? <Text className="text-xs" style={{ color: colors.textSecondary }}>({place.reviews_count} avis)</Text> : null}
+              {place.reviews_count != null ? <Text className="text-xs" style={{ color: colors.textSecondary }}>({t('places.reviewsCount', { count: place.reviews_count })})</Text> : null}
             </View>
           ) : place.category ? (
-            <Text className="text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>{place.category}</Text>
+            <Text className="text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>{categoryLabel({ slug: place.category, name: place.categoryName ?? place.category }, language)}</Text>
           ) : <View />}
           {/* T2-B 5.1 : « a 2,4 km », pas « 2.4km ». Meme fonction partout. */}
           {formatDistanceFr(place.distance_km) ? <Text className="text-[#EF4444] text-sm font-semibold">{formatDistanceFr(place.distance_km)}</Text> : null}

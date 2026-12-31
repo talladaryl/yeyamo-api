@@ -56,14 +56,20 @@ class PlaceCoordinatesContractTest {
         // F1.4 : deux champs ajoutes en fin de record -- la ville lisible et la
         // couverture. Renseignes ici, pour que ce test couvre aussi la forme
         // complete que rend desormais la carte.
+        // T2b.1 : un troisieme, le SLUG de la categorie, d'ou part la traduction.
         PlaceSummaryResponse response = new PlaceSummaryResponse(UUID.randomUUID(), "Chez Nkolo", "chez-nkolo",
                 4.0511, 9.7679, "Bonanjo", PlaceStatus.PUBLISHED, "Restaurant", 2.4,
-                "Douala 1", UUID.randomUUID());
+                "Douala 1", UUID.randomUUID(), "restaurant");
 
         var json = mapper.readTree(mapper.writeValueAsString(response));
 
         assertEquals(4.0511, json.path("latitude").asDouble());
         assertEquals(9.7679, json.path("longitude").asDouble());
+        // T2b.1 : le mobile traduit la categorie par son slug, jamais par son
+        // nom francais. Le resume doit donc porter LES DEUX -- le slug pour la
+        // traduction, le nom comme repli d'un code inconnu du mobile.
+        assertEquals("restaurant", json.path("categorySlug").asText(), "le slug doit voyager");
+        assertEquals("Restaurant", json.path("categoryName").asText(), "et le nom reste, comme repli");
     }
 
     @Test
@@ -75,11 +81,14 @@ class PlaceCoordinatesContractTest {
         // Ville et couverture nulles : un lieu sans media et sans ville reste un
         // resume valable, et la carte retombe sur son repli plat.
         PlaceSummaryResponse response = new PlaceSummaryResponse(UUID.randomUUID(), "Sans position", "sans-position",
-                null, null, null, PlaceStatus.DRAFT, null, null, null, null);
+                null, null, null, PlaceStatus.DRAFT, null, null, null, null, null);
 
         var json = mapper.readTree(mapper.writeValueAsString(response));
 
         assertTrue(json.path("latitude").isNull(), "latitude doit être nulle, pas zéro");
         assertTrue(json.path("longitude").isNull(), "longitude doit être nulle, pas zéro");
+        // Un lieu sans categorie : le slug est nul, et le mobile se replie sur
+        // rien du tout plutot que d'afficher un code.
+        assertTrue(json.path("categorySlug").isNull(), "un lieu sans catégorie n'a pas de slug");
     }
 }

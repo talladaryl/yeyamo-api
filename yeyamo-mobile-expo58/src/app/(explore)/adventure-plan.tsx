@@ -220,7 +220,7 @@ export default function AdventurePlanScreen() {
           </View>
         ) : null}
 
-        <Text className="mx-4 mb-3 mt-6 text-base font-extrabold" style={{ color: colors.text }}>Planning quotidien</Text>
+        <Text className="mx-4 mb-3 mt-6 text-base font-extrabold" style={{ color: colors.text }}>{t('adventure.dailyPlan')}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
           {days.map((day, index) => {
             const active = day.date === selectedDate;
@@ -232,7 +232,7 @@ export default function AdventurePlanScreen() {
       </ScrollView>
       <View className="border-t px-4 pb-4 pt-3" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
         {isPreview ? <Button label={t('adventure.savePlan')} onPress={() => void savePreview()} isLoading={createPlan.isPending} disabled={createPlan.isPending} /> : <Button label={t('adventure.planSaved')} disabled />}
-        <TouchableOpacity onPress={() => router.push('/(profile)/plannings')} className="items-center py-2" accessibilityRole="link"><Text className="text-sm font-bold" style={{ color: colors.primary }}>Consulter mes plannings</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.push('/(profile)/plannings')} className="items-center py-2" accessibilityRole="link"><Text className="text-sm font-bold" style={{ color: colors.primary }}>{t('adventure.seeMyPlans')}</Text></TouchableOpacity>
       </View>
     </SafeAreaView>
   );

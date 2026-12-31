@@ -10,7 +10,10 @@ export interface Place {
   lat?: number | null;
   lng?: number | null;
   cover_image_url: string | null;
+  /** T2b.1 : le SLUG quand le serveur l'envoie, le nom francais sinon. */
   category?: string | null;
+  /** Le nom du serveur, repli d'affichage pour un slug inconnu du mobile. */
+  categoryName?: string | null;
   /** Kilomètres depuis le point demandé ; seul `GET /places/nearby` le renseigne (T2-B 5.1). */
   distance_km?: number | null;
   rating: number | null;

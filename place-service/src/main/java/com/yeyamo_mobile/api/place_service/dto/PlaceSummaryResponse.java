@@ -37,7 +37,21 @@ public record PlaceSummaryResponse(
          * qu'une URL signee expire alors que l'identifiant non -- et c'est lui
          * que le mobile donne a media-service pour obtenir une vignette.</p>
          */
-        UUID coverMediaId
+        UUID coverMediaId,
+        /**
+         * Le SLUG de la categorie (T2b.1).
+         *
+         * <p><strong>Le defaut corrige.</strong> Le resume ne portait que
+         * {@code categoryName}, c'est-a-dire le nom FRANCAIS. Le mobile ne
+         * pouvait donc traduire la categorie qu'en comparant ce nom -- ce qui
+         * casse des qu'un administrateur le corrige, et des que la casse ou
+         * l'accent changent a la saisie. Le slug, lui, est unique en base et ne
+         * bouge pas : c'est la seule cle de traduction sure.</p>
+         *
+         * <p>Champ AJOUTE en fin de record : aucun champ existant ne bouge, et
+         * un client qui l'ignore lit le resume exactement comme avant.</p>
+         */
+        String categorySlug
 ) {
     public static PlaceSummaryResponse from(Place place) {
         return from(place, null);
@@ -78,7 +92,8 @@ public record PlaceSummaryResponse(
                 place.getCategory() != null ? place.getCategory().getName() : null,
                 distanceKm,
                 cityName,
-                coverMediaId
+                coverMediaId,
+                place.getCategory() != null ? place.getCategory().getSlug() : null
         );
     }
 }

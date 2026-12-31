@@ -204,9 +204,9 @@ scenario('PlaceWithoutCoverShowsCategoryFallbackTest — repli par catégorie', 
     placeCoverFallback('hotel', colors).backgroundColor === colors.elevated);
 
   const explore = strip(read('src/app/(tabs)/explore.tsx'));
-  check('la section « Lieux » l\'utilise', /placeCoverFallback\(place\.category, colors\)/.test(explore));
+  check('la section « Lieux » l\'utilise', /placeCoverFallback\(place\.category, colors(, language)?\)/.test(explore));
   const card = code('src/components/explore/TrendingPlaceCard.tsx');
-  check('et la carte de « Près de vous » aussi', /placeCoverFallback\(place\.category, colors\)/.test(card));
+  check('et la carte de « Près de vous » aussi', /placeCoverFallback\(place\.category, colors(, language)?\)/.test(card));
 });
 
 scenario('Un partenaire peut ajouter une photo à un lieu déjà publié', (check) => {

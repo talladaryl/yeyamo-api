@@ -51,8 +51,8 @@ export default function Step3Screen() {
       onNext={finishOnboarding}
       nextButtonText="Commencer"
       onSkip={finishOnboarding}
-      title="{t('onboarding.step3Heading')}"
-      subtitle="{t('onboarding.step3Body')}"
+      title={t('onboarding.step3Heading')}
+      subtitle={t('onboarding.step3Body')}
     >
       <View className="mx-4 flex-1 overflow-hidden rounded-[28px] bg-[#FFEDD5]">
         <Image

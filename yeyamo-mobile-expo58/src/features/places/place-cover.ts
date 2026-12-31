@@ -1,4 +1,17 @@
 import type { themeColors } from '@/constants/theme';
+import type { AppLanguage } from '@/features/language/language.mapping';
+import { translateIn } from '@/features/language/translate';
+import { useLanguageStore } from '@/features/language/language.store';
+
+/*
+ * `place-cover.ts` est appele depuis des composants ET depuis des fonctions
+ * pures. La langue reste un PARAMETRE -- c'est elle que le composant passe --
+ * et la lecture du store n'est qu'un repli, pour les appels qui n'en passent
+ * pas encore. Meme raison que pour `errors.ts` : aucun crochet ici.
+ */
+function currentAppLanguage(): AppLanguage {
+  return useLanguageStore.getState().language;
+}
 
 /**
  * Ce qu'on montre d'un lieu quand il n'a pas d'image (3b.2 c, décision D2).
@@ -34,41 +47,93 @@ export interface PlaceCoverFallback {
   accessibilityLabel: string;
 }
 
-/** L'icône de chaque catégorie, reprise de la migration V9 de place-service. */
-const CATEGORY_ICONS: Record<string, { icon: string; label: string }> = {
-  hotel: { icon: 'bed', label: 'Hôtel' },
-  restaurant: { icon: 'restaurant', label: 'Restaurant' },
-  culture: { icon: 'color-palette', label: 'Lieu culturel' },
-  loisir: { icon: 'sparkles', label: 'Lieu de loisir' },
-  commerce: { icon: 'storefront', label: 'Commerce' },
-  nature: { icon: 'leaf', label: 'Site naturel' },
+/**
+ * L'icône de chaque catégorie, reprise de la migration V9 de place-service.
+ *
+ * <p><strong>T2b.1.</strong> Le LIBELLÉ a quitté cette carte : il vivait ici en
+ * français, donc il ne pouvait pas changer de langue. Il est désormais au
+ * dictionnaire, sous `places.categories.<slug>`, et c'est le SLUG qui sert de
+ * clé — jamais le nom français, qui n'est qu'un affichage parmi deux.</p>
+ */
+const CATEGORY_ICONS: Record<string, { icon: string }> = {
+  hotel: { icon: 'bed' },
+  restaurant: { icon: 'restaurant' },
+  culture: { icon: 'color-palette' },
+  loisir: { icon: 'sparkles' },
+  commerce: { icon: 'storefront' },
+  nature: { icon: 'leaf' },
 };
+
+/**
+ * Ce qu'une catégorie peut être à l'appel : un code nu, ou l'objet du serveur.
+ *
+ * <p>Les deux existent dans le code : la carte d'un lieu ne connaît que
+ * `place.category`, une chaîne ; le rail de l'Explorer reçoit l'objet complet,
+ * avec son nom. L'objet est préférable, parce qu'il porte le REPLI -- le nom du
+ * serveur, à afficher quand le code est inconnu du mobile.</p>
+ */
+export type CategoryLike =
+  | string
+  | { slug?: string | null; code?: string | null; id?: string | number | null; name?: string | null; label?: string | null }
+  | null
+  | undefined;
+
+/** Le code stable d'une catégorie, quelle que soit la forme reçue. */
+function categoryCodeOf(category: CategoryLike): string {
+  if (typeof category === 'string') return category.trim().toLowerCase();
+  if (!category) return '';
+  const brut = category.slug ?? category.code ?? (typeof category.id === 'string' ? category.id : '');
+  return typeof brut === 'string' ? brut.trim().toLowerCase() : '';
+}
+
+/** Le nom que le serveur donne, s'il en donne un. */
+function serverName(category: CategoryLike): string {
+  if (typeof category === 'string' || !category) return '';
+  return (category.name ?? category.label ?? '').trim();
+}
 
 /** Ce qu'on affiche faute d'image : jamais rien, jamais un cadre vide. */
 export function placeCoverFallback(
-  categoryCode: string | null | undefined,
+  categoryCode: CategoryLike,
   colors: ThemeColors,
+  language?: AppLanguage,
 ): PlaceCoverFallback {
-  const key = typeof categoryCode === 'string' ? categoryCode.trim().toLowerCase() : '';
+  const l = language ?? currentAppLanguage();
+  const key = categoryCodeOf(categoryCode);
   const match = CATEGORY_ICONS[key];
   return {
     icon: match?.icon ?? 'location-outline',
     backgroundColor: colors.elevated,
     iconColor: colors.textMuted,
-    accessibilityLabel: match ? `${match.label}, sans photo` : 'Lieu, sans photo',
+    accessibilityLabel: match
+      ? translateIn(l, 'places.withoutPhoto', { category: categoryLabel(categoryCode, l) })
+      : translateIn(l, 'places.placeWithoutPhoto'),
   };
 }
 
 /**
- * Le nom lisible d'une catégorie (D2).
+ * Le nom lisible d'une catégorie, dans la langue de l'interface (D2, T2b.1).
  *
- * <p>La carte affiche « Hôtel · Yaoundé », et non « hotel » : le code vient de la
- * base, il n'est pas écrit pour être lu. Une catégorie inconnue ne rend rien —
- * mieux vaut la seule localité qu'un code technique affiché à l'utilisateur.</p>
+ * <p>La carte affiche « Hôtel · Yaoundé » et « Hotel · Yaoundé », jamais
+ * « hotel » : le code vient de la base, il n'est pas écrit pour être lu.</p>
+ *
+ * <p><strong>La traduction part du CODE, jamais du libellé français.</strong>
+ * Comparer « Hôtel » pour décider d'afficher « Hotel » serait doublement
+ * fragile : le nom du serveur peut être corrigé par un administrateur, et il
+ * change déjà de casse et d'accent selon la saisie. Le slug, lui, est unique en
+ * base et ne bouge pas.</p>
+ *
+ * <p><strong>Le repli est le nom du SERVEUR</strong>, pour un code que le mobile
+ * ne connaît pas encore : une catégorie ajoutée en base s'affichera telle que le
+ * serveur la nomme, et non pas vide. Faute de nom -- un code nu --, la chaîne
+ * reste vide : mieux vaut la seule localité qu'un code technique affiché.</p>
  */
-export function categoryLabel(categoryCode: string | null | undefined): string {
-  const key = typeof categoryCode === 'string' ? categoryCode.trim().toLowerCase() : '';
-  return CATEGORY_ICONS[key]?.label ?? '';
+export function categoryLabel(category: CategoryLike, language?: AppLanguage): string {
+  const code = categoryCodeOf(category);
+  if (code && code in CATEGORY_ICONS) {
+    return translateIn(language ?? currentAppLanguage(), `places.categories.${code}`);
+  }
+  return serverName(category);
 }
 
 /** Les catégories qui ont leur propre visuel : sert au harnais et au sélecteur. */

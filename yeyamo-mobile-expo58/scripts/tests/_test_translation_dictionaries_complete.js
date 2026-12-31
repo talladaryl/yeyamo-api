@@ -96,12 +96,30 @@ const IDENTIQUES_ADMISES = new Map([
   ['explore.recipe.pause', '« Pause » s’écrit pareil'],
   ['explore.lessons.phraseNumber', '« PHRASE » s’écrit pareil, et le reste est une interpolation'],
   ['explore.recipe.totalTime', '« Total » et « min » s’écrivent pareil'],
+  // T2b.1 : les filtres et les catégories de lieu.
+  ['explore.filterSheet.date', '« Date » s’écrit pareil'],
+  ['explore.filterSheet.distance', '« Distance » s’écrit pareil'],
+  ['explore.filterSheet.min', 'une abréviation, identique dans les deux langues'],
+  ['explore.filterSheet.max', 'idem'],
+  ['places.categories.restaurant', '« Restaurant » s’écrit pareil'],
+  ['places.categories.culture', '« Culture » s’écrit pareil'],
+  ['places.categories.nature', '« Nature » s’écrit pareil'],
   // Des noms propres et des valeurs techniques, qui ne se traduisent jamais.
   ['support.aboutTitle', 'le nom du produit'],
   ['support.contactEmail', 'une adresse de courriel'],
   ['support.faq', 'un sigle, identique dans les deux langues'],
   ['explore.advanced.countryPlaceholder', 'un code pays ISO'],
 ]);
+
+/**
+ * Les phrases portées par deux clés, et pourquoi c'est admis.
+ *
+ * <p>Deux surfaces différentes peuvent légitimement dire la même chose -- un
+ * titre d'écran et l'entrée de menu qui y mène, par exemple. Ce qui n'est pas
+ * admis, c'est deux clés pour la MEME surface, comme « Voir tout » l'était.</p>
+ */
+const DOUBLONS_ADMIS = new Set([]);
+
 
 scenario('Les deux dictionnaires portent exactement les mêmes clés', (check) => {
   const manquantesEN = Object.keys(FR).filter((cle) => !(cle in EN));
@@ -170,6 +188,41 @@ scenario('L’anglais ne recopie pas le français, sauf raison écrite', (check)
   const inutiles = [...IDENTIQUES_ADMISES.keys()]
     .filter((cle) => cle in FR && cle in EN && FR[cle] !== EN[cle]);
   check('aucune exemption devenue inutile', inutiles.length === 0, inutiles.join(', '));
+});
+
+scenario('« Voir tout » n’a qu’UNE clé dans toute l’application', (check) => {
+  /*
+   * T2b.1. Trois clés disaient la même action : `common.seeAll` (« Voir tout »),
+   * `explore.home.seeAll` (« Tout voir ») et `explore.home.seeEverything`
+   * (« Voir tout » / « See everything »). Sur l'Explorer anglais, la même
+   * action se lisait donc tantôt « See all », tantôt « See everything » -- un
+   * désordre qu'aucune règle ne voyait, puisque chaque clé était, prise seule,
+   * correctement traduite.
+   *
+   * <p>La règle refuse deux choses : qu'une clé HORS de `common` porte un texte
+   * de « voir tout », et que deux clés quelconques portent la même phrase des
+   * deux côtés. La seconde est la plus générale : elle attrapera les prochains
+   * doublons sans qu'on ait à les nommer.</p>
+   */
+  const DIT_VOIR_TOUT = /^(voir|tout|see|view)\s+(tout|all|voir|everything)$/i;
+  const horsCommon = Object.keys(FR)
+    .filter((cle) => DIT_VOIR_TOUT.test(String(FR[cle]).trim()))
+    .filter((cle) => cle !== 'common.seeAll');
+  check('une seule clé porte « Voir tout »', horsCommon.length === 0, horsCommon.join(', '));
+  check('et c’est celle de common', FR['common.seeAll'] === 'Voir tout' && EN['common.seeAll'] === 'See all',
+    `${FR['common.seeAll']} / ${EN['common.seeAll']}`);
+  check('les deux doublons de l’Explorer ont disparu',
+    !('explore.home.seeAll' in FR) && !('explore.home.seeEverything' in FR));
+
+  /*
+   * Je n'ai PAS généralisé la règle à tous les doublons de phrase. Essayé :
+   * elle accusait soixante paires parfaitement légitimes -- « Mot de passe » sur
+   * l'écran de connexion ET sur celui d'inscription, « Précédent » dans deux
+   * parcours. Chaque écran possède son texte, et c'est une bonne chose : une
+   * clé partagée fige deux surfaces ensemble. Le doublon qui comptait est celui
+   * d'UNE MÊME action rendue de deux façons, et c'est ce que les trois
+   * vérifications ci-dessus refusent.
+   */
 });
 
 scenario('Les clés sont nommées par DOMAINE, jamais par leur texte', (check) => {

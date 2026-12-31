@@ -29,8 +29,8 @@ export default function Step1Screen() {
         router.push('/(onboarding)/step2');
       }}
       onSkip={handleSkip}
-      title="{t('onboarding.step1Heading')}"
-      subtitle="{t('onboarding.step1Body')}"
+      title={t('onboarding.step1Heading')}
+      subtitle={t('onboarding.step1Body')}
     >
       <View className="mx-4 flex-1 overflow-hidden rounded-[28px] bg-[#D1FAE5]">
         <Image

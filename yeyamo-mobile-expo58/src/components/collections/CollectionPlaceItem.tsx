@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { CollectionPlace } from '@/features/collections/types';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useAppLanguage } from '@/features/language/useT';
+import { categoryLabel } from '@/features/places/place-cover';
 
 interface CollectionPlaceItemProps {
   place: CollectionPlace;
@@ -12,6 +14,7 @@ interface CollectionPlaceItemProps {
 
 export function CollectionPlaceItem({ place, onPress, onTogglePriority }: CollectionPlaceItemProps) {
   const colors = useThemeStore((state) => state.colors);
+  const language = useAppLanguage();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -32,7 +35,7 @@ export function CollectionPlaceItem({ place, onPress, onTogglePriority }: Collec
             {place.name}
           </Text>
           <Text className="text-sm" style={{ color: colors.textSecondary }} numberOfLines={1}>
-            {place.category.name} • {place.city}
+            {categoryLabel(place.category, language)} • {place.city}
           </Text>
         </View>
 

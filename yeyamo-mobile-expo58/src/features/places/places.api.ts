@@ -22,6 +22,14 @@ interface BackendPlaceSummary {
   longitude: number | null;
   address: string | null;
   categoryName: string | null;
+  /**
+   * T2b.1 : le SLUG de la categorie, ajoute au resume du serveur.
+   *
+   * <p>C'est lui qui sert de cle de traduction. `categoryName` reste le repli,
+   * pour un slug que le mobile ne connait pas encore et pour un serveur plus
+   * ancien que ce champ.</p>
+   */
+  categorySlug?: string | null;
   /** Renseigné par `GET /places/nearby` seulement : ailleurs, pas de point de référence (T2-B 5.1). */
   distanceKm?: number | null;
   /**
@@ -51,7 +59,7 @@ interface BackendPlace extends BackendPlaceSummary {
   schedules: { dayOfWeek: number; openTime: string; closeTime: string }[];
 }
 
-export interface PlaceCategoryReference { id: number; name: string; active: boolean; }
+export interface PlaceCategoryReference { id: number; name: string; slug?: string | null; active: boolean; }
 export interface PlaceRegionReference { id: number; name: string; active: boolean; }
 export interface PlaceCityReference {
   id: string;
@@ -232,7 +240,8 @@ function basePlace(item: BackendPlaceSummary): Place {
      * d'autre tant que la personne n'a pas ouvert la fiche.</p>
      */
     media_ids: item.coverMediaId ? [item.coverMediaId] : [],
-    category: item.categoryName,
+    category: item.categorySlug ?? item.categoryName,
+    categoryName: item.categoryName,
     distance_km: item.distanceKm ?? null,
     rating: null,
     reviews_count: null,

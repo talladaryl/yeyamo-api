@@ -36,7 +36,7 @@ export default function SuggestPlaceStep1Screen() {
     <YeyamoFormStep title="Quel lieu souhaitez-vous proposer ?" description="Cette suggestion sera examinée avant d’être publiée sur Yeyamo.">
       <View className="gap-5">
         <Input label="Nom du lieu *" value={name} onChangeText={setName} placeholder="Ex. Jardin botanique de Limbé" maxLength={120} autoCapitalize="words" returnKeyType="next" />
-        <FormSelect label="Catégorie" value={category} options={toActivePlaceCategoryOptions(categories.data ?? []).map((item) => ({ ...item, value: item.label }))} onChange={setCategory} placeholder={categories.isLoading ? 'Chargement des catégories…' : 'Choisir une catégorie'} />
+        <FormSelect label="Catégorie" value={category} options={toActivePlaceCategoryOptions(categories.data ?? []).map((item) => ({ ...item, value: item.name }))} onChange={setCategory} placeholder={categories.isLoading ? 'Chargement des catégories…' : 'Choisir une catégorie'} />
         {categories.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.textSecondary }}>Les catégories sont momentanément indisponibles. Elles sont facultatives pour l’envoi de la suggestion.</Text> : null}
         {/* T2-B 2.1. Retiré : c'est la même information que la catégorie, et le
             serveur la déduit désormais (`PlaceTypes`, place-service). */}

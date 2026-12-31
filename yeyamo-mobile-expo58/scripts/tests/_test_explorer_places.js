@@ -174,7 +174,14 @@ scenario('Explorer a une section « Lieux » sous « Pour vous »', (check) => {
 
 scenario('Un lieu sans photo reçoit le repli plat de sa catégorie', (check) => {
   const explore = strip(read('src/app/(tabs)/explore.tsx'));
-  check('le repli vient du module partagé', /placeCoverFallback\(place\.category, colors\)/.test(explore));
+  /*
+   * T2b.1 : `placeCoverFallback` et `categoryLabel` prennent desormais la
+   * LANGUE. Ce que la regle garantit ne change pas -- la carte passe par le
+   * module partage et n'invente pas son repli -- donc le motif accepte
+   * l'argument, au lieu de figer une signature.
+   */
+  check('le repli vient du module partagé',
+    /placeCoverFallback\(place\.category, colors(, language)?\)/.test(explore));
   check('jamais un cadre vide', /accessibilityLabel=\{fallback\.accessibilityLabel\}/.test(explore));
   check('aucun dégradé dans la carte d\'un lieu',
     !/LinearGradient[\s\S]{0,200}PlaceRailCard/.test(explore));

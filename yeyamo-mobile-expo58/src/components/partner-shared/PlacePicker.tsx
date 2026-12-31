@@ -12,6 +12,8 @@ import {
   type PlaceCandidate,
 } from '@/features/partner-shared/places-lookup';
 import { PROPOSED_PLACE_LIMITS } from '@/features/partner-events/partner-events.types';
+import { useAppLanguage } from '@/features/language/useT';
+import { categoryLabel } from '@/features/places/place-cover';
 
 /** Ce que l'étape « Date et lieu » retient du choix du partenaire. */
 export type PlaceSelection =
@@ -190,6 +192,7 @@ function ProposedPlaceFields({
   onChange: (value: PlaceSelection) => void;
 }) {
   const colors = useThemeStore((state) => state.colors);
+  const language = useAppLanguage();
   const categories = usePlaceCategories();
   const point = value.point;
 
@@ -240,7 +243,7 @@ function ProposedPlaceFields({
                   }}
                 >
                   <Text className="text-xs font-semibold" style={{ color: selected ? colors.primary : colors.text }}>
-                    {category.name}
+                    {categoryLabel(category, language)}
                   </Text>
                 </TouchableOpacity>
               );

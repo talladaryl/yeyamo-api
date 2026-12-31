@@ -432,7 +432,7 @@ export default function ExploreHomeScreen() {
       <View style={{ paddingTop: insets.top }} className="border-b px-4 pb-3 pt-2" >
         <View className="flex-row items-center justify-between">
           <View>
-            <Text className="text-2xl font-black" style={{ color: colors.text }}>Explorer</Text>
+            <Text className="text-2xl font-black" style={{ color: colors.text }}>{t('explore.home.title')}</Text>
             <TouchableOpacity
               onPress={() => router.push('/(explore)/preferences')}
               className="mt-1 flex-row items-center"
@@ -523,7 +523,7 @@ export default function ExploreHomeScreen() {
 
         {selectedRegion ? <FeaturedRegionCard region={selectedRegion} onPress={() => openPlacesForRegion()} /> : null}
 
-        <SectionHeading title={t('explore.home.categories')} action={t('explore.home.seeAll')} onPress={() => router.push('/(explore)/search')} />
+        <SectionHeading title={t('explore.home.categories')} action={t('common.seeAll')} onPress={() => router.push('/(explore)/search')} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 4 }}>
           {categoriesQuery.isLoading ? <View className="h-20 w-20 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : null}
           {categoriesQuery.isError ? (
@@ -568,11 +568,11 @@ export default function ExploreHomeScreen() {
         <View className="mt-7 px-4">
           <View className="mb-3 flex-row items-end justify-between">
             <View className="flex-1">
-              <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Offres</Text>
+              <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{t('explore.home.offers')}</Text>
               <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.bookableTables')}</Text>
             </View>
             <TouchableOpacity onPress={() => router.push('/(offers)')} accessibilityRole="button" accessibilityLabel={t('explore.home.seeAllOffers')}>
-              <Text className="text-xs font-semibold" style={{ color: colors.primary }}>{t('explore.home.seeEverything')}</Text>
+              <Text className="text-xs font-semibold" style={{ color: colors.primary }}>{t('common.seeAll')}</Text>
             </TouchableOpacity>
           </View>
           {offersQuery.isLoading ? (
@@ -657,7 +657,7 @@ export default function ExploreHomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('explore.home.seeAllPlaces')}
               >
-                <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{t('explore.home.seeEverything')}</Text>
+                <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{t('common.seeAll')}</Text>
               </TouchableOpacity>
             </View>
             {trendingPlacesQuery.isLoading ? (
@@ -811,7 +811,7 @@ export default function ExploreHomeScreen() {
         }}
         adventureAvailable={adventureAvailability !== 'absent'}
       />
-      {undoFeedback ? <View className="absolute bottom-5 left-4 right-20 flex-row items-center rounded-2xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="flex-1 text-xs" style={{ color: colors.text }}>{t('explore.home.suggestionHidden')}</Text><TouchableOpacity disabled={undoFeedbackMutation.isPending} onPress={() => void undoFeedbackMutation.mutateAsync(undoFeedback).then(() => setUndoFeedback(null)).catch(() => Alert.alert('Annulation impossible', t('explore.home.undoFailed')))} accessibilityRole="button" accessibilityLabel={t('explore.home.undoHiding')}><Text className="text-xs font-extrabold" style={{ color: undoFeedbackMutation.isPending ? colors.textMuted : colors.primary }}>Annuler</Text></TouchableOpacity></View> : null}
+      {undoFeedback ? <View className="absolute bottom-5 left-4 right-20 flex-row items-center rounded-2xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="flex-1 text-xs" style={{ color: colors.text }}>{t('explore.home.suggestionHidden')}</Text><TouchableOpacity disabled={undoFeedbackMutation.isPending} onPress={() => void undoFeedbackMutation.mutateAsync(undoFeedback).then(() => setUndoFeedback(null)).catch(() => Alert.alert(t('explore.home.undoFailedTitle'), t('explore.home.undoFailed')))} accessibilityRole="button" accessibilityLabel={t('explore.home.undoHiding')}><Text className="text-xs font-extrabold" style={{ color: undoFeedbackMutation.isPending ? colors.textMuted : colors.primary }}>{t('common.cancel')}</Text></TouchableOpacity></View> : null}
 
     </View>
   );
@@ -850,7 +850,7 @@ function ExploreCreateMenu({
             service repond, sans changement de code.
           */}
           {adventureAvailable ? <CreateMenuAction icon="compass-outline" title={t('explore.home.createAdventure')} description={t('explore.home.createAdventureHint')} onPress={onCreateAdventure} /> : null}
-          <CreateMenuAction icon="location-outline" title={t('explore.home.createPlace')} description="{t('explore.home.createPlaceHint')}" onPress={onSuggestPlace} />
+          <CreateMenuAction icon="location-outline" title={t('explore.home.createPlace')} description={t('explore.home.createPlaceHint')} onPress={onSuggestPlace} />
         </View>
       </View>
     </Modal>
@@ -929,9 +929,10 @@ function PlaceRailCard({
   onPress: () => void;
 }) {
   const t = useT();
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
-  const fallback = placeCoverFallback(place.category, colors);
-  const subtitle = [categoryLabel(place.category), place.city].filter(Boolean).join(' · ');
+  const fallback = placeCoverFallback(place.category, colors, language);
+  const subtitle = [categoryLabel(place.category, language), place.city].filter(Boolean).join(' · ');
   /* F1.3 : un appui long met le defilement de la carte en pause. */
   const [longPressing, setLongPressing] = useState(false);
   const mediaIds = place.media_ids ?? [];
@@ -1026,7 +1027,7 @@ function TrendRail({
    * evalue avant le corps et avant `useT()`. Il est resolu ici, ce qui le fait
    * en plus suivre un changement de langue.
    */
-  const resolvedActionLabel = actionLabel ?? t('explore.home.seeEverything');
+  const resolvedActionLabel = actionLabel ?? t('common.seeAll');
   const colors = useThemeStore((state) => state.colors);
   const showDiscovery = !isDemo && Boolean(items?.length);
   /**
@@ -1127,7 +1128,7 @@ function EventRail({
           <Text className="mt-1 text-xs leading-4" style={{ color: colors.textSecondary }}>{t('explore.home.upcomingEventsSubtitle')}</Text>
         </View>
         <TouchableOpacity onPress={onViewAll} className="min-h-11 justify-center" accessibilityRole="button">
-          <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{t('explore.home.seeEverything')}</Text>
+          <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{t('common.seeAll')}</Text>
         </TouchableOpacity>
       </View>
       {/* F1.3 : meme regle pour le rail de repli. */}

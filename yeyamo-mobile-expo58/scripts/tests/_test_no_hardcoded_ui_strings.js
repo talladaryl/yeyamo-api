@@ -67,6 +67,20 @@ const PERIMETRE = [
 const DIACRITIQUES = /[\u00e0\u00e2\u00e4\u00e7\u00e8\u00e9\u00ea\u00eb\u00ee\u00ef\u00f4\u00f6\u00f9\u00fb\u00fc\u0153\u00c0\u00c2\u00c7\u00c8\u00c9\u00ca\u00cb\u00ce\u00cf\u00d4\u00d9\u0152]/;
 const MOTS = /\b(le|la|les|un|une|des|du|de|votre|vos|notre|nos|vous|pour|avec|sans|aucun|aucune|et|ou|est|sont|cette|ce|ces|dans|sur|par|plus|tout|tous|toute|toutes|son|sa|ses|leur|leurs|qui|que|quoi|oui|non|chez|vers|depuis|jusqu|adresse|invalide|professionnel|minimum|maximum|saisi|obligatoire|requis|caracteres|modifier|supprimer|ajouter|enregistrer|annuler|continuer|envoyer|fermer|ouvrir|choisir|selectionner|chargement|erreur|reussi|echec)\b/i;
 const EXEMPT = /i18n-exempt\s*:/;
+
+/**
+ * Les périmètres soumis à la règle STRICTE : aucun texte littéral en JSX.
+ *
+ * <p>Un périmètre n'y entre qu'une fois à zéro, et il n'en sort plus.</p>
+ */
+const CLOS_STRICT = [
+  'src/app/(explore)',
+  'src/app/(tabs)/explore.tsx',
+  'src/components/explore',
+  'src/features/culture/components',
+  'src/features/artworks/components',
+  'src/features/artisans/components',
+];
 const LITTERAL = /'([^'\\\n]{3,})'|"([^"\\\n]{3,})"|`([^`\\]{3,}?)`|>\s*([^<>{}\n]{3,}?)\s*</g;
 
 function lire(relative) {
@@ -152,6 +166,91 @@ scenario('Chaque exception porte sa raison, à côté du code', (check) => {
   }
   check('aucune exception muette', sansRaison.length === 0, sansRaison.join(', '));
   check(`${total} exception(s) recensée(s)`, total >= 0, String(total));
+});
+
+/*
+ * ── Le garde RENFORCÉ, par T2b.1 ──────────────────────────────────────────
+ *
+ * <p>« Offres » est resté en français sur l'Explorer anglais alors que
+ * `(tabs)/explore.tsx` était DANS le périmètre et que le scénario précédent
+ * était vert. La raison : l'heuristique cherche une lettre accentuée ou un mot
+ * outil, et « Offres » n'a ni l'une ni l'autre. Le périmètre n'était pas en
+ * cause -- la détection l'était.</p>
+ *
+ * <p>Dans un périmètre CLOS, on peut être bien plus strict : tout nœud de texte
+ * écrit en clair dans du JSX est une régression, quelle que soit la langue. Un
+ * écran traduit n'écrit plus AUCUN mot ; il écrit des clés. Cette règle-ci ne
+ * devine plus le français, elle refuse le texte littéral.</p>
+ */
+/*
+ * Le motif doit distinguer un NŒUD DE TEXTE du code des fichiers écrits en une
+ * seule ligne, où `=>` et les comparaisons sèment des chevrons. Deux garde-fous :
+ * le chevron ouvrant n'est jamais précédé d'un `=` (sinon c'est une flèche), et
+ * le texte capturé ne contient aucune ponctuation de code -- ni `;`, ni `(`,
+ * ni `=`, ni `?`, ni `:`. Il reste les lettres, les espaces, l'apostrophe, le
+ * trait d'union et la ponctuation de phrase.
+ */
+const NOEUD_JSX = /(?<!=)>\s*([a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9 '’\u2011-\u2014,.!?…&%-]*?)\s*</g;
+
+/*
+ * Le nœud MIXTE : `({place.reviews_count} avis)`. Le motif ci-dessus exclut les
+ * accolades, donc il ne voyait pas le mot qui SUIT une interpolation -- et
+ * « avis » est resté en français dans un dossier déclaré à zéro. Celui-ci prend
+ * le texte entre une accolade fermante et le chevron suivant.
+ */
+const NOEUD_MIXTE = /\}\s*\)?\s*([a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9 '’\u2011-\u2014,.!?…&%-]*?)\s*\)?\s*</g;
+
+/**
+ * Ce qui reste permis dans un nœud de texte : une unité, un symbole, un mot
+ * d'une seule lettre. Ce n'est pas une phrase d'interface.
+ */
+const NOEUD_ADMIS = /^(?:[a-z]{1,2}|min|km|kg|ml|cm|FCFA|px|OK|[\u00d7\u00b7\u2022\u2013\u2014+\-/%:,.]+)$/;
+
+scenario('Dans un périmètre clos, AUCUN texte littéral en JSX', (check) => {
+  for (const cible of CLOS_STRICT) {
+    const coupables = [];
+    for (const relative of fichiers(cible)) {
+      const source = lire(relative)
+        .split('\n')
+        .map((ligne) => (EXEMPT.test(ligne) ? '' : ligne))
+        .join('\n')
+        .replace(/\/\*[\s\S]*?\*\//g, (bloc) => bloc.replace(/[^\n]/g, ''))
+        .split('\n')
+        .map((ligne) => (/^\s*(\/\/|\*|import\s|export\s+\*|from\s)/.test(ligne) ? '' : ligne))
+        .join('\n');
+      for (const m of [...source.matchAll(NOEUD_JSX), ...source.matchAll(NOEUD_MIXTE)]) {
+        const texte = m[1].trim();
+        if (!texte || NOEUD_ADMIS.test(texte)) continue;
+        // Un document HTML n'affiche aucun texte d'interface.
+        if (/<!doctype|<html\b|<style>|<meta\b/i.test(texte)) continue;
+        coupables.push(`${relative} « ${texte} »`);
+      }
+    }
+    check(`${cible} — aucun mot écrit en clair`, coupables.length === 0, coupables.slice(0, 6).join(' ;; '));
+  }
+});
+
+scenario('Aucun appel au traducteur enfermé dans une chaîne', (check) => {
+  /*
+   * <p><strong>Le défaut.</strong> `description="{t('explore.home.createPlaceHint')}"`
+   * -- les accolades sont DANS la chaîne, donc l'écran affiche le texte
+   * « {t('explore.home.createPlaceHint')} » au lieu de la phrase. Sept
+   * occurrences avaient été livrées ainsi : trois écrans d'onboarding en T2a,
+   * un menu d'Explorer en T2b.</p>
+   *
+   * <p>Ni le compteur ni le garde strict ne pouvaient le voir : ce n'est ni du
+   * français, ni un nœud de texte, mais la valeur d'une PROPRIÉTÉ. La règle
+   * s'applique à toute l'application, et non au seul périmètre clos : le défaut
+   * est mécanique, et il n'a aucune raison d'être toléré où que ce soit.</p>
+   */
+  const fautifs = [];
+  for (const cible of ['src/app', 'src/components', 'src/features']) {
+    for (const relative of fichiers(cible)) {
+      const source = lire(relative);
+      if (/="\{\s*t\(/.test(source) || /='\{\s*t\(/.test(source)) fautifs.push(relative);
+    }
+  }
+  check('aucune accolade enfermée dans une chaîne', fautifs.length === 0, fautifs.join(', '));
 });
 
 scenario('Le périmètre ne régresse JAMAIS', (check) => {
