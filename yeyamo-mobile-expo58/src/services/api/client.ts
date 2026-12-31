@@ -5,6 +5,7 @@ import axios, {
   isAxiosError,
 } from 'axios';
 import { SESSION_CLOSED_CODE } from './session-closed';
+import { currentLanguage } from '@/features/language/language.store';
 import ENV from '@/config/env';
 import { secureStore } from '@/services/storage/secure-store';
 import { normalizeApiError } from './errors';
@@ -291,6 +292,21 @@ apiClient.interceptors.request.use(
     // country selection must therefore remain true guest requests.
     if (token && config.headers && needsAuthentication) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    /*
+     * T1, regle 6. `Accept-Language` sur CHAQUE requete, ici et non ecran par
+     * ecran : un seul endroit, donc aucune route ne peut l'oublier. La valeur
+     * est lue au moment de l'appel, de sorte qu'un changement de langue est
+     * suivi par la requete suivante sans redemarrage.
+     *
+     * <p>Elle sert avant la creation du compte : a ce moment le serveur ne
+     * connait aucun profil, et c'est cet en-tete qui decide la langue du
+     * courriel du code d'inscription (T4, point 3).</p>
+     *
+     * <p>Un en-tete deja pose par l'appelant est respecte : il sait mieux.</p>
+     */
+    if (config.headers && !config.headers['Accept-Language']) {
+      config.headers['Accept-Language'] = currentLanguage();
     }
     if (config.headers && !config.headers['X-Correlation-ID'] && !config.headers['X-Correlation-Id']) {
       config.headers['X-Correlation-ID'] = `mobile-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;

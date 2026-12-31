@@ -114,9 +114,23 @@ public class UserProfile {
         this.updatedAt = Instant.now();
     }
 
-    public void updateLanguagePreferences(String preferredLanguageCode, Set<String> contentLanguages) {
+    /**
+     * Les preferences de langue.
+     *
+     * <p><strong>T1.</strong> {@code interfaceLanguage} s'ajoute, et il est
+     * garde par un test de nullite comme les deux autres : absent, il ne touche
+     * a rien. C'est ce qui rend une requete sans ce champ identique a ce
+     * qu'elle etait.</p>
+     *
+     * <p>Il n'ecrit QUE la colonne {@code language}. La biographie, l'avatar,
+     * la visibilite, la localisation et les langues de contenu ne sont pas
+     * lues ici, donc elles ne peuvent pas etre effacees.</p>
+     */
+    public void updateLanguagePreferences(String preferredLanguageCode, Set<String> contentLanguages,
+            Language interfaceLanguage) {
         if (preferredLanguageCode != null) this.preferredLanguageCode = preferredLanguageCode;
         if (contentLanguages != null) this.contentLanguages = new HashSet<>(contentLanguages);
+        if (interfaceLanguage != null) this.language = interfaceLanguage;
         this.updatedAt = Instant.now();
     }
 

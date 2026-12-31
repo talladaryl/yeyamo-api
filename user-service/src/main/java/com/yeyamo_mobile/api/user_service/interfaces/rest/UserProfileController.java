@@ -121,7 +121,7 @@ public class UserProfileController {
             Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
         return mine(authentication.getName(), service.updateLanguagePreferences(authentication.getName(),
-                request.preferredLanguageCode(), request.contentLanguages(), correlationId));
+                request.preferredLanguageCode(), request.contentLanguages(), request.language(), correlationId));
     }
 
     /**

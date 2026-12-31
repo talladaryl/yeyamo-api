@@ -124,7 +124,7 @@ class UserProfileMultiCountryTests {
         when(repository.findByAuthUserId(authUserId)).thenReturn(Optional.of(existing));
         when(repository.save(any(UserProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        UserProfile updated = service.updateLanguagePreferences(authUserId, "fr", contentLanguages, null);
+        UserProfile updated = service.updateLanguagePreferences(authUserId, "fr", contentLanguages, null, null);
 
         assertEquals("fr", updated.getPreferredLanguageCode());
         assertEquals(contentLanguages, updated.getContentLanguages());
@@ -176,7 +176,7 @@ class UserProfileMultiCountryTests {
         when(repository.findByAuthUserId(authUserId)).thenReturn(Optional.of(existing));
         when(repository.save(any(UserProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        UserProfile updated = service.updateLanguagePreferences(authUserId, "fr", Set.of(), null);
+        UserProfile updated = service.updateLanguagePreferences(authUserId, "fr", Set.of(), null, null);
 
         assertTrue(updated.getContentLanguages().isEmpty());
     }

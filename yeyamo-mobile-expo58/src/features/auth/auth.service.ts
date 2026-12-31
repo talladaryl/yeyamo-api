@@ -14,6 +14,7 @@ import { interestsApi } from '@/features/interests/interests.api';
 import { completePartnerRegistration } from '@/features/partner/partner-registration-draft';
 import { queryClient } from '@/services/query/query-client';
 import { accountDeletionApi } from './account-deletion.api';
+import { syncLanguageAfterSignIn } from '@/features/language/language.sync';
 
 function toAuthUser(user: AuthApiUser, displayName?: string): AuthUser {
   // Le repli etait `identifier.split('@')[0]`, qui affichait un fragment de
@@ -69,6 +70,12 @@ async function persistSession(response: {
   resetUnauthenticatedSessionHandler();
   reverbClient.connect(response.accessToken);
   void synchronizePushToken();
+  /*
+   * T1, regles 3 et 4. La langue est reconciliee ICI, dans l'unique entonnoir
+   * par lequel passent la connexion ET l'inscription. `void` : elle ne doit ni
+   * retarder ni faire echouer l'ouverture de session.
+   */
+  void syncLanguageAfterSignIn();
   void interestsApi.activity(true).catch(() => undefined);
   if (response.user.accountType === 'PARTNER' && response.user.email) {
     try { await completePartnerRegistration(response.user.email); } catch { }

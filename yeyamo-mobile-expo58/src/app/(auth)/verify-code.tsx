@@ -9,6 +9,8 @@ import { CodeInput } from '@/components/auth/CodeInput';
 import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
+import { LanguageSelector } from '@/components/language/LanguageSelector';
 import { authApi } from '@/features/auth/auth.api';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { verifyCodeSchema, type VerifyCodeForm } from '@/utils/validation';
@@ -19,6 +21,7 @@ export default function VerifyCodeScreen() {
   const router = useRouter();
   const { verifyCode, isLoading, error } = useAuth();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   const params = useLocalSearchParams<{ email?: string }>();
   const sessionEmail = useAuthStore((state) => state.user?.email);
   const email = params.email || sessionEmail;
@@ -100,11 +103,12 @@ export default function VerifyCodeScreen() {
         className="flex-1"
       >
         <View className="flex-1 px-6 py-8">
-          {/* Header avec bouton retour */}
-          <View className="flex-row items-center mb-8">
-            <TouchableOpacity onPress={() => router.back()}>
+          {/* Header, et le sélecteur de langue en haut à droite (T1) */}
+          <View className="mb-8 flex-row items-center justify-between">
+            <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}>
               <Icon name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
+            <LanguageSelector testID="language-selector-verify-code" />
           </View>
 
           {/* Icon et titre */}
@@ -116,20 +120,20 @@ export default function VerifyCodeScreen() {
             </View>
 
             <Text className="mb-3 text-2xl font-bold" style={{ color: colors.text }}>
-              Vérifiez votre identité
+              {t('auth.verify.title')}
             </Text>
             
             <Text className="text-center text-base leading-6" style={{ color: colors.textSecondary }}>
-              Nous avons généré un code de vérification pour votre adresse e-mail.
+              {t('auth.verify.sentToEmail')}
             </Text>
             
             <Text className="text-[#EF4444] text-base font-semibold mt-2 text-center">
-              {email ?? 'Adresse e-mail indisponible'}
+              {email ?? t('auth.verify.emailUnavailable')}
             </Text>
 
             {__DEV__ && (
               <Text className="mt-3 text-center text-xs" style={{ color: colors.textSecondary }}>
-                En local, récupérez le code dans les logs Docker de auth-service.
+                {t('auth.verify.devHint')}
               </Text>
             )}
           </View>
@@ -159,7 +163,7 @@ export default function VerifyCodeScreen() {
           {/* Bouton de vérification */}
           <View className="mb-8">
             <Button
-              label="Vérifier"
+              label={t('auth.verify.submit')}
               onPress={handleSubmit(onSubmit)}
               isLoading={isLoading}
               disabled={codeValue.length !== 6}
@@ -170,19 +174,19 @@ export default function VerifyCodeScreen() {
           <View className="items-center">
             {!canResend ? (
               <Text className="mb-4 text-base" style={{ color: colors.textSecondary }}>
-                Renvoyer le code dans {formatTime(timer)}
+                {t('auth.verify.resendIn', { time: formatTime(timer) })}
               </Text>
             ) : (
               <TouchableOpacity onPress={handleResendCode} className="mb-4">
                 <Text className="text-[#EF4444] text-base font-semibold">
-                  Renvoyer le code
+                  {t('auth.verify.resend')}
                 </Text>
               </TouchableOpacity>
             )}
 
             <TouchableOpacity onPress={() => router.back()}>
               <Text className="text-sm" style={{ color: colors.textSecondary }}>
-                Modifier l&apos;adresse e-mail
+                {t('auth.verify.changeEmail')}
               </Text>
             </TouchableOpacity>
           </View>

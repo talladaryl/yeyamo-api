@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
+import { LanguageSelector } from '@/components/language/LanguageSelector';
 import { forgotPasswordSchema, type ForgotPasswordForm } from '@/utils/validation';
 import { useTurnstileChallenge } from '@/features/auth/useTurnstileChallenge';
 import ENV from '@/config/env';
@@ -17,6 +19,7 @@ export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { forgotPassword, isLoading, error } = useAuth();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   const { requestToken, challenge } = useTurnstileChallenge();
 
   const {
@@ -46,11 +49,12 @@ export default function ForgotPasswordScreen() {
         className="flex-1"
       >
         <View className="flex-1 px-6 py-8 justify-center">
-          {/* Header avec bouton retour */}
-          <View className="flex-row items-center mb-8 absolute top-8 left-6">
-            <TouchableOpacity onPress={() => router.back()}>
+          {/* Header avec bouton retour, et le sélecteur de langue en haut à droite (T1) */}
+          <View className="absolute left-6 right-6 top-8 flex-row items-center justify-between">
+            <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}>
               <Icon name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
+            <LanguageSelector testID="language-selector-forgot-password" />
           </View>
 
           <View className="flex-1 justify-center">
@@ -63,11 +67,11 @@ export default function ForgotPasswordScreen() {
               </View>
 
               <Text className="mb-3 text-2xl font-bold" style={{ color: colors.text }}>
-                Mot de passe oublié ?
+                {t('auth.forgot.title')}
               </Text>
               
               <Text className="px-4 text-center text-base leading-6" style={{ color: colors.textSecondary }}>
-                Entrez votre adresse e-mail ou votre{'\n'}numéro de téléphone. Nous vous{'\n'}enverrons un lien pour réinitialiser votre{'\n'}mot de passe. Nous vous enverrons{'\n'}un code pour vérifier votre identité et{'\n'}réinitialiser votre mot de passe.
+                {t('auth.forgot.explanation')}
               </Text>
             </View>
 
@@ -82,7 +86,7 @@ export default function ForgotPasswordScreen() {
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
-                    placeholder="Entrez votre e-mail ou téléphone"
+                    placeholder={t('auth.forgot.identifier')}
                     keyboardType="email-address"
                     textContentType="emailAddress"
                     autoComplete="email"
@@ -98,7 +102,7 @@ export default function ForgotPasswordScreen() {
               )}
 
               <Button
-                label="Envoyer le code"
+                label={t('auth.forgot.submit')}
                 onPress={handleSubmit(onSubmit)}
                 isLoading={isLoading}
               />
@@ -109,7 +113,7 @@ export default function ForgotPasswordScreen() {
           <View className="items-center pb-8">
             <TouchableOpacity onPress={() => router.replace('/(auth)/login')}>
               <Text className="text-sm" style={{ color: colors.textSecondary }}>
-                Retour à la connexion
+                {t('auth.forgot.backToLogin')}
               </Text>
             </TouchableOpacity>
           </View>

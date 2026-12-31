@@ -174,9 +174,11 @@ public class UserProfileService {
 
     @Transactional
     public UserProfile updateLanguagePreferences(String authUserId, String preferredLanguageCode,
-            java.util.Set<String> contentLanguages, String correlationId) {
+            java.util.Set<String> contentLanguages,
+            com.yeyamo_mobile.api.user_service.domain.model.Language interfaceLanguage,
+            String correlationId) {
         UserProfile profile = byAuthUserId(authUserId);
-        profile.updateLanguagePreferences(preferredLanguageCode, contentLanguages);
+        profile.updateLanguagePreferences(preferredLanguageCode, contentLanguages, interfaceLanguage);
         UserProfile saved = repository.save(profile);
         appendLanguageEvent("profile.language_updated", saved, authUserId, correlationId);
         appendLanguageEvent("UserLanguageUpdated", saved, authUserId, correlationId);
@@ -398,6 +400,15 @@ public class UserProfileService {
         payload.put("preferredLanguageCode", p.getPreferredLanguageCode());
         payload.put("languageCode", p.getPreferredLanguageCode());
         payload.put("contentLanguages", p.getContentLanguages());
+        /*
+         * T1. La langue de l'INTERFACE part aussi dans l'evenement. C'est elle
+         * que notification-service devra recopier dans
+         * `notification_preferences.locale` en T4, pour que le modele anglais
+         * de V19 soit enfin choisi : aujourd'hui cette colonne reste a 'fr'
+         * pour tout le monde. Ajout de champ optionnel -- un consommateur qui
+         * l'ignore se comporte comme avant.
+         */
+        payload.put("interfaceLanguage", p.getLanguage() == null ? null : p.getLanguage().name());
         outbox.append(type, p.getId(), actor, correlationId, payload);
     }
 

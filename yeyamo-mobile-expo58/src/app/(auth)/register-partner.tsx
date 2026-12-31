@@ -8,6 +8,8 @@ import { SocialButton } from '@/components/auth/SocialButton';
 import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
+import { LanguageSelector } from '@/components/language/LanguageSelector';
 import { useAuth } from '@/features/auth/useAuth';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
@@ -35,6 +37,7 @@ export default function RegisterPartnerScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ social?: string }>();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   const authUser = useAuthStore((state) => state.user);
   const { register, socialLogin, isLoading, error } = useAuth();
   const { googleRequest, requestGoogleIdToken, googleError } = useGoogleIdToken();
@@ -132,31 +135,33 @@ export default function RegisterPartnerScreen() {
       <TouchableOpacity onPress={() => step > 1 ? setStep(step - 1) : router.back()} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
         <Icon name="arrow-back" size={22} color={colors.text} />
       </TouchableOpacity>
-      <Text className="ml-3 flex-1 text-xl font-extrabold" style={{ color: colors.text }}>Créer un compte partenaire</Text>
+      <Text className="ml-3 flex-1 text-xl font-extrabold" style={{ color: colors.text }}>{t('auth.partnerScreen.title')}</Text>
+      {/* T1 : le sélecteur de langue, en haut à droite, à côté du titre. */}
+      <LanguageSelector testID="language-selector-register-partner" />
     </View>
-    <View className="px-5 pt-2"><YeyamoFormProgress currentStep={step} totalSteps={PARCOURS_STEPS} label="Inscription partenaire" description={`${PARCOURS_STEPS - step} étape${PARCOURS_STEPS - step > 1 ? 's' : ''} restante${PARCOURS_STEPS - step > 1 ? 's' : ''}`} /></View>
+    <View className="px-5 pt-2"><YeyamoFormProgress currentStep={step} totalSteps={PARCOURS_STEPS} label={t('auth.partnerScreen.progressLabel')} description={t('auth.registerScreen.stepsRemaining', { count: PARCOURS_STEPS - step })} /></View>
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         {step === 1 ? <View className="gap-4">
-          <Text className="text-lg font-bold" style={{ color: colors.text }}>Votre identité</Text>
-          <Input label="Nom du responsable" value={displayName} onChangeText={setDisplayName} placeholder="Nom affiché" maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={DISPLAY_NAME_MESSAGE} error={displayName && !displayNameValid ? DISPLAY_NAME_MESSAGE : undefined} />
+          <Text className="text-lg font-bold" style={{ color: colors.text }}>{t('auth.partnerScreen.identitySection')}</Text>
+          <Input label={t('auth.partnerScreen.managerName')} value={displayName} onChangeText={setDisplayName} placeholder={t('auth.partnerScreen.displayName')} maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={DISPLAY_NAME_MESSAGE} error={displayName && !displayNameValid ? DISPLAY_NAME_MESSAGE : undefined} />
           <Input label="E-mail professionnel" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="contact@entreprise.com" error={email.trim() && !emailValid ? 'Adresse e-mail invalide.' : undefined} />
-          <Input label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry placeholder="12 caractères minimum" helperText={`${PASSWORD_MIN_LENGTH} caractères minimum.`} error={password && !passwordValid ? `${PASSWORD_MIN_LENGTH} caractères minimum (${password.length} saisi${password.length > 1 ? 's' : ''}).` : undefined} />
-          <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>ou continuer avec</Text>
+          <Input label={t('auth.partnerScreen.password')} value={password} onChangeText={setPassword} secureTextEntry placeholder={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} helperText={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} error={password && !passwordValid ? `${PASSWORD_MIN_LENGTH} caractères minimum (${password.length} saisi${password.length > 1 ? 's' : ''}).` : undefined} />
+          <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>{t('auth.loginScreen.orContinueWith')}</Text>
           <SocialButton provider="google" onPress={() => void authenticate('google')} disabled={isLoading || !googleRequest} />
           <SocialButton provider="apple" onPress={() => void authenticate('apple')} disabled={isLoading} />
         </View> : null}
 
         {step === 2 ? <View className="gap-4">
           <Text className="text-lg font-bold" style={{ color: colors.text }}>Structure</Text>
-          {socialAuthenticated ? <Text className="font-semibold" style={{ color: colors.text }}>Connecté avec {authUser?.email}</Text> : <Input label="Confirmer le mot de passe" value={passwordConfirmation} onChangeText={setPasswordConfirmation} secureTextEntry placeholder="Confirmez le mot de passe" error={passwordConfirmation && passwordConfirmation !== password ? 'Les mots de passe ne correspondent pas.' : undefined} />}
-          <Input label="Raison sociale" value={legalName} onChangeText={setLegalName} placeholder="Nom légal" />
+          {socialAuthenticated ? <Text className="font-semibold" style={{ color: colors.text }}>{t('auth.partnerScreen.connectedWith', { email: authUser?.email ?? '' })}</Text> : <Input label={t('auth.partnerScreen.confirmPassword')} value={passwordConfirmation} onChangeText={setPasswordConfirmation} secureTextEntry placeholder={t('auth.partnerScreen.confirmPasswordHint')} error={passwordConfirmation && passwordConfirmation !== password ? t('auth.partnerScreen.passwordMismatch') : undefined} />}
+          <Input label={t('auth.partnerScreen.legalNameLabel')} value={legalName} onChangeText={setLegalName} placeholder={t('auth.partnerScreen.legalName')} />
           <Input label="Nom commercial (facultatif)" value={tradeName} onChangeText={setTradeName} placeholder="Nom visible" />
         </View> : null}
 
         {step === 3 ? <View className="gap-4">
-          <Text className="text-lg font-bold" style={{ color: colors.text }}>Activité principale</Text>
-          <Text className="text-sm" style={{ color: colors.textSecondary }}>Choisissez une seule activité.</Text>
+          <Text className="text-lg font-bold" style={{ color: colors.text }}>{t('auth.partnerScreen.mainActivity')}</Text>
+          <Text className="text-sm" style={{ color: colors.textSecondary }}>{t('auth.partnerScreen.oneActivityOnly')}</Text>
           <View className="flex-row flex-wrap gap-2">{BUSINESS_TYPES.map((type) => {
             const selected = businessType === type.value;
             return <TouchableOpacity key={type.value} onPress={() => setBusinessType(type.value)} accessibilityRole="radio" accessibilityState={{ selected }} className="flex-row items-center rounded-full border px-3 py-2" style={{ borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.accentSoft : colors.card }}>
@@ -164,7 +169,7 @@ export default function RegisterPartnerScreen() {
               <Text className="text-xs font-semibold" style={{ color: selected ? colors.primary : colors.text }}>{type.label}</Text>
             </TouchableOpacity>;
           })}</View>
-          <Input label="Téléphone professionnel (facultatif)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+237…" />
+          <Input label={t('auth.partnerScreen.businessPhone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+237…" />
           {/*
             F4.1. Le code pays etait saisi A LA MAIN : deux lettres, n'importe
             lesquelles. C'etait le dernier endroit par ou un pays FERME pouvait
@@ -182,24 +187,24 @@ export default function RegisterPartnerScreen() {
           */}
           {OPEN_COUNTRY_CODES.length > 1
             ? <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder={DEFAULT_COUNTRY_CODE} />
-            : <Input label="Pays" value={countryName ?? ''} editable={false} placeholder="Chargement…" helperText="Seul pays ouvert pour cette version." />}
+            : <Input label={t('auth.partnerScreen.country')} value={countryName ?? ''} editable={false} placeholder={t('auth.partnerScreen.loadingShort')} helperText={t('auth.partnerScreen.onlyCountryOpen')} />}
         </View> : null}
 
         {step === 4 ? <View className="gap-4">
           <Text className="text-lg font-bold" style={{ color: colors.text }}>Finalisation</Text>
-          <Input label="Description (facultative)" value={description} onChangeText={setDescription} multiline placeholder="Présentez votre activité" />
+          <Input label={t('auth.partnerScreen.descriptionLabel')} value={description} onChangeText={setDescription} multiline placeholder={t('auth.partnerScreen.describeActivity')} />
           <View className="rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
             <Summary label="Responsable" value={socialAuthenticated ? authUser?.email ?? email : displayName} />
             <Summary label="Structure" value={tradeName || legalName} />
-            <Summary label="Activité" value={BUSINESS_TYPES.find((type) => type.value === businessType)?.label ?? '—'} />
+            <Summary label={t('auth.partnerScreen.activity')} value={BUSINESS_TYPES.find((type) => type.value === businessType)?.label ?? '—'} />
             <Summary label="Pays" value={countryCode.toUpperCase()} />
           </View>
         </View> : null}
 
         {error || googleError || appleError ? <Text className="mt-4 text-sm" style={{ color: colors.primary }}>{error ?? googleError ?? appleError}</Text> : null}
         <View className="mt-7 flex-row gap-3">
-          {step > (socialAuthenticated ? 2 : 1) ? <View className="flex-1"><Button label="Précédent" variant="secondary" onPress={() => setStep(step - 1)} disabled={isLoading || submitting} /></View> : null}
-          <View className="flex-1"><Button label={step === TOTAL_STEPS ? 'Créer le dossier et continuer' : 'Continuer'} onPress={() => step === TOTAL_STEPS ? void submit() : setStep(step + 1)} disabled={(step === TOTAL_STEPS ? !canSubmit : !stepValid) || isLoading || submitting} isLoading={step === TOTAL_STEPS && (isLoading || submitting)} /></View>
+          {step > (socialAuthenticated ? 2 : 1) ? <View className="flex-1"><Button label={t('auth.partnerScreen.previous')} variant="secondary" onPress={() => setStep(step - 1)} disabled={isLoading || submitting} /></View> : null}
+          <View className="flex-1"><Button label={step === TOTAL_STEPS ? t('auth.partnerScreen.submit') : t('auth.partnerScreen.continueLabel')} onPress={() => step === TOTAL_STEPS ? void submit() : setStep(step + 1)} disabled={(step === TOTAL_STEPS ? !canSubmit : !stepValid) || isLoading || submitting} isLoading={step === TOTAL_STEPS && (isLoading || submitting)} /></View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

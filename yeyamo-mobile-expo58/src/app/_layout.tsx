@@ -1,5 +1,7 @@
 import '../../global.css';
 import { i18n } from '@/i18n'; // Initialiser i18n, et traduire l'ecran d'erreur d'amorcage
+import { useLanguageStore } from '@/features/language/language.store';
+import { installLanguageProfileSync } from '@/features/language/language.sync';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Appearance, Platform, TouchableOpacity, View } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
@@ -112,6 +114,8 @@ function RootNavigator() {
     hydrateTheme,
     syncSystemTheme,
   } = useThemeStore();
+  // T1 : la langue est hydratee au demarrage, comme le theme.
+  const hydrateLanguage = useLanguageStore((state) => state.hydrateLanguage);
   const { user, isAuthenticated, isHydrated, sessionMode } = useAuthStore();
   const {
     hasCompletedInterestSelection,
@@ -212,15 +216,22 @@ function RootNavigator() {
       if (__DEV__ && ENV.DEV_FORCE_CLEAN_SESSION) {
         await clearLocalDevelopmentSession(queryClient);
       }
+      /*
+       * T1. `installLanguageProfileSync` AVANT `hydrateLanguage` : l'hydratation
+       * rejoue une synchronisation restee en attente, et elle a besoin que
+       * l'ecrivain soit deja pose pour la reussir.
+       */
+      installLanguageProfileSync();
       await Promise.all([
         checkOnboardingStatus(),
         hydrateTheme(),
+        hydrateLanguage(),
         hydrateInterests(),
         hydrateCountry(),
       ]);
       await authService.hydrate();
     })();
-  }, [hydrateCountry, hydrateInterests, hydrateTheme, checkOnboardingStatus]);
+  }, [hydrateCountry, hydrateInterests, hydrateTheme, hydrateLanguage, checkOnboardingStatus]);
 
   // C1, defauts n.2 et n.3. Ces deux effets concluaient a la place du serveur.
   //

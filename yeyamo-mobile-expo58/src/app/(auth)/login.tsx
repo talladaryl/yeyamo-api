@@ -12,6 +12,8 @@ import { StaticYeyamoSplashLogo } from '@/components/onboarding/StaticYeyamoSpla
 import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
+import { LanguageSelector } from '@/components/language/LanguageSelector';
 import { loginSchema, type LoginForm } from '@/utils/validation';
 import { useInterestsStore } from '@/features/interests/interests.store';
 import { TurnstileWidget } from '@/components/security/TurnstileWidget';
@@ -27,6 +29,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const { login, loginDemo, googleLogin, socialLogin, isLoading, error } = useAuth();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   const turnstileEnabled = ENV.TURNSTILE_ENABLED;
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileVersion, setTurnstileVersion] = useState(0);
@@ -48,7 +51,7 @@ export default function LoginScreen() {
   const signIn = async (data: LoginForm) => {
     try {
       if (turnstileEnabled && !turnstileToken) {
-        setTurnstileMessage('Veuillez terminer la vérification anti-robot avant de vous connecter.');
+        setTurnstileMessage(t('auth.loginScreen.turnstileRequired'));
         return;
       }
       await login(data, turnstileToken ?? undefined);
@@ -60,7 +63,7 @@ export default function LoginScreen() {
       if (code === 'TURNSTILE_VERIFICATION_FAILED' || code === 'TURNSTILE_REQUIRED') {
         setTurnstileToken(null);
         setTurnstileVersion((value) => value + 1);
-        setTurnstileMessage('La vérification a expiré. Veuillez la recommencer.');
+        setTurnstileMessage(t('auth.loginScreen.turnstileExpired'));
         return;
       }
       // Identifiants valides, mais compte en attente de suppression : plutot
@@ -77,7 +80,7 @@ export default function LoginScreen() {
           pathname: '/(auth)/verify-code',
           params: { email: data.email.trim() },
         });
-      } else Alert.alert('Connexion impossible', 'Veuillez vérifier vos informations puis réessayer.');
+      } else Alert.alert(t('auth.loginScreen.loginFailedTitle'), t('auth.loginScreen.checkInformation'));
     }
   };
 
@@ -145,11 +148,10 @@ export default function LoginScreen() {
           <LinearGradient colors={['#EF4444', '#DC2626', '#991B1B']} className="h-48 overflow-hidden px-6 pt-3">
             <View className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
             <View className="absolute -bottom-24 -left-12 h-48 w-48 rounded-full bg-white/10" />
+            {/* T1 : le sélecteur de langue, présent dès l'arrivée, en haut à droite. */}
             <View className="mt-4 flex-row items-center justify-between">
-              <Text className="text-sm font-semibold text-white/90">Bienvenue sur Yeyamo</Text>
-              <View className="h-9 w-9 items-center justify-center rounded-full bg-white/15">
-                <Icon name="compass-outline" size={20} color="#FFFFFF" />
-              </View>
+              <Text className="text-sm font-semibold text-white/90">{t('auth.loginScreen.welcome')}</Text>
+              <LanguageSelector testID="language-selector-login" />
             </View>
           </LinearGradient>
 
@@ -159,9 +161,9 @@ export default function LoginScreen() {
           >
             <View className="items-center">
               <StaticYeyamoSplashLogo />
-              <Text className="mt-3 text-2xl font-extrabold" style={{ color: colors.text }}>Bon retour sur Yeyamo !</Text>
+              <Text className="mt-3 text-2xl font-extrabold" style={{ color: colors.text }}>{t('auth.loginScreen.welcomeBack')}</Text>
               <Text className="mt-2 text-center text-sm leading-5" style={{ color: colors.textSecondary }}>
-                Continuez à découvrir, partager et vivre des expériences.
+                {t('auth.loginScreen.subtitle')}
               </Text>
             </View>
 
@@ -174,7 +176,7 @@ export default function LoginScreen() {
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
-                    placeholder="Email ou numéro de téléphone"
+                    placeholder={t('auth.loginScreen.identifier')}
                     keyboardType="email-address"
                     textContentType="emailAddress"
                     autoComplete="email"
@@ -191,7 +193,7 @@ export default function LoginScreen() {
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
-                    placeholder="Mot de passe"
+                    placeholder={t('auth.loginScreen.password')}
                     secureTextEntry
                     textContentType="password"
                     autoComplete="current-password"
@@ -202,14 +204,14 @@ export default function LoginScreen() {
               />
 
               <TouchableOpacity onPress={() => router.push('/(auth)/forgot-password')} className="self-end">
-                <Text className="text-sm font-semibold" style={{ color: colors.primary }}>Mot de passe oublié ?</Text>
+                <Text className="text-sm font-semibold" style={{ color: colors.primary }}>{t('auth.loginScreen.forgotPassword')}</Text>
               </TouchableOpacity>
               {turnstileEnabled ? <>
                 <TurnstileWidget
                   key={turnstileVersion}
                   action="login"
                   onVerify={(token) => { setTurnstileToken(token); setTurnstileMessage(null); }}
-                  onExpire={() => { setTurnstileToken(null); setTurnstileMessage('La vérification a expiré. Veuillez la recommencer.'); }}
+                  onExpire={() => { setTurnstileToken(null); setTurnstileMessage(t('auth.loginScreen.turnstileExpired')); }}
                   onError={(message) => { setTurnstileToken(null); setTurnstileMessage(message); }}
                 />
                 {turnstileMessage ? <Text className="text-center text-xs text-[#B45309]">{turnstileMessage}</Text> : null}
@@ -217,21 +219,21 @@ export default function LoginScreen() {
               {pendingDeletion ? <View className="rounded-2xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.surface }}>
                 <View className="flex-row items-center">
                   <Icon library="feather" name="rotate-ccw" size={20} color={colors.primary} />
-                  <Text className="ml-2 flex-1 font-bold" style={{ color: colors.text }}>Ce compte doit etre supprime</Text>
+                  <Text className="ml-2 flex-1 font-bold" style={{ color: colors.text }}>{t('auth.loginScreen.pendingDeletionTitle')}</Text>
                 </View>
                 <Text className="mt-2 text-sm leading-5" style={{ color: colors.textSecondary }}>
                   {pendingDeletion.scheduledDeletionAt
-                    ? `Vos donnees seront effacees le ${formatDate(pendingDeletion.scheduledDeletionAt)}. Annulez la suppression pour retrouver votre compte intact.`
-                    : 'Annulez la suppression pour retrouver votre compte intact.'}
+                    ? t('auth.loginScreen.pendingDeletionScheduled', { date: formatDate(pendingDeletion.scheduledDeletionAt) })
+                    : t('auth.loginScreen.pendingDeletionMessage')}
                 </Text>
-                <Button label="Annuler la suppression et me connecter" onPress={reactivate} isLoading={reactivating} fullWidth className="mt-4" />
+                <Button label={t('auth.loginScreen.cancelDeletion')} onPress={reactivate} isLoading={reactivating} fullWidth className="mt-4" />
                 <TouchableOpacity onPress={() => setPendingDeletion(null)} className="mt-2 items-center py-2" accessibilityRole="button">
-                  <Text className="text-sm" style={{ color: colors.textSecondary }}>Laisser la suppression se poursuivre</Text>
+                  <Text className="text-sm" style={{ color: colors.textSecondary }}>{t('auth.loginScreen.keepDeletion')}</Text>
                 </TouchableOpacity>
               </View> : null}
               {reactivationFailure ? <Text className="text-center text-sm" style={{ color: colors.primary }}>{reactivationFailure}</Text> : null}
               {error || googleError || appleError ? <Text className="text-center text-sm" style={{ color: colors.primary }}>{error ?? googleError ?? appleError}</Text> : null}
-              <Button label="Se connecter" onPress={handleSubmit(signIn)} isLoading={isLoading} disabled={!isValid || isLoading} />
+              <Button label={t('auth.loginScreen.submit')} onPress={handleSubmit(signIn)} isLoading={isLoading} disabled={!isValid || isLoading} />
               {isDemoAllowed() ? <TouchableOpacity
                 onPress={demoLogin}
                 disabled={isLoading}
@@ -239,7 +241,7 @@ export default function LoginScreen() {
                 className="items-center rounded-xl border py-3"
                 style={{ backgroundColor: colors.elevated, borderColor: colors.border }}
               >
-                <Text className="font-semibold" style={{ color: colors.text }}>Se connecter en mode démo Explorateur</Text>
+                <Text className="font-semibold" style={{ color: colors.text }}>{t('auth.loginScreen.demoExplorer')}</Text>
               </TouchableOpacity> : null}
               {isDemoAllowed() ? <TouchableOpacity
                 onPress={partnerDemoLogin}
@@ -250,14 +252,14 @@ export default function LoginScreen() {
               >
                 <Icon name="business" size={19} color="#7C3AED" />
                 <Text className="font-semibold" style={{ color: colors.text }}>
-                  Se connecter en mode démo Partenaire
+                  {t('auth.loginScreen.demoPartner')}
                 </Text>
               </TouchableOpacity> : null}
             </View>
 
             <View className="my-6 flex-row items-center">
               <View className="h-px flex-1" style={{ backgroundColor: colors.border }} />
-              <Text className="mx-4 text-xs" style={{ color: colors.textSecondary }}>ou continuer avec</Text>
+              <Text className="mx-4 text-xs" style={{ color: colors.textSecondary }}>{t('auth.loginScreen.orContinueWith')}</Text>
               <View className="h-px flex-1" style={{ backgroundColor: colors.border }} />
             </View>
             <View className="gap-3">
@@ -266,9 +268,9 @@ export default function LoginScreen() {
             </View>
 
             <View className="mt-7 flex-row items-center justify-center">
-              <Text className="text-sm" style={{ color: colors.textSecondary }}>Pas encore de compte ? </Text>
+              <Text className="text-sm" style={{ color: colors.textSecondary }}>{t('auth.loginScreen.noAccount')} </Text>
               <TouchableOpacity onPress={() => router.push('/(auth)/account-type')}>
-                <Text className="text-sm font-bold" style={{ color: colors.primary }}>Créer un compte</Text>
+                <Text className="text-sm font-bold" style={{ color: colors.primary }}>{t('auth.loginScreen.createAccount')}</Text>
               </TouchableOpacity>
             </View>
           </View>

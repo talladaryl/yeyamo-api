@@ -115,9 +115,22 @@ scenario('F4.1 : le filtre est posé à la source, pas écran par écran', (chec
     const ecran = code(chemin);
     check(`${chemin} : le code pays ne se saisit plus à la main`,
       /OPEN_COUNTRY_CODES\.length > 1\n?\s*\? <Input label="Code pays"/.test(ecran));
-    // F4 a : c'est le NOM qui s'affiche, jamais le code brut.
+    /*
+     * F4 a : c'est le NOM qui s'affiche, jamais le code brut.
+     *
+     * T1 : la regle epinglait le libelle francais litteral `label="Pays"`, qui
+     * est traduit sur l'ecran d'inscription partenaire depuis cette phase. Ce
+     * que F4.1 garantit n'est PAS la forme du libelle, c'est que le champ est
+     * en LECTURE SEULE et nourri par `countryName` : la regle accepte donc les
+     * deux formes du libelle, et ne perd rien de sa portee.
+     *
+     * <p>Que le libelle soit traduit est une exigence du lot T, et son garde
+     * est `_test_no_hardcoded_ui_strings.js`, qui arrive en T2 et couvrira
+     * `dossier.tsx` en T3a. Le poser ici l'aurait exige d'un ecran que T1 ne
+     * traduit pas encore.</p>
+     */
     check(`${chemin} : le nom du pays s’affiche, en lecture seule`,
-      /: <Input label="Pays" value=\{countryName \?\? ''\} editable=\{false\}/.test(ecran));
+      /: <Input label=(?:"Pays"|\{t\('[a-zA-Z.]+'\)\}) value=\{countryName \?\? ''\} editable=\{false\}/.test(ecran));
     check(`${chemin} : le nom vient du serveur, pas d’une table locale`,
       /useCountryName\(countryCode\)/.test(ecran));
     check(`${chemin} : le code part au serveur, inchangé`,

@@ -34,7 +34,111 @@
     "partner": "Partenaire",
     "loginSuccess": "Connexion réussie",
     "registerSuccess": "Inscription réussie",
-    "logoutConfirm": "Êtes-vous sûr de vouloir vous déconnecter ?"
+    "logoutConfirm": "Êtes-vous sûr de vouloir vous déconnecter ?",
+    "loginScreen": {
+      "welcome": "Bienvenue sur YeYamo",
+      "welcomeBack": "Bon retour sur YeYamo !",
+      "subtitle": "Continuez à découvrir, partager et vivre des expériences.",
+      "identifier": "Email ou numéro de téléphone",
+      "password": "Mot de passe",
+      "forgotPassword": "Mot de passe oublié ?",
+      "submit": "Se connecter",
+      "orContinueWith": "ou continuer avec",
+      "noAccount": "Pas encore de compte ?",
+      "createAccount": "Créer un compte",
+      "demoExplorer": "Se connecter en mode démo Explorateur",
+      "demoPartner": "Se connecter en mode démo Partenaire",
+      "pendingDeletionTitle": "Ce compte doit être supprimé",
+      "pendingDeletionMessage": "Annulez la suppression pour retrouver votre compte intact.",
+      "cancelDeletion": "Annuler la suppression et me connecter",
+      "keepDeletion": "Laisser la suppression se poursuivre",
+      "turnstileRequired": "Veuillez terminer la vérification anti-robot avant de vous connecter.",
+      "turnstileExpired": "La vérification a expiré. Veuillez la recommencer.",
+      "checkInformation": "Veuillez vérifier vos informations puis réessayer.",
+      "loginFailedTitle": "Connexion impossible",
+      "pendingDeletionScheduled": "Vos données seront effacées le {{date}}. Annulez la suppression pour retrouver votre compte intact."
+    },
+    "registerScreen": {
+      "title": "Compte explorateur",
+      "identitySection": "Votre identité",
+      "displayName": "Nom affiché",
+      "countrySection": "Pays et préférences locales",
+      "countryHint": "Choisissez votre pays et votre ville manuellement. Aucune localisation automatique n’est utilisée.",
+      "selectCountry": "Sélectionner un pays",
+      "chooseCountry": "Choisir un pays",
+      "countryLoading": "Chargement des pays…",
+      "countryChecking": "Vérification de la configuration…",
+      "countryRetry": "Réessayer le chargement des pays",
+      "countryUnavailable": "Le service des pays est momentanément indisponible. Réessayez dans quelques instants.",
+      "countryFailed": "Impossible de charger les pays. Réessayez plus tard.",
+      "countryClosed": "Sélectionnez un pays dont les inscriptions sont autorisées.",
+      "countryMissing": "Pays non sélectionné",
+      "preferredLanguage": "Langue préférée",
+      "securitySection": "Sécurité du compte",
+      "phone": "Téléphone",
+      "password": "Mot de passe",
+      "passwordHint": "12 caractères minimum",
+      "confirmPassword": "Confirmer le mot de passe",
+      "confirmPasswordHint": "Confirmez le mot de passe",
+      "reviewSection": "Vérification et création",
+      "previous": "Précédent",
+      "submit": "Créer mon compte",
+      "haveAccount": "Vous avez déjà un compte ?",
+      "turnstileRequired": "Veuillez terminer la vérification anti-robot avant de créer votre compte.",
+      "stepsRemaining": {
+        "one": "{{count}} étape restante",
+        "other": "{{count}} étapes restantes"
+      },
+      "countryUnavailableTitle": "Pays indisponible",
+      "continueLabel": "Continuer",
+      "signIn": "Se connecter",
+      "close": "Fermer",
+      "phoneWithCode": "Téléphone ({{code}})"
+    },
+    "partnerScreen": {
+      "title": "Créer un compte partenaire",
+      "identitySection": "Votre identité",
+      "managerName": "Nom du responsable",
+      "displayName": "Nom affiché",
+      "legalName": "Nom légal",
+      "mainActivity": "Activité principale",
+      "activity": "Activité",
+      "oneActivityOnly": "Choisissez une seule activité.",
+      "businessPhone": "Téléphone professionnel (facultatif)",
+      "onlyCountryOpen": "Seul pays ouvert pour cette version.",
+      "describeActivity": "Présentez votre activité",
+      "previous": "Précédent",
+      "submit": "Créer le dossier et continuer",
+      "passwordMismatch": "Les mots de passe ne correspondent pas.",
+      "progressLabel": "Inscription partenaire",
+      "legalNameLabel": "Raison sociale",
+      "country": "Pays",
+      "loadingShort": "Chargement…",
+      "descriptionLabel": "Description (facultative)",
+      "connectedWith": "Connecté avec {{email}}",
+      "passwordHint": "{{count}} caractères minimum.",
+      "password": "Mot de passe",
+      "confirmPassword": "Confirmer le mot de passe",
+      "confirmPasswordHint": "Confirmez le mot de passe",
+      "continueLabel": "Continuer"
+    },
+    "forgot": {
+      "title": "Mot de passe oublié ?",
+      "identifier": "Entrez votre e-mail ou téléphone",
+      "submit": "Envoyer le code",
+      "backToLogin": "Retour à la connexion",
+      "explanation": "Entrez votre adresse e-mail ou votre numéro de téléphone. Nous vous enverrons un code pour vérifier votre identité et réinitialiser votre mot de passe."
+    },
+    "verify": {
+      "title": "Vérifiez votre identité",
+      "sentToEmail": "Nous avons généré un code de vérification pour votre adresse e-mail.",
+      "submit": "Vérifier",
+      "resend": "Renvoyer le code",
+      "emailUnavailable": "Adresse e-mail indisponible",
+      "devHint": "En local, récupérez le code dans les logs Docker de auth-service.",
+      "resendIn": "Renvoyer le code dans {{time}}",
+      "changeEmail": "Modifier l’adresse e-mail"
+    }
   },
   "onboarding": {
     "welcome": "Bienvenue sur Yeyamo",
@@ -96,7 +200,16 @@
     "privacyPolicy": "Politique de confidentialité",
     "deleteAccount": "Supprimer le compte",
     "deactivateAccount": "Désactiver le compte",
-    "version": "Version"
+    "version": "Version",
+    "languageScreen": {
+      "title": "Langue de l’application",
+      "subtitle": "Choisissez la langue de l’interface YeYamo.",
+      "frenchTitle": "Français",
+      "frenchDescription": "Interface en français",
+      "englishTitle": "English",
+      "englishDescription": "English interface",
+      "syncDeferred": "La langue est appliquée. Votre profil sera mis à jour à la prochaine ouverture."
+    }
   },
   "feed": {
     "noContent": "Aucun contenu disponible",
@@ -116,9 +229,47 @@
     "map": "Carte",
     "filters": "Filtres",
     "nearYou": "Près de vous",
-    "quickFilters": { "all": "Tout", "nearby": "À proximité", "places": "Lieux", "events": "Événements", "culture": "Culture", "artworks": "Œuvres", "artisans": "Artisans", "filters": "Filtres" },
-    "advanced": { "title": "Filtres avancés", "subtitle": "Affinez les résultats Discovery.", "reset": "Réinitialiser", "country": "Pays", "countryPlaceholder": "CM", "region": "Région", "allRegions": "Toutes", "city": "Ville / identifiant de ville", "cityPlaceholder": "Ex. Douala", "distance": "Distance maximale (km)", "distancePlaceholder": "Ex. 25", "typeAndCategory": "Type et catégorie", "categoryCode": "Code de catégorie", "categoryCodePlaceholder": "Ex. HERITAGE", "languageAndCulture": "Langue et culture", "allLanguages": "Toutes les langues", "availability": "Disponibilité et confiance", "availableNow": "Disponible maintenant", "verified": "Contenu vérifié", "forSale": "Disponible à la vente", "apply": "Appliquer les filtres" },
-    "types": { "place": "Lieux", "event": "Événements", "experience": "Expériences", "culture": "Culture", "artwork": "Œuvres", "artisan": "Artisans" },
+    "quickFilters": {
+      "all": "Tout",
+      "nearby": "À proximité",
+      "places": "Lieux",
+      "events": "Événements",
+      "culture": "Culture",
+      "artworks": "Œuvres",
+      "artisans": "Artisans",
+      "filters": "Filtres"
+    },
+    "advanced": {
+      "title": "Filtres avancés",
+      "subtitle": "Affinez les résultats Discovery.",
+      "reset": "Réinitialiser",
+      "country": "Pays",
+      "countryPlaceholder": "CM",
+      "region": "Région",
+      "allRegions": "Toutes",
+      "city": "Ville / identifiant de ville",
+      "cityPlaceholder": "Ex. Douala",
+      "distance": "Distance maximale (km)",
+      "distancePlaceholder": "Ex. 25",
+      "typeAndCategory": "Type et catégorie",
+      "categoryCode": "Code de catégorie",
+      "categoryCodePlaceholder": "Ex. HERITAGE",
+      "languageAndCulture": "Langue et culture",
+      "allLanguages": "Toutes les langues",
+      "availability": "Disponibilité et confiance",
+      "availableNow": "Disponible maintenant",
+      "verified": "Contenu vérifié",
+      "forSale": "Disponible à la vente",
+      "apply": "Appliquer les filtres"
+    },
+    "types": {
+      "place": "Lieux",
+      "event": "Événements",
+      "experience": "Expériences",
+      "culture": "Culture",
+      "artwork": "Œuvres",
+      "artisan": "Artisans"
+    },
     "searchSuggestions": "Suggestions et résultats",
     "searchEmptyTitle": "Recherchez ce qui vous inspire",
     "searchEmptyDescription": "Trouvez des lieux, événements, œuvres, artisans et cultures.",
@@ -129,7 +280,18 @@
     "openResult": "Ouvrir",
     "discoverResult": "Découvrir",
     "community": "Communauté YeYamo",
-    "trendTypes": { "destination": "Destination", "nearby": "Près de vous", "experience": "Expérience", "event": "Événement", "content": "À découvrir", "artwork": "Œuvre", "artisan": "Artisan", "culture": "Culture", "language": "Langue", "tradition": "Tradition" }
+    "trendTypes": {
+      "destination": "Destination",
+      "nearby": "Près de vous",
+      "experience": "Expérience",
+      "event": "Événement",
+      "content": "À découvrir",
+      "artwork": "Œuvre",
+      "artisan": "Artisan",
+      "culture": "Culture",
+      "language": "Langue",
+      "tradition": "Tradition"
+    }
   },
   "comments": {
     "title": "Commentaires",
@@ -209,15 +371,42 @@
     "howToUse": "Comment utiliser YeYamo",
     "close": "Fermer",
     "helpSections": {
-      "discover": { "title": "Découvrir", "body": "Utilisez Explorer pour découvrir les lieux, événements, expériences, œuvres, artisans et contenus culturels disponibles autour de vous ou ailleurs en Afrique." },
-      "publish": { "title": "Publier", "body": "Partagez vos expériences, vos découvertes et vos histoires avec la communauté YeYamo depuis le bouton Créer." },
-      "interact": { "title": "Interagir", "body": "Suivez d'autres utilisateurs, aimez leurs publications, commentez, partagez et échangez directement avec eux grâce à la messagerie." },
-      "culture": { "title": "Explorer la culture", "body": "Découvrez les traditions, langues, proverbes, histoires et œuvres qui font vivre le patrimoine camerounais et africain." },
-      "language": { "title": "Apprendre une langue", "body": "Découvrez des mots, expressions, audios et mini-leçons pour renouer progressivement avec les langues africaines." },
-      "save": { "title": "Sauvegarder", "body": "Enregistrez vos lieux, œuvres et contenus préférés afin de les retrouver facilement depuis votre profil." },
-      "reserve": { "title": "Réserver", "body": "Lorsque la réservation est disponible, réservez directement une activité, une expérience ou un événement depuis YeYamo." },
-      "artisan": { "title": "Artisan", "body": "Les artisans peuvent présenter leurs créations, raconter leur histoire, valoriser leur savoir-faire et proposer certaines œuvres à la vente lorsque cette fonctionnalité est disponible." },
-      "safety": { "title": "Sécurité", "body": "Vous pouvez signaler un contenu ou bloquer un utilisateur depuis les options disponibles sur son contenu ou son profil." }
+      "discover": {
+        "title": "Découvrir",
+        "body": "Utilisez Explorer pour découvrir les lieux, événements, expériences, œuvres, artisans et contenus culturels disponibles autour de vous ou ailleurs en Afrique."
+      },
+      "publish": {
+        "title": "Publier",
+        "body": "Partagez vos expériences, vos découvertes et vos histoires avec la communauté YeYamo depuis le bouton Créer."
+      },
+      "interact": {
+        "title": "Interagir",
+        "body": "Suivez d'autres utilisateurs, aimez leurs publications, commentez, partagez et échangez directement avec eux grâce à la messagerie."
+      },
+      "culture": {
+        "title": "Explorer la culture",
+        "body": "Découvrez les traditions, langues, proverbes, histoires et œuvres qui font vivre le patrimoine camerounais et africain."
+      },
+      "language": {
+        "title": "Apprendre une langue",
+        "body": "Découvrez des mots, expressions, audios et mini-leçons pour renouer progressivement avec les langues africaines."
+      },
+      "save": {
+        "title": "Sauvegarder",
+        "body": "Enregistrez vos lieux, œuvres et contenus préférés afin de les retrouver facilement depuis votre profil."
+      },
+      "reserve": {
+        "title": "Réserver",
+        "body": "Lorsque la réservation est disponible, réservez directement une activité, une expérience ou un événement depuis YeYamo."
+      },
+      "artisan": {
+        "title": "Artisan",
+        "body": "Les artisans peuvent présenter leurs créations, raconter leur histoire, valoriser leur savoir-faire et proposer certaines œuvres à la vente lorsque cette fonctionnalité est disponible."
+      },
+      "safety": {
+        "title": "Sécurité",
+        "body": "Vous pouvez signaler un contenu ou bloquer un utilisateur depuis les options disponibles sur son contenu ou son profil."
+      }
     },
     "faqQuestions": {
       "q1": "Qu'est-ce que YeYamo ?",
@@ -273,13 +462,34 @@
     },
     "privacyNotice": "Cette politique décrit de manière générale comment YeYamo traite les informations utilisées par l'application. Elle pourra être mise à jour afin de tenir compte de l'évolution du service et des obligations applicables.",
     "privacySections": {
-      "collected": { "title": "Informations collectées", "body": "YeYamo peut traiter les informations fournies lors de la création du compte et de l'utilisation de ses fonctionnalités, notamment : nom, adresse e-mail, numéro de téléphone, photo de profil, localisation lorsque vous l'autorisez, contenus publiés, interactions, réservations et informations nécessaires au fonctionnement des services utilisés." },
-      "use": { "title": "Utilisation des informations", "body": "Les informations peuvent être utilisées pour fournir les fonctionnalités YeYamo, personnaliser la découverte, sécuriser les comptes, faciliter les réservations et transactions, améliorer le service, modérer les contenus et communiquer avec l'utilisateur." },
-      "location": { "title": "Localisation", "body": "Lorsque vous autorisez YeYamo à utiliser votre localisation, celle-ci peut être utilisée pour afficher les lieux, événements et recommandations proches de vous." },
-      "content": { "title": "Contenus publiés", "body": "Les contenus que vous choisissez de publier peuvent être visibles par d'autres utilisateurs selon les paramètres de confidentialité associés à votre compte ou au contenu." },
-      "security": { "title": "Sécurité", "body": "YeYamo met en œuvre des mesures techniques et organisationnelles destinées à protéger les informations traitées par la plateforme." },
-      "choices": { "title": "Vos choix", "body": "Vous pouvez modifier vos informations, gérer certaines préférences, contrôler certaines permissions, supprimer certains contenus et demander la suppression de votre compte." },
-      "contact": { "title": "Contact", "body": "Pour toute question sur cette politique, utilisez le contact officiel affiché dans l'application depuis la page Contacter le support." }
+      "collected": {
+        "title": "Informations collectées",
+        "body": "YeYamo peut traiter les informations fournies lors de la création du compte et de l'utilisation de ses fonctionnalités, notamment : nom, adresse e-mail, numéro de téléphone, photo de profil, localisation lorsque vous l'autorisez, contenus publiés, interactions, réservations et informations nécessaires au fonctionnement des services utilisés."
+      },
+      "use": {
+        "title": "Utilisation des informations",
+        "body": "Les informations peuvent être utilisées pour fournir les fonctionnalités YeYamo, personnaliser la découverte, sécuriser les comptes, faciliter les réservations et transactions, améliorer le service, modérer les contenus et communiquer avec l'utilisateur."
+      },
+      "location": {
+        "title": "Localisation",
+        "body": "Lorsque vous autorisez YeYamo à utiliser votre localisation, celle-ci peut être utilisée pour afficher les lieux, événements et recommandations proches de vous."
+      },
+      "content": {
+        "title": "Contenus publiés",
+        "body": "Les contenus que vous choisissez de publier peuvent être visibles par d'autres utilisateurs selon les paramètres de confidentialité associés à votre compte ou au contenu."
+      },
+      "security": {
+        "title": "Sécurité",
+        "body": "YeYamo met en œuvre des mesures techniques et organisationnelles destinées à protéger les informations traitées par la plateforme."
+      },
+      "choices": {
+        "title": "Vos choix",
+        "body": "Vous pouvez modifier vos informations, gérer certaines préférences, contrôler certaines permissions, supprimer certains contenus et demander la suppression de votre compte."
+      },
+      "contact": {
+        "title": "Contact",
+        "body": "Pour toute question sur cette politique, utilisez le contact officiel affiché dans l'application depuis la page Contacter le support."
+      }
     },
     "aboutBody": "YeYamo est une plateforme sociale africaine de découverte qui rapproche les personnes des lieux, des expériences, des événements et des cultures qui les entourent.\n\nNé au Cameroun et pensé pour s'étendre progressivement à travers l'Afrique, YeYamo veut permettre à chacun de mieux découvrir son environnement, rencontrer sa communauté et valoriser les richesses de son pays.\n\nAu-delà de la découverte de lieux et d'événements, YeYamo met également en lumière les langues, traditions, histoires, œuvres et savoir-faire qui constituent le patrimoine africain.\n\nLes artisans et créateurs peuvent présenter leurs œuvres, raconter leur histoire et faire découvrir leur savoir-faire à une communauté locale et internationale.\n\nNotre ambition est simple : utiliser la technologie pour rapprocher les générations, les communautés et les cultures, tout en donnant davantage de visibilité aux personnes qui font vivre le patrimoine africain.",
     "signature": "Découvrir. Partager. Transmettre."
@@ -312,11 +522,11 @@
     "yesterday": "Hier"
   },
   "coachmarks": {
-      "swipeUp": "Glissez vers le haut pour découvrir plus de contenu",
-      "like": "Appuyez ici pour aimer une publication",
-      "comment": "Appuyez ici pour commenter",
-      "skip": "Passer",
-      "next": "Suivant",
-      "done": "Terminer"
+    "swipeUp": "Glissez vers le haut pour découvrir plus de contenu",
+    "like": "Appuyez ici pour aimer une publication",
+    "comment": "Appuyez ici pour commenter",
+    "skip": "Passer",
+    "next": "Suivant",
+    "done": "Terminer"
   }
 }
