@@ -37,6 +37,24 @@ registerStub('./VideoProgressBar', { __esModule: true, VideoProgressBar: () => n
 const { carouselCounterLabel, carouselPageFromOffset } =
   require(PROJECT_ROOT + '/src/components/media/MediaCarousel.tsx');
 
+/*
+ * G3 R49. La lecture de source, pour verifier la CHAINE du fil : ce harnais
+ * charge le composant, mais la question « tous les medias sont-ils passes ? »
+ * se lit dans le code, pas dans un rendu que ce harnais ne fait pas.
+ */
+const fs = require('fs');
+function readSource(relative) {
+  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
+}
+function code(relative) {
+  return readSource(relative)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
+    .join('\n');
+}
+
 const { scenario, runAll } = createRunner();
 
 scenario('La pastille dit la page et le total', (check) => {
@@ -107,6 +125,50 @@ scenario('La pastille disparait pour un media unique', (check) => {
   // Deja vrai avant ce lot, et verifie ici parce que D5 ne le change pas.
   check('un seul media : aucune pastille', carouselCounterLabel(0, 1) === null);
   check('deux medias : une pastille', carouselCounterLabel(0, 2) === '1/2');
+});
+
+// ---------------------------------------------------------------------------
+// G3 R49 — la pastille est bien posee sur le media DANS LE FIL
+// ---------------------------------------------------------------------------
+
+scenario('Le fil passe TOUS les médias au carrousel, donc la pastille s\'affiche', (check) => {
+  /*
+   * R49 demandait « une publication a plusieurs images affiche le compteur pose
+   * sur le media, comme sur le detail ». La relecture montre que c'etait DEJA le
+   * cas : rien n'a ete corrige ici. Ce scenario le FIGE, parce que la chaine est
+   * longue -- l'API garde tous les medias, la carte les passe tous, le carrousel
+   * n'affiche la pastille qu'au-dela d'un -- et il suffit qu'un maillon prenne
+   * `media[0]` pour que la pastille disparaisse sans bruit.
+   */
+  const item = code('src/components/feed/VerticalFeedItem.tsx');
+  check('la carte construit ses pages depuis TOUS les medias',
+    /post\.media\.map\(\(media\) => \(\{/.test(item), 'un maillon ne garde qu\'un media');
+  check('aucun media n\'est tronque', !/post\.media\[0\]|post\.media\.slice\(0, 1\)/.test(item));
+  check('elle utilise bien le carrousel partage', /<MediaCarousel/.test(item));
+  check('et lui donne le decalage du haut du fil',
+    /counterTopInset=\{insets\.top \+ COUNTER_INSET\}/.test(item),
+    'sans cela la pastille passerait sous la barre d\'etat');
+
+  const api = code('src/features/feed/feed.api.ts');
+  check('l\'API garde tous les identifiants de media',
+    /item\.mediaIds\.map\(/.test(api));
+  check('et n\'en tronque aucun',
+    !/mediaIds\.slice\(0, 1\)|mediaIds\[0\]\s*\]/.test(api));
+});
+
+scenario('La pastille du fil est la MEME que celle du detail', (check) => {
+  // Une seule implementation : la pastille ne peut pas diverger entre les deux.
+  const carousel = code('src/components/media/MediaCarousel.tsx');
+  // La DECLARATION ne compte pas : on cherche les points d'APPEL.
+  const calls = (carousel.match(/(?<!function )carouselCounterLabel\(/g) ?? []).length;
+  check('le libelle n\'est calcule qu\'a un seul endroit', calls === 1, `${calls} appels`);
+  check('et il est rendu dans le carrousel partage',
+    /<Text className="text-xs font-semibold text-white">\{carouselCounterLabel\(index, items\.length\)\}<\/Text>/
+      .test(carousel));
+  // Le fil et la fiche d'offre passent par ce meme composant.
+  for (const relative of ['src/components/feed/VerticalFeedItem.tsx', 'src/app/(offers)/[id].tsx']) {
+    check(`${relative} passe par le carrousel partage`, /<MediaCarousel/.test(code(relative)));
+  }
 });
 
 runAll();

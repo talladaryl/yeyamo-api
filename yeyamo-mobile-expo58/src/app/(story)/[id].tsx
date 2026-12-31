@@ -55,14 +55,14 @@ const StoryVideo = memo(function StoryVideo({ storyId, uri, thumbnailUrl, paused
 
   return (
     <View style={{ width, height }}>
-      <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />
+      <VideoView player={player} style={{ width, height }} contentFit="contain" nativeControls={false} />
       {posterVisible && thumbnailUrl ? (
         <MediaImage
           mediaId={`${storyId}-poster`}
           uri={thumbnailUrl}
           kind="content"
           style={[StoryStyles.poster, { width, height }]}
-          contentFit="cover"
+          contentFit="contain"
           accessibilityLabel="Image de la story"
         />
       ) : null}
@@ -97,6 +97,14 @@ function captionTextStyle(style: StoryCaptionStyle | undefined): TextStyle {
   };
 }
 
+/**
+ * La hauteur reservee au bouton « Vues », gap compris (G3 R52).
+ *
+ * <p>44 points de cible touchable plus 12 d'ecart : la legende commence
+ * au-dessus, elle ne le recouvre plus.</p>
+ */
+const VIEWS_BUTTON_CLEARANCE = 56;
+
 function StoryCaption({ story, bottomInset, onExpandedChange }: { story: Story; bottomInset: number; onExpandedChange: (expanded: boolean) => void }) {
   const [expanded, setExpanded] = useState(false);
   const expandable = (story.text?.length ?? 0) > 120;
@@ -117,7 +125,7 @@ function StoryCaption({ story, bottomInset, onExpandedChange }: { story: Story; 
       <ScrollView style={{ maxHeight: expanded ? height * 0.38 : 92 }} scrollEnabled={expanded} showsVerticalScrollIndicator={false}>
         <Text numberOfLines={expanded ? undefined : 3} className="text-center text-lg leading-6 text-white" style={captionTextStyle(story.caption_style)}>{story.text}</Text>
       </ScrollView>
-      {expandable ? <TouchableOpacity onPress={toggle} className="mt-2 self-center px-3 py-1" accessibilityRole="button" accessibilityState={{ expanded }}><Text className="text-sm font-bold text-white">{expanded ? 'Voir moins' : 'Voir plus'}</Text></TouchableOpacity> : null}
+      {expandable ? <TouchableOpacity onPress={toggle} className="mt-2 self-center justify-center px-4" style={{ minHeight: 44 }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityState={{ expanded }}><Text className="text-sm font-bold text-white">{expanded ? 'Voir moins' : 'Voir plus'}</Text></TouchableOpacity> : null}
     </View>
   );
 }
@@ -329,7 +337,7 @@ export default function StoryViewerScreen() {
             kind="content"
             placeholderUri={currentStory.media.thumbnail_url}
             style={{ width, height }}
-            contentFit="cover"
+            contentFit="contain"
             accessibilityLabel="Image de la story"
           />}
 
@@ -392,8 +400,14 @@ export default function StoryViewerScreen() {
           onPress={() => setViewersOpen(true)}
           accessibilityRole="button"
           accessibilityLabel={`Voir qui a vu cette story : ${currentStory.views_count} vue(s)`}
-          className="absolute left-4 flex-row items-center gap-2 rounded-xl bg-black/45 px-3 py-2"
-          style={{ bottom: insets.bottom + 16 }}
+          className="absolute left-4 flex-row items-center gap-2 rounded-xl bg-black/45 px-4"
+          /*
+           * G3 R52. 44 points de haut : c'est la cible minimale, et le bouton en
+           * faisait environ 32 (`py-2` autour d'une icone de 16). Le rayon reste
+           * a 12 au moins, comme la charte le demande.
+           */
+          style={{ bottom: insets.bottom + 16, minHeight: 44 }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <Feather name="eye" size={16} color="#FFFFFF" />
           <Text className="text-sm font-semibold text-white">{currentStory.views_count}</Text>
@@ -413,7 +427,20 @@ export default function StoryViewerScreen() {
         </TouchableOpacity>
       ) : null}
 
-      <StoryCaption story={currentStory} bottomInset={insets.bottom} onExpandedChange={setIsPaused} />
+      {/*
+        G3 R52. La legende commence AU-DESSUS du bouton « Vues ».
+ 
+        <p>Les deux etaient poses au meme `bottom` -- `insets.bottom + 16` --, et
+        la legende s'etend sur toute la largeur (`left-4 right-4`) : elle
+        recouvrait donc entierement le bouton, qui n'existe que sur sa propre
+        story. On ne pouvait plus l'atteindre des qu'une story portait un
+        texte.</p>
+      */}
+      <StoryCaption
+        story={currentStory}
+        bottomInset={insets.bottom + (isOwnStory ? VIEWS_BUTTON_CLEARANCE : 0)}
+        onExpandedChange={setIsPaused}
+      />
 
       <StoryViewersSheet
         visible={viewersOpen}

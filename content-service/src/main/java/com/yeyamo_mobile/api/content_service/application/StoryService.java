@@ -230,7 +230,25 @@ public class StoryService {
         // 3. Pour chaque story, récupérer le nombre de vues
         return stories.stream()
                 .map(story -> {
-                    long viewCount = viewRepository.countByStoryId(story.getId());
+                    /*
+                     * G3 R52. Le comptage EXCLUT l'auteur, par la requete.
+                     *
+                     * <p>`countByStoryId` comptait tout, sa propre vue comprise :
+                     * une story jamais regardee par personne affichait « 1 vue »
+                     * des que son auteur l'ouvrait. `countViewers` porte deja la
+                     * clause `NOT IN` qu'il faut, et elle sert deja a la liste
+                     * « qui a vu ma story » -- une seule regle pour les deux.</p>
+                     *
+                     * <p><strong>Pourquoi pas `COUNT(DISTINCT viewer_id)`.</strong>
+                     * La cle primaire de `story_views` est COMPOSITE
+                     * `(story_id, viewer_id)` : un meme spectateur ne peut
+                     * physiquement pas avoir deux lignes sur la meme story. Le
+                     * `DISTINCT` serait donc sans effet, et il couterait un tri.
+                     * « Chaque spectateur compte une seule fois » est garanti par
+                     * le schema, pas par la requete.</p>
+                     */
+                    long viewCount = viewRepository.countViewers(story.getId(),
+                            List.of(story.getAuthorId()));
                     boolean viewedByMe = viewRepository.existsByStoryIdAndViewerId(story.getId(), userId);
                     return new StoryWithViews(story, viewCount, viewedByMe);
                 })
@@ -255,6 +273,25 @@ public class StoryService {
     public void recordView(UUID storyId, String viewerId, String correlationId) {
         // Vérifier que la story existe et est active
         StoryEntity story = getActiveStory(storyId);
+
+        /*
+         * G3 R52 — l'auteur ne compte pas dans ses propres vues.
+         *
+         * <p>Sa vue n'est pas enregistree du tout, plutot que filtree au
+         * comptage. Deux raisons : une ligne qu'on n'ecrit pas ne peut pas etre
+         * oubliee par un futur comptage, et « qui a vu ma story » n'a pas a
+         * contenir son auteur. Le filtre au comptage reste quand meme en place --
+         * les lignes DEJA enregistrees avant cette correction ne sont pas
+         * supprimees, la consigne l'interdit.</p>
+         *
+         * <p>Un succes silencieux, pas un refus : l'anneau de story declenche
+         * l'enregistrement a l'ouverture, y compris sur sa propre story. Un 4xx
+         * ferait echouer une action parfaitement normale.</p>
+         */
+        if (viewerId != null && viewerId.equals(story.getAuthorId())) {
+            log.info("event=STORY_VIEW_SKIPPED_AUTHOR storyId={}", storyId);
+            return;
+        }
 
         // Idempotence : ne pas dupliquer si déjà vu
         StoryViewEntity.StoryViewId viewId = new StoryViewEntity.StoryViewId(storyId, viewerId);
@@ -301,9 +338,11 @@ public class StoryService {
         }
     }
 
+    /** Le nombre de vues, SANS celle de l'auteur (G3 R52). */
     @Transactional(readOnly = true)
     public long getViewCount(UUID storyId) {
-        return viewRepository.countByStoryId(storyId);
+        StoryEntity story = getActiveStory(storyId);
+        return viewRepository.countViewers(storyId, List.of(story.getAuthorId()));
     }
 
     // ─── C5 K4 : qui a vu ma story ──────────────────────────────────────────────

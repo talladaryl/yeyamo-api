@@ -13,6 +13,8 @@ public class JpaPostRepositoryAdapter implements PostRepository{
 
  public List<Post> findPublishedByIds(List<UUID> ids){if(ids==null||ids.isEmpty())return List.of();return repo.findByIdInAndStatusAndVisibility(ids,PostStatus.PUBLISHED,PostVisibility.PUBLIC).stream().map(this::domain).toList();}
  public List<Post> findPublishedByAuthor(String authorId,int limit){return repo.findByAuthorIdAndStatusAndVisibilityOrderByPublishedAtDesc(authorId,PostStatus.PUBLISHED,PostVisibility.PUBLIC,PageRequest.of(0,limit)).stream().map(this::domain).toList();}
+ /** G3 R55. Le vrai nombre, sans plafond de page. */
+ public long countPublishedByAuthor(String authorId){return repo.countByAuthorIdAndStatusAndVisibility(authorId,PostStatus.PUBLISHED,PostVisibility.PUBLIC);}
  public List<Post> findPublishedByHashtag(String h,int l){return repo.byHashtag(h,PostStatus.PUBLISHED,PostVisibility.PUBLIC,PageRequest.of(0,l)).stream().map(this::domain).toList();}
  public List<Post> findPublishedByCatalogAsset(UUID id,int l){return repo.findByCatalogAssetIdAndStatusAndVisibilityOrderByPublishedAtDesc(id,PostStatus.PUBLISHED,PostVisibility.PUBLIC,PageRequest.of(0,l)).stream().map(this::domain).toList();}
  private PostEntity entity(Post p){PostEntity e=new PostEntity();e.setId(p.getId());e.setAuthorId(p.getAuthorId());e.setCaption(p.getCaption());e.setStatus(p.getStatus());e.setVisibility(p.getVisibility());e.setCatalogAssetId(p.getCatalogAssetId());e.setReferenceType(p.getReferenceType());e.setReferenceId(p.getReferenceId());e.setTargetType(p.getTargetType());e.setTargetId(p.getTargetId());

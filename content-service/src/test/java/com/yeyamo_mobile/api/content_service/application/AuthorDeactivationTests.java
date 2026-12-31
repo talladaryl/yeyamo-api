@@ -387,6 +387,14 @@ class AuthorDeactivationTests {
             return ids.stream().map(data::get).filter(Objects::nonNull).filter(this::visible).toList();
         }
 
+        /*
+         * G3 R55. Le port compte desormais les publications d'un auteur : le
+         * double en memoire compte ce qu'il a, sans plafond de page.
+         */
+        public long countPublishedByAuthor(String authorId) {
+            return findPublishedByAuthor(authorId, Integer.MAX_VALUE).size();
+        }
+
         public List<Post> findPublishedByAuthor(String authorId, int limit) {
             return data.values().stream()
                     .filter(post -> post.getAuthorId().equals(authorId))

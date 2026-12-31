@@ -111,6 +111,29 @@ public class PostController{
   String viewer=auth==null?null:auth.getName();
   if(!users.canSeeAuthorContent(viewer,authorId))return List.of();
   return service.publicPostsByAuthor(authorId,limit).stream().map(PostResponse::from).toList();}
+ /**
+  * Le NOMBRE de publications publiques de cet auteur (G3 R55).
+  *
+  * <p><strong>Pourquoi cette route existe.</strong> L'ecran de profil public
+  * comptait `publicPosts.data?.length` -- la longueur de la page deja chargee,
+  * plafonnee a 50 par la route ci-dessus. Un compte de deux cents publications
+  * affichait donc « 50 ». C'est le meme defaut que P4 avait constate sur son
+  * propre profil, dans l'autre ecran : le compteur disait la page, pas le
+  * total.</p>
+  *
+  * <p><strong>Les memes regles de visibilite, a la ligne pres.</strong> Un
+  * compte ferme ou bloque rend ZERO, exactement comme la liste rend une liste
+  * vide -- et pour la meme raison : « 0 publication » pour un compte qui en a
+  * quarante serait une contre-verite, mais reveler le nombre d'un profil ferme
+  * en serait une fuite. Zero est ce que l'ecran masque de toute facon, puisqu'il
+  * n'affiche aucun compteur quand `contentVisible` est faux.</p>
+  */
+ @Operation(summary="Count public posts by content author",security=@SecurityRequirement(name="bearerAuth"))@GetMapping("/authors/{authorId}/count")public AuthorPostCountResponse publicCountByAuthor(@PathVariable String authorId,Authentication auth){
+  String viewer=auth==null?null:auth.getName();
+  if(!users.canSeeAuthorContent(viewer,authorId))return new AuthorPostCountResponse(authorId,0L);
+  return new AuthorPostCountResponse(authorId,service.countPublicPostsByAuthor(authorId));}
+ /** Un identifiant et un nombre, rien d'autre : aucune liste de personnes. */
+ public record AuthorPostCountResponse(String authorId,long count){}
  @Operation(summary="List my posts",security=@SecurityRequirement(name="bearerAuth"))@GetMapping("/me")
  public List<PostResponse> mine(@RequestParam(defaultValue="50")@Min(1)@Max(100)int limit,Authentication auth){return service.myPosts(auth.getName(),limit).stream().map(PostResponse::from).toList();}
  @Operation(summary="Get one of my posts",security=@SecurityRequirement(name="bearerAuth"))@GetMapping("/me/{id}")

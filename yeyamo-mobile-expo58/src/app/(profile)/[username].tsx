@@ -15,8 +15,9 @@ import { useAuthStore } from '@/features/auth/auth.store';
 import { useAuth } from '@/features/auth/useAuth';
 import { useCreateConversation } from '@/features/chat/useChat';
 import type { UserProfile } from '@/features/profile/types';
-import { usePublicProfilePublications } from '@/features/profile/useProfile';
 import { useFollowActions, useProfileIdByHandle, usePublicSocialProfile, useSocialSafetyActions, useUserSearch } from '@/features/social/useSocial';
+import { ProfileCounters } from '@/components/profile/ProfileCounters';
+import { useProfileCounters, usePublicProfilePublications } from '@/features/profile/useProfile';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useStories } from '@/features/story/useStory';
 import { traceProfileRuntime, traceStoryRuntime } from '@/features/social/social.runtime-trace';
@@ -129,6 +130,14 @@ export default function PublicProfileScreen() {
   // « Profil introuvable » entre-temps serait un faux refus.
   const isLoading = (!routeIsProfileUuid && handleResolution.isLoading) || profileQuery.isLoading;
   const publicPosts = usePublicProfilePublications(searchResult?.content_author_id);
+  /*
+   * G3 R55. Le MEME crochet que son propre profil, sur le meme identifiant
+   * d'auteur. `posts_count` valait `publicPosts.data?.length` -- la taille de la
+   * page deja chargee, plafonnee a 50 par la route : un compte de deux cents
+   * publications affichait « 50 ». C'est le meme defaut que P4 avait constate
+   * sur son propre profil, dans l'autre ecran.
+   */
+  const counters = useProfileCounters(searchResult?.content_author_id);
   const { follow, unfollow } = useFollowActions();
   // T2-A 2.3. Pour retirer son propre blocage depuis l'ecran de refus.
   const { unblock } = useSocialSafetyActions();
@@ -160,14 +169,15 @@ export default function PublicProfileScreen() {
       certified: searchResult.certified === true,
       followers_count: searchResult.followers_count ?? 0,
       following_count: searchResult.following_count ?? 0,
-      posts_count: publicPosts.data?.length ?? 0,
+      // G3 R55 : le VRAI total, compte par content-service. Voir `counters`.
+      posts_count: counters.data?.publications ?? 0,
       is_following: searchResult.is_following,
       is_followed_by: false,
       created_at: '',
       // T2-A 1.3. Un compte privé est nommé ; seul son contenu reste fermé.
       content_visible: searchResult.content_visible !== false,
     };
-  }, [publicPosts.data?.length, searchResult]);
+  }, [counters.data?.publications, searchResult]);
 
   useEffect(() => {
     if (profile) setFollowing(profile.is_following);
@@ -222,7 +232,12 @@ export default function PublicProfileScreen() {
             contre-vérité. Le nom, l'avatar et le badge, eux, restent. */}
         {profile.content_visible === false
           ? null
-          : <View className="mt-5 w-full flex-row items-center justify-center"><ProfileMetric value={profile.following_count} label="Abonnements" /><MetricDivider /><ProfileMetric value={profile.followers_count} label="Abonnés" /><MetricDivider /><ProfileMetric value={profile.posts_count} label="Publications" /></View>}
+          : <ProfileCounters
+              publications={counters.data?.publications}
+              followers={profile.followers_count}
+              following={profile.following_count}
+              likesReceived={counters.data?.likesReceived}
+            />}
         <View className="mt-5 w-full flex-row gap-2"><TouchableOpacity onPress={toggleFollow} disabled={follow.isPending || unfollow.isPending} className={`flex-1 items-center rounded-xl py-3 ${isFollowing ? '' : 'bg-[#EF4444]'}`} style={isFollowing ? { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border } : undefined}><Text className="font-extrabold" style={{ color: isFollowing ? colors.text : '#FFFFFF' }}>{isFollowing ? 'Abonné' : 'Suivre'}</Text></TouchableOpacity><TouchableOpacity onPress={() => void openConversation()} disabled={createConversation.isPending} className="flex-1 items-center rounded-xl border py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-extrabold" style={{ color: colors.text }}>{createConversation.isPending ? 'Ouverture…' : 'Message'}</Text></TouchableOpacity></View>
       </View>
       <View className="flex-row border-b" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
@@ -274,5 +289,3 @@ export default function PublicProfileScreen() {
   </SafeScreen>;
 }
 
-function ProfileMetric({ value, label }: { value: number; label: string }) { const colors = useThemeStore((state) => state.colors); const formatted = value > 999 ? `${(value / 1000).toFixed(value > 9999 ? 0 : 1)}K` : String(value); return <View className="flex-1 items-center"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{formatted}</Text><Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{label}</Text></View>; }
-function MetricDivider() { const colors = useThemeStore((state) => state.colors); return <View className="h-8 w-px" style={{ backgroundColor: colors.border }} />; }

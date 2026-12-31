@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { toSpringPage } from '@/services/api/contracts';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useAccountQueriesEnabled } from '@/features/auth/account-queries';
-import { profileApi } from './profile.api';
+import { fetchAuthorPostCount, fetchLikesReceived, profileApi } from './profile.api';
 import { MOCK_USER_PUBLICATIONS, MOCK_USER_FAVORITES, MOCK_USER_EVENTS, MOCK_USER_RESERVATIONS, MOCK_USER_REVIEWS } from './mockData';
 
 function profileKey(mode: 'demo' | 'backend', viewerId: string | number | null | undefined, resource: string) {
@@ -199,5 +199,36 @@ export function usePublicProfilePublications(authorId: string | undefined) {
     queryFn: () => isDemo ? Promise.resolve(MOCK_USER_PUBLICATIONS) : profileApi.getPublicationsByAuthor(authorId!),
     enabled: isDemo || Boolean(authorId),
     staleTime: 1000 * 60 * 2,
+  });
+}
+
+/**
+ * Les deux compteurs qui manquaient aux profils — G3 R55.
+ *
+ * <p>Le même crochet pour les DEUX écrans : son propre profil et le profil
+ * public. C'est ce qui garantit que les quatre compteurs disent la même chose
+ * des deux côtés, au lieu de deux chemins qui divergent.</p>
+ *
+ * <p>Les deux appels partent ENSEMBLE : ils ne dépendent pas l'un de l'autre, et
+ * les enchaîner doublerait l'attente sur un réseau mobile. Un échec rend `null`,
+ * jamais zéro — l'écran affiche alors « — ».</p>
+ *
+ * <p>Désactivé sans identifiant : un profil pas encore chargé ne doit pas
+ * déclencher deux requêtes sur « undefined ».</p>
+ */
+export function useProfileCounters(authUserId: string | number | null | undefined) {
+  const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
+  const id = authUserId ? String(authUserId) : null;
+  return useQuery({
+    queryKey: ['profile', isDemo ? 'demo' : 'backend', 'counters', String(id ?? 'anonymous')],
+    enabled: Boolean(id) && !isDemo,
+    staleTime: 1000 * 60,
+    queryFn: async () => {
+      const [publications, likesReceived] = await Promise.all([
+        fetchAuthorPostCount(id as string),
+        fetchLikesReceived(id as string),
+      ]);
+      return { publications, likesReceived };
+    },
   });
 }

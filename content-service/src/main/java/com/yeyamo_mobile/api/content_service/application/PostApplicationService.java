@@ -244,6 +244,8 @@ public class PostApplicationService{
  @Transactional(readOnly=true)public List<Post> myPosts(String authorId,int limit){return repository.findByAuthor(authorId,cap(limit));}
  @Transactional(readOnly=true)public List<Post> publicPostsByIds(List<UUID> ids){if(ids==null||ids.isEmpty())return List.of();var ordered=ids.stream().filter(Objects::nonNull).distinct().limit(50).toList();var byId=repository.findPublishedByIds(ordered).stream().collect(java.util.stream.Collectors.toMap(Post::getId,java.util.function.Function.identity()));return ordered.stream().map(byId::get).filter(Objects::nonNull).toList();}
  @Transactional(readOnly=true)public List<Post> publicPostsByAuthor(String authorId,int limit){return repository.findPublishedByAuthor(authorId,cap(limit));}
+ /** G3 R55. Le nombre de publications publiques de cet auteur, sans plafond. */
+ @Transactional(readOnly=true)public long countPublicPostsByAuthor(String authorId){return repository.countPublishedByAuthor(authorId);}
  @Transactional(readOnly=true)public List<Post> byHashtag(String hashtag,int limit){return repository.findPublishedByHashtag(normalizeTag(hashtag),cap(limit));}
  @Transactional(readOnly=true)public List<Post> byCatalogAsset(UUID assetId,int limit){return repository.findPublishedByCatalogAsset(assetId,cap(limit));}
  /**

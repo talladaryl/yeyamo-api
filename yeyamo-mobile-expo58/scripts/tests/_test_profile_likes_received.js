@@ -41,10 +41,33 @@ const serverCode = (relative) =>
 
 scenario('ProfileShowsTotalLikesReceivedTest — la statistique a changé', (check) => {
   const profile = strip(read('src/app/(tabs)/profile.tsx'));
-  check('« J’aime » remplace « Publications »', /label="J’aime"/.test(profile));
-  check('la statistique « Publications » a disparu', !/label="Publications"/.test(profile));
-  check('elle lit le total venu du serveur', /stats\.data\?\.likes_received_count \?\? null/.test(profile));
-  check('et non un recompte local', !/<Stat value=\{publicationCount\}/.test(profile));
+  const component = strip(read('src/components/profile/ProfileCounters.tsx'));
+  /*
+   * G3 R55 — la règle de P4 est RÉVISÉE, et il faut dire pourquoi.
+   *
+   * <p>P4 avait fait remplacer « Publications » par « J'aime », pour une raison
+   * juste : `publications_count` valait la taille de la page déjà chargée, donc
+   * un chiffre faux. R55 demande les QUATRE compteurs — Publications, Abonnés,
+   * Abonnements, J'aime reçus — et « Publications » revient donc, mais avec un
+   * VRAI total compté par content-service (`GET /posts/authors/{id}/count`).</p>
+   *
+   * <p>Ce qui comptait dans P4 est conservé mot pour mot : les j'aime reçus
+   * viennent d'une requête agrégée du serveur, jamais d'un recompte local. Ce
+   * qui change, c'est seulement que « Publications » n'est plus un chiffre
+   * faux — donc plus une raison de le cacher.</p>
+   */
+  check('« J’aime reçus » est bien là', /label="J’aime reçus"/.test(component));
+  check('« Publications » est revenue, avec les quatre', /label="Publications"/.test(component));
+  check('les deux écrans passent par le composant partagé',
+    /<ProfileCounters/.test(profile));
+  check('les j’aime viennent toujours du total agrégé du serveur',
+    /likesReceived=\{stats\.data\?\.likes_received_count \?\? null\}/.test(profile));
+  // La regle de fond de P4 : JAMAIS un recompte local.
+  check('aucun recompte local des j’aime',
+    !/likes_received_count: [a-z]+\.(data|length)/.test(profile));
+  check('et les publications viennent du comptage serveur, pas de la page',
+    /publications=\{publicationCount\}/.test(profile)
+      && /counters\.data\?\.publications/.test(profile));
 });
 
 scenario('La source de vérité est interaction-service, en une requête agrégée', (check) => {
@@ -113,9 +136,18 @@ scenario('Le nombre est abrégé à la française au-delà de mille', (check) =>
     formatCompteFr(null) === '—' && formatCompteFr(undefined) === '—');
   check('une valeur aberrante aussi', formatCompteFr(-5) === '—' && formatCompteFr(Number.NaN) === '—');
 
-  const profile = strip(read('src/app/(tabs)/profile.tsx'));
-  check('la statistique utilise le format partagé', /formatCompteFr\(value\)/.test(profile));
-  check('l\'ancien abrègement a disparu', !/\$\{\(value \/ 1000\)\.toFixed\(1\)\}K/.test(profile));
+  /*
+   * G3 R55. Le formateur a DEMENAGE, il n'a pas disparu : il vit maintenant dans
+   * `ProfileCounters`, le composant partage par les deux ecrans. C'est le point
+   * de la correction -- il y avait deux formateurs, un par ecran.
+   */
+  const component = strip(read('src/components/profile/ProfileCounters.tsx'));
+  check('le composant partagé utilise le format français', /formatCompteFr\(value\)/.test(component));
+  check('l\'ancien abrègement K a disparu des deux écrans',
+    !/\$\{\(value \/ 1000\)\.toFixed/.test(strip(read('src/app/(tabs)/profile.tsx')))
+      && !/\$\{\(value \/ 1000\)\.toFixed/.test(strip(read('src/app/(profile)/[username].tsx'))));
+  check('et plus aucun écran ne formate lui-même',
+    !/formatCompteFr\(/.test(strip(read('src/app/(tabs)/profile.tsx'))));
 });
 
 runAll();

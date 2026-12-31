@@ -43,6 +43,15 @@ export interface MediaCarouselProps {
    */
   counterTopInset?: number;
   /** true quand la publication est l'élément actif du Feed */
+  /**
+   * Le libellé lu par les lecteurs d'écran, posé sur le cadre (G3 R35).
+   *
+   * <p>Il existait, mais sur un `TouchableOpacity` qui enveloppait le carrousel
+   * — et ce touchable capturait le balayage horizontal, donc le carrousel ne
+   * défilait pas. Le libellé est désormais porté par le carrousel lui-même :
+   * l'information reste, sans voler le geste.</p>
+   */
+  accessibilityLabel?: string;
   isActive: boolean;
   onIndexChange?: (index: number) => void;
   /** contenu superposé commun (double-tap, etc.), passé tel quel */
@@ -137,6 +146,7 @@ function MediaCarouselComponent({
   height,
   contentFit = 'cover',
   counterTopInset = COUNTER_INSET,
+  accessibilityLabel,
   isActive,
   onIndexChange,
   children,
@@ -206,7 +216,7 @@ function MediaCarouselComponent({
   }
 
   return (
-    <View style={{ width, height }} testID={testID}>
+    <View style={{ width, height }} testID={testID} accessibilityLabel={accessibilityLabel}>
       <FlatList
         ref={listRef}
         data={items}

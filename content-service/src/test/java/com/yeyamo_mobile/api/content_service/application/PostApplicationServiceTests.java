@@ -41,6 +41,8 @@ class PostApplicationServiceTests{
   public long countPinnedByAuthor(String a){return data.values().stream().filter(p->p.getAuthorId().equals(a)&&p.pinned()).count();}
   public List<Post>findPublishedByIds(List<UUID> ids){return ids.stream().map(data::get).filter(Objects::nonNull).filter(Post::publiclyVisible).toList();}
   public List<Post>findPublishedByAuthor(String authorId,int limit){return data.values().stream().filter(post->post.getAuthorId().equals(authorId)&&post.publiclyVisible()).limit(limit).toList();}
+  /* G3 R55. Le vrai nombre, sans plafond de page. */
+  public long countPublishedByAuthor(String authorId){return data.values().stream().filter(post->post.getAuthorId().equals(authorId)&&post.publiclyVisible()).count();}
   public List<Post>findPublishedByHashtag(String h,int l){return data.values().stream().filter(p->p.getHashtags().contains(h)&&p.publiclyVisible()).toList();}
   public List<Post>findPublishedByCatalogAsset(UUID id,int l){return data.values().stream().filter(p->id.equals(p.getCatalogAssetId())&&p.publiclyVisible()).toList();}
  }

@@ -8,5 +8,5 @@ public interface PostRepository{
  List<UUID> findPublishedIdsByAuthor(String authorId);
  /** Le nombre de publications deja epinglees par cet auteur (C6c P3, limite de trois). */
  long countPinnedByAuthor(String authorId);
- List<Post> findPublishedByIds(List<UUID> ids);List<Post> findPublishedByAuthor(String authorId,int limit);List<Post> findPublishedByHashtag(String hashtag,int limit);List<Post> findPublishedByCatalogAsset(UUID catalogAssetId,int limit);
+ List<Post> findPublishedByIds(List<UUID> ids);List<Post> findPublishedByAuthor(String authorId,int limit);long countPublishedByAuthor(String authorId);List<Post> findPublishedByHashtag(String hashtag,int limit);List<Post> findPublishedByCatalogAsset(UUID catalogAssetId,int limit);
 }

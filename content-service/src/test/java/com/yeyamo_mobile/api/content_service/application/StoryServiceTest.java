@@ -137,7 +137,13 @@ class StoryServiceTest {
         when(userServiceClient.getFollowingIds(viewerId)).thenReturn(followingIds);
         when(storyRepository.findActiveStoriesByAuthors(argThat(ids -> ids.containsAll(List.of(viewerId, "user1", "user2"))), any(Instant.class)))
                 .thenReturn(List.of(story));
-        when(viewRepository.countByStoryId(storyId)).thenReturn(5L);
+        /*
+         * G3 R52. Le comptage passe desormais par countViewers, qui exclut l'auteur.
+         * La regle est RENFORCEE, pas relachee : on exige en plus que l'auteur de la
+         * story figure dans la liste des identifiants exclus.
+         */
+        when(viewRepository.countViewers(eq(storyId), argThat(excluded -> excluded.contains(story.getAuthorId()))))
+                .thenReturn(5L);
         when(viewRepository.existsByStoryIdAndViewerId(storyId, viewerId)).thenReturn(false);
 
         List<StoryService.StoryWithViews> result = service.getActiveStoriesForUser(viewerId);
@@ -176,7 +182,7 @@ class StoryServiceTest {
         when(storyRepository.findActiveStoriesByAuthors(
                 argThat(ids -> ids.containsAll(List.of(viewerId, authorId))), any(Instant.class)))
                 .thenReturn(List.of(story));
-        when(viewRepository.countByStoryId(storyId)).thenReturn(0L);
+        when(viewRepository.countViewers(eq(storyId), anyList())).thenReturn(0L);
         when(viewRepository.existsByStoryIdAndViewerId(storyId, viewerId)).thenReturn(false);
 
         List<StoryService.StoryWithViews> result = service.getActiveStoriesForUser(viewerId, "token-value");

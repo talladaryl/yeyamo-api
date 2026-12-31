@@ -120,24 +120,31 @@ export default function PublicOfferScreen() {
         */}
         <View style={{ backgroundColor: colors.elevated }}>
           {carouselItems.length ? (
-            <TouchableOpacity
-              activeOpacity={1}
-              accessibilityRole="imagebutton"
+            /*
+              G3 R35 — LE défaut, et il tenait en un `TouchableOpacity`.
+ 
+              Le carrousel était enveloppé dans un `TouchableOpacity` qui ne
+              faisait RIEN (`onPress={() => undefined}`, posé « en attendant » la
+              visionneuse plein écran). Or un touchable devient le répondeur du
+              geste : il capturait le balayage horizontal avant que la `FlatList`
+              interne — qui a pourtant `pagingEnabled` et tout ce qu'il faut —
+              puisse le réclamer. La pastille « 2/5 » s'affichait donc, figée sur
+              la première page, et rien ne défilait. C'est exactement ce que la
+              recette décrit.
+ 
+              Le libellé d'accessibilité est conservé, posé sur le carrousel
+              lui-même : il informait, il ne servait pas à capter l'appui.
+            */
+            <MediaCarousel
+              items={carouselItems}
+              width={width}
+              height={OFFER_COVER_HEIGHT}
+              contentFit="cover"
+              isActive={false}
               accessibilityLabel={carouselItems.length > 1
                 ? `Images de l’offre, ${carouselItems.length} au total`
                 : 'Image de l’offre'}
-              /* La visionneuse plein ecran viendra plus tard : l'appui est deja
-                 capte ici, et ne fait rien d'autre pour l'instant. */
-              onPress={() => undefined}
-            >
-              <MediaCarousel
-                items={carouselItems}
-                width={width}
-                height={OFFER_COVER_HEIGHT}
-                contentFit="cover"
-                isActive={false}
-              />
-            </TouchableOpacity>
+            />
           ) : (
             <View style={{ height: OFFER_COVER_HEIGHT }} className="items-center justify-center">
               <Icon library="feather" name="image" size={30} color={colors.textMuted} />

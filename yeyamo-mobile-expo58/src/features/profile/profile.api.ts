@@ -159,6 +159,47 @@ function mapReservation(booking: BackendBooking): Reservation {
   };
 }
 
+/**
+ * Le NOMBRE de publications publiques d'un auteur (G3 R55).
+ *
+ * <p><strong>Pourquoi une route de comptage.</strong> Les deux écrans
+ * comptaient la longueur de la page déjà chargée — `publicPosts.data?.length`
+ * sur le profil public, et `publications_count` sur le sien avant P4. Or la
+ * route de liste plafonne à 50 : un compte de deux cents publications affichait
+ * « 50 ». content-service rend maintenant le vrai total, avec les MÊMES règles
+ * de visibilité que la liste : zéro pour un compte fermé ou bloqué.</p>
+ */
+export async function fetchAuthorPostCount(authorId: string): Promise<number | null> {
+  try {
+    const response = await apiGet<{ authorId: string; count: number }>(
+      `/posts/authors/${encodeURIComponent(authorId)}/count`,
+    );
+    return typeof response.count === 'number' ? response.count : null;
+  } catch {
+    // Un tiret vaut mieux qu'un zero faux : l'appelant affiche « — ».
+    return null;
+  }
+}
+
+/**
+ * Les j'aime REÇUS par un compte (G3 R55).
+ *
+ * <p>La route par identifiant existait déjà côté serveur
+ * (`InteractionController:71`) et respecte le blocage : elle rend zéro quand le
+ * spectateur a masqué ce compte. Seul le mobile ne l'appelait pas — il n'avait
+ * que la variante `/me`, d'où l'absence de ce compteur sur le profil public.</p>
+ */
+export async function fetchLikesReceived(userId: string): Promise<number | null> {
+  try {
+    const response = await apiGet<{ userId: string; likesReceived: number }>(
+      `/interactions/users/${encodeURIComponent(userId)}/likes-received`,
+    );
+    return typeof response.likesReceived === 'number' ? response.likesReceived : null;
+  } catch {
+    return null;
+  }
+}
+
 export const profileApi = {
   getUserPublications: async (): Promise<UserPublication[]> => {
     traceProfileRuntime('PROFILE_POSTS_REQUEST', { flow: 'profile', method: 'GET', url: '/posts/me' });

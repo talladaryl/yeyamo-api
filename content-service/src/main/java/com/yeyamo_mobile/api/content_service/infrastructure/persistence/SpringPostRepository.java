@@ -51,6 +51,20 @@ public interface SpringPostRepository extends JpaRepository<PostEntity,UUID>{
 
  long countByAuthorIdAndPinnedAtIsNotNull(String authorId);
 
+ /**
+  * Le nombre de publications PUBLIEES et PUBLIQUES de cet auteur (G3 R55).
+  *
+  * <p>Un COMPTAGE, et non la taille d'une liste : `posts_count` du profil public
+  * valait `publicPosts.data?.length` -- la longueur de la page deja chargee,
+  * plafonnee a 50 par la route. Un compte de deux cents publications affichait
+  * donc « 50 ». C'est le meme defaut que P4 avait constate sur son propre
+  * profil, dans l'autre ecran.</p>
+  *
+  * <p>Les memes trois criteres que `findByAuthorIdAndStatusAndVisibility...` :
+  * un brouillon ou une publication privee ne compte pas.</p>
+  */
+ long countByAuthorIdAndStatusAndVisibility(String authorId, PostStatus status, PostVisibility visibility);
+
  /** Toutes les publications d'un auteur, quel que soit leur statut : sert a l'effacement. */
  List<PostEntity> findByAuthorId(String authorId);
 
