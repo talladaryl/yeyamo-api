@@ -52,6 +52,28 @@ import jakarta.persistence.EntityManager;
         "eureka.client.enabled=false",
         "spring.task.scheduling.enabled=false",
         "spring.kafka.listener.auto-startup=false",
+        /*
+         * G4, 31/12 : ce test ne DEMARRAIT pas. Le profil de test du module
+         * ({@code src/test/resources/application.properties:4-10}) fige
+         * {@code driver-class-name=org.h2.Driver}, {@code flyway.enabled=false}
+         * et {@code ddl-auto=create-drop}. Le conteneur PostgreSQL demarrait
+         * bien et {@code @DynamicPropertySource} posait bien son URL, mais
+         * Hikari l'ouvrait avec le pilote H2 :
+         *
+         * <pre>Driver org.h2.Driver claims to not accept jdbcUrl,
+         * jdbc:postgresql://localhost:62614/test</pre>
+         *
+         * d'ou « Unable to determine Dialect without JDBC metadata » -- onze
+         * erreurs sur onze, jamais un seul assert execute.
+         *
+         * <p>C'est EXACTEMENT le defaut corrige le 27/12 dans
+         * {@code CatalogAssetSearchPostgresTest:67-69}, par ces trois memes
+         * lignes. partner-service ne l'avait jamais recu. Surcharger l'URL ne
+         * suffit pas : il faut aussi le PILOTE, et Flyway pour creer le schema.</p>
+         */
+        "spring.datasource.driver-class-name=org.postgresql.Driver",
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=none",
         "jwt.secret=test-secret-that-is-long-enough-for-hmac-256"
 })
 class AdminPartnerSearchPostgresTest {

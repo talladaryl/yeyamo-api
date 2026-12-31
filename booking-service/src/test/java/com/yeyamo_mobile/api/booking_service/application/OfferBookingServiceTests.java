@@ -407,6 +407,59 @@ class OfferBookingServiceTests {
     // --------------------------------------------------------------- outils
 
     @SuppressWarnings("unchecked")
+    // ------------------------------- G4 R76 : ce que la charge utile doit porter
+
+    @Test
+    @DisplayName("L'annulation porte le proprietaire, l'effectif et le montant")
+    void cancellationCarriesTheOwnerThePartySizeAndTheAmount() {
+        /*
+         * HOURS_2, et non HOURS_48 : le creneau commence dans vingt-quatre
+         * heures, donc une fenetre de quarante-huit heures serait DEJA fermee et
+         * l'annulation refusee. C'est la meme fenetre que le cas 2 ci-dessus.
+         */
+        BookingEntity booking = confirmed(OfferKind.ACTIVITY, CancellationWindow.HOURS_2, 3, true);
+        prepareCancel(booking);
+
+        service.cancel(booking.getId(), CUSTOMER, "changement d'avis", "c1");
+
+        ArgumentCaptor<Map<String, Object>> payload = captor();
+        verify(outbox).append(eq("booking.events"), eq("booking.cancelled"), anyString(), eq("c1"),
+                payload.capture());
+        Map<String, Object> cancelled = payload.getValue();
+        /*
+         * Sans `quantity` ni `amount`, analytics-service ne pouvait defaire que
+         * UNE personne et ZERO franc : une reservation de trois personnes a
+         * 2 500 FCFA laissait deux personnes et la totalite du montant sur le
+         * tableau de bord du partenaire. L'asymetrie produisait un chiffre FAUX,
+         * ce qui est pire qu'un chiffre vide.
+         */
+        assertEquals(OWNER, cancelled.get("ownerUserId"), "le proprietaire du creneau");
+        assertEquals(3, cancelled.get("quantity"), "l'effectif rendu");
+        assertEquals(booking.getTotalAmount(), cancelled.get("amount"), "le montant rendu");
+        assertNotNull(cancelled.get("amountRetained"),
+                "et ce qui reste du, qui distingue une annulation tardive");
+    }
+
+    @Test
+    @DisplayName("Le controle d'entree porte le proprietaire et l'effectif")
+    void checkInCarriesTheOwnerAndThePartySize() {
+        BookingEntity booking = confirmed(OfferKind.ACTIVITY, CancellationWindow.HOURS_48, 3, true);
+        when(bookings.findDetailedById(booking.getId())).thenReturn(Optional.of(booking));
+        when(bookings.findLocked(booking.getId())).thenReturn(Optional.of(booking));
+        when(slots.findById(booking.getSlot().getId())).thenReturn(Optional.of(booking.getSlot()));
+        String token = service.qrToken(booking.getId(), CUSTOMER);
+
+        service.checkIn(token, booking.getSlot().getId(), OWNER, "c1");
+
+        ArgumentCaptor<Map<String, Object>> payload = captor();
+        verify(outbox).append(eq("booking.events"), eq("booking.checked_in"), anyString(), eq("c1"),
+                payload.capture());
+        Map<String, Object> entered = payload.getValue();
+        // Sans ceux-ci, « entrees scannees » ne pouvait etre rattache a personne.
+        assertEquals(OWNER, entered.get("ownerUserId"), "le proprietaire du creneau");
+        assertEquals(3, entered.get("quantity"), "l'effectif entre");
+    }
+
     private static ArgumentCaptor<Map<String, Object>> captor() {
         return ArgumentCaptor.forClass(Map.class);
     }

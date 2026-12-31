@@ -137,13 +137,22 @@ public class OutboxService {
             String ticketId, 
             String eventId, 
             String userId,
-            String scannerUserId) {
+            String scannerUserId,
+            String partnerId) {
         
-        Map<String, Object> payload = Map.of(
-            "ticketId", ticketId,
-            "eventId", eventId,
-            "staffId", hashIdentifier(scannerUserId)
-        );
+        /*
+         * G4 R76. `Map.of` refuse une valeur nulle : la charge utile est donc
+         * construite dans une table qui l'accepte, et le partenaire absent
+         * n'est simplement pas pose -- le consommateur retombe alors sur son
+         * ancien comportement.
+         */
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("ticketId", ticketId);
+        payload.put("eventId", eventId);
+        payload.put("staffId", hashIdentifier(scannerUserId));
+        if (partnerId != null && !partnerId.isBlank()) {
+            payload.put("partnerId", partnerId);
+        }
         
         publishEvent("Ticket", ticketId, "ticket.validated", payload);
     }

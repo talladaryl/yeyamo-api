@@ -140,8 +140,18 @@ public class ScanService {
         // 8. Record successful scan
         TicketScanEntity scan = createScanRecord(request, ticket, ScanResult.VALID, null);
         scanRepository.save(scan);
+        /*
+         * G4 R76. Le PARTENAIRE de l'evenement part avec le scan.
+         *
+         * <p>`ticket.validated` ne portait que ticketId, eventId et un
+         * identifiant de controleur hache : analytics-service ne pouvait
+         * rattacher l'entree a aucun dossier, et le compteur « entrees
+         * scannees » restait vide. La configuration de vente le detient deja --
+         * c'est la meme lecture que `isOwningPartner` ci-dessous, et elle est
+         * dans la meme transaction.</p>
+         */
         outbox.publishTicketScanned(ticket.getId().toString(), ticket.getEventId(),
-            ticket.getOwnerUserId(), request.scannerUserId());
+            ticket.getOwnerUserId(), request.scannerUserId(), eventPartnerOf(ticket.getEventId()));
         
         logger.info("Ticket scanned successfully: {} for event: {}", ticketId, request.eventId());
         
@@ -187,6 +197,16 @@ public class ScanService {
             return true;
         }
         return isOwningPartner(userId, eventId);
+    }
+
+    /** Le partenaire proprietaire de cet evenement, ou nul si la vente n'est pas configuree. */
+    private String eventPartnerOf(String eventId) {
+        if (configurationRepository == null) {
+            return null;
+        }
+        return configurationRepository.findByEventId(eventId)
+            .map(configuration -> configuration.getPartnerId())
+            .orElse(null);
     }
 
     private boolean isOwningPartner(String userId, String eventId) {

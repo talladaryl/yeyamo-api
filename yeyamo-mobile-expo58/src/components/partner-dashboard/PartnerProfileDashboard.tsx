@@ -6,7 +6,8 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { recentActivities } from '@/features/partner-dashboard/mockData';
 import { FEATURE_FLAGS } from '@/config/featureFlags';
 import { useAuthStore } from '@/features/auth/auth.store';
-import { usePartnerProfile, usePartnerStatistics } from '@/features/partner-dashboard/usePartnerDashboard';
+import { usePartnerDashboard, usePartnerProfile } from '@/features/partner-dashboard/usePartnerDashboard';
+import { PartnerIndicators } from '@/components/partner-dashboard/PartnerIndicators';
 import { usePartnerRoleSync } from '@/features/auth/usePartnerRoleSync';
 import type { PartnerStatus } from '@/features/partner-dashboard/partner.api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -48,7 +49,7 @@ export function PartnerProfileDashboard() {
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const insets = useSafeAreaInsets();
   const profile = usePartnerProfile();
-  const statistics = usePartnerStatistics();
+  const dashboard = usePartnerDashboard();
   // R2-022 : le role PARTNER n'entre dans le jeton qu'au rafraichissement. Ce hook
   // le declenche a l'ouverture de cet ecran et a chaque retour au premier plan,
   // pour qu'un partenaire approuve pendant qu'il utilisait l'application n'attende
@@ -104,17 +105,14 @@ export function PartnerProfileDashboard() {
         <SuspensionBanner status={profile.data?.status} reason={profile.data?.statusReason ?? null} />
         <DossierCard status={profile.data?.status} submittedAt={profile.data?.submittedAt ?? null} />
 
-        <View className="mx-5 mt-4 rounded-2xl bg-[#EF4444] p-4">
-          <View className="mb-4 flex-row items-center justify-between">
-            <Text className="font-bold text-white">Aperçu aujourd’hui</Text>
-            <Text className="text-xs text-white/80">Aujourd’hui⌄</Text>
-          </View>
-          <View className="flex-row">
-            <Metric label="Vues" value={statistics.data?.metrics.views.toLocaleString('fr-FR') ?? '—'} change="" />
-            <Metric label="Établissements" value={statistics.data?.metrics.establishments?.toLocaleString('fr-FR') ?? '—'} change="" divided />
-            <Metric label="Publications" value={statistics.data?.metrics.publications?.toLocaleString('fr-FR') ?? '—'} change="" divided />
-          </View>
-        </View>
+        {/*
+          * G4 R76. Les indicateurs viennent d'une seule lecture bornee a la
+          * periode, et le partenaire est lu dans le jeton. L'ancien bloc
+          * additionnait les vues de TOUTE la serie en l'appelant « Aujourd'hui »,
+          * affichait « Publications » qui valait toujours nul, et nommait
+          * « Vues » un compteur qui ne comptait que les publications.
+          */}
+        <PartnerIndicators summary={dashboard.data} isLoading={dashboard.isLoading} />
 
         <DashboardSection title="Accès rapides" items={QUICK_ACTIONS} locked={!canPublish} lockedMessage={lockedMessage} />
         <DashboardSection title="Outils business" items={businessTools} locked={!canPublish} lockedMessage={lockedMessage} />
@@ -172,21 +170,6 @@ function DashboardSection({ title, items, locked = false, lockedMessage }: { tit
         ))}
       </View>
     </>
-  );
-}
-
-function Metric({ label, value, change, divided = false }: { label: string; value: string; change: string; divided?: boolean }) {
-  return (
-    <View className={`flex-1 ${divided ? 'border-l border-white/25 pl-3' : ''}`}>
-      <Text className="text-xs text-white/80">{label}</Text>
-      <Text className="mt-1 text-xl font-extrabold text-white">{value}</Text>
-      {change ? (
-        <View className="mt-1 flex-row items-center">
-          <Icon name="trending-up" size={10} />
-          <Text className="ml-1 text-[10px] font-semibold text-white">{change}</Text>
-        </View>
-      ) : null}
-    </View>
   );
 }
 

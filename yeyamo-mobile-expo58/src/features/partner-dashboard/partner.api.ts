@@ -39,6 +39,30 @@ export interface PartnerAnalyticsPoint {
   totalCheckIns: number;
 }
 
+/**
+ * Le tableau de bord du partenaire CONNECTE (G4 R76).
+ *
+ * <p>Aucun identifiant de partenaire : la route le lit dans le jeton. Il n'y a
+ * donc rien a falsifier cote client, et rien a passer.</p>
+ *
+ * <p>`amountDueOnSite` est un montant DU, jamais encaisse : `PAYMENTS_ENABLED`
+ * reste faux.</p>
+ */
+export interface PartnerDashboardSummary {
+  partnerId: string;
+  from: string;
+  to: string;
+  periodDays: number;
+  timezone: string;
+  postViews: number;
+  confirmedBookings: number;
+  bookedGuests: number;
+  amountDueOnSite: number;
+  currency: string;
+  ticketsIssued: number;
+  scannedEntries: number;
+}
+
 export interface ArtisanAnalytics {
   artisanId: string;
   period: { days: number; from: string; to: string };
@@ -86,6 +110,8 @@ export const partnerApi = {
   submit: () => apiPost<PartnerProfile>('/partners/me/submit'),
   analytics: (partnerId: string) =>
     apiGet<PartnerAnalyticsPoint[]>(`/analytics/partners/${partnerId}/dashboard`),
+  dashboard: (periodDays = 30) =>
+    apiGet<PartnerDashboardSummary>(`/analytics/partners/me/dashboard?periodDays=${periodDays}`),
   artisanAnalytics: (periodDays: 7 | 30 | 90) =>
     apiGet<ArtisanAnalytics>(`/analytics/artisans/me?periodDays=${periodDays}`),
 };

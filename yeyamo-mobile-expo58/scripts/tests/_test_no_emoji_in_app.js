@@ -125,6 +125,7 @@ const NETTOYES = [
   ['src/app/(create)/culture-contribution.tsx', 'l’ecran de succes d’une contribution'],
   ['src/app/(onboarding)/step2.tsx', 'la legende de l’integration'],
   ['src/components/partner-dashboard/PartnerProfileDashboard.tsx', 'la fleche d’evolution d’un indicateur'],
+  ['src/components/partner-dashboard/PartnerIndicators.tsx', 'les indicateurs du tableau de bord partenaire'],
   ['src/features/mock/mockData.ts', 'trois messages du mode demonstration'],
 ];
 
@@ -138,17 +139,28 @@ scenario('Les emplacements nettoyes le restent', (check) => {
 scenario('Les deux ecrans de succes et l’indicateur passent par le composant partage', (check) => {
   for (const relative of ['src/app/(create)/event-review.tsx',
     'src/app/(create)/culture-contribution.tsx',
-    'src/components/partner-dashboard/PartnerProfileDashboard.tsx']) {
+    'src/components/partner-dashboard/PartnerProfileDashboard.tsx',
+    'src/components/partner-dashboard/PartnerIndicators.tsx']) {
     const source = read(relative);
     check(`${relative} importe Icon`, source.includes("from '@/components/ui/Icon'"));
   }
 
-  // La fleche ne s'affichait avec AUCUNE valeur : les trois appels de `Metric`
-  // passent `change=""`. Le caractere seul restait donc visible sous le chiffre.
-  const dashboard = read('src/components/partner-dashboard/PartnerProfileDashboard.tsx');
-  check('l’evolution n’est rendue que si elle existe', /\{change \?/.test(dashboard));
-  check('l’evolution utilise une icone, pas un caractere',
-    dashboard.includes('name="trending-up"'));
+  /*
+   * G4 R76. La regle VISAIT un `Metric` dont l'evolution etait toujours vide :
+   * les trois appels passaient `change=""`, et le caractere de fleche restait
+   * seul sous le chiffre. Ce composant n'existe plus -- l'ecran n'affiche plus
+   * d'evolution du tout. La regle est donc RENFORCEE : au lieu d'exiger que
+   * l'evolution soit conditionnelle, elle exige qu'aucune evolution vide ne
+   * soit rendue, sur l'ancien ecran comme sur le nouveau composant.
+   */
+  for (const relative of ['src/components/partner-dashboard/PartnerProfileDashboard.tsx',
+    'src/components/partner-dashboard/PartnerIndicators.tsx']) {
+    const source = read(relative);
+    check(`${relative} — aucune evolution n’est annoncee sans valeur`,
+      !/change=""/.test(source));
+    check(`${relative} — aucune fleche dessinee a la main`,
+      !/[\u2190-\u21ff\u2b00-\u2bff]/.test(source));
+  }
 });
 
 runAll();

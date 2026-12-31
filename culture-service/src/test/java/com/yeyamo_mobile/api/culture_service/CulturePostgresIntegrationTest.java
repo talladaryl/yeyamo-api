@@ -21,8 +21,15 @@ import com.yeyamo_mobile.shared.country.CountryConfigClient;
 @Testcontainers
 @EnabledIfEnvironmentVariable(named = "RUN_TESTCONTAINERS", matches = "true")
 @SpringBootTest(properties = {
+        /*
+         * G4, 31/12 : la neutralisation de l'import vit desormais dans
+         * `src/test/resources/application.properties`, qui remplace le profil
+         * principal sur le chemin de classes. La surcharger ici ne marchait pas
+         * -- redefinir `spring.config.import` n'efface pas l'import ecrit dans
+         * le fichier, et le contexte echouait encore sur « Unable to load config
+         * data from 'configserver:...' ».
+         */
         "spring.cloud.config.enabled=false",
-        "spring.config.import=optional:configserver:",
         "eureka.client.enabled=false",
         "spring.task.scheduling.enabled=false",
         "jwt.secret=test-secret-that-is-long-enough-for-hmac-256"

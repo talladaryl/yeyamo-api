@@ -3,7 +3,7 @@ package com.yeyamo_mobile.api.analytics_service.service.projection;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -18,8 +18,30 @@ final class ProjectionSupport {
         return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Le fuseau des journees du tableau de bord (G4 R76).
+     *
+     * <p>Les journees etaient decoupees en UTC. Douala est a UTC+1 : une
+     * reservation confirmee a 00h30 heure locale tombait dans la journee
+     * PRECEDENTE, et une periode de « 30 derniers jours » lue en heure locale
+     * pouvait en manquer le premier ou le dernier jour.</p>
+     */
+    static final ZoneId ZONE = ZoneId.of("Africa/Douala");
+
     static LocalDate date(AnalyticsDomainEvent event) {
-        return event.occurredAt().atZone(ZoneOffset.UTC).toLocalDate();
+        return event.occurredAt().atZone(ZONE).toLocalDate();
+    }
+
+    /** L'UUID de ce texte, ou nul si ce n'en est pas un. */
+    static UUID parseUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value.trim());
+        } catch (IllegalArgumentException notAUuid) {
+            return null;
+        }
     }
 
     static String text(JsonNode node, String... fields) {

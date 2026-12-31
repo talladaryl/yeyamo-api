@@ -99,6 +99,44 @@ export function usePartnerAnalyticsPoints() {
   });
 }
 
+/**
+ * Les indicateurs du tableau de bord partenaire (G4 R76).
+ *
+ * <p>Une seule lecture, bornee a la periode, et le partenaire vient du jeton :
+ * ce crochet ne prend AUCUN identifiant, parce qu'il n'y a rien a lui passer.</p>
+ *
+ * <p>404 est une reponse DEFINITIVE -- ce compte n'a pas de dossier partenaire
+ * -- et non une panne : on ne la rejoue pas.</p>
+ */
+export function usePartnerDashboard(periodDays = 30) {
+  const isDemo = useDemoPartner();
+  return useQuery({
+    queryKey: ['partner', isDemo ? 'demo' : 'backend', 'dashboard', periodDays],
+    staleTime: 60_000,
+    retry: (failureCount, error) => !isTerminalPartnerAnswer(error) && failureCount < 1,
+    queryFn: async () => {
+      if (isDemo) {
+        const today = new Date();
+        return {
+          partnerId: 'demo-partner',
+          from: new Date(today.getTime() - 29 * 86_400_000).toISOString().slice(0, 10),
+          to: today.toISOString().slice(0, 10),
+          periodDays,
+          timezone: 'Africa/Douala',
+          postViews: 1_284,
+          confirmedBookings: 12,
+          bookedGuests: 31,
+          amountDueOnSite: 148_500,
+          currency: 'XAF',
+          ticketsIssued: 46,
+          scannedEntries: 38,
+        };
+      }
+      return partnerApi.dashboard(periodDays);
+    },
+  });
+}
+
 export function usePartnerStatistics() {
   const isDemo = useDemoPartner();
   const profile = usePartnerProfile();

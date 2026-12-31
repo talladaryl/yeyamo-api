@@ -465,6 +465,24 @@ public class OfferBookingService {
         payload.put("offerId", booking.getOfferId() == null ? null : booking.getOfferId().toString());
         payload.put("slotId", booking.getSlot().getId().toString());
         payload.put("ownerUserId", booking.getSlot().getOwnerUserId());
+        /*
+         * G4 R76. L'EFFECTIF et le MONTANT, pour que l'annulation puisse
+         * defaire exactement ce que la confirmation avait fait.
+         *
+         * <p>`booking.confirmed` porte `quantity` et `amount` ; cette charge
+         * utile-ci ne portait ni l'un ni l'autre. Une reservation de trois
+         * personnes a 2 500 FCFA, puis annulee, retirait donc UNE personne et
+         * ZERO franc du tableau de bord : deux personnes et la totalite du
+         * montant restaient affichees comme dues. L'asymetrie etait plus
+         * dangereuse que l'absence, parce qu'elle produisait un chiffre faux
+         * plutot qu'un chiffre vide.</p>
+         *
+         * <p>`amountRetained` reste distinct : c'est ce que le partenaire garde
+         * sur une annulation tardive, et c'est lui qui fait la difference entre
+         * `booking.cancelled` et `booking.cancelled_late`.</p>
+         */
+        payload.put("quantity", booking.getQuantity());
+        payload.put("amount", booking.getTotalAmount());
         payload.put("status", booking.getStatus().name());
         payload.put("paymentStatus", booking.getPaymentStatus().name());
         payload.put("refundDue", refundDue);
@@ -478,6 +496,19 @@ public class OfferBookingService {
         payload.put("bookingId", booking.getId().toString());
         payload.put("offerId", booking.getOfferId() == null ? null : booking.getOfferId().toString());
         payload.put("slotId", booking.getSlot().getId().toString());
+        /*
+         * G4 R76. Le PROPRIETAIRE du creneau, et le nombre de personnes.
+         *
+         * <p>Sans eux, analytics-service recevait bien `booking.checked_in`
+         * mais ne pouvait le rattacher a personne : toutes les autres charges
+         * utiles de booking-service portent `ownerUserId`, celle-ci l'avait
+         * oublie, et les entrees scannees restaient donc a zero.</p>
+         *
+         * <p>Ajout de champs OPTIONNELS : un consommateur qui les ignore se
+         * comporte exactement comme avant.</p>
+         */
+        payload.put("ownerUserId", booking.getSlot().getOwnerUserId());
+        payload.put("quantity", booking.getQuantity());
         payload.put("status", booking.getStatus().name());
         payload.put("checkedInAt", booking.getCheckedInAt() == null ? null : booking.getCheckedInAt().toString());
         payload.put("amountRetained", booking.getAmountRetained());

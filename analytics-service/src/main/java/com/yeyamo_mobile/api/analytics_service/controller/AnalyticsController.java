@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.data.domain.*;
 
+import com.yeyamo_mobile.api.analytics_service.config.CallerPartnerResolver;
 import com.yeyamo_mobile.api.analytics_service.dto.AnalyticsDashboardResponse;
+import com.yeyamo_mobile.api.analytics_service.dto.PartnerDashboardSummary;
 import com.yeyamo_mobile.api.analytics_service.dto.PlacePopularitySummary;
 import com.yeyamo_mobile.api.analytics_service.models.AnalyticsEventLog;
 import com.yeyamo_mobile.api.analytics_service.models.KpiHistory;
@@ -34,10 +38,13 @@ import jakarta.validation.constraints.Min;
 public class AnalyticsController {
     private final AnalyticsQueryService service;
     private final AnalyticsEventLogQueryService eventLogQueries;
+    private final CallerPartnerResolver callerPartner;
 
-    public AnalyticsController(AnalyticsQueryService service,AnalyticsEventLogQueryService eventLogQueries) {
+    public AnalyticsController(AnalyticsQueryService service,AnalyticsEventLogQueryService eventLogQueries,
+            CallerPartnerResolver callerPartner) {
         this.service = service;
         this.eventLogQueries = eventLogQueries;
+        this.callerPartner = callerPartner;
     }
 
     @GetMapping("/admin/dashboard")
@@ -78,6 +85,24 @@ public class AnalyticsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return service.regionActivity(regionId, from, to);
+    }
+
+    /**
+     * Le tableau de bord du partenaire APPELANT (G4 R76).
+     *
+     * <p>Aucun identifiant de partenaire dans la requete : il est lu dans le
+     * jeton. Un compte sans dossier partenaire recoit 404, pas un tableau a
+     * zero -- un zero affirmerait qu'il n'a rien vendu, alors que la verite est
+     * qu'il n'a pas de dossier.</p>
+     */
+    @GetMapping("/partners/me/dashboard")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Dashboard of the calling partner, scoped by the bearer token")
+    public ResponseEntity<PartnerDashboardSummary> myPartnerDashboard(Authentication authentication,
+            @RequestParam(defaultValue = "30") @Min(1) @Max(366) int periodDays) {
+        return callerPartner.partnerId(authentication)
+                .map(partnerId -> ResponseEntity.ok(service.partnerDashboardSummary(partnerId, periodDays)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/partners/{partnerId}/dashboard")

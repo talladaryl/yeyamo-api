@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 
 import com.yeyamo_mobile.api.analytics_service.dto.AnalyticsDashboardResponse;
+import com.yeyamo_mobile.api.analytics_service.dto.PartnerDashboardSummary;
 import com.yeyamo_mobile.api.analytics_service.dto.PlacePopularitySummary;
 import com.yeyamo_mobile.api.analytics_service.models.AnalyticsEventLog;
 import com.yeyamo_mobile.api.analytics_service.models.KpiHistory;
@@ -90,6 +91,51 @@ public class AnalyticsQueryService {
     public List<PartnerAnalytics> partnerDashboard(UUID partnerId, LocalDate from, LocalDate to) {
         DateRange range = range(from, to, 30);
         return partners.findByPartnerIdAndStatDateBetweenOrderByStatDateDesc(partnerId, range.from(), range.to());
+    }
+
+    /** Le fuseau des journees : le meme que celui de la projection. */
+    public static final ZoneId DASHBOARD_ZONE = ZoneId.of("Africa/Douala");
+
+    /**
+     * Les cinq indicateurs du tableau de bord partenaire, additionnes sur la
+     * periode (G4 R76).
+     *
+     * <p>La periode est bornee en heure de Douala, le fuseau dans lequel la
+     * projection a decoupe ses journees : lire en UTC decalait la borne d'un
+     * jour.</p>
+     *
+     * @param periodDays le nombre de jours, 30 par defaut, borne par
+     *        {@code analytics.query.max-range-days}
+     */
+    public PartnerDashboardSummary partnerDashboardSummary(UUID partnerId, int periodDays) {
+        int days = Math.max(1, Math.min(periodDays <= 0 ? 30 : periodDays, maxRangeDays));
+        LocalDate to = LocalDate.now(DASHBOARD_ZONE);
+        LocalDate from = to.minusDays(days - 1L);
+        long postViews = 0;
+        long confirmedBookings = 0;
+        long bookedGuests = 0;
+        long ticketsIssued = 0;
+        long scannedEntries = 0;
+        BigDecimal due = BigDecimal.ZERO;
+        for (PartnerAnalytics day : partners
+                .findByPartnerIdAndStatDateBetweenOrderByStatDateDesc(partnerId, from, to)) {
+            postViews += value(day.getTotalViews());
+            confirmedBookings += value(day.getTotalBookings());
+            bookedGuests += value(day.getTotalGuests());
+            ticketsIssued += value(day.getTotalTicketsIssued());
+            scannedEntries += value(day.getTotalScannedEntries());
+            due = due.add(day.getGrossBookingValue() == null ? BigDecimal.ZERO : day.getGrossBookingValue());
+        }
+        return new PartnerDashboardSummary(partnerId, from, to, days, DASHBOARD_ZONE.getId(),
+                postViews, confirmedBookings, bookedGuests, due, "XAF", ticketsIssued, scannedEntries);
+    }
+
+    /*
+     * Les trois compteurs ajoutes en G4 sont absents des documents ecrits avant
+     * eux : OpenSearch rend alors `null`, et l'addition exploserait.
+     */
+    private static long value(Long counter) {
+        return counter == null ? 0L : counter;
     }
 
     public List<PlacePopularitySummary> popularPlaces(LocalDate from, LocalDate to, int limit) {

@@ -47,8 +47,17 @@ import com.yeyamo_mobile.api.ticket_service.infrastructure.persistence.TicketTyp
 class TicketTypeOnSaleUntilEventEndTest {
 
     private static final String EVENT = "88266aca-b596-4c4e-ab3e-b913aeadd4c0";
-    private static final Instant EVENT_START = Instant.parse("2026-12-29T23:30:00Z");
-    private static final Instant EVENT_END = Instant.parse("2026-12-30T23:30:00Z");
+    /*
+     * G4. Ces deux bornes etaient FIXES, au 29 et au 30 decembre 2026 : c'etait
+     * le concert reel qui avait revele le defaut. Passee cette date, l'evenement
+     * est dans le passe, la vente est fermee, et les cinq scenarios tombaient --
+     * ce qui s'est produit le 31 decembre. Les bornes sont desormais relatives a
+     * l'instant de l'essai : l'evenement est demain, comme il l'etait quand ce
+     * test a ete ecrit. L'ECART de vingt-quatre heures entre debut et fin est
+     * conserve, parce que c'est lui que les assertions mesurent.
+     */
+    private static final Instant EVENT_START = Instant.now().plus(Duration.ofDays(1));
+    private static final Instant EVENT_END = EVENT_START.plus(Duration.ofDays(1));
 
     private final SpringTicketSaleConfigurationRepository configs =
             mock(SpringTicketSaleConfigurationRepository.class);
