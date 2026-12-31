@@ -7,8 +7,10 @@ import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { useOnboardingStore } from '@/features/onboarding/onboarding.store';
+import { useT } from '@/features/language/useT';
 
 export default function Step2Screen() {
+  const t = useT();
   const router = useRouter();
   const { nextStep, previousStep, setCurrentStep, completeOnboarding } = useOnboardingStore();
 
@@ -32,8 +34,8 @@ export default function Step2Screen() {
         router.push('/(onboarding)/step3');
       }}
       onSkip={handleSkip}
-      title="Partagez vos découvertes"
-      subtitle="Publiez, inspirez, échangez et faites grandir une communauté passionnée par le Cameroun."
+      title="{t('onboarding.step2Heading')}"
+      subtitle="{t('onboarding.step2Body')}"
     >
       <View className="mx-4 flex-1 overflow-hidden rounded-[28px] bg-[#DBEAFE]">
         <Image
@@ -57,8 +59,8 @@ export default function Step2Screen() {
           <SocialMetric icon="bookmark" value="" />
         </View>
         <View className="absolute bottom-5 left-5 right-20">
-          <Text className="text-sm font-bold text-white">Un week-end inoubliable à Kribi</Text>
-          <Text className="mt-1 text-xs leading-5 text-white/80">Découvrez, filmez et partagez les plus beaux endroits de votre pays.</Text>
+          <Text className="text-sm font-bold text-white">{t('onboarding.step2SampleCaption')}</Text>
+          <Text className="mt-1 text-xs leading-5 text-white/80">{t('onboarding.step2Caption')}</Text>
         </View>
       </View>
     </OnboardingLayout>

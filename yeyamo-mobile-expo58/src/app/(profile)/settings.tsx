@@ -7,9 +7,16 @@ import { SettingsItem } from '@/components/profile/SettingsItem';
 import { ThemeSelector } from '@/components/settings/ThemeSelector';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { i18n } from '@/i18n';
+import { useT, useAppLanguage } from '@/features/language/useT';
 
 export default function SettingsScreen() {
+  const t = useT();
+  /*
+   * T2 : la langue affichee vient du store, donc cette ligne se re-rend au
+   * basculement. `i18n.language` ne le faisait pas : le libelle restait sur
+   * l'ancienne langue jusqu'au prochain montage de l'ecran.
+   */
+  const language = useAppLanguage();
   const router = useRouter();
   const { logout } = useAuth();
   const { preference, setThemePreference, colors } = useThemeStore();
@@ -67,7 +74,7 @@ export default function SettingsScreen() {
             <SettingsItem
               icon="language-outline"
               label="Langue"
-              value={i18n.language === 'en' ? 'English' : 'Français'}
+              value={language === 'en' ? 'English' : 'Français'}
               onPress={() => router.push('/(profile)/language')}
             />
             <SettingsItem icon="notifications-outline" label="Notifications" onPress={() => router.push('/(profile)/notification-settings')} showBorder />
@@ -78,16 +85,16 @@ export default function SettingsScreen() {
         <View className="mt-6 px-4">
           <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>Support & à propos</Text>
           <View className="overflow-hidden rounded-xl" style={{ backgroundColor: colors.card }}>
-            <SettingsItem icon="help-circle-outline" label={i18n.t('support.howToUse')} onPress={() => router.push('/(profile)/help')} />
-            <SettingsItem icon="help-circle-outline" label={i18n.t('support.faq')} onPress={() => router.push('/(profile)/faq')} showBorder />
-            <SettingsItem icon="mail-outline" label={i18n.t('support.contact')} onPress={() => router.push('/(profile)/support')} showBorder />
+            <SettingsItem icon="help-circle-outline" label={t('support.howToUse')} onPress={() => router.push('/(profile)/help')} />
+            <SettingsItem icon="help-circle-outline" label={t('support.faq')} onPress={() => router.push('/(profile)/faq')} showBorder />
+            <SettingsItem icon="mail-outline" label={t('support.contact')} onPress={() => router.push('/(profile)/support')} showBorder />
             {/* AP 4.1. Cette entree ouvrait une simple boite de dialogue qui repetait
                 son propre titre, sans une ligne de contenu. Un examinateur du Play
                 Store qui tape dessus voyait exactement cela. Elle ouvre desormais
                 l'ecran, dont le texte vient de content/terms-of-service.ts. */}
-            <SettingsItem icon="document-text-outline" label={i18n.t('settings.terms')} onPress={() => router.push('/(profile)/terms')} showBorder />
-            <SettingsItem icon="shield-outline" label={i18n.t('support.privacyPolicy')} onPress={() => router.push('/(profile)/privacy-policy')} showBorder />
-            <SettingsItem icon="information-circle-outline" label={i18n.t('support.about')} value="v1.0.0" onPress={() => router.push('/(profile)/about')} showBorder />
+            <SettingsItem icon="document-text-outline" label={t('settings.terms')} onPress={() => router.push('/(profile)/terms')} showBorder />
+            <SettingsItem icon="shield-outline" label={t('support.privacyPolicy')} onPress={() => router.push('/(profile)/privacy-policy')} showBorder />
+            <SettingsItem icon="information-circle-outline" label={t('support.about')} value="v1.0.0" onPress={() => router.push('/(profile)/about')} showBorder />
           </View>
         </View>
 

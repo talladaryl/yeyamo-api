@@ -1,7 +1,7 @@
 import { Linking, Text, TouchableOpacity, View } from 'react-native';
 import { SupportPageLayout } from '@/components/profile/SupportPageLayout';
 import { Icon } from '@/components/ui/Icon';
-import { i18n } from '@/i18n';
+import { useT } from '@/features/language/useT';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { TERMS_URL } from '@/config/legal-links';
 import {
@@ -27,11 +27,12 @@ import {
  * juridique se relit en entier et porte une date de version.</p>
  */
 export default function TermsOfServiceScreen() {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const unpublished = termsAreUnpublished();
 
   return (
-    <SupportPageLayout title={i18n.t('settings.terms')}>
+    <SupportPageLayout title={t('settings.terms')}>
       {/* Tant que le texte n'est pas rempli, l'écran le dit. Il ne fait jamais
           passer une section vide pour une section lue. */}
       {unpublished ? (

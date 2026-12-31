@@ -1,5 +1,5 @@
 import '../../global.css';
-import { i18n } from '@/i18n'; // Initialiser i18n, et traduire l'ecran d'erreur d'amorcage
+import { useT } from '@/features/language/useT';
 import { useLanguageStore } from '@/features/language/language.store';
 import { installLanguageProfileSync } from '@/features/language/language.sync';
 import { useEffect, useRef, useState } from 'react';
@@ -115,6 +115,7 @@ function RootNavigator() {
     syncSystemTheme,
   } = useThemeStore();
   // T1 : la langue est hydratee au demarrage, comme le theme.
+  const t = useT();
   const hydrateLanguage = useLanguageStore((state) => state.hydrateLanguage);
   const { user, isAuthenticated, isHydrated, sessionMode } = useAuthStore();
   const {
@@ -612,8 +613,8 @@ function RootNavigator() {
         <NavigationBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
         <SafeScreen>
           <ErrorState
-            title={i18n.t('profile.unavailableTitle')}
-            message={i18n.t('profile.unavailableMessage')}
+            title={t('profile.unavailableTitle')}
+            message={t('profile.unavailableMessage')}
             retry={() => { if (user) void resolveInterestsFromServer(String(user.id)); }}
           />
         </SafeScreen>

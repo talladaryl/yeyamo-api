@@ -1,16 +1,15 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useT } from '@/features/language/useT';
-import { LanguageSelector } from '@/components/language/LanguageSelector';
+import { AuthScreenLayout } from '@/components/auth/AuthScreenLayout';
 import { forgotPasswordSchema, type ForgotPasswordForm } from '@/utils/validation';
 import { useTurnstileChallenge } from '@/features/auth/useTurnstileChallenge';
 import ENV from '@/config/env';
@@ -42,21 +41,21 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <SafeScreen>
+    <AuthScreenLayout
+      testID="forgot-password"
+      leading={
+        <TouchableOpacity
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+        >
+          <Icon name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+      }
+    >
       {ENV.TURNSTILE_ENABLED ? challenge : null}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        className="flex-1"
-      >
-        <View className="flex-1 px-6 py-8 justify-center">
-          {/* Header avec bouton retour, et le sélecteur de langue en haut à droite (T1) */}
-          <View className="absolute left-6 right-6 top-8 flex-row items-center justify-between">
-            <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-              <Icon name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-            <LanguageSelector testID="language-selector-forgot-password" />
-          </View>
-
           <View className="flex-1 justify-center">
             {/* Icon et titre */}
             <View className="items-center mb-12">
@@ -109,16 +108,14 @@ export default function ForgotPasswordScreen() {
             </View>
           </View>
 
-          {/* Lien vers connexion */}
-          <View className="items-center pb-8">
+          {/* Lien vers connexion. L'espacement bas vient du gabarit (T1.1). */}
+          <View className="mt-8 items-center">
             <TouchableOpacity onPress={() => router.replace('/(auth)/login')}>
               <Text className="text-sm" style={{ color: colors.textSecondary }}>
                 {t('auth.forgot.backToLogin')}
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </SafeScreen>
+    </AuthScreenLayout>
   );
 }

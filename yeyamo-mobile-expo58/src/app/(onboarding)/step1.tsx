@@ -6,8 +6,10 @@ import { useRouter } from 'expo-router';
 import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout';
 import { Icon } from '@/components/ui/Icon';
 import { useOnboardingStore } from '@/features/onboarding/onboarding.store';
+import { useT } from '@/features/language/useT';
 
 export default function Step1Screen() {
+  const t = useT();
   const router = useRouter();
   const { nextStep, setCurrentStep, completeOnboarding } = useOnboardingStore();
 
@@ -27,8 +29,8 @@ export default function Step1Screen() {
         router.push('/(onboarding)/step2');
       }}
       onSkip={handleSkip}
-      title="Découvrez votre pays autrement"
-      subtitle="Des paysages incroyables, des cultures riches et des lieux uniques vous attendent partout au Cameroun."
+      title="{t('onboarding.step1Heading')}"
+      subtitle="{t('onboarding.step1Body')}"
     >
       <View className="mx-4 flex-1 overflow-hidden rounded-[28px] bg-[#D1FAE5]">
         <Image
@@ -43,8 +45,8 @@ export default function Step1Screen() {
             <Icon name="location" size={22} color="#FFFFFF" />
           </View>
           <View className="ml-3 flex-1">
-            <Text className="text-xs text-white/75">À découvrir</Text>
-            <Text className="mt-0.5 text-base font-bold text-white">Chutes d’Ekom Nkam</Text>
+            <Text className="text-xs text-white/75">{t('onboarding.step1Badge')}</Text>
+            <Text className="mt-0.5 text-base font-bold text-white">Chutes d’Ekom Nkam</Text>{/* i18n-exempt: nom de lieu, non traduit (glossaire) */}
           </View>
         </View>
       </View>

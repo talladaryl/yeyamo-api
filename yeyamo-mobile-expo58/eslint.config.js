@@ -7,7 +7,12 @@ module.exports = defineConfig([
   // sans barre oblique ne s'applique qu'au premier niveau. Ce sont des scripts
   // Node (`__dirname`, `Buffer`, `require`), jamais embarques par Metro :
   // l'application ne les importe pas.
-  globalIgnores(['.expo/*', 'dist/*', 'node_modules/*', '_test*', 'scripts/tests/*']),
+  //
+  // T2a : `scripts/tools/*` rejoint la liste, pour la meme raison exactement.
+  // Ce sont des outils de mesure et d'export lances a la main par `node`, et
+  // `export-translation-review.js` emploie `__dirname` comme les harnais.
+  globalIgnores(['.expo/*', 'dist/*', 'node_modules/*', '_test*',
+    'scripts/tests/*', 'scripts/tools/*']),
   expoConfig,
   {
     rules: {

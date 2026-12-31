@@ -73,6 +73,14 @@ export interface CountryAdministrativeArea {
   name: string;
   slug: string;
   active: boolean;
+  /**
+   * Les noms officiels par langue, tels que le serveur les renvoie (T2).
+   *
+   * <p>`AdministrativeAreaDto.localizedNames` les porte depuis l'origine, et les
+   * dix régions sont semées avec leur nom anglais. Le mobile ne les lisait
+   * nulle part. Toute lecture passe par `areaName(area, language)`.</p>
+   */
+  localizedNames?: Record<string, string> | null;
 }
 
 export interface CountryLocality {
@@ -83,6 +91,14 @@ export interface CountryLocality {
   name: string;
   slug: string;
   active: boolean;
+  /**
+   * Les noms officiels par langue, tels que le serveur les renvoie (T2).
+   *
+   * <p>`AdministrativeAreaDto.localizedNames` les porte depuis l'origine, et les
+   * dix régions sont semées avec leur nom anglais. Le mobile ne les lisait
+   * nulle part. Toute lecture passe par `areaName(area, language)`.</p>
+   */
+  localizedNames?: Record<string, string> | null;
 }
 
 export interface UserCountryPreferences {

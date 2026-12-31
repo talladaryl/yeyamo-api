@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Button } from '@/components/ui/Button';
 import { CodeInput } from '@/components/auth/CodeInput';
 import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useT } from '@/features/language/useT';
-import { LanguageSelector } from '@/components/language/LanguageSelector';
+import { AuthScreenLayout } from '@/components/auth/AuthScreenLayout';
 import { authApi } from '@/features/auth/auth.api';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { verifyCodeSchema, type VerifyCodeForm } from '@/utils/validation';
@@ -78,7 +77,14 @@ export default function VerifyCodeScreen() {
     if (!canResend) return;
     
     try {
-      if (!email) throw new Error('Adresse email absente');
+      /*
+       * T1.1 : une GARDE, et non une erreur. Le message « Adresse email
+       * absente » etait leve puis avale par le `catch` vide ci-dessous :
+       * personne ne le lisait, ni l'utilisateur ni un journal. Le traduire
+       * aurait ete du gaspillage, l'exempter aurait masque l'odeur. Sortir est
+       * exactement ce que faisait deja le code, sans la chaine morte.
+       */
+      if (!email) return;
       const turnstileToken = ENV.TURNSTILE_ENABLED ? await requestToken('resend_otp') : undefined;
       await authApi.requestEmailVerification(email, turnstileToken);
       setTimer(60);
@@ -96,20 +102,21 @@ export default function VerifyCodeScreen() {
   };
 
   return (
-    <SafeScreen>
+    <AuthScreenLayout
+      testID="verify-code"
+      leading={
+        <TouchableOpacity
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+        >
+          <Icon name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+      }
+    >
       {ENV.TURNSTILE_ENABLED ? challenge : null}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        className="flex-1"
-      >
-        <View className="flex-1 px-6 py-8">
-          {/* Header, et le sélecteur de langue en haut à droite (T1) */}
-          <View className="mb-8 flex-row items-center justify-between">
-            <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-              <Icon name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-            <LanguageSelector testID="language-selector-verify-code" />
-          </View>
 
           {/* Icon et titre */}
           <View className="items-center mb-12">
@@ -190,8 +197,6 @@ export default function VerifyCodeScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </SafeScreen>
+    </AuthScreenLayout>
   );
 }

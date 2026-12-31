@@ -4,10 +4,12 @@ import { Asset } from 'expo-asset';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { useT } from '@/features/language/useT';
 
 const logoAnimationAsset = require('../../../assets/yeyamo_logo_animation.html');
 
 export default function SplashScreen() {
+  const t = useT();
   const router = useRouter();
   const hasNavigated = useRef(false);
   const [animationHtml, setAnimationHtml] = useState<string>();
@@ -65,7 +67,7 @@ export default function SplashScreen() {
           )}
 
           <View className="absolute bottom-6 left-0 right-0 items-center">
-            <Text className="text-xs text-[#71717A]">Touchez pour continuer</Text>
+            <Text className="text-xs text-[#71717A]">{t('onboarding.splashTap')}</Text>
           </View>
         </TouchableOpacity>
       </SafeAreaView>

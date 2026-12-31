@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { toE164 } from '@/features/auth/phone';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { PhoneInput } from '@/components/auth/PhoneInput';
@@ -14,7 +13,8 @@ import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useT } from '@/features/language/useT';
-import { LanguageSelector } from '@/components/language/LanguageSelector';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AuthScreenLayout } from '@/components/auth/AuthScreenLayout';
 import { DISPLAY_NAME_MAX_LENGTH, registerSchema, type RegisterForm } from '@/utils/validation';
 import { TurnstileWidget } from '@/components/security/TurnstileWidget';
 import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
@@ -32,6 +32,8 @@ export default function RegisterScreen() {
   const { register: registerUser, socialLogin, isLoading, error } = useAuth();
   const colors = useThemeStore((state) => state.colors);
   const t = useT();
+  // T1.1 : une feuille basse suit l'encart de la zone sure, jamais un vide fige.
+  const insets = useSafeAreaInsets();
   const turnstileEnabled = ENV.TURNSTILE_ENABLED;
   const [step, setStep] = useState(1);
   const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
@@ -133,11 +135,10 @@ export default function RegisterScreen() {
     try { await socialLogin({ provider, token, accountType: 'EXPLORER' }); router.replace('/(tabs)'); } catch { /* exposed by useAuth */ }
   };
 
-  return <SafeScreen>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">
-      <ScrollView contentContainerClassName="flex-grow px-6 py-6" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        {/* T1 : le sélecteur de langue, en haut à droite, au-dessus de la barre d'étapes. */}
-        <View className="mb-3 flex-row justify-end"><LanguageSelector testID="language-selector-register" /></View>
+  return <AuthScreenLayout
+    testID="register"
+    overlay={renderCountrySelector()}
+  >
         <YeyamoFormProgress currentStep={step} totalSteps={TOTAL_STEPS} label={t('auth.registerScreen.title')} description={t('auth.registerScreen.stepsRemaining', { count: TOTAL_STEPS - step })} />
 
         {step === 1 ? <View className="gap-4">
@@ -190,11 +191,11 @@ export default function RegisterScreen() {
         {error || googleError || appleError ? <Text className="mt-4 text-center text-sm text-[#EF4444]">{error ?? googleError ?? appleError}</Text> : null}
         <View className="mt-7 flex-row gap-3">{step > 1 ? <View className="flex-1"><Button label={t('auth.registerScreen.previous')} variant="secondary" onPress={() => setStep((current) => current - 1)} disabled={isLoading} /></View> : null}<View className="flex-1"><Button label={step === TOTAL_STEPS ? t('auth.registerScreen.submit') : t('auth.registerScreen.continueLabel')} onPress={step === TOTAL_STEPS ? handleSubmit(onSubmit) : () => void goNext()} isLoading={step === TOTAL_STEPS && isLoading} disabled={step === TOTAL_STEPS && (!configuration.data || configuration.isLoading || !isValid || isLoading)} /></View></View>
         <View className="mb-6 mt-6 flex-row items-center justify-center gap-1"><Text className="text-sm" style={{ color: colors.textSecondary }}>{t('auth.registerScreen.haveAccount')}</Text><TouchableOpacity onPress={() => router.back()}><Text className="text-sm font-semibold text-[#EF4444]">{t('auth.registerScreen.signIn')}</Text></TouchableOpacity></View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+  </AuthScreenLayout>;
 
-    <Modal visible={countrySelectorVisible} transparent animationType="slide" onRequestClose={() => setCountrySelectorVisible(false)}><View className="flex-1 justify-end bg-black/50"><View className="max-h-[78%] rounded-t-3xl px-5 pb-8 pt-5" style={{ backgroundColor: colors.card }}><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{t('auth.registerScreen.chooseCountry')}</Text><TouchableOpacity onPress={() => setCountrySelectorVisible(false)}><Text className="font-semibold" style={{ color: colors.primary }}>{t('auth.registerScreen.close')}</Text></TouchableOpacity></View><ScrollView>{(countries.data ?? []).map((country) => { const disabled = country.status === 'DISABLED' || !country.registrationEnabled; return <TouchableOpacity key={country.code} disabled={disabled} onPress={() => selectRegistrationCountry(country.code)} className="mb-2 flex-row items-center justify-between rounded-xl border px-4 py-3" style={{ borderColor: country.code === selectedCountryCode ? colors.primary : colors.border, opacity: disabled ? 0.5 : 1 }}><Text className="flex-1 font-medium" style={{ color: colors.text }}>{country.flag} {country.name}</Text><CountryStatusPill status={country.status} /></TouchableOpacity>; })}</ScrollView></View></View></Modal>
-  </SafeScreen>;
+  function renderCountrySelector() {
+    return <Modal visible={countrySelectorVisible} transparent animationType="slide" onRequestClose={() => setCountrySelectorVisible(false)}><View className="flex-1 justify-end bg-black/50"><View className="max-h-[78%] rounded-t-3xl px-5 pt-5" style={{ backgroundColor: colors.card, paddingBottom: insets.bottom + 24 }}><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{t('auth.registerScreen.chooseCountry')}</Text><TouchableOpacity onPress={() => setCountrySelectorVisible(false)}><Text className="font-semibold" style={{ color: colors.primary }}>{t('auth.registerScreen.close')}</Text></TouchableOpacity></View><ScrollView>{(countries.data ?? []).map((country) => { const disabled = country.status === 'DISABLED' || !country.registrationEnabled; return <TouchableOpacity key={country.code} disabled={disabled} onPress={() => selectRegistrationCountry(country.code)} className="mb-2 flex-row items-center justify-between rounded-xl border px-4 py-3" style={{ borderColor: country.code === selectedCountryCode ? colors.primary : colors.border, opacity: disabled ? 0.5 : 1 }}><Text className="flex-1 font-medium" style={{ color: colors.text }}>{country.flag} {country.name}</Text><CountryStatusPill status={country.status} /></TouchableOpacity>; })}</ScrollView></View></View></Modal>;
+  }
 }
 
 function isCountryServiceUnavailable(error: unknown): boolean {

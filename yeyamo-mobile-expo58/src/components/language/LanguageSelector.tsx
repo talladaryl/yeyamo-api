@@ -28,8 +28,8 @@ const LABELS: Record<AppLanguage, string> = { fr: 'FR', en: 'EN' };
 
 /** Le libellé lu à voix haute, toujours dans la langue qu'il désigne. */
 const ACCESSIBLE: Record<AppLanguage, string> = {
-  fr: 'Langue : français',
-  en: 'Language: English',
+  fr: 'Langue : français', // i18n-exempt: l'etiquette est dans la langue qu'elle designe, par convention
+  en: 'Language: English', // i18n-exempt: idem, l'anglais annonce l'anglais
 };
 
 export function LanguageSelector({ testID = 'language-selector' }: { testID?: string }) {
@@ -55,7 +55,14 @@ export function LanguageSelector({ testID = 'language-selector' }: { testID?: st
             testID={`${testID}-${code}`}
             onPress={() => { void setLanguage(code, 'auth-screen'); }}
             accessibilityRole="radio"
-            accessibilityState={{ checked }}
+            /*
+             * T1.1 : `checked` ET `selected`. `checked` est ce que la
+             * documentation React Native associe au rôle `radio` ; `selected`
+             * est ce que la consigne demande, et VoiceOver le lit aussi. Les
+             * poser tous deux ne coûte rien et ne laisse aucun lecteur d'écran
+             * muet sur l'état du segment.
+             */
+            accessibilityState={{ checked, selected: checked }}
             accessibilityLabel={ACCESSIBLE[code]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             className="items-center justify-center rounded-xl px-3"

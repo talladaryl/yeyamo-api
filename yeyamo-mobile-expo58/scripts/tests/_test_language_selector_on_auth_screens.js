@@ -57,11 +57,23 @@ const CONNECTES = [
 ];
 
 scenario('Le sélecteur est présent sur les CINQ écrans d’avant connexion', (check) => {
+  /*
+   * T1.1 : le sélecteur a quitté les écrans pour le GABARIT partagé
+   * `AuthScreenLayout`, qui décide seul de sa position, de son ordre de rendu
+   * et de l'écart avec la carte. La règle suit cette indirection, et elle est
+   * RENFORCEE plutôt que relâchée : chaque écran doit passer par le gabarit, ET
+   * le gabarit doit rendre le sélecteur. La chaîne est donc vérifiée de bout en
+   * bout, alors qu'avant chaque écran pouvait le placer à sa façon -- ce qui
+   * est précisément ce qui l'avait laissé passer sous la carte blanche.
+   */
+  const layout = code('src/components/auth/AuthScreenLayout.tsx');
+  check('le gabarit rend le sélecteur', /<LanguageSelector/.test(layout));
+
   for (const [relative, quoi] of AVANT_CONNEXION) {
     const source = code(relative);
-    check(`${quoi} — importe le sélecteur`,
-      source.includes("from '@/components/language/LanguageSelector'"), relative);
-    check(`${quoi} — le rend`, /<LanguageSelector/.test(source), relative);
+    check(`${quoi} — passe par le gabarit partagé`,
+      source.includes("from '@/components/auth/AuthScreenLayout'")
+        && /<AuthScreenLayout/.test(source), relative);
   }
 });
 
@@ -69,6 +81,9 @@ scenario('Il est ABSENT des écrans connectés', (check) => {
   for (const [relative, quoi] of CONNECTES) {
     const source = code(relative);
     check(`${quoi} — aucun sélecteur`, !/<LanguageSelector/.test(source), relative);
+    // Ni directement, ni par le gabarit d'avant connexion.
+    check(`${quoi} — ni le gabarit d’avant connexion`,
+      !/<AuthScreenLayout/.test(source), relative);
   }
 });
 
@@ -87,7 +102,8 @@ scenario('Accessibilité : un groupe de boutons radio, lisible et atteignable', 
   const source = code(COMPONENT);
   check('le groupe est un radiogroup', source.includes('accessibilityRole="radiogroup"'));
   check('chaque segment est un radio', source.includes('accessibilityRole="radio"'));
-  check('l’état coché est annoncé', source.includes('accessibilityState={{ checked }}'));
+  check('l’état coché est annoncé',
+    source.includes('accessibilityState={{ checked, selected: checked }}'));
   check('le libellé dit la langue', source.includes("fr: 'Langue : français'")
     && source.includes("en: 'Language: English'"));
   check('la zone touchable fait au moins 44 points',

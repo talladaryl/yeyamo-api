@@ -16,9 +16,10 @@ import { useCultureLanguages } from '@/features/culture/culture.hooks';
 import { useLocation } from '@/hooks/useLocation';
 import { discoveryHref } from '@/features/discovery/discovery.navigation';
 import { discoveryTypeLabel } from '@/features/discovery/discovery.labels';
-import { i18n } from '@/i18n';
+import { useT } from '@/features/language/useT';
 
 export default function SearchScreen() {
+  const t = useT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const defaultCountryCode = useCountryStore((state) => state.selectedCountryCode ?? undefined);
@@ -124,25 +125,25 @@ export default function SearchScreen() {
     <SafeAreaView className="flex-1" style={{ backgroundColor: colors.background }}>
       <Stack.Screen options={{ headerShown: false }} />
       <View className="flex-row items-center gap-2 px-4 pb-2 pt-3">
-        <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel={i18n.t('common.back')}>
+        <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Icon name="chevron-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
           <Input
             autoFocus={params.filters !== '1'}
-            placeholder={i18n.t('explore.searchPlaceholderModern')}
+            placeholder={t('explore.searchPlaceholderModern')}
             value={query}
             onChangeText={setQuery}
             leftIcon={<Icon name="search" size={20} color={colors.textSecondary} />}
             returnKeyType="search"
-            accessibilityLabel={i18n.t('common.search')}
+            accessibilityLabel={t('common.search')}
           />
         </View>
-        <TouchableOpacity onPress={() => advancedSheetRef.current?.open()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel={i18n.t('explore.advanced.title')} accessibilityValue={activeFilterCount > 0 ? { text: String(activeFilterCount) } : undefined}>
+        <TouchableOpacity onPress={() => advancedSheetRef.current?.open()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel={t('explore.advanced.title')} accessibilityValue={activeFilterCount > 0 ? { text: String(activeFilterCount) } : undefined}>
           <Icon name="options-outline" size={22} color={colors.text} />
           {activeFilterCount > 0 ? <View className="absolute right-0 top-0 h-4 min-w-4 items-center justify-center rounded-full px-1" style={{ backgroundColor: colors.primary }}><Text className="text-[9px] font-bold text-white">{activeFilterCount}</Text></View> : null}
         </TouchableOpacity>
-        {hasSearchContext ? <TouchableOpacity onPress={resetFilters} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={i18n.t('explore.advanced.reset')}><Icon name="close-circle-outline" size={22} color={colors.textSecondary} /></TouchableOpacity> : null}
+        {hasSearchContext ? <TouchableOpacity onPress={resetFilters} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('explore.advanced.reset')}><Icon name="close-circle-outline" size={22} color={colors.textSecondary} /></TouchableOpacity> : null}
       </View>
 
       <ExploreQuickFilters selectedType={activeType} nearby={nearby} onSelect={selectQuickFilter} />
@@ -150,8 +151,8 @@ export default function SearchScreen() {
       {!hasSearchContext ? (
         <View className="flex-1 items-center justify-center px-8">
           <Icon name="search" size={56} color={colors.textMuted} />
-          <Text className="mt-4 text-center text-lg font-bold" style={{ color: colors.text }}>{i18n.t('explore.searchEmptyTitle')}</Text>
-          <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{i18n.t('explore.searchEmptyDescription')}</Text>
+          <Text className="mt-4 text-center text-lg font-bold" style={{ color: colors.text }}>{t('explore.searchEmptyTitle')}</Text>
+          <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{t('explore.searchEmptyDescription')}</Text>
         </View>
       ) : nearby && !currentLocation ? (
         <View className="flex-1 items-center justify-center px-8"><Icon name="location-outline" size={48} color={colors.textMuted} /><Text className="mt-4 text-center" style={{ color: colors.textSecondary }}>{locationError ?? 'Autorisez la localisation pour rechercher près de vous.'}</Text>{/* R2 lot B : refus definitif -> « Reessayer » ne fait rien ; seuls les reglages debloquent. */}
@@ -159,12 +160,12 @@ export default function SearchScreen() {
       ) : results.isLoading ? (
         <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View>
       ) : results.isError ? (
-        <View className="flex-1 items-center justify-center px-8"><Text className="text-center" style={{ color: colors.textSecondary }}>{i18n.t('explore.searchUnavailable')}</Text><TouchableOpacity onPress={() => void results.refetch()} className="mt-4 h-11 justify-center"><Text className="font-bold" style={{ color: colors.primary }}>{i18n.t('explore.searchRetry')}</Text></TouchableOpacity></View>
+        <View className="flex-1 items-center justify-center px-8"><Text className="text-center" style={{ color: colors.textSecondary }}>{t('explore.searchUnavailable')}</Text><TouchableOpacity onPress={() => void results.refetch()} className="mt-4 h-11 justify-center"><Text className="font-bold" style={{ color: colors.primary }}>{t('explore.searchRetry')}</Text></TouchableOpacity></View>
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Text className="mb-3 mt-1 text-sm font-extrabold" style={{ color: colors.text }}>{i18n.t('explore.searchSuggestions')}</Text>
+          <Text className="mb-3 mt-1 text-sm font-extrabold" style={{ color: colors.text }}>{t('explore.searchSuggestions')}</Text>
           {(results.data?.items ?? []).map((item) => (
-            <TouchableOpacity key={item.id} onPress={() => open(item)} className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`${i18n.t('explore.openResult')} ${item.title}`}>
+            <TouchableOpacity key={item.id} onPress={() => open(item)} className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`${t('explore.openResult')} ${item.title}`}>
               {/* P1 a (mobile). Un nom, pas un code : « Lieu », et non « PLACE ».
                   Le statut de vérification suit la même règle. */}
               <View className="flex-row items-center justify-between"><Text className="text-xs font-bold" style={{ color: colors.primary }}>{discoveryTypeLabel(item.type)}</Text>{item.verificationStatus === 'VERIFIED' ? <Text className="text-xs" style={{ color: colors.textMuted }}>Vérifié</Text> : null}</View>
@@ -185,7 +186,7 @@ export default function SearchScreen() {
               <Text className="text-center" style={{ color: colors.textSecondary }}>
                 {activeType === 'EVENT'
                   ? "Les événements ne figurent pas dans la recherche."
-                  : i18n.t('explore.noSearchResults')}
+                  : t('explore.noSearchResults')}
               </Text>
               {activeType === 'EVENT' ? (
                 <TouchableOpacity onPress={() => router.push('/(explore)/events')} className="mt-4 h-11 justify-center" accessibilityRole="button">

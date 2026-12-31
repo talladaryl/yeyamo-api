@@ -2,7 +2,7 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { DiscoveryType } from '@/features/discovery/discovery.types';
-import { i18n } from '@/i18n';
+import { useT } from '@/features/language/useT';
 
 type QuickFilter = {
   key: string;
@@ -31,6 +31,7 @@ type ExploreQuickFiltersProps = {
 };
 
 export function ExploreQuickFilters({ selectedType, nearby, activeFilterCount = 0, onSelect, onOpenAdvanced }: ExploreQuickFiltersProps) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const activeKey = nearby ? 'nearby' : QUICK_FILTERS.find((item) => item.type === selectedType)?.key ?? 'all';
 
@@ -48,9 +49,9 @@ export function ExploreQuickFilters({ selectedType, nearby, activeFilterCount = 
               activeOpacity={0.78}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={i18n.t(`explore.quickFilters.${filter.label}`)}
+              accessibilityLabel={t(`explore.quickFilters.${filter.label}`)}
             >
-              <Text className="text-xs font-semibold" style={{ color: active ? colors.primary : colors.textSecondary }}>{i18n.t(`explore.quickFilters.${filter.label}`)}</Text>
+              <Text className="text-xs font-semibold" style={{ color: active ? colors.primary : colors.textSecondary }}>{t(`explore.quickFilters.${filter.label}`)}</Text>
             </TouchableOpacity>
           );
         })}
@@ -60,10 +61,10 @@ export function ExploreQuickFilters({ selectedType, nearby, activeFilterCount = 
           style={{ backgroundColor: colors.elevated, borderColor: colors.border }}
           activeOpacity={0.78}
           accessibilityRole="button"
-          accessibilityLabel={i18n.t('explore.advanced.title')}
+          accessibilityLabel={t('explore.advanced.title')}
         >
           <Icon name="options-outline" size={15} color={colors.textSecondary} />
-          <Text className="ml-1.5 text-xs font-semibold" style={{ color: colors.text }}>{i18n.t('explore.quickFilters.filters')}</Text>
+          <Text className="ml-1.5 text-xs font-semibold" style={{ color: colors.text }}>{t('explore.quickFilters.filters')}</Text>
           {activeFilterCount > 0 ? <View className="ml-1.5 h-4 min-w-4 items-center justify-center rounded-full px-1" style={{ backgroundColor: colors.primary }}><Text className="text-[9px] font-bold text-white">{activeFilterCount}</Text></View> : null}
         </TouchableOpacity> : null}
       </ScrollView>

@@ -29,7 +29,7 @@ import { traceInteractionRuntime } from '@/features/social/social.runtime-trace'
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useAndroidKeyboardHeight } from '@/hooks/useAndroidKeyboardHeight';
 import { getUserMessage } from '@/services/api/errors';
-import { i18n } from '@/i18n';
+import { useT } from '@/features/language/useT';
 import { SheetTextInput, sheetKeyboardProps, useSheetKeyboardHeight } from './sheetKeyboard';
 
 /** `CommentRequest` in interaction-service: `@NotBlank @Size(max=2000)`. */
@@ -107,6 +107,7 @@ function CommentsSheetBody({
   postId: string | null;
   onDismiss: () => void;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const insets = useSafeAreaInsets();
   const keyboardHeight = useSheetKeyboardHeight();
@@ -279,7 +280,7 @@ function CommentsSheetBody({
           <Text className="flex-1 text-center text-[16px] font-extrabold" style={{ color: colors.text }}>
             {commentCountLabel(count)}
           </Text>
-          <TouchableOpacity onPress={() => sheetRef.current?.dismiss()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={i18n.t('comments.close')}>
+          <TouchableOpacity onPress={() => sheetRef.current?.dismiss()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('comments.close')}>
             <Icon library="feather" name="x" size={22} color={colors.text} />
           </TouchableOpacity>
         </View>
@@ -349,6 +350,7 @@ function CommentComposer({
   onKeyboardVisibilityChange: (visible: boolean) => void;
   onSubmitted: (created: Comment) => void | Promise<void>;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const [text, setText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -445,7 +447,7 @@ function CommentComposer({
             onChangeText={(value) => setText(value.slice(0, COMMENT_BODY_LIMIT))}
             onFocus={() => onKeyboardVisibilityChange(true)}
             onBlur={() => onKeyboardVisibilityChange(false)}
-            placeholder={i18n.t('comments.placeholder')}
+            placeholder={t('comments.placeholder')}
             placeholderTextColor={colors.textMuted}
             multiline
             scrollEnabled
@@ -464,7 +466,7 @@ function CommentComposer({
             className="h-11 w-11 items-center justify-center rounded-xl"
             style={{ backgroundColor: canSend ? colors.primary : colors.elevated, opacity: canSend ? 1 : 0.6 }}
             accessibilityRole="button"
-            accessibilityLabel={i18n.t('comments.send')}
+            accessibilityLabel={t('comments.send')}
           >
             {isSubmitting
               ? <ActivityIndicator size="small" color="#FFFFFF" />

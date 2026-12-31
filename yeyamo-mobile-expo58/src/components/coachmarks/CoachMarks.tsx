@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
-import { i18n } from '@/i18n';
+import { useT } from '@/features/language/useT';
 import { markCoachMarksSeen } from './storage';
 import { SPOTLIGHT_RADIUS, bubbleTopFor, holeAround, rectFromMeasurement, veilWithHole } from './geometry';
 import type { CoachMarksProps, TargetRect } from './types';
@@ -62,6 +62,7 @@ const announcedKeys = new Set<string>();
  * jamais une exception, jamais un ecran vide.</p>
  */
 export function CoachMarks({ storageKey, steps, visible, onFinish }: CoachMarksProps) {
+  const t = useT();
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<TargetRect | null>(null);
@@ -188,7 +189,7 @@ export function CoachMarks({ storageKey, steps, visible, onFinish }: CoachMarksP
             style={{ borderRadius: SPOTLIGHT_RADIUS, backgroundColor: '#FFFFFF' }}
           >
             <Text className="text-center text-base font-bold leading-6" style={{ color: '#111827' }}>
-              {i18n.t(step.titleKey)}
+              {t(step.titleKey)}
             </Text>
             <Text className="mt-2 text-center text-xs" style={{ color: '#6B7280' }}>
               {`${index + 1} / ${steps.length}`}
@@ -199,19 +200,19 @@ export function CoachMarks({ storageKey, steps, visible, onFinish }: CoachMarksP
                 className="flex-1 items-center justify-center"
                 style={{ minHeight: 44, borderRadius: SPOTLIGHT_RADIUS, borderWidth: 1, borderColor: '#D1D5DB' }}
                 accessibilityRole="button"
-                accessibilityLabel={i18n.t('coachmarks.skip')}
+                accessibilityLabel={t('coachmarks.skip')}
               >
-                <Text className="text-sm font-bold" style={{ color: '#374151' }}>{i18n.t('coachmarks.skip')}</Text>
+                <Text className="text-sm font-bold" style={{ color: '#374151' }}>{t('coachmarks.skip')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => (isLast ? finish('completed') : setIndex(index + 1))}
                 className="flex-1 items-center justify-center"
                 style={{ minHeight: 44, borderRadius: SPOTLIGHT_RADIUS, backgroundColor: '#EF4444' }}
                 accessibilityRole="button"
-                accessibilityLabel={isLast ? i18n.t('coachmarks.done') : i18n.t('coachmarks.next')}
+                accessibilityLabel={isLast ? t('coachmarks.done') : t('coachmarks.next')}
               >
                 <Text className="text-sm font-bold text-white">
-                  {isLast ? i18n.t('coachmarks.done') : i18n.t('coachmarks.next')}
+                  {isLast ? t('coachmarks.done') : t('coachmarks.next')}
                 </Text>
               </TouchableOpacity>
             </View>

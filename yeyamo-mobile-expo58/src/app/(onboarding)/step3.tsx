@@ -6,14 +6,26 @@ import { useRouter } from 'expo-router';
 import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout';
 import { Icon } from '@/components/ui/Icon';
 import { useOnboardingStore } from '@/features/onboarding/onboarding.store';
+import { useT } from '@/features/language/useT';
+import { formatAmount } from '@/features/language/format';
 
-const experiences = [
-  { title: 'Sortie à la plage de Kribi', meta: 'Sam. 18 mai · 15h00', icon: 'people', color: '#38BDF8' },
-  { title: 'Festival Ngouon', meta: '24–26 mai · Foumban', icon: 'musical-notes', color: '#A78BFA' },
-  { title: 'Hôtel La Falaise', meta: 'À partir de 25 000 FCFA', icon: 'bed', color: '#EF4444' },
-] as const;
+/*
+ * T2. La liste etait une CONSTANTE de module, donc figee a la langue de la
+ * compilation. Elle devient une fabrique, appelee dans le rendu, pour que les
+ * legendes suivent le basculement. « Festival Ngouon » et « Hotel La Falaise »
+ * sont des noms propres : ils traversent les deux langues inchanges.
+ */
+function sampleExperiences(t: (key: string, values?: Record<string, string | number>) => string) {
+  return [
+    { title: t('onboarding.step3SampleTitle'), meta: t('onboarding.step3SampleDate'), icon: 'people', color: '#38BDF8' },
+    { title: 'Festival Ngouon', meta: t('onboarding.step3FestivalDate'), icon: 'musical-notes', color: '#A78BFA' }, // i18n-exempt: nom d'evenement, non traduit (glossaire)
+    { title: 'Hôtel La Falaise', meta: t('onboarding.fromPrice', { amount: formatAmount(25000) }), icon: 'bed', color: '#EF4444' }, // i18n-exempt: nom d'etablissement, non traduit (glossaire)
+  ] as const;
+}
 
 export default function Step3Screen() {
+  const t = useT();
+  const experiences = sampleExperiences(t);
   const router = useRouter();
   const { previousStep, setCurrentStep, completeOnboarding } = useOnboardingStore();
 
@@ -39,8 +51,8 @@ export default function Step3Screen() {
       onNext={finishOnboarding}
       nextButtonText="Commencer"
       onSkip={finishOnboarding}
-      title="Vivez des expériences ensemble"
-      subtitle="Rejoignez des activités, rencontrez la communauté et réservez vos prochaines expériences en toute simplicité."
+      title="{t('onboarding.step3Heading')}"
+      subtitle="{t('onboarding.step3Body')}"
     >
       <View className="mx-4 flex-1 overflow-hidden rounded-[28px] bg-[#FFEDD5]">
         <Image
@@ -69,8 +81,8 @@ export default function Step3Screen() {
           ))}
         </View>
         <View className="absolute bottom-5 left-5 right-5 rounded-2xl bg-black/35 p-4">
-          <Text className="text-xs font-semibold text-white/75">À plusieurs, c’est encore mieux</Text>
-          <Text className="mt-1 text-base font-bold text-white">Sortez, rencontrez, réservez.</Text>
+          <Text className="text-xs font-semibold text-white/75">{t('onboarding.step3Badge')}</Text>
+          <Text className="mt-1 text-base font-bold text-white">{t('onboarding.step3Caption')}</Text>
         </View>
       </View>
     </OnboardingLayout>

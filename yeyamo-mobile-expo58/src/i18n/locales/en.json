@@ -56,7 +56,9 @@
       "turnstileExpired": "The check has expired. Please start it again.",
       "checkInformation": "Please check your details and try again.",
       "loginFailedTitle": "Sign-in failed",
-      "pendingDeletionScheduled": "Your data will be erased on {{date}}. Cancel the deletion to get your account back untouched."
+      "pendingDeletionScheduled": "Your data will be erased on {{date}}. Cancel the deletion to get your account back untouched.",
+      "continueWithGoogle": "Continue with Google",
+      "continueWithApple": "Continue with Apple"
     },
     "registerScreen": {
       "title": "Explorer account",
@@ -120,7 +122,14 @@
       "password": "Password",
       "confirmPassword": "Confirm password",
       "confirmPasswordHint": "Confirm your password",
-      "continueLabel": "Continue"
+      "continueLabel": "Continue",
+      "businessEmail": "Business email",
+      "businessEmailPlaceholder": "contact@company.com",
+      "emailInvalid": "Invalid email address.",
+      "passwordTooShort": {
+        "one": "{{count}} characters minimum ({{typed}} typed).",
+        "other": "{{count}} characters minimum ({{typed}} typed)."
+      }
     },
     "forgot": {
       "title": "Forgot your password?",
@@ -138,10 +147,40 @@
       "devHint": "Locally, pick the code up from the auth-service Docker logs.",
       "resendIn": "Resend the code in {{time}}",
       "changeEmail": "Change the email address"
+    },
+    "accountTypeScreen": {
+      "header": "New account",
+      "question": "What kind of account would you like?",
+      "hint": "Pick the path that fits. Explorer to discover and share, Partner to present a business.",
+      "explorerTitle": "Explorer account",
+      "explorerDescription": "To discover places, post experiences, follow trends and talk with the community.",
+      "explorerFeed": "Discovery feed",
+      "explorerFavourites": "Favourites and collections",
+      "explorerMessages": "Messages and interactions",
+      "partnerTitle": "Partner account",
+      "partnerDescription": "To register a venue, add media, publish offers and manage your presence.",
+      "partnerDocuments": "Documents and gallery",
+      "partnerForm": "Complete partner application",
+      "partnerDashboard": "Professional dashboard"
+    },
+    "reset": {
+      "checkCodeAndConfirmation": "Check the code and the password confirmation.",
+      "successTitle": "Password changed",
+      "successMessage": "You can sign in now.",
+      "failureTitle": "Failed",
+      "failureMessage": "The code is invalid or has expired.",
+      "newPassword": "New password",
+      "codeSixDigits": "6-digit code",
+      "confirmPassword": "Confirm password",
+      "submit": "Reset",
+      "invalidTitle": "Invalid details"
+    },
+    "pickers": {
+      "phone": "Phone"
     }
   },
   "onboarding": {
-    "welcome": "Welcome to Yeyamo",
+    "welcome": "Welcome to YeYamo",
     "welcomeTitleNamed": "Welcome to YeYamo, {name}",
     "welcomeTitle": "Welcome to YeYamo",
     "welcomeBody": "Explore the places, events and cultures around you. Share your discoveries whenever you like.",
@@ -156,14 +195,33 @@
     "step3Title": "Connect with others",
     "step3Desc": "Follow your friends and discover new people",
     "getStarted": "Get started",
-    "skip": "Skip"
+    "skip": "Skip",
+    "splashTap": "Tap to continue",
+    "logoTagline": "YeYamo, discovering my country",
+    "step1Heading": "See your country in a new light",
+    "step1Body": "Breathtaking landscapes, rich cultures and one-of-a-kind places are waiting all across Cameroon.",
+    "step1Badge": "Worth discovering",
+    "step2Heading": "Share what you find",
+    "step2Body": "Post, inspire, talk, and help a community passionate about Cameroon grow.",
+    "step2Caption": "Discover, film and share the most beautiful places in your country.",
+    "step3Heading": "Live experiences together",
+    "step3Body": "Join activities, meet the community and book your next experiences with ease.",
+    "step3Badge": "Better with others",
+    "step3Caption": "Go out, meet people, book.",
+    "fromPrice": "From {{amount}}",
+    "step2SampleCaption": "An unforgettable weekend in Kribi",
+    "step3SampleTitle": "Beach outing in Kribi",
+    "step3SampleDate": "Sat 18 May · 3:00 pm",
+    "step3FestivalDate": "24–26 May · Foumban",
+    "logoTaglineShort": "YeYamo, discovering my country"
   },
   "tabs": {
     "feed": "Discover",
     "explore": "Explore",
     "create": "Create",
     "chats": "Messages",
-    "profile": "Profile"
+    "profile": "Profile",
+    "home": "Home"
   },
   "profile": {
     "myProfile": "My profile",
@@ -217,7 +275,17 @@
     "likePost": "Like",
     "commentPost": "Comment",
     "sharePost": "Share",
-    "savePost": "Save"
+    "savePost": "Save",
+    "loading": "Loading your feed…",
+    "followNobody": "You are not following anyone yet.",
+    "noFollowingPosts": "No posts from the people you follow",
+    "noPosts": "No posts yet",
+    "followHint": "Follow profiles to find their next posts here.",
+    "followingSilent": "The accounts you follow have not posted anything visible yet.",
+    "exploreHint": "Explore YeYamo or come back a little later.",
+    "loadFailed": "The feed could not be loaded",
+    "forYou": "For you",
+    "openPassport": "Open the YeYamo Passport"
   },
   "explore": {
     "searchPlaceholder": "Search for places, events...",
@@ -300,7 +368,8 @@
     "close": "Close comments",
     "empty": "No comments yet.",
     "sendErrorTitle": "Unable to send",
-    "sendError": "The comment could not be published."
+    "sendError": "The comment could not be published.",
+    "you": "You"
   },
   "create": {
     "chooseType": "What would you like to create?",
@@ -322,7 +391,15 @@
     "groups": "Groups",
     "typeMessage": "Type a message...",
     "send": "Send",
-    "noConversations": "No conversations"
+    "noConversations": "No conversations",
+    "accountUnavailable": "Account unavailable",
+    "inboxTitle": "Inbox",
+    "inboxSubtitle": "Messages, activity and YeYamo updates",
+    "searchPlaceholder": "Search a conversation…",
+    "clearSearch": "Clear the search",
+    "loadFailed": "Conversations could not be loaded",
+    "retry": "Try again",
+    "noMatch": "Change your filters or start a new conversation."
   },
   "places": {
     "details": "Details",

@@ -7,6 +7,7 @@ import {
 } from '@/components/navigation/tabBarMetrics';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 import { useAuth } from '@/features/auth/useAuth';
 import { useConversations } from '@/features/chat/useChat';
 import { useUnreadCount } from '@/features/notifications/useNotifications';
@@ -79,6 +80,7 @@ function TabIcon({
 }
 
 export default function TabsLayout() {
+  const t = useT();
   const { colors } = useThemeStore();
   // Les memes mesures que celles lues par tout ce qui doit se placer par
   // rapport a la barre. Les valeurs rendues sont identiques a celles qui
@@ -147,7 +149,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Accueil',
+          title: t('tabs.home'),
           // Le fil est plein ecran et noir dans les deux themes.
           ...(Platform.OS === 'android' ? { sceneStyle: { backgroundColor: '#000000' } } : null),
           tabBarIcon: ({ focused }) => <TabIcon kind="feed" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
@@ -157,7 +159,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="explore"
         options={{
-          title: 'Explorer',
+          title: t('tabs.explore'),
           tabBarIcon: ({ focused }) => <TabIcon kind="explore" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
           tabBarAccessibilityLabel: 'Explore places',
         }}
@@ -171,7 +173,7 @@ export default function TabsLayout() {
           },
         }}
         options={{
-          title: 'Créer',
+          title: t('tabs.create'),
           tabBarIcon: ({ focused }) => <TabIcon kind="create" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
           tabBarAccessibilityLabel: 'Create post',
         }}
@@ -179,7 +181,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="chats"
         options={{
-          title: 'Messages',
+          title: t('tabs.chats'),
           tabBarIcon: ({ focused }) => <TabIcon kind="chats" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
           tabBarAccessibilityLabel: 'Chats',
           tabBarBadge: unreadInbox > 0 ? (unreadInbox > 99 ? '99+' : unreadInbox) : undefined,
@@ -189,7 +191,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profil',
+          title: t('tabs.profile'),
           tabBarIcon: ({ focused }) => <TabIcon kind="profile" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
           tabBarAccessibilityLabel: 'My profile',
           tabBarBadge: unreadNotifications > 0 ? (unreadNotifications > 99 ? '99+' : unreadNotifications) : undefined,

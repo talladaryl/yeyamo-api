@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { SocialButton } from '@/components/auth/SocialButton';
@@ -9,7 +8,7 @@ import { YeyamoFormProgress } from '@/components/forms/YeyamoFormProgress';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useT } from '@/features/language/useT';
-import { LanguageSelector } from '@/components/language/LanguageSelector';
+import { AuthScreenLayout } from '@/components/auth/AuthScreenLayout';
 import { useAuth } from '@/features/auth/useAuth';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useGoogleIdToken } from '@/features/auth/useGoogleIdToken';
@@ -130,23 +129,39 @@ export default function RegisterPartnerScreen() {
     }
   };
 
-  return <SafeScreen>
-    <View className="flex-row items-center px-5 pb-3 pt-2">
-      <TouchableOpacity onPress={() => step > 1 ? setStep(step - 1) : router.back()} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
-        <Icon name="arrow-back" size={22} color={colors.text} />
-      </TouchableOpacity>
-      <Text className="ml-3 flex-1 text-xl font-extrabold" style={{ color: colors.text }}>{t('auth.partnerScreen.title')}</Text>
-      {/* T1 : le sélecteur de langue, en haut à droite, à côté du titre. */}
-      <LanguageSelector testID="language-selector-register-partner" />
-    </View>
-    <View className="px-5 pt-2"><YeyamoFormProgress currentStep={step} totalSteps={PARCOURS_STEPS} label={t('auth.partnerScreen.progressLabel')} description={t('auth.registerScreen.stepsRemaining', { count: PARCOURS_STEPS - step })} /></View>
-    <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
+  return <AuthScreenLayout
+    testID="register-partner"
+    leading={
+      <View className="flex-row items-center">
+        <TouchableOpacity
+          onPress={() => step > 1 ? setStep(step - 1) : router.back()}
+          className="h-11 w-11 items-center justify-center rounded-full"
+          style={{ backgroundColor: colors.elevated }}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Icon name="arrow-back" size={22} color={colors.text} />
+        </TouchableOpacity>
+        {/* `shrink` et `numberOfLines` : « Create a partner account » est plus
+          * long que le titre français, et doit rétrécir plutôt que pousser le
+          * sélecteur hors de l'écran. */}
+        <Text
+          className="ml-3 shrink text-xl font-extrabold"
+          numberOfLines={1}
+          style={{ color: colors.text }}
+        >
+          {t('auth.partnerScreen.title')}
+        </Text>
+      </View>
+    }
+  >
+    <View className="pb-2"><YeyamoFormProgress currentStep={step} totalSteps={PARCOURS_STEPS} label={t('auth.partnerScreen.progressLabel')} description={t('auth.registerScreen.stepsRemaining', { count: PARCOURS_STEPS - step })} /></View>
         {step === 1 ? <View className="gap-4">
           <Text className="text-lg font-bold" style={{ color: colors.text }}>{t('auth.partnerScreen.identitySection')}</Text>
           <Input label={t('auth.partnerScreen.managerName')} value={displayName} onChangeText={setDisplayName} placeholder={t('auth.partnerScreen.displayName')} maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={DISPLAY_NAME_MESSAGE} error={displayName && !displayNameValid ? DISPLAY_NAME_MESSAGE : undefined} />
-          <Input label="E-mail professionnel" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="contact@entreprise.com" error={email.trim() && !emailValid ? 'Adresse e-mail invalide.' : undefined} />
-          <Input label={t('auth.partnerScreen.password')} value={password} onChangeText={setPassword} secureTextEntry placeholder={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} helperText={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} error={password && !passwordValid ? `${PASSWORD_MIN_LENGTH} caractères minimum (${password.length} saisi${password.length > 1 ? 's' : ''}).` : undefined} />
+          <Input label={t('auth.partnerScreen.businessEmail')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder={t('auth.partnerScreen.businessEmailPlaceholder')} error={email.trim() && !emailValid ? t('auth.partnerScreen.emailInvalid') : undefined} />
+          <Input label={t('auth.partnerScreen.password')} value={password} onChangeText={setPassword} secureTextEntry placeholder={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} helperText={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} error={password && !passwordValid ? t('auth.partnerScreen.passwordTooShort', { count: PASSWORD_MIN_LENGTH, typed: password.length }) : undefined} />
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>{t('auth.loginScreen.orContinueWith')}</Text>
           <SocialButton provider="google" onPress={() => void authenticate('google')} disabled={isLoading || !googleRequest} />
           <SocialButton provider="apple" onPress={() => void authenticate('apple')} disabled={isLoading} />
@@ -206,9 +221,7 @@ export default function RegisterPartnerScreen() {
           {step > (socialAuthenticated ? 2 : 1) ? <View className="flex-1"><Button label={t('auth.partnerScreen.previous')} variant="secondary" onPress={() => setStep(step - 1)} disabled={isLoading || submitting} /></View> : null}
           <View className="flex-1"><Button label={step === TOTAL_STEPS ? t('auth.partnerScreen.submit') : t('auth.partnerScreen.continueLabel')} onPress={() => step === TOTAL_STEPS ? void submit() : setStep(step + 1)} disabled={(step === TOTAL_STEPS ? !canSubmit : !stepValid) || isLoading || submitting} isLoading={step === TOTAL_STEPS && (isLoading || submitting)} /></View>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  </SafeScreen>;
+  </AuthScreenLayout>;
 }
 
 function Summary({ label, value }: { label: string; value: string }) {

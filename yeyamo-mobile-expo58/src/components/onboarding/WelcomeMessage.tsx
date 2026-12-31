@@ -3,7 +3,7 @@ import { Modal, Text, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Button } from '@/components/ui/Button';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { i18n } from '@/i18n';
+import { useT } from '@/features/language/useT';
 import { firstNameOf, hasSeenWelcome, markWelcomeSeen } from '@/features/onboarding/welcome.storage';
 
 /**
@@ -28,6 +28,7 @@ export function WelcomeMessage({ userId, displayName, onDone }: {
    */
   onDone?: () => void;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const [visible, setVisible] = useState(false);
 
@@ -46,8 +47,8 @@ export function WelcomeMessage({ userId, displayName, onDone }: {
 
   const firstName = firstNameOf(displayName);
   const title = firstName
-    ? i18n.t('onboarding.welcomeTitleNamed').replace('{name}', firstName)
-    : i18n.t('onboarding.welcomeTitle');
+    ? t('onboarding.welcomeTitleNamed').replace('{name}', firstName)
+    : t('onboarding.welcomeTitle');
 
   const dismiss = () => {
     setVisible(false);
@@ -76,10 +77,10 @@ export function WelcomeMessage({ userId, displayName, onDone }: {
             {title}
           </Text>
           <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>
-            {i18n.t('onboarding.welcomeBody')}
+            {t('onboarding.welcomeBody')}
           </Text>
           <View className="mt-6 w-full">
-            <Button label={i18n.t('onboarding.welcomeAction')} onPress={dismiss} />
+            <Button label={t('onboarding.welcomeAction')} onPress={dismiss} />
           </View>
         </View>
       </View>

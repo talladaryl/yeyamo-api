@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { SocialButton } from '@/components/auth/SocialButton';
@@ -13,7 +11,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/useAuth';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useT } from '@/features/language/useT';
-import { LanguageSelector } from '@/components/language/LanguageSelector';
+import { AuthScreenLayout } from '@/components/auth/AuthScreenLayout';
 import { loginSchema, type LoginForm } from '@/utils/validation';
 import { useInterestsStore } from '@/features/interests/interests.store';
 import { TurnstileWidget } from '@/components/security/TurnstileWidget';
@@ -142,23 +140,15 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeScreen>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1">
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-          <LinearGradient colors={['#EF4444', '#DC2626', '#991B1B']} className="h-48 overflow-hidden px-6 pt-3">
-            <View className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
-            <View className="absolute -bottom-24 -left-12 h-48 w-48 rounded-full bg-white/10" />
-            {/* T1 : le sélecteur de langue, présent dès l'arrivée, en haut à droite. */}
-            <View className="mt-4 flex-row items-center justify-between">
-              <Text className="text-sm font-semibold text-white/90">{t('auth.loginScreen.welcome')}</Text>
-              <LanguageSelector testID="language-selector-login" />
-            </View>
-          </LinearGradient>
-
-          <View
-            className="-mt-9 flex-1 rounded-t-[34px] px-6 pb-8 pt-5"
-            style={{ backgroundColor: colors.background }}
-          >
+    <AuthScreenLayout testID="login" rounded>
+          {/*
+            * T1.1 : le texte d'accueil de la bande a été RETIRÉ. Il disait
+            * « Bienvenue sur YeYamo » quand la carte dit, trois lignes plus bas,
+            * « Bon retour sur YeYamo ! » -- le même message, et le second est le
+            * bon puisque l'écran sert à revenir. C'était de surcroît l'élément
+            * qui se faisait rogner en « Wel… », et le retirer libère toute la
+            * largeur de la bande pour le sélecteur.
+            */}
             <View className="items-center">
               <StaticYeyamoSplashLogo />
               <Text className="mt-3 text-2xl font-extrabold" style={{ color: colors.text }}>{t('auth.loginScreen.welcomeBack')}</Text>
@@ -273,9 +263,6 @@ export default function LoginScreen() {
                 <Text className="text-sm font-bold" style={{ color: colors.primary }}>{t('auth.loginScreen.createAccount')}</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeScreen>
+    </AuthScreenLayout>
   );
 }

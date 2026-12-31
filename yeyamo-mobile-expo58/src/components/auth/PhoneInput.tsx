@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Platform, View, Text, TouchableOpacity, TextInput } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 interface PhoneInputProps {
   value: string;
@@ -20,13 +21,15 @@ export function PhoneInput({
   onChangeText,
   countryCode,
   onCountryCodeChange,
-  label = 'Téléphone',
+  label,
   error,
   placeholder = '6XX XX XX XX',
   disabled = false,
   countryOptions = [],
 }: PhoneInputProps) {
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
+  const resolvedLabel = label ?? t('auth.pickers.phone');
   const [showCountryPicker, setShowCountryPicker] = useState(false);
 
   const handlePhoneChange = (text: string) => {
@@ -37,9 +40,16 @@ export function PhoneInput({
 
   return (
     <View className="mb-4">
-      {label && (
+      {/*
+        * T1.1 : `resolvedLabel`, et non `label`. Le defaut etait pose dans la
+        * signature (`label = 'Telephone'`), donc fige a la construction et
+        * insensible a la langue. Il est desormais resolu ICI, dans le rendu.
+        * Un appelant qui passe une chaine vide pour masquer l'etiquette garde
+        * exactement son comportement : `?? ` ne remplace que l'absence.
+        */}
+      {resolvedLabel && (
         <Text className="mb-2 text-sm font-medium" style={{ color: colors.textSecondary, lineHeight: 20 }}>
-          {label}
+          {resolvedLabel}
         </Text>
       )}
       

@@ -3,12 +3,14 @@ import { useRouter, Stack } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 import { useV1Features } from '@/config/features';
 
 export default function AuthAccountTypeScreen() {
   const router = useRouter();
   const features = useV1Features();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
 
   return (
     <SafeScreen>
@@ -26,34 +28,42 @@ export default function AuthAccountTypeScreen() {
           >
             <Icon name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
-          <Text className="text-sm" style={{ color: colors.textSecondary }}>Nouveau compte</Text>
+          <Text className="text-sm" style={{ color: colors.textSecondary }}>{t('auth.accountTypeScreen.header')}</Text>
         </View>
 
         <View className="mb-7">
           <Text className="mb-3 text-3xl font-bold leading-9" style={{ color: colors.text }}>
-            Quel type de compte voulez-vous créer ?
+            {t('auth.accountTypeScreen.question')}
           </Text>
           <Text className="text-base leading-6" style={{ color: colors.textSecondary }}>
-            Choisissez le parcours adapté. Explorateur pour découvrir et partager, Partenaire pour présenter une activité.
+            {t('auth.accountTypeScreen.hint')}
           </Text>
         </View>
 
         <View className="gap-4">
           <ChoiceCard
-            title="Compte explorateur"
-            subtitle="Pour découvrir des lieux, publier des expériences, suivre des tendances et discuter avec la communauté."
+            title={t('auth.accountTypeScreen.explorerTitle')}
+            subtitle={t('auth.accountTypeScreen.explorerDescription')}
             icon="map-outline"
-            accent="#EF4444"
-            benefits={['Feed découverte', 'Favoris et collections', 'Messages et interactions']}
+            accent={colors.primary}
+            benefits={[
+              t('auth.accountTypeScreen.explorerFeed'),
+              t('auth.accountTypeScreen.explorerFavourites'),
+              t('auth.accountTypeScreen.explorerMessages'),
+            ]}
             onPress={() => router.push({ pathname: '/(auth)/register', params: { accountType: 'EXPLORER' } })}
           />
 
           <ChoiceCard
-            title="Compte partenaire"
-            subtitle="Pour inscrire un établissement, ajouter des médias, publier des offres et gérer votre présence."
+            title={t('auth.accountTypeScreen.partnerTitle')}
+            subtitle={t('auth.accountTypeScreen.partnerDescription')}
             icon="business-outline"
-            accent="#7C3AED"
-            benefits={['Formulaire partenaire complet', 'Documents et galerie', 'Dashboard professionnel']}
+            accent={colors.accent}
+            benefits={[
+              t('auth.accountTypeScreen.partnerForm'),
+              t('auth.accountTypeScreen.partnerDocuments'),
+              t('auth.accountTypeScreen.partnerDashboard'),
+            ]}
             onPress={() => router.push(features.partnerMultistepRegistration
               ? '/(auth)/register-partner-multistep'
               : '/(auth)/register-partner')}

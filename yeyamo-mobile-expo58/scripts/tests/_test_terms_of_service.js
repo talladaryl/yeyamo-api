@@ -35,7 +35,16 @@ scenario('L\'entrée de Paramètres mène à un écran, plus à une pop-up', (ch
   const settings = read('app/(profile)/settings.tsx');
   check('plus aucune alerte « CGU »', !/Alert\.alert\('CGU'/.test(settings));
   check('l\'entrée pousse la route', /router\.push\('\/\(profile\)\/terms'\)/.test(settings));
-  check('le libellé vient de l\'i18n', /label=\{i18n\.t\('settings\.terms'\)\}/.test(settings));
+  /*
+   * T2 : la façade `i18n.t` a cédé la place au crochet `useT()`. Ce que cette
+   * règle garantit n'est pas le NOM de la fonction, c'est que le libellé vient
+   * du dictionnaire et non d'une chaîne en dur. Elle est RENFORCEE : elle exige
+   * en plus que l'écran emploie le crochet, donc qu'il suive un changement de
+   * langue sur-le-champ -- ce que `i18n.t`, simple fonction, ne faisait pas.
+   */
+  check('le libellé vient de l\'i18n', /label=\{t\('settings\.terms'\)\}/.test(settings));
+  check('et il passe par le crochet, pas par la façade',
+    /const t = useT\(\);/.test(settings) && !/i18n\.t\(/.test(settings));
   check('l\'écran existe', fs.existsSync(path.join(PROJECT_ROOT, 'src/app/(profile)/terms.tsx')));
 
   // Et le libellé est bien défini dans les deux langues.

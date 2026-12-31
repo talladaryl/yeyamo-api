@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
+import { useT } from '@/features/language/useT';
 
 const BRAND_RED = '#E02020';
 const LETTERS = 'Yeyamo'.split('');
 const BUILDINGS = [42, 58, 76, 52, 68];
 
 export function AnimatedYeyamoLogo() {
+  const t = useT();
   const globeScale = useRef(new Animated.Value(0.35)).current;
   const globeOpacity = useRef(new Animated.Value(0)).current;
   const orbit = useRef(new Animated.Value(0)).current;
@@ -203,7 +205,7 @@ export function AnimatedYeyamoLogo() {
 
         <Animated.View style={{ opacity: taglineOpacity }}>
           <Text className="mt-1 text-center text-[14px] font-semibold" style={{ color: '#71717A' }}>
-            Yeyamo, je découvre mon pays
+            {t('onboarding.logoTagline')}
           </Text>
         </Animated.View>
       </Animated.View>

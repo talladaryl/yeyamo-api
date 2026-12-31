@@ -13,7 +13,7 @@ import { incrementFeedCommentCount } from '@/features/feed/useFeed';
 import { usePostDetail } from '@/features/post/usePost';
 import { traceInteractionRuntime } from '@/features/social/social.runtime-trace';
 import { useThemeStore } from '@/features/theme/theme.store';
-import { i18n } from '@/i18n';
+import { useT } from '@/features/language/useT';
 
 type CommentReaction = Pick<Comment, 'likes_count' | 'is_liked'>;
 
@@ -29,6 +29,7 @@ type CommentsThreadProps = {
  * lets Feed display comments as an overlay without unmounting the active card.
  */
 export function CommentsThread({ postId, onClose, presentation = 'screen' }: CommentsThreadProps) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const colors = useThemeStore((state) => state.colors);
   const { user } = useAuth();
@@ -109,7 +110,7 @@ export function CommentsThread({ postId, onClose, presentation = 'screen' }: Com
       traceInteractionRuntime('COMMENT_CACHE_UPDATE', { flow: 'comment', postId, commentId: created.id, parentCommentId: parent?.id ?? null });
       await refreshComments();
     } catch (error) {
-      Alert.alert(i18n.t('comments.sendErrorTitle'), i18n.t('comments.sendError'));
+      Alert.alert(t('comments.sendErrorTitle'), t('comments.sendError'));
       throw error;
     }
   };
@@ -129,9 +130,9 @@ export function CommentsThread({ postId, onClose, presentation = 'screen' }: Com
 
   return <View className="flex-1">
     <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
-      {presentation === 'screen' ? <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={i18n.t('comments.close')}><Icon library="ionicons" name="chevron-back" size={25} color={colors.text} /></TouchableOpacity> : <View className="w-11" />}
+      {presentation === 'screen' ? <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('comments.close')}><Icon library="ionicons" name="chevron-back" size={25} color={colors.text} /></TouchableOpacity> : <View className="w-11" />}
       <Text className="flex-1 text-center text-[16px] font-extrabold" style={{ color: colors.text }}>Commentaires</Text>
-      {presentation === 'sheet' ? <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={i18n.t('comments.close')}><Icon library="ionicons" name="close" size={23} color={colors.text} /></TouchableOpacity> : <View className="w-11" />}
+      {presentation === 'sheet' ? <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('comments.close')}><Icon library="ionicons" name="close" size={23} color={colors.text} /></TouchableOpacity> : <View className="w-11" />}
     </View>
     {isLoading ? <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : isError ? <View className="flex-1 items-center justify-center px-8"><Text className="text-center" style={{ color: colors.textSecondary }}>Impossible de charger les commentaires.</Text><TouchableOpacity onPress={() => void refreshComments()} className="mt-4"><Text className="font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity></View> : <FlatList
       data={roots}
@@ -144,7 +145,7 @@ export function CommentsThread({ postId, onClose, presentation = 'screen' }: Com
       contentContainerStyle={{ paddingBottom: 12, flexGrow: roots.length === 0 ? 1 : undefined }}
       keyboardShouldPersistTaps="always"
       keyboardDismissMode="interactive"
-      ListEmptyComponent={<View className="flex-1 items-center justify-center px-6"><Text className="text-center" style={{ color: colors.textSecondary }}>{i18n.t('comments.empty')}</Text></View>}
+      ListEmptyComponent={<View className="flex-1 items-center justify-center px-6"><Text className="text-center" style={{ color: colors.textSecondary }}>{t('comments.empty')}</Text></View>}
     />}
     <View style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
       <CommentInput onSubmit={handleSubmitComment} avatarUrl={user?.avatar_url} displayName={user?.display_name} replyTargetName={replyingTo?.user.display_name ?? null} onCancelReply={() => setReplyingTo(null)} />

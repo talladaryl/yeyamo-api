@@ -15,8 +15,9 @@ function loadStaticLogoHtml() {
       const animationHtml = await response.text();
       const iconSource = animationHtml.match(/<img id="part-icon" src="([^"]+)"/i)?.[1];
 
-      if (!iconSource) throw new Error('Yeyamo splash logo image was not found.');
+      if (!iconSource) throw new Error('YeYamo splash logo image was not found.');
 
+      // i18n-exempt: gabarit HTML d'un conteneur d'image, sans aucun texte visible
       return `<!doctype html>
 <html lang="fr">
   <head>
@@ -28,7 +29,7 @@ function loadStaticLogoHtml() {
       img { display: block; width: 100%; height: 100%; object-fit: contain; }
     </style>
   </head>
-  <body><img src="${iconSource}" alt="Yeyamo"></body>
+  <body><img src="${iconSource}" alt="YeYamo"></body>
 </html>`;
     });
 

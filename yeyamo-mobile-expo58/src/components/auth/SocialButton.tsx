@@ -2,6 +2,7 @@ import React from 'react';
 import { TouchableOpacity, Text, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 import Svg, { Path } from 'react-native-svg';
 
 interface SocialButtonProps {
@@ -12,12 +13,18 @@ interface SocialButtonProps {
 
 export function SocialButton({ provider, onPress, disabled = false }: SocialButtonProps) {
   const colors = useThemeStore((state) => state.colors);
+  /*
+   * T1.1. Ces deux libellés étaient les derniers textes français en dur des
+   * écrans d'avant connexion : le sélecteur basculait tout l'écran, sauf eux.
+   * `useT` et non `i18n.t`, pour qu'ils suivent le basculement sur-le-champ.
+   */
+  const t = useT();
   const getProviderDetails = () => {
     switch (provider) {
       case 'google':
         return {
           icon: null,
-          text: 'Continuer avec Google',
+          text: t('auth.loginScreen.continueWithGoogle'),
           bgColor: colors.card,
           textColor: colors.text,
           borderColor: colors.border,
@@ -25,7 +32,7 @@ export function SocialButton({ provider, onPress, disabled = false }: SocialButt
       case 'apple':
         return {
           icon: 'logo-apple',
-          text: 'Continuer avec Apple',
+          text: t('auth.loginScreen.continueWithApple'),
           bgColor: colors.card,
           textColor: colors.text,
           borderColor: colors.border,
@@ -49,8 +56,14 @@ export function SocialButton({ provider, onPress, disabled = false }: SocialButt
       <View className="mr-2">
         {provider === 'google' ? <GoogleMark /> : <Icon name={icon ?? 'logo-apple'} size={18} color={textColor} />}
       </View>
+      {/*
+        * `numberOfLines` et `shrink` : « Continue with Google » est plus long
+        * que son équivalent français, et sur un petit écran il doit rétrécir
+        * plutôt que déborder du bouton.
+        */}
       <Text
-        className="font-medium text-base"
+        className="shrink font-medium text-base"
+        numberOfLines={1}
         style={{ color: textColor }}
       >
         {text}

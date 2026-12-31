@@ -56,7 +56,9 @@
       "turnstileExpired": "La vérification a expiré. Veuillez la recommencer.",
       "checkInformation": "Veuillez vérifier vos informations puis réessayer.",
       "loginFailedTitle": "Connexion impossible",
-      "pendingDeletionScheduled": "Vos données seront effacées le {{date}}. Annulez la suppression pour retrouver votre compte intact."
+      "pendingDeletionScheduled": "Vos données seront effacées le {{date}}. Annulez la suppression pour retrouver votre compte intact.",
+      "continueWithGoogle": "Continuer avec Google",
+      "continueWithApple": "Continuer avec Apple"
     },
     "registerScreen": {
       "title": "Compte explorateur",
@@ -120,7 +122,14 @@
       "password": "Mot de passe",
       "confirmPassword": "Confirmer le mot de passe",
       "confirmPasswordHint": "Confirmez le mot de passe",
-      "continueLabel": "Continuer"
+      "continueLabel": "Continuer",
+      "businessEmail": "E-mail professionnel",
+      "businessEmailPlaceholder": "contact@entreprise.com",
+      "emailInvalid": "Adresse e-mail invalide.",
+      "passwordTooShort": {
+        "one": "{{count}} caractères minimum ({{typed}} saisi).",
+        "other": "{{count}} caractères minimum ({{typed}} saisis)."
+      }
     },
     "forgot": {
       "title": "Mot de passe oublié ?",
@@ -138,10 +147,40 @@
       "devHint": "En local, récupérez le code dans les logs Docker de auth-service.",
       "resendIn": "Renvoyer le code dans {{time}}",
       "changeEmail": "Modifier l’adresse e-mail"
+    },
+    "accountTypeScreen": {
+      "header": "Nouveau compte",
+      "question": "Quel type de compte voulez-vous créer ?",
+      "hint": "Choisissez le parcours adapté. Explorateur pour découvrir et partager, Partenaire pour présenter une activité.",
+      "explorerTitle": "Compte explorateur",
+      "explorerDescription": "Pour découvrir des lieux, publier des expériences, suivre des tendances et discuter avec la communauté.",
+      "explorerFeed": "Feed découverte",
+      "explorerFavourites": "Favoris et collections",
+      "explorerMessages": "Messages et interactions",
+      "partnerTitle": "Compte partenaire",
+      "partnerDescription": "Pour inscrire un établissement, ajouter des médias, publier des offres et gérer votre présence.",
+      "partnerDocuments": "Documents et galerie",
+      "partnerForm": "Formulaire partenaire complet",
+      "partnerDashboard": "Tableau de bord professionnel"
+    },
+    "reset": {
+      "checkCodeAndConfirmation": "Vérifiez le code et la confirmation du mot de passe.",
+      "successTitle": "Mot de passe modifié",
+      "successMessage": "Vous pouvez maintenant vous connecter.",
+      "failureTitle": "Échec",
+      "failureMessage": "Le code est invalide ou expiré.",
+      "newPassword": "Nouveau mot de passe",
+      "codeSixDigits": "Code à 6 chiffres",
+      "confirmPassword": "Confirmer le mot de passe",
+      "submit": "Réinitialiser",
+      "invalidTitle": "Informations invalides"
+    },
+    "pickers": {
+      "phone": "Téléphone"
     }
   },
   "onboarding": {
-    "welcome": "Bienvenue sur Yeyamo",
+    "welcome": "Bienvenue sur YeYamo",
     "welcomeTitleNamed": "Bienvenue {name} sur YeYamo",
     "welcomeTitle": "Bienvenue sur YeYamo",
     "welcomeBody": "Explorez les lieux, les événements et les cultures autour de vous. Partagez vos découvertes quand vous le souhaitez.",
@@ -156,14 +195,33 @@
     "step3Title": "Connectez-vous avec d'autres",
     "step3Desc": "Suivez vos amis et découvrez de nouvelles personnes",
     "getStarted": "Commencer",
-    "skip": "Passer"
+    "skip": "Passer",
+    "splashTap": "Touchez pour continuer",
+    "logoTagline": "YeYamo, je découvre mon pays",
+    "step1Heading": "Découvrez votre pays autrement",
+    "step1Body": "Des paysages incroyables, des cultures riches et des lieux uniques vous attendent partout au Cameroun.",
+    "step1Badge": "À découvrir",
+    "step2Heading": "Partagez vos découvertes",
+    "step2Body": "Publiez, inspirez, échangez et faites grandir une communauté passionnée par le Cameroun.",
+    "step2Caption": "Découvrez, filmez et partagez les plus beaux endroits de votre pays.",
+    "step3Heading": "Vivez des expériences ensemble",
+    "step3Body": "Rejoignez des activités, rencontrez la communauté et réservez vos prochaines expériences en toute simplicité.",
+    "step3Badge": "À plusieurs, c’est encore mieux",
+    "step3Caption": "Sortez, rencontrez, réservez.",
+    "fromPrice": "À partir de {{amount}}",
+    "step2SampleCaption": "Un week-end inoubliable à Kribi",
+    "step3SampleTitle": "Sortie à la plage de Kribi",
+    "step3SampleDate": "Sam. 18 mai · 15h00",
+    "step3FestivalDate": "24–26 mai · Foumban",
+    "logoTaglineShort": "YeYamo, je découvre mon pays"
   },
   "tabs": {
     "feed": "Découvrir",
     "explore": "Explorer",
     "create": "Créer",
     "chats": "Messages",
-    "profile": "Profil"
+    "profile": "Profil",
+    "home": "Accueil"
   },
   "profile": {
     "myProfile": "Mon profil",
@@ -207,7 +265,7 @@
       "frenchTitle": "Français",
       "frenchDescription": "Interface en français",
       "englishTitle": "English",
-      "englishDescription": "English interface",
+      "englishDescription": "Interface en anglais",
       "syncDeferred": "La langue est appliquée. Votre profil sera mis à jour à la prochaine ouverture."
     }
   },
@@ -217,7 +275,17 @@
     "likePost": "J'aime",
     "commentPost": "Commenter",
     "sharePost": "Partager",
-    "savePost": "Enregistrer"
+    "savePost": "Enregistrer",
+    "loading": "Chargement de votre fil…",
+    "followNobody": "Vous ne suivez encore personne.",
+    "noFollowingPosts": "Aucune publication de vos abonnements",
+    "noPosts": "Aucune publication pour le moment",
+    "followHint": "Suivez des profils pour retrouver ici leurs prochaines publications.",
+    "followingSilent": "Les comptes que vous suivez n’ont pas encore publié de contenu visible.",
+    "exploreHint": "Explorez YeYamo ou revenez un peu plus tard.",
+    "loadFailed": "Impossible de charger le fil",
+    "forYou": "Pour vous",
+    "openPassport": "Ouvrir le Passport YeYamo"
   },
   "explore": {
     "searchPlaceholder": "Rechercher des lieux, événements...",
@@ -300,7 +368,8 @@
     "close": "Fermer les commentaires",
     "empty": "Aucun commentaire pour le moment.",
     "sendErrorTitle": "Envoi impossible",
-    "sendError": "Le commentaire n’a pas pu être publié."
+    "sendError": "Le commentaire n’a pas pu être publié.",
+    "you": "Vous"
   },
   "create": {
     "chooseType": "Que souhaitez-vous créer ?",
@@ -322,7 +391,15 @@
     "groups": "Groupes",
     "typeMessage": "Écrire un message...",
     "send": "Envoyer",
-    "noConversations": "Aucune conversation"
+    "noConversations": "Aucune conversation",
+    "accountUnavailable": "Compte indisponible",
+    "inboxTitle": "Boîte de réception",
+    "inboxSubtitle": "Messages, activités et informations YeYamo",
+    "searchPlaceholder": "Rechercher une conversation…",
+    "clearSearch": "Effacer la recherche",
+    "loadFailed": "Impossible de charger les conversations",
+    "retry": "Réessayer",
+    "noMatch": "Modifiez vos filtres ou commencez une nouvelle discussion."
   },
   "places": {
     "details": "Détails",
