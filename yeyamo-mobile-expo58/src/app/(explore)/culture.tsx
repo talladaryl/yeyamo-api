@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 type CultureCategory = {
   id: string;
@@ -12,11 +13,20 @@ type CultureCategory = {
   route: '/(explore)/proverbs' | '/(explore)/recipes' | '/(explore)/artisans' | '/(explore)/languages' | '/(explore)/artworks';
 };
 
-const CATEGORIES: CultureCategory[] = [
-  { id: 'proverbs', title: 'Proverbes', description: 'Paroles, langues et sagesses', icon: 'chatbubble-ellipses-outline', route: '/(explore)/proverbs' },
-  { id: 'cuisine', title: 'Cuisine', description: 'Recettes et savoir-faire culinaires', icon: 'restaurant-outline', route: '/(explore)/recipes' },
-  { id: 'creators', title: 'Artistes & Créateurs', description: 'Art, artisanat et talents', icon: 'color-palette-outline', route: '/(explore)/artisans' },
-  { id: 'languages', title: 'Langues & Culture', description: 'Langues, traditions et patrimoine', icon: 'language-outline', route: '/(explore)/languages' },
+/*
+ * T2b. La liste etait une CONSTANTE de module, figee a la langue de la
+ * compilation, et quatre de ses titres restaient ecrits en dur -- « Proverbes »,
+ * « Cuisine », « Langues & Culture », « Oeuvres » n'ont ni accent reconnu ni mot
+ * outil, donc le compteur ne les voyait pas.
+ */
+type Traducteur = (key: string, values?: Record<string, string | number>) => string;
+
+function categories(t: Traducteur): CultureCategory[] {
+  return [
+  { id: 'proverbs', title: t('explore.culture.proverbsTitle'), description: t('explore.culture.proverbsSubtitle'), icon: 'chatbubble-ellipses-outline', route: '/(explore)/proverbs' },
+  { id: 'cuisine', title: t('explore.culture.cuisineTitle'), description: t('explore.culture.recipesSubtitle'), icon: 'restaurant-outline', route: '/(explore)/recipes' },
+  { id: 'creators', title: t('explore.culture.artisansTitle'), description: t('explore.culture.artisansSubtitle'), icon: 'color-palette-outline', route: '/(explore)/artisans' },
+  { id: 'languages', title: t('explore.culture.heritageTitle'), description: t('explore.culture.heritageSubtitle'), icon: 'language-outline', route: '/(explore)/languages' },
   /*
    * T2-B 3, non-régression. La liste des œuvres n'avait plus AUCUNE entrée :
    * son seul accès était la branche `if (id === 'artworks')` de `openCategory`,
@@ -24,10 +34,13 @@ const CATEGORIES: CultureCategory[] = [
    * catégories de LIEUX. Le pôle culturel est sa place naturelle, et il est
    * atteint depuis Explorer par « Voir tout » du rail culturel.
    */
-  { id: 'artworks', title: 'Œuvres', description: 'Créations, histoires et savoir-faire', icon: 'color-palette-outline', route: '/(explore)/artworks' },
-];
+  { id: 'artworks', title: t('explore.culture.artworksTitle'), description: t('explore.culture.artworksSubtitle'), icon: 'color-palette-outline', route: '/(explore)/artworks' },
+  ];
+}
 
 export default function CultureExplore() {
+  const t = useT();
+  const CATEGORIES = categories(t);
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   return (
@@ -37,8 +50,8 @@ export default function CultureExplore() {
           <Icon name="chevron-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <View className="ml-2 flex-1">
-          <Text className="text-2xl font-extrabold" style={{ color: colors.text }}>Culture & Créateurs</Text>
-          <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>Choisissez un univers à découvrir.</Text>
+          <Text className="text-2xl font-extrabold" style={{ color: colors.text }}>{t('explore.culture.headerTitle')}</Text>
+          <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>{t('explore.culture.headerSubtitle')}</Text>
         </View>
       </View>
       <FlatList
@@ -53,7 +66,7 @@ export default function CultureExplore() {
             className="mb-3 flex-1 overflow-hidden rounded-3xl border"
             style={{ backgroundColor: colors.card, borderColor: colors.border }}
             accessibilityRole="button"
-            accessibilityLabel={`Découvrir ${item.title}`}
+            accessibilityLabel={t('explore.culture.discoverItem', { title: item.title })}
             activeOpacity={0.84}
           >
             <View className="aspect-[4/3] items-center justify-center" style={{ backgroundColor: colors.elevated }}>

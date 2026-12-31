@@ -30,6 +30,7 @@ const path = require('path');
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 const { createRunner } = require('./_test_bootstrap');
+const { emploieLaPhrase, pourquoi, valeur, FR, EN } = require('./_i18n_phrase');
 
 const { scenario, runAll } = createRunner();
 
@@ -107,9 +108,21 @@ scenario('L\'onglet Créer nomme le pays et mène au réglage', (check) => {
 
 scenario('Changer le pays du compte est devenu explicite', (check) => {
   const preferences = code('src/app/(explore)/preferences.tsx');
-  check('une confirmation est demandée', /Changer le pays de votre compte/.test(preferences));
+  /*
+   * T2b : les deux phrases vivent dans les dictionnaires. La garantie tient à ce
+   * que l'écran POSE la question et DISE ce qu'elle emporte, dans les deux
+   * langues -- pas à la tournure française exacte. La seconde clé porte encore
+   * la ville à rechoisir : c'est le fond de l'avertissement, et il est vérifié
+   * dans le dictionnaire lui-même.
+   */
+  check('une confirmation est demandée',
+    emploieLaPhrase(preferences, 'explore.preferences.changeCountryLabel'),
+    pourquoi(preferences, 'explore.preferences.changeCountryLabel'));
   check('ce que le changement emporte est dit',
-    /votre ville sera à choisir de nouveau/.test(preferences));
+    emploieLaPhrase(preferences, 'explore.preferences.countryChangeWarning')
+    && /votre ville sera à choisir de nouveau/.test(valeur(FR, 'explore.preferences.countryChangeWarning'))
+    && /pick your city again/i.test(valeur(EN, 'explore.preferences.countryChangeWarning')),
+    pourquoi(preferences, 'explore.preferences.countryChangeWarning'));
   check('annuler n\'écrit rien', /if \(!confirmed\) return;/.test(preferences));
 });
 

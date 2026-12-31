@@ -27,6 +27,7 @@ const path = require('path');
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 const { createRunner } = require('./_test_bootstrap');
+const { emploieLaPhrase, pourquoi } = require('./_i18n_phrase');
 
 const { scenario, runAll } = createRunner();
 
@@ -250,8 +251,16 @@ scenario('F5.3 : « Cameroun », en français', (check) => {
   const screen = code('src/app/(explore)/adventure-plan.tsx');
   check('le nom du pays vient du serveur, pas d’une table locale',
     /countries\.data \?\? \[\]\)\.find\(\(country\) => country\.code === criteria\?\.countryCode\)\?\.name/.test(screen));
+  /*
+   * T2b : la garantie, et non la tournure. Le titre doit se replier sur la
+   * SEULE période, par une clé qui existe dans les deux langues ; et le code
+   * pays ne doit jamais y figurer. La phrase française était la forme ; ceci
+   * est la garantie, et elle vaut aussi pour l'anglais.
+   */
   check('faute de nom, le titre n’écrit jamais le code',
-    /: `Aventure du \$\{period\}`/.test(screen));
+    emploieLaPhrase(screen, 'adventure.titleWithoutCountry')
+    && !/titleWithoutCountry', \{ (country|code)/.test(screen),
+    pourquoi(screen, 'adventure.titleWithoutCountry'));
 });
 
 runAll();

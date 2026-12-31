@@ -6,6 +6,7 @@ import { CTAButton } from '@/components/ui/CTAButton';
 import type { SearchFilters } from '@/features/explore/types';
 import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 export type FilterBottomSheetHandle = {
   open: () => void;
@@ -20,6 +21,7 @@ type FilterBottomSheetProps = {
 
 export const FilterBottomSheet = forwardRef<FilterBottomSheetHandle, FilterBottomSheetProps>(
   ({ filters, onFiltersChange, onApply }, ref) => {
+    const t = useT();
     const bottomSheetRef = useRef<BottomSheet>(null);
     const colors = useThemeStore((state) => state.colors);
     const snapPoints = useMemo(() => ['90%'], []);
@@ -56,24 +58,24 @@ export const FilterBottomSheet = forwardRef<FilterBottomSheetHandle, FilterBotto
 
           {/* Catégorie */}
           <View className="py-4 border-b" style={{ borderColor: colors.border }}>
-            <Text style={{ color: colors.text }} className=" font-semibold mb-3">Catégorie</Text>
+            <Text style={{ color: colors.text }} className=" font-semibold mb-3">{t('explore.filterSheet.category')}</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between py-3"
               activeOpacity={0.7}
             >
-              <Text style={{ color: colors.textSecondary }} className="">Toutes les catégories</Text>
+              <Text style={{ color: colors.textSecondary }} className="">{t('explore.filterSheet.allCategories')}</Text>
               <Icon library="ionicons" name="chevron-forward" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {/* Région */}
           <View className="py-4 border-b" style={{ borderColor: colors.border }}>
-            <Text style={{ color: colors.text }} className=" font-semibold mb-3">Région</Text>
+            <Text style={{ color: colors.text }} className=" font-semibold mb-3">{t('explore.filterSheet.region')}</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between py-3"
               activeOpacity={0.7}
             >
-              <Text style={{ color: colors.textSecondary }} className="">Toutes les régions</Text>
+              <Text style={{ color: colors.textSecondary }} className="">{t('explore.filterSheet.allRegions')}</Text>
               <Icon library="ionicons" name="chevron-forward" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -102,7 +104,7 @@ export const FilterBottomSheet = forwardRef<FilterBottomSheetHandle, FilterBotto
 
           {/* Trier les résultats */}
           <View className="py-4 border-b" style={{ borderColor: colors.border }}>
-            <Text style={{ color: colors.text }} className=" font-semibold mb-3">Trier les résultats</Text>
+            <Text style={{ color: colors.text }} className=" font-semibold mb-3">{t('explore.filterSheet.sortResults')}</Text>
             <TouchableOpacity
               className="flex-row items-center justify-between py-3"
               activeOpacity={0.7}
@@ -120,7 +122,7 @@ export const FilterBottomSheet = forwardRef<FilterBottomSheetHandle, FilterBotto
               style={{ backgroundColor: colors.elevated }}
               activeOpacity={0.7}
             >
-              <Text style={{ color: colors.textSecondary }} className="">Choisir une date</Text>
+              <Text style={{ color: colors.textSecondary }} className="">{t('explore.filterSheet.chooseDate')}</Text>
               <Icon library="ionicons" name="calendar-outline" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -148,7 +150,7 @@ export const FilterBottomSheet = forwardRef<FilterBottomSheetHandle, FilterBotto
           {/* Apply Button */}
           <View className="py-6">
             <CTAButton
-              title="Voir les résultats"
+              title={t('explore.filterSheet.seeResults')}
               variant="primary"
               onPress={() => {
                 onApply();

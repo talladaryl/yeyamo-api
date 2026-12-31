@@ -1,6 +1,13 @@
+import type { AppLanguage } from '@/features/language/language.mapping';
+import { formatDecimal } from '@/features/language/format';
 import type { CultureRecipeDetails, CultureRecipeIngredient, CultureRecipeStep, RecipeDifficultyCode } from './culture.types';
 
-export type RecipeDifficulty = 'Facile' | 'Intermédiaire' | 'Avancée';
+/*
+ * T2b. Le type portait les LIBELLES francais ; il porte desormais le code,
+ * et la traduction se fait a l'affichage. Un libelle fige dans un type est un
+ * texte qui ne pourra jamais changer de langue.
+ */
+export type RecipeDifficulty = RecipeDifficultyCode;
 
 export interface RichRecipeIngredient extends CultureRecipeIngredient {
   id?: string;
@@ -47,13 +54,12 @@ export interface RichRecipeDetails extends Omit<CultureRecipeDetails, 'ingredien
   safetyNotes?: string[];
 }
 
-const DIFFICULTY_LABELS: Record<RecipeDifficultyCode, RecipeDifficulty> = { SIMPLE: 'Facile', INTERMEDIAIRE: 'Intermédiaire', AVANCE: 'Avancée' };
 const lines = (value?: string | null) => value?.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) ?? [];
 
 export function adaptRecipeDetails(details: CultureRecipeDetails): RichRecipeDetails {
   return {
     ...details,
-    difficulty: details.difficulty ? DIFFICULTY_LABELS[details.difficulty] : null,
+    difficulty: details.difficulty ?? null,
     equipment: details.equipment?.map((item) => item.name) ?? [],
     tips: lines(details.tips), variants: lines(details.variants), accompaniments: lines(details.accompaniments), safetyNotes: lines(details.safetyNotes),
     ingredients: details.ingredients.map((item) => ({ ...item, group: item.groupName, substitution: item.substitutionNotes })),
@@ -79,8 +85,13 @@ export function isScalableQuantity(ingredient: RichRecipeIngredient): ingredient
   return typeof ingredient.quantityValue === 'number' && Number.isFinite(ingredient.quantityValue);
 }
 
-export function formatScaledQuantity(ingredient: RichRecipeIngredient, ratio: number) {
+/*
+ * T2b. La locale etait figee en `'fr-FR'`. La langue devient un parametre, et
+ * l'arrondi passe par le formateur maison : `toLocaleString` sous Hermes depend
+ * de l'ICU embarque.
+ */
+export function formatScaledQuantity(ingredient: RichRecipeIngredient, ratio: number, language?: AppLanguage) {
   if (!isScalableQuantity(ingredient)) return ingredient.quantity;
   const scaled = ingredient.quantityValue * ratio;
-  return Number.isInteger(scaled) ? String(scaled) : scaled.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  return Number.isInteger(scaled) ? String(scaled) : formatDecimal(Math.round(scaled * 100) / 100, language);
 }

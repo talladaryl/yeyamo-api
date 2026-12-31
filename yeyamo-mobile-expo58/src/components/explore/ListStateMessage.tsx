@@ -1,6 +1,7 @@
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 type ListStateMessageProps = {
   /** Vrai pendant le premier chargement de la liste. */
@@ -29,6 +30,7 @@ type ListStateMessageProps = {
  * de relancer.</p>
  */
 export function ListStateMessage({ isLoading = false, isError, onRetry, emptyLabel, errorLabel, icon = 'compass-outline' }: ListStateMessageProps) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
 
   if (isLoading) {
@@ -43,7 +45,7 @@ export function ListStateMessage({ isLoading = false, isError, onRetry, emptyLab
       </Text>
       {isError && onRetry ? (
         <TouchableOpacity onPress={onRetry} className="mt-4 h-11 justify-center" accessibilityRole="button">
-          <Text className="font-bold text-[#EF4444]">Réessayer</Text>
+          <Text className="font-bold text-[#EF4444]">{t('common.retry')}</Text>
         </TouchableOpacity>
       ) : null}
     </View>

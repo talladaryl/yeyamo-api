@@ -9,6 +9,7 @@ import { ListStateMessage } from '@/components/explore/ListStateMessage';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { usePublicOffers } from '@/features/offers/useOffers';
 import type { PublicOffer } from '@/features/offers/offers.types';
+import { useT } from '@/features/language/useT';
 
 /**
  * AP 2.7 a — « Expériences » liste les offres de type ACTIVITY.
@@ -37,6 +38,7 @@ import type { PublicOffer } from '@/features/offers/offers.types';
  * vraiment dans l'application.</p>
  */
 export default function ExperiencesListScreen() {
+  const t = useT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
@@ -47,7 +49,7 @@ export default function ExperiencesListScreen() {
     headerShown: true,
     headerStyle: { backgroundColor: colors.background },
     headerTintColor: colors.text,
-    headerTitle: 'Expériences',
+    headerTitle: t('explore.lists.experiencesTitle'),
     headerLeft: () => <TouchableOpacity onPress={() => router.back()} className="ml-4"><Icon name="arrow-back" size={24} color={colors.text} /></TouchableOpacity>,
   }} />;
 
@@ -73,8 +75,8 @@ export default function ExperiencesListScreen() {
     ListEmptyComponent={<ListStateMessage
       isError={query.isError}
       onRetry={() => void query.refetch()}
-      emptyLabel="Aucune activité réservable pour le moment."
-      errorLabel="Les activités ne peuvent pas être chargées pour le moment."
+      emptyLabel={t('explore.lists.noBookableActivity')}
+      errorLabel={t('explore.lists.activitiesLoadFailed')}
       icon="sparkles-outline"
     />}
   /></View>;

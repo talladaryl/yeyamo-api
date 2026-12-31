@@ -100,7 +100,8 @@ for (const cle of [...ajoutees, ...reecrites].sort()) {
 }
 
 const lignes = [];
-lignes.push('# Relecture des traductions anglaises — T2a');
+const PHASE = (path.basename(SORTIE, '.md').split('-')[1] || 'T2').toUpperCase();
+lignes.push(`# Relecture des traductions anglaises — ${PHASE}`);
 lignes.push('');
 lignes.push(`Généré par \`scripts/tools/export-translation-review.js\`, depuis la référence \`${REF}\`.`);
 lignes.push('');

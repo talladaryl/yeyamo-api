@@ -24,6 +24,12 @@ const path = require('path');
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 const { createRunner } = require('./_test_bootstrap');
+/*
+ * T2b a deplace ces phrases dans les dictionnaires. La regle vise desormais la
+ * GARANTIE -- l'ecran emploie la cle, et la cle rend une phrase dans les deux
+ * langues -- au lieu du texte francais, qui n'est plus dans le code.
+ */
+const { emploieLaPhrase, pourquoi } = require('./_i18n_phrase');
 
 const { scenario, runAll } = createRunner();
 
@@ -70,7 +76,8 @@ scenario('PlannerNeverShowsRawCodesTest — la raison d\'absence est une phrase'
   check('l\'écran passe par l\'inventaire', /adventureNoResultsLabel\(previewDraft\.preview\.noResultsReason\)/.test(screen));
   check('il n\'imprime plus le code', !/\{previewDraft\.preview\.noResultsReason\}</.test(screen));
   check('deux actions sont proposées',
-    /Modifier les centres d’intérêt/.test(screen) && /Élargir le budget/.test(screen));
+    emploieLaPhrase(screen, 'adventure.editInterests') && emploieLaPhrase(screen, 'adventure.widenBudget'),
+    `${pourquoi(screen, 'adventure.editInterests')} / ${pourquoi(screen, 'adventure.widenBudget')}`);
   check('elles mènent aux critères, à la bonne étape',
     /params: \{ step: 'interests' \}/.test(screen) && /params: \{ step: 'budget' \}/.test(screen));
 
@@ -99,8 +106,10 @@ scenario('UnknownPriceIsNotExcludedTest — un prix inconnu ne ferme plus la por
     adventureWarningLabel('UNKNOWN_PRICE_EXCLUDED_BY_STRICT_BUDGET') === 'Certains lieux n’affichent pas de prix.');
 
   const screen = code('src/app/(explore)/adventure-plan.tsx');
-  check('un lieu sans prix le dit', /Prix non communiqué/.test(screen));
-  check('et il n\'est pas laissé vide', /recommendation\.price != null \?[\s\S]{0,260}Prix non communiqué/.test(screen));
+  check('un lieu sans prix le dit', emploieLaPhrase(screen, 'adventure.priceUnknown'),
+    pourquoi(screen, 'adventure.priceUnknown'));
+  check('et il n\'est pas laissé vide',
+    /recommendation\.price != null \?[\s\S]{0,400}adventure\.priceUnknown/.test(screen));
 });
 
 // ---------------------------------------------------------------------------
@@ -144,9 +153,11 @@ scenario('Un code inconnu ne peut pas atteindre l\'écran', (check) => {
 
 scenario('Les jours sont numérotés à partir de 1', (check) => {
   const screen = code('src/app/(explore)/adventure-plan.tsx');
-  check('la carte du jour compte depuis 1', /Jour \{day\.position \+ 1\}/.test(screen));
-  check('plus aucun « Jour 0 »', !/Jour \{day\.position\}/.test(screen));
-  check('les onglets comptaient déjà depuis 1', /Jour \{index \+ 1\}/.test(screen));
+  check('la carte du jour compte depuis 1', /adventure\.dayNumber', \{ n: day\.position \+ 1 \}/.test(screen));
+  check('plus aucun « Jour 0 »', !/adventure\.dayNumber', \{ n: day\.position \}/.test(screen));
+  check('les onglets comptaient déjà depuis 1', /adventure\.dayNumber', \{ n: index \+ 1 \}/.test(screen));
+  check('et le numéro est une phrase dans les deux langues', emploieLaPhrase(screen, 'adventure.dayNumber'),
+    pourquoi(screen, 'adventure.dayNumber'));
 
   const planner = serverCode(PLANNER);
   check('le serveur, lui, indexe bien depuis 0', /new AdventureDayResponse\(date, position,/.test(planner),
@@ -168,8 +179,12 @@ scenario('Les heures s\'écrivent sans secondes', (check) => {
 scenario('Le titre est lisible et ne contient jamais le code pays', (check) => {
   const screen = code('src/app/(explore)/adventure-plan.tsx');
   check('le code pays a disparu du sous-titre', !/\{criteria\.countryCode\} ·/.test(screen));
-  check('le titre nomme le pays quand on le connaît', /Aventure au \$\{countryName\}/.test(screen));
-  check('et se replie sur la seule période sinon', /Aventure du \$\{period\}/.test(screen));
+  check('le titre nomme le pays quand on le connaît',
+    emploieLaPhrase(screen, 'adventure.titleWithCountry') && /\{ country: countryName, period \}/.test(screen),
+    pourquoi(screen, 'adventure.titleWithCountry'));
+  check('et se replie sur la seule période sinon',
+    emploieLaPhrase(screen, 'adventure.titleWithoutCountry') && /\{ period \}/.test(screen),
+    pourquoi(screen, 'adventure.titleWithoutCountry'));
   check('le nom vient du référentiel déjà chargé', /useCountries\(\)/.test(screen));
 });
 

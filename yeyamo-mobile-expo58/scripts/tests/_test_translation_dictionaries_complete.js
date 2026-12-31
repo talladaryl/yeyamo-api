@@ -83,6 +83,19 @@ const IDENTIQUES_ADMISES = new Map([
   ['support.helpSections.artisan.title', 'idem'],
   // Le glossaire : « Story » ne se traduit pas.
   ['create.story', 'le glossaire garde « Story » dans les deux langues'],
+  // T2b : le domaine `adventure`.
+  ['adventure.budgetLabel', '« Budget » s’écrit pareil'],
+  ['adventure.participantsLabel', '« Participants » s’écrit pareil'],
+  ['adventure.budgetStandard', '« Standard » s’écrit pareil'],
+  ['adventure.budgetPremium', '« Premium » s’écrit pareil'],
+  ['adventure.partySolo', '« Solo » s’écrit pareil'],
+  ['adventure.budgetRange', 'deux interpolations et un tiret : aucun mot à traduire'],
+  ['explore.lists.artsTitle', '« Arts » s’écrit pareil'],
+  ['explore.detail.dimensionsLabel', '« Dimensions » s’écrit pareil'],
+  ['explore.lessons.questionsLabel', '« Questions » s’écrit pareil'],
+  ['explore.recipe.pause', '« Pause » s’écrit pareil'],
+  ['explore.lessons.phraseNumber', '« PHRASE » s’écrit pareil, et le reste est une interpolation'],
+  ['explore.recipe.totalTime', '« Total » et « min » s’écrivent pareil'],
   // Des noms propres et des valeurs techniques, qui ne se traduisent jamais.
   ['support.aboutTitle', 'le nom du produit'],
   ['support.contactEmail', 'une adresse de courriel'],

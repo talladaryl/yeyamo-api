@@ -42,6 +42,26 @@ const PERIMETRE = [
   ['src/components/onboarding', 'T2a'],
   ['src/components/coachmarks', 'T2a — déjà traduit avant le lot'],
   ['src/app/(tabs)/_layout.tsx', 'T2a — la navigation et les onglets'],
+  ['src/app/(explore)', 'T2b'],
+  ['src/app/(tabs)/explore.tsx', 'T2b'],
+  ['src/components/explore', 'T2b'],
+  /*
+   * Les composants de culture entrent avec T2b, et PAS leurs fixtures.
+   *
+   * <p>Les écrans de (explore) rendent leur corps depuis
+   * `src/features/culture/components` : les laisser en français aurait rendu la
+   * phase à moitié faite. En revanche `culturalCatalog.demo.ts`,
+   * `recipe.demo.ts`, `artworks.demo.ts` et `artisans.demo.ts` restent dehors --
+   * ce sont des noms d'œuvres, des proverbes et des recettes camerounaises,
+   * c'est-à-dire du CONTENU culturel, que le glossaire interdit de traduire, et
+   * que le serveur fournit en production. Viser `components/` plutôt que la
+   * racine du dossier est ce qui fait cette séparation, sans liste à tenir.</p>
+   */
+  ['src/features/culture/components', 'T2b — le corps des écrans de (explore)'],
+  ['src/features/culture/recipe.types.ts', 'T2b — les libellés de difficulté'],
+  ['src/features/culture/culture.mappers.ts', 'T2b — le libellé de type de contenu'],
+  ['src/features/artworks/components', 'T2b'],
+  ['src/features/artisans/components', 'T2b'],
 ];
 
 const DIACRITIQUES = /[\u00e0\u00e2\u00e4\u00e7\u00e8\u00e9\u00ea\u00eb\u00ee\u00ef\u00f4\u00f6\u00f9\u00fb\u00fc\u0153\u00c0\u00c2\u00c7\u00c8\u00c9\u00ca\u00cb\u00ce\u00cf\u00d4\u00d9\u0152]/;
@@ -140,7 +160,8 @@ scenario('Le périmètre ne régresse JAMAIS', (check) => {
    * garde sans que rien ne le signale -- et c'est exactement comme ça qu'une
    * traduction se défait, écran par écran.
    */
-  const CLOS = ['src/app/(auth)', 'src/components/auth', 'src/app/(onboarding)'];
+  const CLOS = ['src/app/(auth)', 'src/components/auth', 'src/app/(onboarding)',
+    'src/app/(explore)', 'src/components/explore', 'src/features/culture/components'];
   const declares = PERIMETRE.map(([cible]) => cible);
   for (const cible of CLOS) {
     check(`${cible} reste dans le périmètre`, declares.includes(cible), cible);

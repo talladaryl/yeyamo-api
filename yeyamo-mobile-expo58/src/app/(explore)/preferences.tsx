@@ -10,12 +10,14 @@ import { useCountryStore } from '@/features/country/country.store';
 import { useRegions } from '@/features/explore/useExplore';
 import { useExploreLocationStore } from '@/features/explore/explore-location.store';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 /**
  * This screen deliberately configures only the Explorer country, city and
  * region. Adventure criteria are chosen per adventure, not persisted here.
  */
 export default function ExploreLocationScreen() {
+  const t = useT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const selectedCountryCode = useCountryStore((state) => state.selectedCountryCode);
@@ -63,11 +65,11 @@ export default function ExploreLocationScreen() {
     const target = orderedCountries.find((country) => country.code === countryCode);
     const confirmed = await new Promise<boolean>((resolve) => {
       Alert.alert(
-        'Changer le pays de votre compte',
-        `Votre compte passera sur ${target?.name ?? countryCode}. Ce que YeYamo vous propose — publication, billetterie, boutique — dépend du pays, et votre ville sera à choisir de nouveau.`,
+        t('explore.preferences.changeCountryLabel'),
+        t('explore.preferences.countryChangeWarning', { country: target?.name ?? countryCode }),
         [
-          { text: 'Annuler', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Changer de pays', onPress: () => resolve(true) },
+          { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
+          { text: t('explore.preferences.changeCountry'), onPress: () => resolve(true) },
         ],
         { cancelable: true, onDismiss: () => resolve(false) },
       );
@@ -77,7 +79,7 @@ export default function ExploreLocationScreen() {
       await selectCountry.mutateAsync(countryCode);
       setSelectedRegionId(undefined);
     } catch {
-      Alert.alert('Pays indisponible', 'Ce pays ne peut pas être sélectionné pour le moment. Réessayez plus tard.');
+      Alert.alert('Pays indisponible', t('explore.preferences.countryRefused'));
     }
   };
 
@@ -90,7 +92,7 @@ export default function ExploreLocationScreen() {
         timezone: countryConfiguration.defaultTimezone,
       });
     } catch {
-      Alert.alert('Ville indisponible', 'Votre ville n’a pas pu être enregistrée. Réessayez plus tard.');
+      Alert.alert('Ville indisponible', t('explore.preferences.citySaveFailed'));
     }
   };
 
@@ -101,18 +103,18 @@ export default function ExploreLocationScreen() {
           <Ionicons name="chevron-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <View className="ml-2 flex-1">
-          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Pays et zone</Text>
-          <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Choisissez où Explorer doit chercher</Text>
+          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{t('explore.preferences.countryAndArea')}</Text>
+          <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{t('explore.preferences.whereToSearch')}</Text>
         </View>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        <Section title="Pays principal">
+        <Section title={t('explore.preferences.mainCountry')}>
           <Text className="px-4 pb-3 text-xs leading-5" style={{ color: colors.textSecondary }}>
-            La liste provient du backend. Le Cameroun est affiché en premier pour faciliter sa sélection.
+            {t('explore.preferences.listSourceNote')}
           </Text>
           {countries.isLoading ? <View className="items-center py-5"><ActivityIndicator color={colors.primary} /></View> : null}
-          {countries.isError ? <Text className="px-4 pb-4 text-sm" style={{ color: colors.textSecondary }}>Les pays sont indisponibles. Réessayez plus tard.</Text> : null}
+          {countries.isError ? <Text className="px-4 pb-4 text-sm" style={{ color: colors.textSecondary }}>{t('explore.preferences.countriesUnavailable')}</Text> : null}
           {orderedCountries.map((country, index) => {
             const active = country.code === selectedCountryCode;
             const disabled = country.status === 'DISABLED' || selectCountry.isPending;
@@ -134,7 +136,7 @@ export default function ExploreLocationScreen() {
           })}
         </Section>
 
-        <Section title="Ville">
+        <Section title={t('explore.preferences.city')}>
           {/*
             F4 b. Les villes etaient toutes posees a plat, en pastilles : celles
             du pays entier, sans region. Avec les villes du Cameroun cela faisait
@@ -146,9 +148,9 @@ export default function ExploreLocationScreen() {
             plus courant d'un filtre, et il ne doit pas se gagner en traversant
             trois listes.
           */}
-          {!selectedCountryCode ? <Text className="px-4 py-4 text-sm" style={{ color: colors.textSecondary }}>Choisissez d’abord un pays.</Text> : null}
+          {!selectedCountryCode ? <Text className="px-4 py-4 text-sm" style={{ color: colors.textSecondary }}>{t('explore.preferences.chooseCountryFirst')}</Text> : null}
           {selectedCountryCode ? <View className="p-4">
-            <Choice label="Toutes les villes" selected={selectedCityId === null} onPress={() => { setArea({}); void chooseCity(null); }} />
+            <Choice label={t('explore.preferences.allCities')} selected={selectedCityId === null} onPress={() => { setArea({}); void chooseCity(null); }} />
             <View className="mt-3">
               <AdministrativeAreaFields
                 countryCode={selectedCountryCode}
@@ -160,11 +162,11 @@ export default function ExploreLocationScreen() {
           </View> : null}
         </Section>
 
-        <Section title="Région Explorer">
+        <Section title={t('explore.preferences.exploreRegion')}>
           <View className="p-4">
-            <Choice label="Tout le pays" selected={selectedRegionId === undefined} onPress={() => setSelectedRegionId(undefined)} />
+            <Choice label={t('explore.preferences.wholeCountry')} selected={selectedRegionId === undefined} onPress={() => setSelectedRegionId(undefined)} />
             {regions.isLoading ? <View className="items-center py-4"><ActivityIndicator color={colors.primary} /></View> : null}
-            {regions.isError ? <Text className="py-3 text-sm" style={{ color: colors.textSecondary }}>Les régions sont indisponibles. Explorer reste ouvert à tout le pays.</Text> : null}
+            {regions.isError ? <Text className="py-3 text-sm" style={{ color: colors.textSecondary }}>{t('explore.preferences.regionsUnavailable')}</Text> : null}
             <View className="mt-2 flex-row flex-wrap gap-2">
               {(regions.data ?? []).map((region) => <Choice key={region.id} label={region.name} selected={region.id === selectedRegionId} onPress={() => setSelectedRegionId(region.id)} />)}
             </View>

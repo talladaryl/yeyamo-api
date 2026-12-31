@@ -18,20 +18,35 @@ import { useAdventureStore } from '@/features/explore/adventure.store';
 import type { AdventureBudgetTier, AdventurePartyType, AdventurePlanRequest } from '@/features/explore/adventure.types';
 import { useCategories } from '@/features/explore/useExplore';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
-const PARTICIPANTS: { value: AdventurePartyType; label: string; description: string; icon: string }[] = [
-  { value: 'SOLO', label: 'Solo', description: 'Pour vous seul(e)', icon: 'person-outline' },
-  { value: 'FAMILY', label: 'En famille', description: 'Avec vos proches', icon: 'people-outline' },
-  { value: 'FRIENDS', label: 'Entre amis', description: 'À plusieurs', icon: 'happy-outline' },
-  { value: 'COUPLE', label: 'En couple', description: 'À deux', icon: 'heart-outline' },
-];
+/**
+ * T2b. Ces deux listes etaient des CONSTANTES de module, donc figees a la langue
+ * de la compilation : elles n'auraient jamais change, quel que soit le
+ * basculement. Elles deviennent des fabriques, appelees dans le rendu.
+ *
+ * <p>« Medium » devient « Intermediaire » en francais : c'etait un anglicisme
+ * dans une liste par ailleurs francaise.</p>
+ */
+type Traducteur = (key: string, values?: Record<string, string | number>) => string;
 
-const BUDGETS: { value: AdventureBudgetTier; label: string; description: string }[] = [
-  { value: 'STANDARD', label: 'Standard', description: '5 000 – 20 000' },
-  { value: 'MEDIUM', label: 'Medium', description: '20 000 – 50 000' },
-  { value: 'PREMIUM', label: 'Premium', description: '50 000 et plus' },
-  { value: 'CUSTOM', label: 'Montant personnalisé', description: 'Définir votre plafond' },
-];
+function participants(t: Traducteur): { value: AdventurePartyType; label: string; description: string; icon: string }[] {
+  return [
+    { value: 'SOLO', label: t('adventure.partySolo'), description: t('adventure.partyAlone'), icon: 'person-outline' },
+    { value: 'FAMILY', label: t('adventure.partyFamilyLabel'), description: t('adventure.partyFamily'), icon: 'people-outline' },
+    { value: 'FRIENDS', label: t('adventure.partyFriendsLabel'), description: t('adventure.partyGroup'), icon: 'happy-outline' },
+    { value: 'COUPLE', label: t('adventure.partyCoupleLabel'), description: t('adventure.partyCouple'), icon: 'heart-outline' },
+  ];
+}
+
+function budgets(t: Traducteur): { value: AdventureBudgetTier; label: string; description: string }[] {
+  return [
+    { value: 'STANDARD', label: t('adventure.budgetStandard'), description: t('adventure.budgetStandardRange') },
+    { value: 'MEDIUM', label: t('adventure.budgetMedium'), description: t('adventure.budgetMediumRange') },
+    { value: 'PREMIUM', label: t('adventure.budgetPremium'), description: t('adventure.budgetHighest') },
+    { value: 'CUSTOM', label: t('adventure.budgetCustom'), description: t('adventure.budgetCap') },
+  ];
+}
 
 const todayIso = () => {
   const date = new Date();
@@ -49,6 +64,7 @@ const timeToMinutes = (value: string) => {
 };
 
 export default function CreateAdventureScreen() {
+  const t = useT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const profileCountryCode = useCountryStore((state) => state.selectedCountryCode) ?? '';
@@ -166,14 +182,14 @@ export default function CreateAdventureScreen() {
       <SafeAreaView className="flex-1" edges={['top']} style={{ backgroundColor: colors.background }}>
         <Stack.Screen options={{ headerShown: false }} />
         <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
-          <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity>
-          <Text className="ml-1 text-lg font-extrabold" style={{ color: colors.text }}>Aventures</Text>
+          <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('common.back')}><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity>
+          <Text className="ml-1 text-lg font-extrabold" style={{ color: colors.text }}>{t('adventure.title')}</Text>
         </View>
         <View className="flex-1 items-center justify-center px-8">
           <Icon name="compass-outline" size={44} color={colors.textMuted} />
-          <Text className="mt-4 text-center text-base font-bold" style={{ color: colors.text }}>Aventures indisponibles</Text>
+          <Text className="mt-4 text-center text-base font-bold" style={{ color: colors.text }}>{t('adventure.unavailable')}</Text>
           <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>
-            La préparation d’aventures n’est pas encore ouverte. Revenez bientôt.
+            {t('adventure.unavailableMessage')}
           </Text>
         </View>
       </SafeAreaView>
@@ -184,36 +200,36 @@ export default function CreateAdventureScreen() {
     <SafeAreaView className="flex-1" edges={['top']} style={{ backgroundColor: colors.background }}>
       <Stack.Screen options={{ headerShown: false }} />
       <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
-        <TouchableOpacity onPress={back} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity>
-        <View className="ml-1 flex-1"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>Nouvelle aventure</Text><Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Préparez vos activités jour par jour</Text></View>
+        <TouchableOpacity onPress={back} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('common.back')}><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity>
+        <View className="ml-1 flex-1"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{t('adventure.newAdventure')}</Text><Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{t('adventure.dayByDay')}</Text></View>
       </View>
-      <YeyamoFormScreen footer={<YeyamoFormFooter onBack={step > 1 ? back : undefined} onContinue={() => void continueForm()} continueLabel={step === 4 ? 'Voir mon planning' : 'Continuer'} disabled={!canContinue || previewAdventurePlan.isPending} loading={previewAdventurePlan.isPending} />}>
-        <View className="px-4 pt-5"><YeyamoFormProgress currentStep={step} totalSteps={4} label="Créer une aventure" /></View>
+      <YeyamoFormScreen footer={<YeyamoFormFooter onBack={step > 1 ? back : undefined} onContinue={() => void continueForm()} continueLabel={step === 4 ? t('adventure.seeMyPlan') : t('common.next')} disabled={!canContinue || previewAdventurePlan.isPending} loading={previewAdventurePlan.isPending} />}>
+        <View className="px-4 pt-5"><YeyamoFormProgress currentStep={step} totalSteps={4} label={t('adventure.create')} /></View>
 
-        {step === 1 ? <YeyamoFormStep title="Dans quel pays partez-vous ?" description="Ce choix ne modifie pas votre pays principal dans Explorer.">
-          <FormSelect label="Pays" value={countryCode} required options={availableCountries.map((country) => ({ label: `${country.flag} ${country.name}`, value: country.code, description: country.defaultCurrencyCode || undefined }))} placeholder={countries.isLoading ? 'Chargement des pays…' : 'Choisir un pays'} onChange={setCountryCode} error={countries.isError ? 'Les pays ne sont pas disponibles. Réessayez plus tard.' : undefined} />
+        {step === 1 ? <YeyamoFormStep title={t('adventure.countryQuestion')} description={t('adventure.countryHint')}>
+          <FormSelect label={t('adventure.country')} value={countryCode} required options={availableCountries.map((country) => ({ label: `${country.flag} ${country.name}`, value: country.code, description: country.defaultCurrencyCode || undefined }))} placeholder={countries.isLoading ? t('adventure.countryLoading') : t('adventure.countryChoose')} onChange={setCountryCode} error={countries.isError ? t('adventure.countryUnavailable') : undefined} />
         </YeyamoFormStep> : null}
 
-        {step === 2 ? <YeyamoFormStep title="Quand partez-vous ?" description="Les deux dates sont incluses. Pour une aventure d’un jour, choisissez la même date.">
-          <DateTimeField label="Date de début" value={startDate} onChange={(value) => { setStartDate(value); if (!endDate || endDate < value) setEndDate(value); }} minimumDate={isoToDate(todayIso())} required />
-          <DateTimeField label="Date de fin" value={endDate} onChange={setEndDate} minimumDate={startDate ? isoToDate(startDate) : isoToDate(todayIso())} required error={endDate && startDate && endDate < startDate ? 'La fin doit être le même jour ou après le début.' : undefined} />
+        {step === 2 ? <YeyamoFormStep title={t('adventure.whenQuestion')} description={t('adventure.whenHint')}>
+          <DateTimeField label={t('adventure.startDate')} value={startDate} onChange={(value) => { setStartDate(value); if (!endDate || endDate < value) setEndDate(value); }} minimumDate={isoToDate(todayIso())} required />
+          <DateTimeField label={t('adventure.endDate')} value={endDate} onChange={setEndDate} minimumDate={startDate ? isoToDate(startDate) : isoToDate(todayIso())} required error={endDate && startDate && endDate < startDate ? t('adventure.endBeforeStart') : undefined} />
         </YeyamoFormStep> : null}
 
-        {step === 3 ? <YeyamoFormStep title="À quel rythme et avec qui ?" description="Cette plage horaire servira à sélectionner les activités de chaque journée.">
-          <View className="flex-row gap-3"><View className="flex-1"><DateTimeField label="Début" mode="time" value={startTime} onChange={setStartTime} required /></View><View className="flex-1"><DateTimeField label="Fin" mode="time" value={endTime} onChange={setEndTime} required error={!timeRangeValid ? 'Après le début' : undefined} /></View></View>
-          <Text className="mb-2 mt-2 text-sm font-semibold" style={{ color: colors.textSecondary }}>Participants *</Text>
-          <View className="gap-3">{PARTICIPANTS.map((option) => <ParticipantChoice key={option.value} {...option} selected={partyType === option.value} onPress={() => setPartyType(option.value)} />)}</View>
+        {step === 3 ? <YeyamoFormStep title={t('adventure.paceQuestion')} description={t('adventure.paceHint')}>
+          <View className="flex-row gap-3"><View className="flex-1"><DateTimeField label={t('adventure.start')} mode="time" value={startTime} onChange={setStartTime} required /></View><View className="flex-1"><DateTimeField label={t('adventure.end')} mode="time" value={endTime} onChange={setEndTime} required error={!timeRangeValid ? t('adventure.afterStart') : undefined} /></View></View>
+          <Text className="mb-2 mt-2 text-sm font-semibold" style={{ color: colors.textSecondary }}>{t('adventure.participantsLabel')}</Text>
+          <View className="gap-3">{participants(t).map((option) => <ParticipantChoice key={option.value} {...option} selected={partyType === option.value} onPress={() => setPartyType(option.value)} />)}</View>
         </YeyamoFormStep> : null}
 
-        {step === 4 ? <YeyamoFormStep title="Qu’avez-vous envie de faire ?" description="Choisissez les types d’activité et votre enveloppe de budget.">
-          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.textSecondary }}>Centres d’intérêt *</Text>
-          {categories.isLoading ? <Text className="py-3 text-sm" style={{ color: colors.textSecondary }}>Chargement des activités…</Text> : null}
-          {categories.isError ? <Text className="py-3 text-sm" style={{ color: colors.textSecondary }}>Les activités sont indisponibles. Réessayez plus tard.</Text> : null}
+        {step === 4 ? <YeyamoFormStep title={t('adventure.wishQuestion')} description={t('adventure.wishHint')}>
+          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.textSecondary }}>{t('adventure.interests')}</Text>
+          {categories.isLoading ? <Text className="py-3 text-sm" style={{ color: colors.textSecondary }}>{t('adventure.activitiesLoading')}</Text> : null}
+          {categories.isError ? <Text className="py-3 text-sm" style={{ color: colors.textSecondary }}>{t('adventure.activitiesUnavailable')}</Text> : null}
           <View className="flex-row flex-wrap gap-2">{(categories.data ?? []).map((category) => <InterestChoice key={category.id} label={category.label} selected={interestCodes.includes(category.id)} onPress={() => setInterestCodes((current) => current.includes(category.id) ? current.filter((id) => id !== category.id) : [...current, category.id])} />)}</View>
-          <Text className="mb-2 mt-7 text-sm font-semibold" style={{ color: colors.textSecondary }}>Budget *</Text>
-          <View className="gap-3">{BUDGETS.map((option) => <BudgetChoice key={option.value} {...option} currencyCode={currencyCode} selected={budgetTier === option.value} onPress={() => setBudgetTier(option.value)} />)}</View>
-          {budgetTier === 'CUSTOM' ? <Input label={currencyCode ? `Budget maximum (${currencyCode})` : 'Budget maximum'} value={customBudget} onChangeText={setCustomBudget} keyboardType="decimal-pad" placeholder="Ex. 35000" containerClassName="mt-4" error={customBudget && !customBudgetValid ? 'Saisissez un montant positif.' : undefined} /> : null}
-          {previewAdventurePlan.isError ? <Text className="mt-4 text-sm" style={{ color: colors.primary }}>La prévisualisation n’a pas pu être générée. Réessayez.</Text> : null}
+          <Text className="mb-2 mt-7 text-sm font-semibold" style={{ color: colors.textSecondary }}>{t('adventure.budgetLabel')}</Text>
+          <View className="gap-3">{budgets(t).map((option) => <BudgetChoice key={option.value} {...option} currencyCode={currencyCode} selected={budgetTier === option.value} onPress={() => setBudgetTier(option.value)} />)}</View>
+          {budgetTier === 'CUSTOM' ? <Input label={currencyCode ? t('adventure.maxBudgetWithCurrency', { currency: currencyCode }) : t('adventure.maxBudget')} value={customBudget} onChangeText={setCustomBudget} keyboardType="decimal-pad" placeholder={t('adventure.budgetExample')} containerClassName="mt-4" error={customBudget && !customBudgetValid ? t('adventure.amountPositive') : undefined} /> : null}
+          {previewAdventurePlan.isError ? <Text className="mt-4 text-sm" style={{ color: colors.primary }}>{t('adventure.previewFailed')}</Text> : null}
         </YeyamoFormStep> : null}
       </YeyamoFormScreen>
     </SafeAreaView>

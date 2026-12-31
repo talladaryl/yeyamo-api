@@ -45,6 +45,9 @@ import { useCountryProfile, useCountryCities } from '@/features/country/country.
 import { useLocation } from '@/hooks/useLocation';
 import type { Place } from '@/features/places/types';
 import { hasAskedForLocation, nearbyScope, nearbyScopeLabel, rememberLocationAsked } from '@/features/explore/location-consent';
+import { useT, useAppLanguage } from '@/features/language/useT';
+import { formatDayBadge, formatMonthBadge } from '@/features/language/format';
+import { areaName } from '@/features/country/area-name';
 
 /** La largeur d'une carte de rail, en points : `w-56` de Tailwind. */
 const RAIL_CARD_WIDTH = 224;
@@ -72,6 +75,8 @@ function recommendationFeedbackTarget(type: DiscoveryType): ExplorerFeedbackTarg
 }
 
 export default function ExploreHomeScreen() {
+  const t = useT();
+  const language = useAppLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useYeyamoTabBarHeight();
@@ -97,7 +102,7 @@ export default function ExploreHomeScreen() {
   const regionCode = selectedRegion?.code ?? (selectedRegion ? String(selectedRegion.id) : undefined);
   const trendingPlacesQuery = useTrendingPlaces({ regionCode });
   const trendingPlaces = useMemo(() => trendingPlacesQuery.data ?? [], [trendingPlacesQuery.data]);
-  const selectedLocationLabel = selectedRegion?.name ?? 'Tout le pays';
+  const selectedLocationLabel = selectedRegion?.name ?? t('explore.home.wholeCountry');
 
   const { data: culturePage } = useCultureContents({ countryCode, verified: true, size: 6 });
   const { data: artworksPage } = useArtworks({ countryCode, size: 6 });
@@ -219,14 +224,14 @@ export default function ExploreHomeScreen() {
   });
   const scopeLabel = nearbyScopeLabel(scope, effectiveRadiusKm);
   const nearbySubtitle = scope.kind === 'position'
-    ? `Dans un rayon de ${effectiveRadiusKm} km autour de vous`
+    ? t('explore.home.withinRadius', { km: effectiveRadiusKm })
     // La ville reste le libelle le plus precis quand le profil en a une.
     : profileCityName
-      ? `Les lieux publiés à ${profileCityName}`
+      ? t('explore.home.placesInCity', { city: profileCityName })
       : selectedRegion
-        ? `Les lieux à découvrir dans ${selectedRegion.name}`
+        ? t('explore.home.placesInRegion', { region: areaName(selectedRegion, language) })
         // Le repli nomme : la region, puis le pays, puis rien de precis.
-        : scopeLabel ?? 'Les lieux à découvrir dans votre pays';
+        : scopeLabel ?? t('explore.home.placesToDiscover');
   const trendEvents = useDiscoveryTrending({ type: 'EVENT', countryCode, regionCode, size: 6 });
   const recommendations = useRecommendations({ languageCodes: preferredLanguageCode ? [preferredLanguageCode] : [], size: 6 });
   /**
@@ -299,12 +304,12 @@ export default function ExploreHomeScreen() {
   );
   const forYouItems = recommendationItems.length > 0 ? recommendationItems : forYouFallbackItems;
   const forYouSubtitle = recommendationItems.length > 0
-    ? 'Selon vos préférences et vos découvertes'
+    ? t('explore.home.basedOnPreferences')
     : recommendationsDegraded
       // Le service n'a pas repondu : on le dit sans jargon, et le rail reste plein.
-      ? 'Les découvertes du moment, en attendant vos recommandations'
+      ? t('explore.home.trendingWhileWaiting')
       // Le service a repondu, mais n'a encore rien a proposer a ce compte.
-      : 'Les découvertes du moment';
+      : t('explore.home.trendingNow');
   const cultureAndCreatorItems = useMemo(
     () => [
       ...(trendCulture.data?.items ?? []),
@@ -339,7 +344,7 @@ export default function ExploreHomeScreen() {
     router.push({
       pathname: '/(explore)/places',
       params: {
-        ...(selectedRegion ? { regionId: String(selectedRegion.id), regionCode, region: selectedRegion.name } : {}),
+        ...(selectedRegion ? { regionId: String(selectedRegion.id), regionCode, region: areaName(selectedRegion, language) } : {}),
         ...(category ? { category } : {}),
       },
     });
@@ -367,7 +372,7 @@ export default function ExploreHomeScreen() {
   const openDiscovery = (item: DiscoveryItem) => {
     const href = discoveryHref(item);
     if (href) return router.push(href);
-    Alert.alert('Contenu indisponible', 'Ce type de découverte ne possède pas encore d’écran de détail dans l’application.');
+    Alert.alert('Contenu indisponible', t('explore.home.noDetailScreen'));
   };
   const applyRecommendationFeedback = (item: DiscoveryItem, feedbackType: FeedbackType) => {
     const targetType = recommendationFeedbackTarget(item.type);
@@ -400,7 +405,7 @@ export default function ExploreHomeScreen() {
     if (!nearby && type === 'EVENT') {
       router.push({
         pathname: '/(explore)/events',
-        params: selectedRegion ? { region: selectedRegion.name, regionCode } : {},
+        params: selectedRegion ? { region: areaName(selectedRegion, language), regionCode } : {},
       });
       return;
     }
@@ -433,7 +438,7 @@ export default function ExploreHomeScreen() {
               className="mt-1 flex-row items-center"
               activeOpacity={0.75}
               accessibilityRole="button"
-              accessibilityLabel={`Changer de zone de découverte. Zone actuelle : ${selectedLocationLabel}`}
+              accessibilityLabel={t('explore.home.changeArea', { area: selectedLocationLabel })}
             >
               <Icon name="location" size={15} color={colors.primary} />
               <Text className="ml-1 text-xs font-bold" style={{ color: colors.textSecondary }}>{selectedLocationLabel}</Text>
@@ -447,7 +452,7 @@ export default function ExploreHomeScreen() {
             style={{ backgroundColor: colors.card, borderColor: colors.border }}
             activeOpacity={0.78}
             accessibilityRole="button"
-            accessibilityLabel="Explorer sur la carte"
+            accessibilityLabel={t('explore.home.openMap')}
           >
             <Icon name="map-outline" size={22} color={colors.text} />
           </TouchableOpacity>
@@ -490,10 +495,10 @@ export default function ExploreHomeScreen() {
             style={{ backgroundColor: colors.card, borderColor: colors.border }}
             activeOpacity={0.78}
             accessibilityRole="search"
-            accessibilityLabel="Rechercher dans Explorer"
+            accessibilityLabel={t('explore.home.searchInExplore')}
           >
             <Icon name="search" size={20} color={colors.textSecondary} />
-            <Text className="ml-3 flex-1 text-sm" style={{ color: colors.textSecondary }} numberOfLines={1}>Lieux, culture, événements…</Text>
+            <Text className="ml-3 flex-1 text-sm" style={{ color: colors.textSecondary }} numberOfLines={1}>{t('explore.home.searchHint')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => router.push({ pathname: '/(explore)/search', params: { filters: '1' } })}
@@ -501,7 +506,7 @@ export default function ExploreHomeScreen() {
             style={{ backgroundColor: colors.card, borderColor: colors.border }}
             activeOpacity={0.78}
             accessibilityRole="button"
-            accessibilityLabel="Ouvrir les filtres"
+            accessibilityLabel={t('explore.home.openFilters')}
           >
             <Icon name="options-outline" size={21} color={colors.text} />
           </TouchableOpacity>
@@ -518,15 +523,15 @@ export default function ExploreHomeScreen() {
 
         {selectedRegion ? <FeaturedRegionCard region={selectedRegion} onPress={() => openPlacesForRegion()} /> : null}
 
-        <SectionHeading title="Catégories" action="Tout voir" onPress={() => router.push('/(explore)/search')} />
+        <SectionHeading title={t('explore.home.categories')} action={t('explore.home.seeAll')} onPress={() => router.push('/(explore)/search')} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 4 }}>
           {categoriesQuery.isLoading ? <View className="h-20 w-20 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : null}
           {categoriesQuery.isError ? (
             isServiceUnavailable(categoriesQuery.error)
-              ? <View className="mr-3 w-40 rounded-2xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}><Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>Cette section est momentanément indisponible.</Text></View>
-              : <RetryRailItem label="Catégories indisponibles" onPress={() => void categoriesQuery.refetch()} />
+              ? <View className="mr-3 w-40 rounded-2xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}><Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>{t('explore.home.sectionUnavailable')}</Text></View>
+              : <RetryRailItem label={t('explore.home.categoriesUnavailable')} onPress={() => void categoriesQuery.refetch()} />
           ) : null}
-          {!categoriesQuery.isLoading && !categoriesQuery.isError && categories.length === 0 ? <EmptyRailItem label="Aucune catégorie disponible" /> : null}
+          {!categoriesQuery.isLoading && !categoriesQuery.isError && categories.length === 0 ? <EmptyRailItem label={t('explore.home.noCategory')} /> : null}
           {categories.slice(0, 7).map((category) => (
             <View key={category.id} className="mr-2 w-20">
               <CategoryCard category={category} onPress={() => openCategory(category.id)} />
@@ -541,15 +546,15 @@ export default function ExploreHomeScreen() {
             et non des catégories de lieux. */}
         <View className="mt-5 px-4">
           <TouchableOpacity
-            onPress={() => router.push({ pathname: '/(explore)/experiences', params: selectedRegion ? { region: selectedRegion.name, regionCode } : {} })}
+            onPress={() => router.push({ pathname: '/(explore)/experiences', params: selectedRegion ? { region: areaName(selectedRegion, language), regionCode } : {} })}
             className="flex-row items-center justify-between p-3"
             style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
             accessibilityRole="button"
-            accessibilityLabel="Voir les expériences"
+            accessibilityLabel={t('explore.home.seeExperiences')}
           >
             <View className="flex-1">
-              <Text className="text-sm font-bold" style={{ color: colors.text }}>Expériences</Text>
-              <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Activités guidées et ateliers</Text>
+              <Text className="text-sm font-bold" style={{ color: colors.text }}>{t('explore.home.experiences')}</Text>
+              <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.guidedActivities')}</Text>
             </View>
             <Icon library="ionicons" name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
@@ -564,20 +569,20 @@ export default function ExploreHomeScreen() {
           <View className="mb-3 flex-row items-end justify-between">
             <View className="flex-1">
               <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Offres</Text>
-              <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Tables et activités à réserver</Text>
+              <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.bookableTables')}</Text>
             </View>
-            <TouchableOpacity onPress={() => router.push('/(offers)')} accessibilityRole="button" accessibilityLabel="Voir toutes les offres">
-              <Text className="text-xs font-semibold" style={{ color: colors.primary }}>Voir tout</Text>
+            <TouchableOpacity onPress={() => router.push('/(offers)')} accessibilityRole="button" accessibilityLabel={t('explore.home.seeAllOffers')}>
+              <Text className="text-xs font-semibold" style={{ color: colors.primary }}>{t('explore.home.seeEverything')}</Text>
             </TouchableOpacity>
           </View>
           {offersQuery.isLoading ? (
             <ActivityIndicator color={colors.primary} />
           ) : offersQuery.isError ? (
             isServiceUnavailable(offersQuery.error)
-              ? <Text className="text-xs" style={{ color: colors.textSecondary }}>Cette section est momentanément indisponible.</Text>
+              ? <Text className="text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.sectionUnavailable')}</Text>
               : <RetryRailItem label="Offres indisponibles" onPress={() => void offersQuery.refetch()} />
           ) : offers.length === 0 ? (
-            <EmptyRailItem label="Aucune offre publiée pour le moment" />
+            <EmptyRailItem label={t('explore.home.noOffer')} />
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {offers.map((offer) => (
@@ -587,7 +592,7 @@ export default function ExploreHomeScreen() {
                   className="mr-3 w-56 overflow-hidden rounded-2xl border"
                   style={{ borderColor: colors.border, backgroundColor: colors.card }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Ouvrir l’offre ${offer.title}`}
+                  accessibilityLabel={t('explore.home.openOffer', { title: offer.title })}
                 >
                   {offer.coverMediaId ? (
                     <Image source={{ uri: mediaThumbnailUrl(offer.coverMediaId) }} style={{ width: '100%', height: 96 }} contentFit="cover" />
@@ -595,7 +600,7 @@ export default function ExploreHomeScreen() {
                   <View className="p-3">
                     <Text numberOfLines={1} className="text-sm font-bold" style={{ color: colors.text }}>{offer.title}</Text>
                     <Text numberOfLines={1} className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
-                      {offer.locationName ?? 'Lieu à préciser'}
+                      {offer.locationName ?? t('explore.home.placeToConfirm')}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -606,7 +611,7 @@ export default function ExploreHomeScreen() {
 
         <View className="mt-7">
           <TrendRail
-            title="Pour vous"
+            title={t('explore.home.forYou')}
             subtitle={forYouSubtitle}
             items={forYouItems}
             isDemo={isDemo}
@@ -640,9 +645,9 @@ export default function ExploreHomeScreen() {
           <View className="mb-8 px-4">
             <View className="mb-3 flex-row items-end justify-between">
               <View className="flex-1 pr-3">
-                <Text className="text-lg font-black" style={{ color: colors.text }}>Lieux</Text>
+                <Text className="text-lg font-black" style={{ color: colors.text }}>{t('explore.lists.placesTitle')}</Text>
                 <Text className="mt-1 text-xs leading-4" style={{ color: colors.textSecondary }}>
-                  {selectedRegion ? `À découvrir dans ${selectedRegion.name}` : 'À découvrir dans votre pays'}
+                  {selectedRegion ? t('explore.home.discoverInRegion', { region: areaName(selectedRegion, language) }) : t('explore.home.discoverInCountry')}
                 </Text>
               </View>
               <TouchableOpacity
@@ -650,19 +655,19 @@ export default function ExploreHomeScreen() {
                 className="min-h-11 justify-center"
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="Voir tous les lieux"
+                accessibilityLabel={t('explore.home.seeAllPlaces')}
               >
-                <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>Voir tout</Text>
+                <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{t('explore.home.seeEverything')}</Text>
               </TouchableOpacity>
             </View>
             {trendingPlacesQuery.isLoading ? (
               <ActivityIndicator color={colors.primary} />
             ) : trendingPlacesQuery.isError ? (
               isServiceUnavailable(trendingPlacesQuery.error)
-                ? <Text className="text-xs" style={{ color: colors.textSecondary }}>Cette section est momentanément indisponible.</Text>
+                ? <Text className="text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.sectionUnavailable')}</Text>
                 : <RetryRailItem label="Lieux indisponibles" onPress={() => void trendingPlacesQuery.refetch()} />
             ) : filteredTrendingPlaces.length === 0 ? (
-              <EmptyRailItem label="Aucun lieu publié pour le moment" />
+              <EmptyRailItem label={t('explore.home.noPlace')} />
             ) : (
               /* F1.3 : les couvertures de ce rail ne defilent que s'il est a l'ecran. */
               <VisibleArea><ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -678,7 +683,7 @@ export default function ExploreHomeScreen() {
           </View>
 
           <TrendRail
-            title="Près de vous"
+            title={t('explore.home.nearYou')}
             subtitle={nearbySubtitle}
             /*
              * P1 e. Une SEULE forme de carte, et un repli explicite.
@@ -699,7 +704,7 @@ export default function ExploreHomeScreen() {
             onRetry={() => { void nearbyPlacesQuery.refetch(); void cityPlacesQuery.refetch(); void trendNearby.refetch(); }}
             onViewAll={() => openPlacesForRegion()}
             onPress={openDiscovery}
-            actionLabel="Voir sur la carte"
+            actionLabel={t('explore.home.seeOnMap')}
           >
             {nearbyFallbackCards.map((place) => (
               <TrendingPlaceCard key={place.id} place={place} onPress={() => router.push(`/(places)/${place.id}`)} />
@@ -720,14 +725,14 @@ export default function ExploreHomeScreen() {
               style={{ borderColor: colors.border, backgroundColor: colors.card }}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel={location.settingsRequired ? 'Ouvrir les réglages de localisation' : 'Utiliser ma position pour les lieux proches'}
+              accessibilityLabel={location.settingsRequired ? t('explore.home.openLocationSettings') : t('explore.home.useMyPosition')}
             >
               <Icon library="ionicons" name="location-outline" size={18} color={colors.primary} />
               <Text className="ml-3 flex-1 text-xs" style={{ color: colors.textSecondary }}>
-                {location.error ?? 'Utilisez votre position pour voir les lieux les plus proches.'}
+                {location.error ?? t('explore.home.useMyPositionHint')}
               </Text>
               <Text className="text-xs font-bold" style={{ color: colors.primary }}>
-                {location.settingsRequired ? 'Réglages' : 'Utiliser ma position'}
+                {location.settingsRequired ? t('explore.home.settings') : 'Utiliser ma position'}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -736,14 +741,14 @@ export default function ExploreHomeScreen() {
             events={upcomingEvents.slice(0, 8)}
             fallbackItems={trendEvents.data?.items ?? []}
             isDemo={isDemo}
-            onViewAll={() => router.push({ pathname: '/(explore)/events', params: selectedRegion ? { region: selectedRegion.name, regionCode } : {} })}
+            onViewAll={() => router.push({ pathname: '/(explore)/events', params: selectedRegion ? { region: areaName(selectedRegion, language), regionCode } : {} })}
             onOpenDiscovery={openDiscovery}
             onOpenEvent={(event) => router.push(`/(events)/${event.id}`)}
           />
 
           <TrendRail
-            title="Culture et créateurs"
-            subtitle="Histoires, œuvres et savoir-faire à transmettre"
+            title={t('explore.home.cultureAndCreators')}
+            subtitle={t('explore.home.cultureSubtitle')}
             items={cultureAndCreatorItems}
             isDemo={isDemo}
             isLoading={trendCulture.isLoading || trendArtworks.isLoading || trendArtisans.isLoading}
@@ -787,7 +792,7 @@ export default function ExploreHomeScreen() {
           elevation: 8,
         }}
         accessibilityRole="button"
-        accessibilityLabel="Créer dans Explorer"
+        accessibilityLabel={t('explore.home.createInExplore')}
       >
         <Icon name="add" size={30} color="#FFFFFF" />
       </TouchableOpacity>
@@ -806,7 +811,7 @@ export default function ExploreHomeScreen() {
         }}
         adventureAvailable={adventureAvailability !== 'absent'}
       />
-      {undoFeedback ? <View className="absolute bottom-5 left-4 right-20 flex-row items-center rounded-2xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="flex-1 text-xs" style={{ color: colors.text }}>Suggestion masquée</Text><TouchableOpacity disabled={undoFeedbackMutation.isPending} onPress={() => void undoFeedbackMutation.mutateAsync(undoFeedback).then(() => setUndoFeedback(null)).catch(() => Alert.alert('Annulation impossible', 'Le feedback n’a pas pu être annulé.'))} accessibilityRole="button" accessibilityLabel="Annuler le masquage"><Text className="text-xs font-extrabold" style={{ color: undoFeedbackMutation.isPending ? colors.textMuted : colors.primary }}>Annuler</Text></TouchableOpacity></View> : null}
+      {undoFeedback ? <View className="absolute bottom-5 left-4 right-20 flex-row items-center rounded-2xl border p-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="flex-1 text-xs" style={{ color: colors.text }}>{t('explore.home.suggestionHidden')}</Text><TouchableOpacity disabled={undoFeedbackMutation.isPending} onPress={() => void undoFeedbackMutation.mutateAsync(undoFeedback).then(() => setUndoFeedback(null)).catch(() => Alert.alert('Annulation impossible', t('explore.home.undoFailed')))} accessibilityRole="button" accessibilityLabel={t('explore.home.undoHiding')}><Text className="text-xs font-extrabold" style={{ color: undoFeedbackMutation.isPending ? colors.textMuted : colors.primary }}>Annuler</Text></TouchableOpacity></View> : null}
 
     </View>
   );
@@ -828,23 +833,24 @@ function ExploreCreateMenu({
   /** Faux quand recommendation-service ne repond pas : l'entree disparait (T2-B 5.2). */
   adventureAvailable: boolean;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View className="flex-1 justify-end">
-        <Pressable className="absolute inset-0" style={{ backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel="Fermer les actions Explorer" />
+        <Pressable className="absolute inset-0" style={{ backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel={t('explore.home.closeActions')} />
         <View className="rounded-t-[30px] border-t px-4 pt-3" style={{ backgroundColor: colors.card, borderColor: colors.border, paddingBottom: bottomInset + 20 }}>
           <View className="mb-4 h-1 w-10 self-center rounded-full" style={{ backgroundColor: colors.textMuted }} />
-          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Créer dans Explorer</Text>
-          <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>{adventureAvailable ? 'Préparez une aventure ou contribuez avec un nouveau lieu.' : 'Contribuez avec un nouveau lieu.'}</Text>
+          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{t('explore.home.createInExplore')}</Text>
+          <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>{adventureAvailable ? t('explore.home.actionsHint') : t('explore.home.actionsHintPlaceOnly')}</Text>
           {/*
             T2-B 5.2. Tant que recommendation-service ne repond pas, cette
             entree menait a un ecran qui echouait : elle disparait au lieu de
             promettre ce qui n'existe pas. Elle revient d'elle-meme des que le
             service repond, sans changement de code.
           */}
-          {adventureAvailable ? <CreateMenuAction icon="compass-outline" title="Créer une nouvelle aventure" description="Choisissez vos dates, votre budget et vos centres d’intérêt." onPress={onCreateAdventure} /> : null}
-          <CreateMenuAction icon="location-outline" title="Créer un lieu" description="Suggérez un lieu pour enrichir Yeyamo." onPress={onSuggestPlace} />
+          {adventureAvailable ? <CreateMenuAction icon="compass-outline" title={t('explore.home.createAdventure')} description={t('explore.home.createAdventureHint')} onPress={onCreateAdventure} /> : null}
+          <CreateMenuAction icon="location-outline" title={t('explore.home.createPlace')} description="{t('explore.home.createPlaceHint')}" onPress={onSuggestPlace} />
         </View>
       </View>
     </Modal>
@@ -863,6 +869,8 @@ function CreateMenuAction({ icon, title, description, onPress }: { icon: string;
 }
 
 function FeaturedRegionCard({ region, onPress }: { region: Region; onPress: () => void }) {
+  const t = useT();
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
   const hasImage = Boolean(region.cover_image_url);
 
@@ -873,7 +881,7 @@ function FeaturedRegionCard({ region, onPress }: { region: Region; onPress: () =
       className="mx-4 mb-7 mt-1 h-56 overflow-hidden rounded-3xl"
       style={{ backgroundColor: colors.elevated }}
       accessibilityRole="button"
-      accessibilityLabel={`Découvrir la région ${region.name}`}
+      accessibilityLabel={t('explore.home.discoverRegionNamed', { region: areaName(region, language) })}
     >
       {hasImage ? (
         <Image source={{ uri: region.cover_image_url }} style={{ position: 'absolute', inset: 0 }} contentFit="cover" transition={180} />
@@ -883,15 +891,15 @@ function FeaturedRegionCard({ region, onPress }: { region: Region; onPress: () =
       <LinearGradient colors={['rgba(6, 12, 24, 0.05)', 'rgba(6, 12, 24, 0.88)']} style={{ position: 'absolute', inset: 0 }} />
       <View className="flex-1 justify-between p-5">
         <View className="self-start rounded-full bg-black/35 px-3 py-1.5">
-          <Text className="text-[11px] font-extrabold uppercase tracking-wider text-white">À la une</Text>
+          <Text className="text-[11px] font-extrabold uppercase tracking-wider text-white">{t('explore.home.featured')}</Text>
         </View>
         <View>
           <Text className="text-2xl font-black text-white">Explorez {region.name}</Text>
           <Text className="mt-1 text-sm leading-5 text-white/85" numberOfLines={2}>
-            {region.description || 'Découvrez ses lieux, ses événements et les histoires de sa communauté.'}
+            {region.description || t('explore.home.regionSubtitle')}
           </Text>
           <View className="mt-4 flex-row items-center self-start rounded-full bg-white px-4 py-2.5">
-            <Text className="text-xs font-extrabold text-[#162033]">Découvrir</Text>
+            <Text className="text-xs font-extrabold text-[#162033]">{t('explore.home.discover')}</Text>
             <Icon name="arrow-forward" size={15} color="#162033" />
           </View>
         </View>
@@ -920,6 +928,7 @@ function PlaceRailCard({
   place: { id: string | number; name: string; city?: string | null; category?: string | null; image_url?: string | null; media_ids?: string[] };
   onPress: () => void;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const fallback = placeCoverFallback(place.category, colors);
   const subtitle = [categoryLabel(place.category), place.city].filter(Boolean).join(' · ');
@@ -936,7 +945,7 @@ function PlaceRailCard({
       delayLongPress={250}
       activeOpacity={0.82}
       accessibilityRole="button"
-      accessibilityLabel={`Ouvrir le lieu ${place.name}`}
+      accessibilityLabel={t('explore.home.openPlace', { name: place.name })}
     >
       {mediaIds.length || place.image_url ? (
         /* F1.3 : la couverture, puis la galerie en fondu toutes les 4 s. */
@@ -960,7 +969,7 @@ function PlaceRailCard({
       <View className="p-3">
         <Text numberOfLines={1} className="text-sm font-bold" style={{ color: colors.text }}>{place.name}</Text>
         <Text numberOfLines={1} className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
-          {subtitle || 'Lieu à découvrir'}
+          {subtitle || t('explore.home.placeToDiscover')}
         </Text>
       </View>
     </TouchableOpacity>
@@ -993,7 +1002,7 @@ function TrendRail({
   onPress,
   onFeedback,
   feedbackDisabled = false,
-  actionLabel = 'Voir tout',
+  actionLabel,
 }: {
   title: string;
   subtitle: string;
@@ -1011,6 +1020,13 @@ function TrendRail({
   feedbackDisabled?: boolean;
   actionLabel?: string;
 }) {
+  const t = useT();
+  /*
+   * T2b : `actionLabel` etait un PARAMETRE PAR DEFAUT appelant `t`, donc
+   * evalue avant le corps et avant `useT()`. Il est resolu ici, ce qui le fait
+   * en plus suivre un changement de langue.
+   */
+  const resolvedActionLabel = actionLabel ?? t('explore.home.seeEverything');
   const colors = useThemeStore((state) => state.colors);
   const showDiscovery = !isDemo && Boolean(items?.length);
   /**
@@ -1045,16 +1061,16 @@ function TrendRail({
           <Text className="mt-1 text-xs leading-4" style={{ color: colors.textSecondary }}>{subtitle}</Text>
         </View>
         <TouchableOpacity onPress={onViewAll} className="min-h-11 justify-center" activeOpacity={0.7} accessibilityRole="button">
-          <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{actionLabel}</Text>
+          <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{resolvedActionLabel}</Text>
         </TouchableOpacity>
       </View>
       {isLoading && !showDiscovery && !showChildren ? <View className="h-24 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : null}
       {isError && !showDiscovery && !showChildren ? (
         unavailable
-          ? <RailFeedback label="Cette section est momentanément indisponible." />
-          : <RailFeedback label="Impossible de charger cette sélection" action="Réessayer" onPress={onRetry} />
+          ? <RailFeedback label={t('explore.home.sectionUnavailable')} />
+          : <RailFeedback label={t('explore.home.selectionFailed')} action={t('explore.home.retry')} onPress={onRetry} />
       ) : null}
-      {!isLoading && !isError && !showDiscovery && !showChildren ? <RailFeedback label="Aucun contenu disponible pour le moment" /> : null}
+      {!isLoading && !isError && !showDiscovery && !showChildren ? <RailFeedback label={t('explore.home.noContent')} /> : null}
       {/* F1.3 : les cartes de ce rail ne defilent que s'il est a l'ecran. */}
       {showDiscovery || showChildren ? <VisibleArea><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
         {showDiscovery ? items!.map((item) => {
@@ -1073,8 +1089,9 @@ function RailFeedback({ label, action, onPress }: { label: string; action?: stri
 }
 
 function RetryRailItem({ label, onPress }: { label: string; onPress: () => void }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
-  return <TouchableOpacity onPress={onPress} className="mr-3 w-40 rounded-2xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}><Icon name="reload-outline" size={20} color={colors.primary} /><Text className="mt-2 text-xs font-bold" style={{ color: colors.text }}>{label}</Text><Text className="mt-1 text-xs font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity>;
+  return <TouchableOpacity onPress={onPress} className="mr-3 w-40 rounded-2xl border p-3" style={{ borderColor: colors.border, backgroundColor: colors.card }}><Icon name="reload-outline" size={20} color={colors.primary} /><Text className="mt-2 text-xs font-bold" style={{ color: colors.text }}>{label}</Text><Text className="mt-1 text-xs font-bold" style={{ color: colors.primary }}>{t('explore.home.retry')}</Text></TouchableOpacity>;
 }
 
 function EmptyRailItem({ label }: { label: string }) {
@@ -1097,6 +1114,7 @@ function EventRail({
   onOpenEvent: (event: Event) => void;
   onOpenDiscovery: (item: DiscoveryItem) => void;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const useEvents = events.length > 0;
   if (!useEvents && fallbackItems.length === 0) return null;
@@ -1105,11 +1123,11 @@ function EventRail({
     <View className="mb-8">
       <View className="mb-3 flex-row items-end justify-between px-4">
         <View className="flex-1 pr-3">
-          <Text className="text-lg font-black" style={{ color: colors.text }}>Événements à venir</Text>
-          <Text className="mt-1 text-xs leading-4" style={{ color: colors.textSecondary }}>Les prochains rendez-vous à ne pas manquer</Text>
+          <Text className="text-lg font-black" style={{ color: colors.text }}>{t('explore.home.upcomingEvents')}</Text>
+          <Text className="mt-1 text-xs leading-4" style={{ color: colors.textSecondary }}>{t('explore.home.upcomingEventsSubtitle')}</Text>
         </View>
         <TouchableOpacity onPress={onViewAll} className="min-h-11 justify-center" accessibilityRole="button">
-          <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>Voir tout</Text>
+          <Text className="text-xs font-extrabold" style={{ color: colors.primary }}>{t('explore.home.seeEverything')}</Text>
         </TouchableOpacity>
       </View>
       {/* F1.3 : meme regle pour le rail de repli. */}
@@ -1125,6 +1143,8 @@ function EventRail({
 }
 
 function EventPreviewCard({ event, onPress }: { event: Event; onPress: () => void }) {
+  const t = useT();
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
   // A card wants the generated preview, not the original: for a video cover the
   // original is the whole file. mediaThumbnailUrl is the twin of the
@@ -1136,10 +1156,8 @@ function EventPreviewCard({ event, onPress }: { event: Event; onPress: () => voi
     ? (coverStep === 'thumbnail' ? mediaThumbnailUrl(event.cover_media_id)
       : coverStep === 'full' ? mediaContentUrl(event.cover_media_id) : null)
     : (coverStep === 'failed' ? null : event.cover_image_url);
-  const date = new Date(event.start_date);
-  const validDate = !Number.isNaN(date.getTime());
-  const day = validDate ? date.toLocaleDateString('fr-FR', { day: '2-digit' }) : '--';
-  const month = validDate ? date.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') : '';
+  const day = formatDayBadge(event.start_date);
+  const month = formatMonthBadge(event.start_date, language);
 
   return (
     <TouchableOpacity
@@ -1148,7 +1166,7 @@ function EventPreviewCard({ event, onPress }: { event: Event; onPress: () => voi
       className="mr-3 w-72 overflow-hidden rounded-3xl border"
       style={{ backgroundColor: colors.card, borderColor: colors.border }}
       accessibilityRole="button"
-      accessibilityLabel={`Voir l’événement ${event.title}`}
+      accessibilityLabel={t('explore.home.openEvent', { title: event.title })}
     >
       <View className="h-36 overflow-hidden" style={{ backgroundColor: colors.elevated }}>
         {coverUri ? (
@@ -1203,17 +1221,18 @@ export function RegionPicker({
   onSelectCountry: () => void;
   onRetry: () => void;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View className="flex-1 justify-end">
-        <Pressable className="absolute inset-0" style={{ backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel="Fermer le choix de région" />
+        <Pressable className="absolute inset-0" style={{ backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel={t('explore.home.closeRegionPicker')} />
         <View className="max-h-[78%] rounded-t-[30px] border-t px-4 pt-3" style={{ backgroundColor: colors.card, borderColor: colors.border, paddingBottom: bottomInset + 16 }}>
           <View className="mb-4 h-1 w-10 self-center rounded-full" style={{ backgroundColor: colors.textMuted }} />
           <View className="mb-3 flex-row items-center justify-between">
             <View>
-              <Text className="text-xl font-black" style={{ color: colors.text }}>Choisir une région</Text>
-              <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>Personnalisez les découvertes près de vous</Text>
+              <Text className="text-xl font-black" style={{ color: colors.text }}>{t('explore.home.chooseRegion')}</Text>
+              <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.personalizeNearby')}</Text>
             </View>
             <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel="Fermer">
               <Icon name="close" size={22} color={colors.text} />
@@ -1232,14 +1251,14 @@ export function RegionPicker({
                 <Icon name="earth-outline" size={19} color={!selectedRegion ? colors.primary : colors.textSecondary} />
               </View>
               <View className="ml-3 flex-1">
-                <Text className="font-bold" style={{ color: colors.text }}>Tout le pays</Text>
-                <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>Ne pas limiter Explorer à une région</Text>
+                <Text className="font-bold" style={{ color: colors.text }}>{t('explore.home.wholeCountry')}</Text>
+                <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>{t('explore.home.doNotLimitToRegion')}</Text>
               </View>
               {!selectedRegion ? <Icon name="checkmark-circle" size={22} color={colors.primary} /> : null}
             </TouchableOpacity>
             {isLoading ? <View className="items-center py-6"><ActivityIndicator color={colors.primary} /></View> : null}
-            {isError ? <View className="items-center px-4 py-6"><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>Les régions sont indisponibles. Explorer reste disponible pour tout le pays.</Text><TouchableOpacity onPress={onRetry} className="mt-3 rounded-xl px-4 py-2" style={{ backgroundColor: colors.elevated }}><Text className="text-sm font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity></View> : null}
-            {!isLoading && !isError && regions.length === 0 ? <Text className="px-4 py-6 text-center text-sm" style={{ color: colors.textSecondary }}>Aucune région disponible pour le moment.</Text> : null}
+            {isError ? <View className="items-center px-4 py-6"><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>{t('explore.home.regionsUnavailable')}</Text><TouchableOpacity onPress={onRetry} className="mt-3 rounded-xl px-4 py-2" style={{ backgroundColor: colors.elevated }}><Text className="text-sm font-bold" style={{ color: colors.primary }}>{t('explore.home.retry')}</Text></TouchableOpacity></View> : null}
+            {!isLoading && !isError && regions.length === 0 ? <Text className="px-4 py-6 text-center text-sm" style={{ color: colors.textSecondary }}>{t('explore.home.noRegion')}</Text> : null}
             {regions.map((region) => {
               const active = region.id === selectedRegion?.id;
               return (
@@ -1257,7 +1276,7 @@ export function RegionPicker({
                   </View>
                   <View className="ml-3 flex-1">
                     <Text className="font-bold" style={{ color: colors.text }}>{region.name}</Text>
-                    <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>{region.places_count ? `${region.places_count} lieux disponibles` : 'Découvrir cette région'}</Text>
+                    <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>{region.places_count ? `${region.places_count} lieux disponibles` : t('explore.home.discoverThisRegion')}</Text>
                   </View>
                   {active ? <Icon name="checkmark-circle" size={22} color={colors.primary} /> : null}
                 </TouchableOpacity>

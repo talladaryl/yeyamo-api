@@ -31,6 +31,7 @@ const path = require('path');
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 const { createRunner } = require('./_test_bootstrap');
+const { emploieLaPhrase, pourquoi } = require('./_i18n_phrase');
 
 const { scenario, runAll } = createRunner();
 
@@ -81,9 +82,14 @@ scenario('Le filtre « Événements » mène à event-service, nulle part ailleu
 
   const search = code('src/app/(explore)/search.tsx');
   check('depuis la recherche aussi', /nextType === 'EVENT' && !nextNearby[\s\S]{0,120}\/\(explore\)\/events/.test(search));
+  // T2b : la garantie est que l'ecran DIT la raison et OFFRE le chemin, dans
+  // les deux langues ; la tournure francaise vit desormais au dictionnaire.
   check('et si les filtres avancés les demandent, l\'écran le dit',
-    /Les événements ne figurent pas dans la recherche/.test(search));
-  check('avec le chemin qui aboutit', /Voir les événements à venir/.test(search));
+    emploieLaPhrase(search, 'explore.lists.eventsNotInSearch'),
+    pourquoi(search, 'explore.lists.eventsNotInSearch'));
+  check('avec le chemin qui aboutit',
+    emploieLaPhrase(search, 'explore.lists.seeUpcomingEvents'),
+    pourquoi(search, 'explore.lists.seeUpcomingEvents'));
 });
 
 // ---------------------------------------------------------------------------
@@ -93,7 +99,9 @@ scenario('Le filtre « Événements » mène à event-service, nulle part ailleu
 scenario('Un échec ne se lit plus « il n\'y a rien »', (check) => {
   const component = code('src/components/explore/ListStateMessage.tsx');
   check('les deux raisons sont distinctes', /isError \? errorLabel : emptyLabel/.test(component));
-  check('un échec propose de relancer', /isError && onRetry[\s\S]{0,200}Réessayer/.test(component));
+  check('un échec propose de relancer',
+    /isError && onRetry[\s\S]{0,260}common\.retry/.test(component) && emploieLaPhrase(component, 'common.retry'),
+    pourquoi(component, 'common.retry'));
   check('le chargement ne se lit pas comme un vide', /if \(isLoading\)[\s\S]{0,120}ActivityIndicator/.test(component));
 });
 
@@ -110,23 +118,37 @@ scenario('Chaque liste d\'exploration transmet l\'état réel de sa requête', (
     check(`${path.basename(file)} : l'échec est distingué`, source.includes(`isError={`) && source.includes(expression));
   });
   const catalog = code('src/features/culture/components/CatalogListScreen.tsx');
-  check('la liste partagée reçoit l\'état de son appelant', /isError=false,onRetry,errorLabel=/.test(catalog));
+  /*
+   * T2b : le repli d'`errorLabel` ne peut plus etre un parametre par defaut --
+   * `t` n'existe pas encore a cet endroit -- donc il est resolu dans le corps.
+   * Ce que la regle garantit reste le meme : la liste partagee RECOIT l'etat de
+   * son appelant, et porte un repli quand il n'en passe pas.
+   */
+  check('la liste partagée reçoit l\'état de son appelant',
+    /isError=false,onRetry,errorLabel\}/.test(catalog)
+    && /errorText\s*=\s*errorLabel\s*\?\?\s*t\(/.test(catalog));
 });
 
 scenario('L\'écran des lieux nomme la catégorie demandée', (check) => {
   const places = code('src/app/(explore)/places.tsx');
   check('un état vide existe enfin', /ListEmptyComponent=/.test(places));
-  check('la catégorie est nommée', /Aucun \$\{categoryLabel\.toLocaleLowerCase\('fr-FR'\)\} publié pour le moment/.test(places));
+  check('la catégorie est nommée',
+    emploieLaPhrase(places, 'explore.lists.noPublishedCategory')
+    && /\{ category: categoryLabel\.toLowerCase\(\) \}/.test(places),
+    pourquoi(places, 'explore.lists.noPublishedCategory'));
   check('le libellé vient du référentiel du serveur', /useCategories\(\)/.test(places));
   check('un échec se distingue', /allPlacesQuery\.isError \|\| nearbyPlacesQuery\.isError/.test(places));
   check('et propose de relancer', /allPlacesQuery\.refetch\(\)/.test(places));
-  check('la localisation refusée a sa propre raison', /Autorisez la localisation pour afficher les lieux proches/.test(places));
+  check('la localisation refusée a sa propre raison',
+    emploieLaPhrase(places, 'explore.lists.placesLocationHint'),
+    pourquoi(places, 'explore.lists.placesLocationHint'));
 });
 
 scenario('L\'écran des événements n\'est plus blanc', (check) => {
   const events = code('src/app/(explore)/events.tsx');
   check('un état vide existe enfin', /ListEmptyComponent=/.test(events));
-  check('la vraie raison est nommée', /Aucun événement publié pour le moment/.test(events));
+  check('la vraie raison est nommée',
+    emploieLaPhrase(events, 'explore.lists.noEvent'), pourquoi(events, 'explore.lists.noEvent'));
   check('un échec se distingue', /eventsQuery\.isError/.test(events));
   check('et propose de relancer', /eventsQuery\.refetch\(\)/.test(events));
 });

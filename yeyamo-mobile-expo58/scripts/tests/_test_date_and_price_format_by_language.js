@@ -42,6 +42,11 @@ function strip(source) {
 function walk(dir) {
   const complet = path.join(PROJECT_ROOT, dir);
   if (!fs.existsSync(complet)) return [];
+  // Une entree du perimetre peut designer un FICHIER et non un dossier : c'est
+  // le cas de (tabs)/explore.tsx, seul fichier traduit de son dossier.
+  if (!fs.statSync(complet).isDirectory()) {
+    return /\.(ts|tsx)$/.test(dir) ? [dir] : [];
+  }
   return fs.readdirSync(complet, { withFileTypes: true }).flatMap((entry) => {
     const relative = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return walk(relative);
@@ -62,6 +67,11 @@ const PERIMETRE_CONVERTI = [
   'src/components/auth',
   'src/components/language',
   'src/components/onboarding',
+  'src/app/(explore)',
+  'src/components/explore',
+  'src/features/culture/components',
+  'src/features/culture/recipe.types.ts',
+  'src/app/(tabs)/explore.tsx',
 ];
 
 /** Une locale écrite en dur : c'est elle qui ignore la langue de l'application. */
@@ -119,16 +129,19 @@ scenario('Le reste de l’application est MESURÉ, pas ignoré', (check) => {
       return LOCALE_FIGEE.test(source) || /\bIntl\.(DateTimeFormat|NumberFormat)\b/.test(source);
     });
   /*
-   * Le plafond est la MESURE du jour, pas une estimation : 53 fichiers hors
-   * périmètre converti portent encore une locale figée ou un appel direct à
-   * `Intl`. T2b et T2c le feront descendre ; il ne doit jamais remonter.
+   * Le plafond est la MESURE du jour, pas une estimation. Il était de 53 à la
+   * fin de T2a ; T2b en a converti sept -- les quatre dates de (explore) et de
+   * (tabs)/explore.tsx, la quantité d'ingrédient de `recipe.types.ts`, le
+   * libellé de type de `culture.mappers.ts` et la vitesse de lecture du lecteur
+   * audio -- et le ramène à 46. T2c et T3 le feront descendre ; il ne doit
+   * jamais remonter.
    *
    * <p>Attention à l'unité : ce sont des FICHIERS. Les 56 points cités au
    * rapport T0 étaient des OCCURRENCES (12 `Intl.` et 44 `toLocaleString`), ce
    * qui n'est pas la même chose -- plusieurs occurrences vivent dans un même
    * fichier.</p>
    */
-  const PLAFOND = 53;
+  const PLAFOND = 46;
   check(`il reste ${restants.length} fichier(s) à convertir, plafond ${PLAFOND}`,
     restants.length <= PLAFOND, restants.slice(0, 6).join(', '));
 });

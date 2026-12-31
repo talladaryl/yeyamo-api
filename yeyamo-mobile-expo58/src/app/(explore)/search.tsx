@@ -86,8 +86,8 @@ export default function SearchScreen() {
       return;
     }
     Alert.alert(
-      'Contenu indisponible',
-      "La page de détail de ce type de contenu n'est pas encore disponible dans l'application.",
+      t('explore.lists.contentUnavailableTitle'),
+      t('explore.lists.noDetailPage'),
     );
   };
 
@@ -155,8 +155,8 @@ export default function SearchScreen() {
           <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{t('explore.searchEmptyDescription')}</Text>
         </View>
       ) : nearby && !currentLocation ? (
-        <View className="flex-1 items-center justify-center px-8"><Icon name="location-outline" size={48} color={colors.textMuted} /><Text className="mt-4 text-center" style={{ color: colors.textSecondary }}>{locationError ?? 'Autorisez la localisation pour rechercher près de vous.'}</Text>{/* R2 lot B : refus definitif -> « Reessayer » ne fait rien ; seuls les reglages debloquent. */}
-<TouchableOpacity onPress={() => (locationSettingsRequired ? openLocationSettings() : void requestLocation())} className="mt-4 h-11 justify-center" accessibilityRole="button"><Text className="font-bold" style={{ color: colors.primary }}>{locationSettingsRequired ? 'Ouvrir les Réglages' : 'Réessayer'}</Text></TouchableOpacity></View>
+        <View className="flex-1 items-center justify-center px-8"><Icon name="location-outline" size={48} color={colors.textMuted} /><Text className="mt-4 text-center" style={{ color: colors.textSecondary }}>{locationError ?? t('explore.lists.searchLocationHint')}</Text>{/* R2 lot B : refus definitif -> « Reessayer » ne fait rien ; seuls les reglages debloquent. */}
+<TouchableOpacity onPress={() => (locationSettingsRequired ? openLocationSettings() : void requestLocation())} className="mt-4 h-11 justify-center" accessibilityRole="button"><Text className="font-bold" style={{ color: colors.primary }}>{locationSettingsRequired ? t('explore.lists.openSettings') : t('common.retry')}</Text></TouchableOpacity></View>
       ) : results.isLoading ? (
         <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View>
       ) : results.isError ? (
@@ -168,7 +168,7 @@ export default function SearchScreen() {
             <TouchableOpacity key={item.id} onPress={() => open(item)} className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`${t('explore.openResult')} ${item.title}`}>
               {/* P1 a (mobile). Un nom, pas un code : « Lieu », et non « PLACE ».
                   Le statut de vérification suit la même règle. */}
-              <View className="flex-row items-center justify-between"><Text className="text-xs font-bold" style={{ color: colors.primary }}>{discoveryTypeLabel(item.type)}</Text>{item.verificationStatus === 'VERIFIED' ? <Text className="text-xs" style={{ color: colors.textMuted }}>Vérifié</Text> : null}</View>
+              <View className="flex-row items-center justify-between"><Text className="text-xs font-bold" style={{ color: colors.primary }}>{discoveryTypeLabel(item.type)}</Text>{item.verificationStatus === 'VERIFIED' ? <Text className="text-xs" style={{ color: colors.textMuted }}>{t('explore.lists.verified')}</Text> : null}</View>
               <Text className="mt-2 text-base font-bold" style={{ color: colors.text }}>{item.title}</Text>
               {item.description ? <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }} numberOfLines={2}>{item.description}</Text> : null}
               {/* P1 a (mobile). La localité seule. « Yaoundé 2 · 02 · CM » montrait
@@ -185,12 +185,12 @@ export default function SearchScreen() {
             <View className="items-center px-8 py-16">
               <Text className="text-center" style={{ color: colors.textSecondary }}>
                 {activeType === 'EVENT'
-                  ? "Les événements ne figurent pas dans la recherche."
+                  ? t('explore.lists.eventsNotInSearch')
                   : t('explore.noSearchResults')}
               </Text>
               {activeType === 'EVENT' ? (
                 <TouchableOpacity onPress={() => router.push('/(explore)/events')} className="mt-4 h-11 justify-center" accessibilityRole="button">
-                  <Text className="font-bold" style={{ color: colors.primary }}>Voir les événements à venir</Text>
+                  <Text className="font-bold" style={{ color: colors.primary }}>{t('explore.lists.seeUpcomingEvents')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>

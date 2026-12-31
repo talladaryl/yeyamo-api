@@ -27,6 +27,7 @@ const path = require('path');
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 const { createRunner } = require('./_test_bootstrap');
+const { emploieLaPhrase, pourquoi } = require('./_i18n_phrase');
 
 const { scenario, runAll } = createRunner();
 
@@ -106,8 +107,17 @@ scenario('« Près de vous » est vraiment près de vous', (check) => {
   check('la position est lue', /useNearbyPlacesWidening\(location\.location, localRadiusKm\)/.test(explore));
   check('le rayon du profil est transmis', /countryProfile\.data\?\.localRadiusKm/.test(explore));
   // P1 e : il nomme le rayon REELLEMENT utilise, pas celui demande.
-  check('le sous-titre nomme le rayon', /Dans un rayon de \$\{effectiveRadiusKm\} km autour de vous/.test(explore));
-  check('sans position, la ville du profil prend le relais', /Les lieux publiés à \$\{profileCityName\}/.test(explore));
+  // T2b : la garantie est que le sous-titre nomme le rayon REELLEMENT utilise,
+  // et la ville du profil a defaut -- par une cle qui existe dans les deux
+  // langues, et qui recoit bien ces deux variables-la.
+  check('le sous-titre nomme le rayon',
+    emploieLaPhrase(explore, 'explore.home.withinRadius')
+    && /explore\.home\.withinRadius', \{ km: effectiveRadiusKm \}/.test(explore),
+    pourquoi(explore, 'explore.home.withinRadius'));
+  check('sans position, la ville du profil prend le relais',
+    emploieLaPhrase(explore, 'explore.home.placesInCity')
+    && /explore\.home\.placesInCity', \{ city: profileCityName \}/.test(explore),
+    pourquoi(explore, 'explore.home.placesInCity'));
     /*
    * INVERSE PAR H2 3.5, et c'est une DECISION de Daryl, pas une derive.
    *
@@ -166,7 +176,9 @@ scenario('« Pour vous » n\'est jamais vide ni en erreur', (check) => {
   const explore = code('src/app/(tabs)/explore.tsx');
   check('le repli vient de l\'index de découverte', /forYouFallbackItems/.test(explore));
   check('le rail n\'est jamais vide', /const forYouItems = recommendationItems\.length > 0 \? recommendationItems : forYouFallbackItems;/.test(explore));
-  check('le sous-titre dit la vérité', /Les découvertes du moment, en attendant vos recommandations/.test(explore));
+  check('le sous-titre dit la vérité',
+    emploieLaPhrase(explore, 'explore.home.trendingWhileWaiting'),
+    pourquoi(explore, 'explore.home.trendingWhileWaiting'));
   check('seule une panne des deux sources est une erreur', /isError=\{recommendations\.isError && trendNearby\.isError\}/.test(explore));
   check('le repli est signalé comme provisoire', /PROVISOIRE \(T2-B 5\.2\)/.test(read('src/app/(tabs)/explore.tsx')));
 });
@@ -179,11 +191,17 @@ scenario('Les aventures disparaissent proprement quand le service est absent', (
 
   const explore = code('src/app/(tabs)/explore.tsx');
   check('l\'entrée « Créer une aventure » disparaît', /adventureAvailable \? <CreateMenuAction icon="compass-outline"/.test(explore));
-  check('et le menu ne la promet plus', /adventureAvailable \? 'Préparez une aventure/.test(explore));
+  check('et le menu ne la promet plus',
+    /adventureAvailable \? t\('explore\.home\.actionsHint'\)/.test(explore)
+    && emploieLaPhrase(explore, 'explore.home.actionsHint'),
+    pourquoi(explore, 'explore.home.actionsHint'));
 
   const adventure = code('src/app/(explore)/adventure.tsx');
   check('un lien direct est arrêté avant les quatre étapes', /if \(adventureAvailability === 'absent'\)/.test(adventure));
-  check('avec un message, pas une erreur', /Aventures indisponibles/.test(adventure));
+  check('avec un message, pas une erreur',
+    emploieLaPhrase(adventure, 'adventure.unavailableMessage')
+    || emploieLaPhrase(adventure, 'adventure.unavailable'),
+    pourquoi(adventure, 'adventure.unavailable'));
 
   const plannings = code('src/app/(profile)/plannings.tsx');
   check('« Réessayer » disparaît quand il ne peut rien changer',

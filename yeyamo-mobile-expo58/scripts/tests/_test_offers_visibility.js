@@ -37,6 +37,7 @@ const path = require('path');
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 const { createRunner } = require('./_test_bootstrap');
+const { emploieLaPhrase, pourquoi } = require('./_i18n_phrase');
 
 const { scenario, runAll } = createRunner();
 
@@ -62,10 +63,15 @@ const serverCode = (relative) =>
 scenario('Explorer a enfin un chemin vers les offres', (check) => {
   const explore = code('src/app/(tabs)/explore.tsx');
   check('les offres sont lues chez le serveur', /usePublicOffers\(null\)/.test(explore));
-  check('un rail leur est consacré', /Tables et activités à réserver/.test(explore));
+  // T2b : le rail existe toujours ; son titre est devenu une cle, et la regle
+  // exige desormais qu'elle porte une phrase dans les deux langues.
+  check('un rail leur est consacré',
+    emploieLaPhrase(explore, 'explore.home.bookableTables'),
+    pourquoi(explore, 'explore.home.bookableTables'));
   check('« Voir tout » mène à la liste', /router\.push\('\/\(offers\)'\)/.test(explore));
   check('chaque carte ouvre le détail', /\/\(offers\)\/\$\{offer\.id\}/.test(explore));
-  check('l\'état vide dit la vraie raison', /Aucune offre publiée pour le moment/.test(explore));
+  check('l\'état vide dit la vraie raison',
+    emploieLaPhrase(explore, 'explore.home.noOffer'), pourquoi(explore, 'explore.home.noOffer'));
 });
 
 scenario('Les branches mortes de la grille ont disparu', (check) => {

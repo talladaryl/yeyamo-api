@@ -26,6 +26,15 @@ figure se traduit toujours de la même façon, dans tous les écrans. Le harnais
 | Tableau de bord | Dashboard |
 | Spectateurs uniques | Unique viewers |
 | Entrées scannées | Scanned entries |
+| Créateur, artisan | Creator, maker |
+| Œuvre | Artwork |
+| Leçon | Lesson |
+| Proverbe | Proverb |
+| Défi | Challenge |
+| Recette | Recipe |
+| Pas à pas | Step by step |
+| Favori (action) | Save |
+| Transmission | Transmission |
 
 ## Ce qui ne se traduit JAMAIS
 

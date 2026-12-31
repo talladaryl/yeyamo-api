@@ -10,8 +10,10 @@ import { useCountryFeature } from '@/features/country/country.hooks';
 import { useArtwork, useArtworkHistory, useArtworkOffer } from '@/features/artworks/artworks.hooks';
 import { formatMoney } from '@/utils/format';
 import { useCreateInteractionComment, useInteractionComments, useInteractionStatus, useToggleInteraction } from '@/features/interactions/generic-interactions.hooks';
+import { useT } from '@/features/language/useT';
 
 export default function ArtworkDetailScreen() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
@@ -45,7 +47,7 @@ export default function ArtworkDetailScreen() {
     return (
       <SafeScreen>
         <View className="flex-1 items-center justify-center">
-          <Text style={{ color: colors.text }}>Cette oeuvre est indisponible.</Text>
+          <Text style={{ color: colors.text }}>{t('explore.detail.artworkUnavailable')}</Text>
         </View>
       </SafeScreen>
     );
@@ -83,7 +85,7 @@ export default function ArtworkDetailScreen() {
             {artwork.title}
           </Text>
           <TouchableOpacity onPress={() => router.push(`/(explore)/artisans/${artwork.artisanPartnerId}`)} className="mt-2 self-start">
-            <Text className="font-bold text-[#EF4444]">Voir le profil de l'artiste</Text>
+            <Text className="font-bold text-[#EF4444]">{t('explore.detail.seeArtistProfile')}</Text>
           </TouchableOpacity>
 
           <Text className="mt-5 text-base leading-7" style={{ color: colors.textSecondary }}>
@@ -93,23 +95,23 @@ export default function ArtworkDetailScreen() {
           {artwork.audioUrl ? (
             <View className="mt-6">
               <Text className="mb-2 text-lg font-extrabold" style={{ color: colors.text }}>
-                Le commentaire audio de l'artiste
+                {t('explore.detail.audioCommentTitle')}
               </Text>
               <RemoteAudioPlayer
                 source={artwork.audioUrl}
-                transcript="L'artiste raconte la signification, les matieres et les gestes de creation."
-                label="Ecouter le recit de l'oeuvre"
+                transcript={t('explore.detail.audioTranscript')}
+                label={t('explore.detail.listenStory')}
               />
             </View>
           ) : null}
 
           <View className="mt-7 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-            <Info label="Prix" value={offer.data?.saleType === 'FIXED_PRICE' ? formatMoney(offer.data.amount, offer.data.currencyCode) : 'Sur demande'} />
-            <Info label="Matieres" value={artwork.materials?.join(', ') ?? 'Non renseignees'} />
-            <Info label="Dimensions" value={`${artwork.width} x ${artwork.height} x ${artwork.depth} cm`} />
-            <Info label="Temps de creation" value={artwork.productionTime ?? 'Non renseigne'} />
-            <Info label="Origine" value={[artwork.cityId, artwork.culturalCommunity, artwork.countryCode].filter(Boolean).join(' · ')} />
-            <Info label="Retrouver l'artiste" value={artwork.workshopLocation ?? "Voir le profil de l'artiste"} />
+            <Info label={t('explore.detail.priceLabel')} value={offer.data?.saleType === 'FIXED_PRICE' ? formatMoney(offer.data.amount, offer.data.currencyCode) : t('explore.detail.onRequest')} />
+            <Info label={t('explore.detail.materialsLabel')} value={artwork.materials?.join(', ') ?? t('explore.detail.notProvidedFeminine')} />
+            <Info label={t('explore.detail.dimensionsLabel')} value={`${artwork.width} x ${artwork.height} x ${artwork.depth} cm`} />
+            <Info label={t('explore.detail.productionTimeLabel')} value={artwork.productionTime ?? t('explore.detail.notProvided')} />
+            <Info label={t('explore.detail.originLabel')} value={[artwork.cityId, artwork.culturalCommunity, artwork.countryCode].filter(Boolean).join(' · ')} />
+            <Info label={t('explore.detail.findArtistLabel')} value={artwork.workshopLocation ?? t('explore.detail.seeArtistProfile')} />
           </View>
 
           {history.data?.map((entry) => (
@@ -128,12 +130,12 @@ export default function ArtworkDetailScreen() {
 
           <View className="mt-7 gap-3">
             <TouchableOpacity
-              onPress={() => Alert.alert("Coordonnees de l'atelier", artwork.workshopLocation ?? "Consultez le profil de l'artiste.")}
+              onPress={() => Alert.alert(t('explore.detail.workshopContactTitle'), artwork.workshopLocation ?? t('explore.detail.seeArtistProfileHint'))}
               className="items-center rounded-xl border py-4"
               style={{ borderColor: colors.border }}
             >
               <Text className="font-bold" style={{ color: colors.text }}>
-                Comment retrouver l'artiste
+                {t('explore.detail.howToFindArtist')}
               </Text>
             </TouchableOpacity>
             {canOrder ? (
@@ -141,19 +143,19 @@ export default function ArtworkDetailScreen() {
                 onPress={() => router.push({ pathname: '/(profile)/artwork-orders' as never, params: { offerId: offer.data!.id } } as never)}
                 className="items-center rounded-xl bg-[#EF4444] py-4"
               >
-                <Text className="font-bold text-white">Acheter cette oeuvre</Text>
+                <Text className="font-bold text-white">{t('explore.detail.buyArtwork')}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
 
           <Text className="mb-3 mt-8 text-xl font-extrabold" style={{ color: colors.text }}>
-            Commentaires ({comments.data?.length ?? 0})
+            {t('explore.detail.commentsCount', { count: comments.data?.length ?? 0 })}
           </Text>
           <View className="flex-row items-center rounded-2xl border p-2" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
             <TextInput
               value={comment}
               onChangeText={setComment}
-              placeholder="Ajouter un commentaire..."
+              placeholder={t('explore.detail.addComment')}
               placeholderTextColor={colors.textMuted}
               className="min-h-11 flex-1 px-2"
               style={{ color: colors.text }}

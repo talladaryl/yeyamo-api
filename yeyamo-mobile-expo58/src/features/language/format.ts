@@ -81,6 +81,11 @@ function two(value: number): string {
   return value < 10 ? `0${value}` : String(value);
 }
 
+const DAYS_LONG: Record<AppLanguage, readonly string[]> = {
+  fr: ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'],
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+};
+
 /** « 10:00 », dans les deux langues : l'heure se lit sur 24 heures au Cameroun. */
 export function formatTime(value: Date | string | number, language?: AppLanguage): string {
   const parts = doualaParts(value);
@@ -112,6 +117,81 @@ export function formatDateTime(value: Date | string | number, language?: AppLang
 /** « 2 janvier 2027 » et « January 2, 2027 », pour un titre. */
 export function formatDateLong(value: Date | string | number, language?: AppLanguage): string {
   const parts = doualaParts(value);
+  if (!parts) return '';
+  const l = lang(language);
+  const month = MONTHS_LONG[l][parts.month];
+  return l === 'fr' ? `${parts.day} ${month} ${parts.year}` : `${month} ${parts.day}, ${parts.year}`;
+}
+
+/*
+ * ── Les dates CALENDAIRES ─────────────────────────────────────────────────
+ *
+ * Une date comme « 2027-01-02 » n'est pas un instant : c'est une case du
+ * calendrier. Lui appliquer un fuseau serait FAUX -- c'est ce que faisait
+ * `adventure-plan.tsx`, qui construisait `new Date(annee, mois, jour, 12)` a
+ * midi precisement pour se premunir du decalage. Ces fonctions-ci lisent les
+ * trois nombres et n'appliquent aucun decalage, donc le probleme n'existe pas.
+ */
+
+/** Les trois nombres d'une date `AAAA-MM-JJ`, ou nul si la forme ne colle pas. */
+function calendarParts(iso: string): { year: number; month: number; day: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  if (!m) return null;
+  const month = Number(m[2]) - 1;
+  if (month < 0 || month > 11) return null;
+  return { year: Number(m[1]), month, day: Number(m[3]) };
+}
+
+/** « 2 janvier » et « January 2 », sans l'annee. */
+export function formatCalendarDayMonth(iso: string, language?: AppLanguage): string {
+  const parts = calendarParts(iso);
+  if (!parts) return '';
+  const l = lang(language);
+  const month = MONTHS_LONG[l][parts.month];
+  return l === 'fr' ? `${parts.day} ${month}` : `${month} ${parts.day}`;
+}
+
+/** « 2 janv. » et « Jan 2 », la forme courte d'une periode. */
+export function formatCalendarDayMonthShort(iso: string, language?: AppLanguage): string {
+  const parts = calendarParts(iso);
+  if (!parts) return '';
+  const l = lang(language);
+  const month = MONTHS_SHORT[l][parts.month];
+  return l === 'fr' ? `${parts.day} ${month}` : `${month} ${parts.day}`;
+}
+
+/**
+ * « samedi 2 janvier » et « Saturday, January 2 ».
+ *
+ * <p>Le jour de la semaine est calcule depuis la date calendaire elle-meme, par
+ * la congruence de Zeller : aucun objet `Date`, donc aucun fuseau en jeu.</p>
+ */
+export function formatCalendarWeekdayDayMonth(iso: string, language?: AppLanguage): string {
+  const parts = calendarParts(iso);
+  if (!parts) return '';
+  const l = lang(language);
+  const weekday = DAYS_LONG[l][calendarWeekday(parts.year, parts.month, parts.day)];
+  const month = MONTHS_LONG[l][parts.month];
+  return l === 'fr' ? `${weekday} ${parts.day} ${month}` : `${weekday}, ${month} ${parts.day}`;
+}
+
+/** Le jour de la semaine, 0 = dimanche, sans passer par `Date`. */
+function calendarWeekday(year: number, month: number, day: number): number {
+  // Congruence de Zeller, avec janvier et fevrier rattaches a l'annee precedente.
+  const m = month + 1;
+  const decaleM = m < 3 ? m + 12 : m;
+  const decaleY = m < 3 ? year - 1 : year;
+  const k = decaleY % 100;
+  const j = Math.floor(decaleY / 100);
+  const h = (day + Math.floor((13 * (decaleM + 1)) / 5) + k + Math.floor(k / 4)
+    + Math.floor(j / 4) + 5 * j) % 7;
+  // Zeller rend 0 = samedi ; on ramene sur 0 = dimanche.
+  return (h + 6) % 7;
+}
+
+/** « 2 janvier 2027 » et « January 2, 2027 ». */
+export function formatCalendarDate(iso: string, language?: AppLanguage): string {
+  const parts = calendarParts(iso);
   if (!parts) return '';
   const l = lang(language);
   const month = MONTHS_LONG[l][parts.month];
@@ -173,4 +253,78 @@ export function formatCompact(value: number | null | undefined, language?: AppLa
   const body = tenth === 0 ? String(whole) : `${whole}${DECIMAL[l]}${tenth}`;
   const suffix = million ? MILLION_SUFFIX[l] : THOUSAND_SUFFIX[l];
   return `${value < 0 ? '-' : ''}${body}${suffix}`;
+}
+
+/**
+ * Un nombre a decimales, avec le separateur de la langue : « 1,25 » et « 1.25 ».
+ *
+ * <p>T2b. Le lecteur audio de la culture ecrivait
+ * `String(speed).replace('.', ',')` : une virgule imposee a l'anglais. La
+ * substitution appartient ici, aupres des autres separateurs, et non dans un
+ * composant.</p>
+ */
+export function formatDecimal(value: number | null | undefined, language?: AppLanguage): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return String(value).replace('.', DECIMAL[lang(language)]);
+}
+
+/*
+ * ── Les INSTANTS abreges ──────────────────────────────────────────────────
+ *
+ * T2b. Les ecrans de (explore) construisaient eux-memes « 12 janv. 2027 » et
+ * « 2-5 janv. » avec `toLocaleDateString('fr-FR', …)` : le francais y etait
+ * fige, et sous Hermes le resultat depend de l'ICU embarque. Ces quatre
+ * fonctions remplacent ces quatre points d'appel, dans l'heure de Douala comme
+ * le reste du module.
+ */
+
+/** « 12 janv. » et « Jan 12 ». */
+export function formatDayMonth(value: Date | string | number, language?: AppLanguage): string {
+  const parts = doualaParts(value);
+  if (!parts) return '';
+  const l = lang(language);
+  const month = MONTHS_SHORT[l][parts.month];
+  return l === 'fr' ? `${parts.day} ${month}` : `${month} ${parts.day}`;
+}
+
+/** « 12 janv. 2027 » et « Jan 12, 2027 ». */
+export function formatDayMonthYear(value: Date | string | number, language?: AppLanguage): string {
+  const parts = doualaParts(value);
+  if (!parts) return '';
+  const l = lang(language);
+  const month = MONTHS_SHORT[l][parts.month];
+  return l === 'fr' ? `${parts.day} ${month} ${parts.year}` : `${month} ${parts.day}, ${parts.year}`;
+}
+
+/**
+ * Le mois abrege SANS son point, pour une pastille de calendrier.
+ *
+ * <p>L'ancien code ecrivait `.replace('.', '')` apres coup ; le point
+ * n'existe que dans l'abreviation francaise, donc il se retire ici.</p>
+ */
+export function formatMonthBadge(value: Date | string | number, language?: AppLanguage): string {
+  const parts = doualaParts(value);
+  if (!parts) return '';
+  return MONTHS_SHORT[lang(language)][parts.month].replace('.', '');
+}
+
+/** Le jour sur deux chiffres : « 02 ». Le repli, quand la date est invalide, est « -- ». */
+export function formatDayBadge(value: Date | string | number): string {
+  const parts = doualaParts(value);
+  return parts ? two(parts.day) : '--';
+}
+
+/**
+ * Deux dates du meme mois : « 2-5 janv. » et « Jan 2-5 ».
+ *
+ * <p>Quand les mois different, les deux dates sont ecrites en entier.</p>
+ */
+export function formatDayRange(start: Date | string | number, end: Date | string | number, language?: AppLanguage): string {
+  const a = doualaParts(start);
+  const b = doualaParts(end);
+  if (!a || !b) return '';
+  const l = lang(language);
+  if (a.month !== b.month) return `${formatDayMonth(start, l)} – ${formatDayMonth(end, l)}`;
+  const month = MONTHS_SHORT[l][b.month];
+  return l === 'fr' ? `${a.day}-${b.day} ${month}` : `${month} ${a.day}-${b.day}`;
 }

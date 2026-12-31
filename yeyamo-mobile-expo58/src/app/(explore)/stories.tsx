@@ -1,2 +1,3 @@
 import { CultureListScreen } from '@/features/culture/components/CultureListScreen';
-export default function CulturalStoriesScreen() { return <CultureListScreen title="Contes et récits" type="STORY" />; }
+import { useT } from '@/features/language/useT';
+export default function CulturalStoriesScreen() { const t = useT(); return <CultureListScreen title={t('explore.lists.storiesTitle')} type="STORY" />; }

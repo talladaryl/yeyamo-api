@@ -3,6 +3,8 @@ import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import type { UpcomingEvent } from '@/features/explore/types';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useAppLanguage } from '@/features/language/useT';
+import { formatDayRange } from '@/features/language/format';
 
 type EventCardProps = {
   event: UpcomingEvent;
@@ -10,11 +12,9 @@ type EventCardProps = {
 };
 
 export function EventCard({ event, onPress }: EventCardProps) {
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
-  // Format date range
-  const startDate = new Date(event.date_start);
-  const endDate = new Date(event.date_end);
-  const dateRange = `${startDate.getDate()}-${endDate.getDate()} ${endDate.toLocaleDateString('fr-FR', { month: 'short' })}`;
+  const dateRange = formatDayRange(event.date_start, event.date_end, language);
 
   return (
     <TouchableOpacity

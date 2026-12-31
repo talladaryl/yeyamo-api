@@ -11,10 +11,12 @@ import { useCountryProfile } from '@/features/country/country.hooks';
 import { useLocation } from '@/hooks/useLocation';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 type FilterTab = 'all' | 'popular' | 'nearby';
 
 export default function PlacesListScreen() {
+  const t = useT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const params = useLocalSearchParams();
@@ -30,7 +32,7 @@ export default function PlacesListScreen() {
   const filters: { id: FilterTab; label: string }[] = [
     { id: 'all', label: 'Tous' },
     { id: 'popular', label: 'Populaire' },
-    { id: 'nearby', label: 'Près de moi' },
+    { id: 'nearby', label: t('explore.lists.nearMe') },
   ];
 
   const allPlacesQuery = usePlaces({ city: regionCode ?? undefined, categoryCode: category ?? undefined });
@@ -67,7 +69,7 @@ export default function PlacesListScreen() {
           headerShown: true,
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitle: regionName ? `Lieux - ${regionName}` : 'Lieux',
+          headerTitle: regionName ? `${t('explore.lists.placesTitle')} - ${regionName}` : t('explore.lists.placesTitle'),
           headerLeft: () => (
             <TouchableOpacity onPress={() => router.back()} className="pl-4">
               <Icon library="ionicons" name="arrow-back" size={28} color={colors.text} />
@@ -132,17 +134,17 @@ export default function PlacesListScreen() {
             <View className="items-center px-8 py-16">
               <Icon library="ionicons" name="cloud-offline-outline" size={36} color={colors.textMuted} />
               <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
-                Les lieux ne peuvent pas être chargés pour le moment.
+                {t('explore.lists.placesLoadFailed')}
               </Text>
               <TouchableOpacity onPress={() => { void allPlacesQuery.refetch(); void nearbyPlacesQuery.refetch(); }} className="mt-4" accessibilityRole="button">
-                <Text className="font-bold text-[#EF4444]">Réessayer</Text>
+                <Text className="font-bold text-[#EF4444]">{t('common.retry')}</Text>
               </TouchableOpacity>
             </View>
           ) : activeFilter === 'nearby' && !isDemo && !currentLocation.location ? (
             <View className="items-center px-8 py-16">
               <Icon library="ionicons" name="location-outline" size={36} color={colors.textMuted} />
               <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
-                {currentLocation.error ?? 'Autorisez la localisation pour afficher les lieux proches.'}
+                {currentLocation.error ?? t('explore.lists.placesLocationHint')}
               </Text>
             </View>
           ) : (
@@ -150,16 +152,16 @@ export default function PlacesListScreen() {
               <Icon library="ionicons" name="compass-outline" size={36} color={colors.textMuted} />
               <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
                 {categoryLabel
-                  ? `Aucun ${categoryLabel.toLocaleLowerCase('fr-FR')} publié pour le moment.`
-                  : 'Aucun lieu publié pour le moment.'}
+                  ? t('explore.lists.noPublishedCategory', { category: categoryLabel.toLowerCase() })
+                  : t('explore.lists.noPlace')}
               </Text>
             </View>
           )
         }
         ListHeaderComponent={
           <View><Text className="text-sm mb-4" style={{ color: colors.textSecondary }}>
-            {filteredPlaces.length} lieu{filteredPlaces.length > 1 ? 'x' : ''}
-            {regionName ? ` dans ${regionName}` : ''}
+            {t('explore.lists.placesCount', { count: filteredPlaces.length })}
+            {regionName ? ` ${t('explore.lists.inRegion', { region: regionName })}` : ''}
           </Text></View>
         }
       />

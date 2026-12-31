@@ -3,10 +3,12 @@ import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { Artisan } from '../artisans.types';
+import { useT } from '@/features/language/useT';
 
 type Props = { artisan: Artisan; onPress: () => void; variant?: 'rail' | 'grid' };
 
 export function ArtisanCard({ artisan, onPress, variant = 'rail' }: Props) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const grid = variant === 'grid';
   const avatarSize = grid ? 42 : 54;
@@ -17,7 +19,7 @@ export function ArtisanCard({ artisan, onPress, variant = 'rail' }: Props) {
       style={{ backgroundColor: colors.card, borderColor: colors.border }}
       activeOpacity={0.86}
       accessibilityRole="button"
-      accessibilityLabel={`Voir le profil de ${artisan.displayName}`}
+      accessibilityLabel={t('explore.detail.seeProfileOf', { name: artisan.displayName })}
     >
       <View className={grid ? 'h-24' : 'h-32'} style={{ backgroundColor: colors.elevated }}>
         {artisan.coverImageUrl ? <Image source={{ uri: artisan.coverImageUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={120} /> : <View className="flex-1 items-center justify-center"><Icon name="color-palette-outline" size={26} color={colors.textMuted} /></View>}

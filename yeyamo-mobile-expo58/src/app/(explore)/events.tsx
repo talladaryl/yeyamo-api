@@ -5,8 +5,12 @@ import { EventCard } from '@/components/events/EventCard';
 import { mediaThumbnailUrl } from '@/services/api/contracts';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useUpcomingEvents } from '@/features/events/useEvents';
+import { useT, useAppLanguage } from '@/features/language/useT';
+import { formatDayMonthYear } from '@/features/language/format';
 
 export default function EventsListScreen() {
+  const t = useT();
+  const language = useAppLanguage();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const eventsQuery = useUpcomingEvents();
@@ -19,7 +23,7 @@ export default function EventsListScreen() {
           headerShown: true,
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitle: 'Événements',
+          headerTitle: t('explore.lists.eventsTitle'),
           headerTitleStyle: { fontSize: 18, fontWeight: '600' },
           headerLeft: () => (
             <TouchableOpacity onPress={() => router.back()} className="ml-4">
@@ -36,8 +40,7 @@ export default function EventsListScreen() {
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20 }}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => {
-          const startDate = new Date(item.start_date);
-          const formattedDate = `${startDate.getDate()} ${startDate.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })}`;
+          const formattedDate = formatDayMonthYear(item.start_date, language);
 
           return (
             <EventCard
@@ -70,17 +73,17 @@ export default function EventsListScreen() {
             <View className="items-center px-8 py-16">
               <Icon library="ionicons" name="cloud-offline-outline" size={36} color={colors.textMuted} />
               <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
-                Les événements ne peuvent pas être chargés pour le moment.
+                {t('explore.lists.eventsLoadFailed')}
               </Text>
               <TouchableOpacity onPress={() => void eventsQuery.refetch()} className="mt-4" accessibilityRole="button">
-                <Text className="font-bold text-[#EF4444]">Réessayer</Text>
+                <Text className="font-bold text-[#EF4444]">{t('common.retry')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
             <View className="items-center px-8 py-16">
               <Icon library="ionicons" name="calendar-outline" size={36} color={colors.textMuted} />
               <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>
-                Aucun événement publié pour le moment.
+                {t('explore.lists.noEvent')}
               </Text>
             </View>
           )

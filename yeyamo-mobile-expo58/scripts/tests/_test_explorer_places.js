@@ -32,6 +32,7 @@ const path = require('path');
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 const { createRunner } = require('./_test_bootstrap');
+const { emploieLaPhrase, pourquoi } = require('./_i18n_phrase');
 
 const { scenario, runAll } = createRunner();
 
@@ -152,9 +153,11 @@ scenario('Un rattrapage remet le catalogue en phase avec le statut du lieu', (ch
 
 scenario('Explorer a une section « Lieux » sous « Pour vous »', (check) => {
   const explore = read('src/app/(tabs)/explore.tsx');
-  const forYou = explore.indexOf('title="Pour vous"');
-  const places = explore.indexOf('>Lieux<');
-  const nearby = explore.indexOf('title="Près de vous"');
+  // T2b : les trois titres sont des cles. L'ORDRE des sections reste la
+  // garantie ; seule la facon de les reperer change.
+  const forYou = explore.indexOf("explore.home.forYou");
+  const places = explore.indexOf("explore.lists.placesTitle");
+  const nearby = explore.indexOf("explore.home.nearYou");
   check('la section existe', places > 0);
   check('elle est APRÈS « Pour vous »', forYou > 0 && places > forYou);
   check('et AVANT « Près de vous »', nearby > 0 && places < nearby);
@@ -223,7 +226,10 @@ scenario('Sans position, la section se replie sur la région PUIS le pays', (che
     /if \(nearbyCards\.length > 0\) return nearbyCards;/.test(explore)
     && /if \(filteredTrendingPlaces\.length > 0\) return filteredTrendingPlaces\.slice\(0, 8\);/.test(explore)
     && /return trendingPlaces\.slice\(0, 8\);/.test(explore));
-  check('le sous-titre dit lequel a servi', /scopeLabel \?\? 'Les lieux à découvrir dans votre pays'/.test(explore));
+  check('le sous-titre dit lequel a servi',
+    /scopeLabel \?\? t\('explore\.home\.placesToDiscover'\)/.test(explore)
+    && emploieLaPhrase(explore, 'explore.home.placesToDiscover'),
+    pourquoi(explore, 'explore.home.placesToDiscover'));
 
   const consent = require(PROJECT_ROOT + '/src/features/explore/location-consent.ts');
   check('la région passe avant le pays',
@@ -293,8 +299,16 @@ scenario('La recherche n\'affiche plus de code technique', (check) => {
   check('la carte affiche le nom, pas le code', /discoveryTypeLabel\(item\.type\)/.test(search));
   check('le code de région a disparu de la ligne de localisation',
     !/\[item\.city, item\.regionCode, item\.countryCode\]/.test(search));
-  check('le statut de vérification est écrit en français',
-    /item\.verificationStatus === 'VERIFIED' \? <Text[^>]*>Vérifié</.test(search));
+  /*
+   * T2b : « écrit en français » devient « écrit en toutes lettres ». La garantie
+   * est qu'un statut VERIFIED donne un MOT et non le code technique -- dans les
+   * deux langues, ce que la phrase française seule ne prouvait pas.
+   */
+  check('le statut de vérification est écrit en toutes lettres',
+    /item\.verificationStatus === 'VERIFIED' \?[\s\S]{0,160}explore\.lists\.verified/.test(search)
+    && emploieLaPhrase(search, 'explore.lists.verified')
+    && !/>\s*VERIFIED\s*</.test(search),
+    pourquoi(search, 'explore.lists.verified'));
 });
 
 runAll();

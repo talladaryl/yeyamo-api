@@ -5,5 +5,7 @@ export function preferredTranslation(translations: CultureTranslation[], preferr
 }
 
 export function contentLabel(content: CultureContent): string {
-  return content.type.replace(/_/g, ' ').toLocaleLowerCase('fr-FR');
+  // T2b : le francais etait fige ici. La mise en minuscules ne depend pas de
+  // la langue entre le francais et l'anglais, donc la locale disparait.
+  return content.type.replace(/_/g, ' ').toLowerCase();
 }

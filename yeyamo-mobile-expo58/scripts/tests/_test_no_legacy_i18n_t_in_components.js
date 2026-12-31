@@ -40,6 +40,9 @@ const EXEMPTES = new Map([
     'formate une date depuis des fonctions pures, appelables hors composant'],
   ['src/i18n/i18n.config.ts',
     'c’est la façade elle-même'],
+  // T2b.
+  ['src/features/artisans/artisans.hooks.ts',
+    'lève une Error depuis une fonction de requête, hors du rendu : un crochet y est interdit'],
 ]);
 
 function read(relative) {

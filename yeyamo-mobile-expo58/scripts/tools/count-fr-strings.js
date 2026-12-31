@@ -17,13 +17,20 @@
  * dur). Ce qu'on en attend est une TENDANCE comparable d'une phase a l'autre,
  * pas un chiffre exact.</p>
  *
- * Usage :  node scripts/tools/count-fr-strings.js [dossier...]
+ * Usage :  node scripts/tools/count-fr-strings.js [--liste] [dossier...]
+ *
+ * <p>T2b : l'option --liste imprime CE QUI RESTE, fichier:ligne et texte, et
+ * plus seulement le nombre. Un nombre dit ou en est la phase ; la liste dit
+ * quoi faire ensuite. Sans elle, il fallait relire les fichiers a la main.</p>
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const ROOTS = process.argv.slice(2).length ? process.argv.slice(2) : ['src/app', 'src/components'];
+const ARGS = process.argv.slice(2);
+const LISTE = ARGS.includes('--liste');
+const CIBLES = ARGS.filter((a) => a !== '--liste');
+const ROOTS = CIBLES.length ? CIBLES : ['src/app', 'src/components'];
 const DIACRITICS = /[\u00e0\u00e2\u00e4\u00e7\u00e8\u00e9\u00ea\u00eb\u00ee\u00ef\u00f4\u00f6\u00f9\u00fb\u00fc\u0153\u00c0\u00c2\u00c7\u00c8\u00c9\u00ca\u00cb\u00ce\u00cf\u00d4\u00d9\u0152]/;
 /*
  * T1.1 : la liste s'etend aux mots FREQUENTS des messages d'interface, et plus
@@ -72,7 +79,7 @@ function strip(source) {
       return line;
     })
     .join('\n')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, (bloc) => bloc.replace(/[^\n]/g, ''))
     .split('\n')
     .map((line) => (/^\s*(\/\/|\*|import\s|export\s+\*|from\s)/.test(line) ? '' : line))
     .join('\n');
@@ -91,6 +98,7 @@ const LITTERAL = /'([^'\\\n]{3,})'|"([^"\\\n]{3,})"|`([^`\\]{3,}?)`|>\s*([^<>{}\
 
 function compte(file) {
   const code = strip(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
+  const trouves = [];
   let n = 0;
   let m;
   while ((m = LITTERAL.exec(code)) !== null) {
@@ -100,9 +108,13 @@ function compte(file) {
     if (/^[\s\p{P}\p{S}]+$/u.test(texte)) continue;            // ponctuation seule
     // Un document HTML n'est pas du texte d'interface : il n'affiche rien.
     if (/<!doctype|<html\b|<style>|<meta\b/i.test(texte)) continue;
-    if (DIACRITICS.test(texte) || MOTS.test(texte)) n += 1;
+    if (DIACRITICS.test(texte) || MOTS.test(texte)) {
+      n += 1;
+      // La ligne se deduit du decalage : le code depouille garde ses sauts de ligne.
+      if (LISTE) trouves.push([code.slice(0, m.index).split('\n').length, texte.trim()]);
+    }
   }
-  return n;
+  return LISTE ? { n, trouves } : { n, trouves: [] };
 }
 
 const parDossier = new Map();
@@ -112,8 +124,9 @@ for (const root of ROOTS) {
     const rel = file.split(path.sep).join('/');
     const parts = rel.split('/');
     const dossier = parts.slice(0, 3).join('/');
-    const n = compte(file);
+    const { n, trouves } = compte(file);
     if (n === 0) continue;
+    if (LISTE) trouves.forEach(([ligne, texte]) => console.log(`${rel}:${ligne}  ${texte}`));
     parDossier.set(dossier, (parDossier.get(dossier) || 0) + n);
     total += n;
   }

@@ -6,6 +6,7 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { formatDistanceFr } from '@/features/places/distance';
 import { categoryLabel, placeCoverFallback } from '@/features/places/place-cover';
 import { CardMediaStrip } from '@/components/explore/CardMediaStrip';
+import { useT } from '@/features/language/useT';
 
 /** La largeur de la carte, en points : `w-56` de Tailwind. */
 const CARD_WIDTH = 224;
@@ -20,6 +21,7 @@ type TrendingPlaceCardProps = {
 };
 
 export function TrendingPlaceCard({ place, onPress, isVisible = false, isScrolling = false }: TrendingPlaceCardProps) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const fallback = placeCoverFallback(place.category, colors);
   /* F1.3. Un appui long met le defilement en pause. */
@@ -76,7 +78,7 @@ export function TrendingPlaceCard({ place, onPress, isVisible = false, isScrolli
             categorie manquait : deux lieux de la meme ville etaient
             indistinguables. */}
         <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>
-          {[categoryLabel(place.category), place.city].filter(Boolean).join(' · ') || 'Lieu à découvrir'}
+          {[categoryLabel(place.category), place.city].filter(Boolean).join(' · ') || t('explore.lists.placeToDiscover')}
         </Text>
         
         <View className="flex-row items-center justify-between mt-2">
