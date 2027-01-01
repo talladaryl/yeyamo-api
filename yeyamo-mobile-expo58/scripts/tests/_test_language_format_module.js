@@ -132,4 +132,14 @@ scenario('Un moteur sans Intl ne fait pas tomber la détection', async (check) =
   }
 });
 
+scenario('Dates limites à Douala', (check) => {
+  for (const language of ['fr', 'en']) {
+    for (const invalid of [null, undefined, 'invalid', NaN]) {
+      check('date absente ou invalide', format.formatDateTime(invalid, language) === '');
+    }
+    check('passé', format.formatDateTime('2000-01-01T09:00:00Z', language).includes('2000'));
+    check('futur, changement d’année', format.formatDateTime('2030-12-31T23:00:00Z', language).includes('2031'));
+  }
+});
+
 runAll();

@@ -56,6 +56,18 @@ function interpolations(texte) {
  * de traduction.</p>
  */
 const IDENTIQUES_ADMISES = new Map([
+  ['explore.traditions', 'Traditions est identique dans les deux langues'],
+  ['auth.businessTypes.ASSOCIATION', 'Même terme juridique Association'],
+  ['experiences.distance', 'Distance est identique dans les deux langues'],
+  ['experiences.expert', 'Même nom de niveau Expert'],
+  ['experiences.shareMessage', 'Titre utilisateur et URL canonique uniquement'],
+  ['media.filters.original', 'Original désigne la photo sans filtre'],
+  ['offers.filterTables', 'Même pluriel Tables'],
+  ['places.amenityNames.wifi', 'Nom de la technologie Wi-Fi'],
+  ['places.amenityNames.parking', 'Parking est aussi le terme anglais'],
+  ['places.amenityNames.restaurant', 'Restaurant a la même orthographe'],
+  ['places.amenityNames.bar', 'Bar est commun aux deux langues'],
+  ['tickets.total', 'Total est identique sur un reçu'],
   // Le nom d'une langue s'écrit dans sa propre langue, par convention.
   ['settings.languageScreen.frenchTitle', 'le nom de la langue, dans sa propre langue'],
   ['settings.languageScreen.englishTitle', 'idem'],

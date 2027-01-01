@@ -171,7 +171,7 @@ export default function LoginScreen() {
                     textContentType="emailAddress"
                     autoComplete="email"
                     leftIcon={<Icon name="person-outline" size={19} color={colors.textMuted} />}
-                    error={errors.email?.message}
+                    error={errors.email ? t('auth.validation.login') : undefined}
                   />
                 )}
               />
@@ -188,7 +188,7 @@ export default function LoginScreen() {
                     textContentType="password"
                     autoComplete="current-password"
                     leftIcon={<Icon name="lock-closed-outline" size={19} color={colors.textMuted} />}
-                    error={errors.password?.message}
+                    error={errors.password ? t('auth.validation.loginPassword') : undefined}
                   />
                 )}
               />

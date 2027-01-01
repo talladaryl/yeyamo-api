@@ -10,8 +10,9 @@ import { useAuthStore } from '@/features/auth/auth.store';
 import { partnerApi } from '@/features/partner/partner.api';
 import { placesApi } from '@/features/places/places.api';
 import { createIdempotencyKey } from '@/services/api/contracts';
-import { PLACE_COVER_REQUIRED_MESSAGE } from '@/components/places/PlacePhotosEditor';
+import { PLACE_COVER_REQUIRED_KEY } from '@/components/places/PlacePhotosEditor';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 function messageFor(error: unknown) {
   return typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
@@ -22,6 +23,7 @@ function messageFor(error: unknown) {
 export default function AddPlaceStep4Screen() {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   const sessionMode = useAuthStore((state) => state.sessionMode);
   const isDemo = sessionMode?.startsWith('demo-') ?? false;
   const { placeForm, resetPlaceForm } = usePartnerStore();
@@ -71,7 +73,7 @@ export default function AddPlaceStep4Screen() {
      * personne reçoit le message avant la requête.</p>
      */
     if ((placeForm.mediaIds ?? []).length === 0) {
-      Alert.alert('Photo manquante', PLACE_COVER_REQUIRED_MESSAGE);
+      Alert.alert(t('places.photoNotAdded'), t(PLACE_COVER_REQUIRED_KEY));
       return;
     }
     inFlight.current = true;

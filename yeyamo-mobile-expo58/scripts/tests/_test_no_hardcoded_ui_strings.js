@@ -206,6 +206,13 @@ const NOEUD_MIXTE = /\}\s*\)?\s*([a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9 '’\u2011-\u2014,
  */
 const NOEUD_ADMIS = /^(?:[a-z]{1,2}|min|km|kg|ml|cm|FCFA|px|OK|[\u00d7\u00b7\u2022\u2013\u2014+\-/%:,.]+)$/;
 
+/*
+ * Les mots-clés de JavaScript ne sont pas du texte d'interface. Le motif mixte
+ * les capturait dans les fichiers écrits en une seule ligne -- `} return <` ressemble
+ * de loin à un nœud de texte.
+ */
+const MOT_CLE_JS = /^(?:return|null|true|false|else|const|let|var|await|new|typeof|void|default|break|case|if|for|while|function|export|import)$/;
+
 scenario('Dans un périmètre clos, AUCUN texte littéral en JSX', (check) => {
   for (const cible of CLOS_STRICT) {
     const coupables = [];
@@ -220,7 +227,7 @@ scenario('Dans un périmètre clos, AUCUN texte littéral en JSX', (check) => {
         .join('\n');
       for (const m of [...source.matchAll(NOEUD_JSX), ...source.matchAll(NOEUD_MIXTE)]) {
         const texte = m[1].trim();
-        if (!texte || NOEUD_ADMIS.test(texte)) continue;
+        if (!texte || NOEUD_ADMIS.test(texte) || MOT_CLE_JS.test(texte)) continue;
         // Un document HTML n'affiche aucun texte d'interface.
         if (/<!doctype|<html\b|<style>|<meta\b/i.test(texte)) continue;
         coupables.push(`${relative} « ${texte} »`);
@@ -280,6 +287,109 @@ scenario('Le reste de l’application est MESURÉ, pas ignoré', (check) => {
     restantes += analyser(relative).trouvees.length;
   }
   check(`il reste ${restantes} chaîne(s) hors périmètre`, restantes >= 0, String(restantes));
+});
+
+
+// T2c : analyse syntaxique, y compris constantes et expressions conditionnelles.
+const T2C = [
+  'src/features/events/activity-action.ts',
+  'src/app/(events)/[id].tsx',
+  'src/app/(events)/[id]/checkout.tsx',
+  'src/app/(events)/[id]/tickets.tsx',
+  'src/app/(experiences)/[id].tsx',
+  'src/app/(offers)/[id].tsx',
+  'src/app/(offers)/[id]/book.tsx',
+  'src/app/(offers)/index.tsx',
+  'src/app/(places)/[id].tsx',
+  'src/components/collections/CollectionPlaceItem.tsx',
+  'src/components/collections/VisibilityPicker.tsx',
+  'src/components/media/MediaCarousel.tsx',
+  'src/components/media/MediaImage.tsx',
+  'src/components/media/VideoPlayBadge.tsx',
+  'src/components/media/YeyamoImageFilterEditor.tsx',
+  'src/components/media/useYeyamoMediaPicker.ts',
+  'src/components/places/PlaceActions.tsx',
+  'src/components/places/PlaceAmenities.tsx',
+  'src/components/places/PlacePhotosEditor.tsx',
+  'src/components/reviews/CreateVerifiedReviewSheet.tsx',
+  'src/components/tickets/TicketSelectionSheet.tsx',
+  'src/components/ui/AccessibleImage.tsx',
+  'src/components/ui/AppErrorScreen.tsx',
+  'src/components/ui/CertifiedBadge.tsx',
+  'src/components/ui/DateTimeField.tsx',
+  'src/components/ui/FormSelect.tsx',
+  'src/components/ui/MultiSelect.tsx',
+  'src/components/ui/SearchSelect.tsx',
+  'src/components/ui/ViewStates.tsx',
+  'src/features/collections/types.ts',
+  'src/features/ticketing/ticketing-notice.ts',
+];
+
+function uiStrings(file, source) {
+  const ts = require('typescript');
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const hits = [];
+  const attr = /^(title|label|placeholder|accessibilityLabel|accessibilityHint|detail|description|message|subtitle|fallbackText|role)$/;
+  function visit(node) {
+    if (ts.isJsxText(node) || ts.isStringLiteralLike(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isTemplateHead(node)) {
+      const value = node.text.trim();
+      const parent = node.parent;
+      const name = ts.isJsxAttribute(parent) ? parent.name.getText(tree) : '';
+      const visible = ts.isJsxText(node) || attr.test(name)
+        || (ts.isPropertyAssignment(parent) && /^(title|label|message|text|description|placeholder)$/.test(parent.name.getText(tree)))
+        || (ts.isCallExpression(parent) && /^(Alert.alert|alert|toast|setError|setMessage)$/.test(parent.expression.getText(tree)))
+        || (ts.isJsxExpression(parent) && (ts.isJsxElement(parent.parent) || (ts.isJsxAttribute(parent.parent) && attr.test(parent.parent.name.getText(tree)))));
+      const technical = ts.findAncestor(node, (ancestor) => ts.isJsxAttribute(ancestor) && ancestor.name.getText(tree) === 'className') || /^(?:[@#/.]|rgba?\(|M[0-9]|attribute vec2|precision mediump|[\w-]+\.[\w.-]+$)/.test(value)
+        || /^(?:className|contentContainerClassName|style)$/.test(name)
+        || ts.isImportDeclaration(parent) || ts.isLiteralTypeNode(parent);
+      const namedLabel = ts.isVariableDeclaration(parent) && /label|text|title|message|description|placeholder/i.test(parent.name.getText(tree));
+      const branch = ts.isConditionalExpression(parent) && parent.condition !== node
+        && ts.isJsxExpression(parent.parent) && ts.isJsxElement(parent.parent.parent);
+      const phrase = namedLabel || branch || /\p{L}[\s’']+\p{L}|[àâéèêëîïôùûüç]|^[A-Z][a-z]+$/u.test(value);
+      if (/\p{L}/u.test(value) && !/^(?:h|km|FCFA|XAF)$/.test(value)
+        && !(file.endsWith('/ticketing-notice.ts') && /^tickets\.\w+$/.test(value))
+        && (visible || (!technical && phrase))) {
+        hits.push(file + ':' + (tree.getLineAndCharacterOfPosition(node.getStart()).line + 1) + ' ' + value.slice(0, 55));
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return hits;
+}
+
+scenario('T2c — textes visibles FR et EN, y compris hors JSX', (check) => {
+  const hits = T2C.flatMap((file) => uiStrings(file, lire(file)));
+  check('aucune chaîne', hits.length === 0, hits.join(' | '));
+  for (const sample of ['<Text>Go</Text>', 'const label = "go";', '<Text>{yes ? "yes" : "no"}</Text>', 'const label = "Book now";', 'Alert.alert("Échec")',
+    '<Input placeholder="Search" />', '<Text>{ok ? "Oui" : "No"}</Text>', 'const options = [{ label: "go" }]']) {
+    check('détecte ' + sample, uiStrings('sample.tsx', sample).length > 0);
+  }
+});
+
+scenario('T2 — libellés statiques et accessibilité des onglets', (check) => {
+  const violations = [];
+  for (const [target] of PERIMETRE) {
+    for (const file of fichiers(target)) {
+      const source = lire(file);
+      if (file.startsWith('src/app/(auth)/') && /error=\{errors\.\w+\?\.message\}/.test(source)) {
+        violations.push(file + ' validation non traduite');
+      }
+      const ts = require('typescript');
+      const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+      function visit(node) {
+        if (ts.isJsxText(node) && /\p{L}/u.test(node.text) && !/^(?:km|h|min|FCFA|YeYamo|Chutes d’Ekom Nkam|Sarah M\.)$/.test(node.text.trim())) {
+          violations.push(file + ' ' + node.text.trim().slice(0, 45));
+        }
+        ts.forEachChild(node, visit);
+      }
+      visit(tree);
+      for (const match of source.matchAll(/(?:\b(?:accessibilityLabel|accessibilityHint|placeholder|title|label)=|tabBarAccessibilityLabel:\s*)["']([^"']+)["']/g)) {
+        if (/\p{L}/u.test(match[1]) && !['Google', 'Yeyamo', '6XX XX XX XX'].includes(match[1])) violations.push(file + ' ' + match[1]);
+      }
+    }
+  }
+  check('libellés traduits dans les deux langues', !violations.length, violations.join(' | '));
 });
 
 runAll();

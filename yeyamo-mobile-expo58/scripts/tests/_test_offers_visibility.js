@@ -31,6 +31,7 @@
  */
 
 'use strict';
+const { emploieLaPhrase: phrase, FR } = require('./_i18n_phrase');
 
 const fs = require('fs');
 const path = require('path');
@@ -89,7 +90,7 @@ scenario('Les branches mortes de la grille ont disparu', (check) => {
 scenario('La fiche d\'un lieu montre ses offres', (check) => {
   const place = code('src/app/(places)/[id].tsx');
   check('les offres du lieu sont lues', /usePlaceOffers\(/.test(place));
-  check('une section leur est consacrée', /className="text-lg font-bold">Offres</.test(place));
+  check('une section leur est consacrée', phrase(place, 'places.offersTitle') && FR.places.offersTitle === 'Offres');
 
   const api = code('src/features/offers/offers.api.ts');
   check('le filtre par lieu existe côté application', /\.\.\.\(placeId \? \{ placeId \} : \{\}\)/.test(api));
@@ -111,20 +112,20 @@ scenario('La fiche d\'un lieu montre ses offres', (check) => {
 scenario('La confirmation est une modale, et non un bloc en bas de page', (check) => {
   const book = code('src/app/(offers)/[id]/book.tsx');
   check('une modale existe', /<Modal visible=\{Boolean\(confirmed && booking\)\}/.test(book));
-  check('son titre est exact', /Réservation confirmée/.test(book));
+  check('son titre est exact', phrase(book, 'offers.bookingConfirmed') && FR.offers.bookingConfirmed === 'Réservation confirmée');
   check('elle résume l\'offre, la date et la quantité',
-    /label="Offre"/.test(book) && /label="Date"/.test(book) && /label="Quantité"/.test(book));
-  check('elle porte la référence', /label="Référence"/.test(book));
+    ['offers.offer', 'events.date', 'offers.quantity'].every(key => phrase(book, key) && book.includes("label={t('" + key + "')}")));
+  check('elle porte la référence', phrase(book, 'offers.reference') && book.includes('value={booking.reference}'));
   check('« Voir mes réservations » mène à l\'écran des réservations',
-    /label="Voir mes réservations" onPress=\{\(\) => router\.replace\('\/\(profile\)\/reservations'\)\}/.test(book));
-  check('« Fermer » existe', /label="Fermer"/.test(book));
+    phrase(book, 'offers.seeMyBookings') && book.includes("label={t('offers.seeMyBookings')} onPress={() => router.replace('/(profile)/reservations')}"));
+  check('« Fermer » existe', phrase(book, 'common.close') && book.includes("label={t('common.close')}"));
 });
 
 scenario('Le montant à régler sur place suit la règle de CP', (check) => {
   const book = code('src/app/(offers)/[id]/book.tsx');
   check('le montant est calculé', /const payableOnSite = amountDue\(/.test(book));
   check('il n\'apparaît que pour une offre payante', /payableOnSite > 0 \?/.test(book));
-  check('le libellé est celui demandé', /label="Montant à régler sur place"/.test(book));
+  check('le libellé est celui demandé', phrase(book, 'offers.amountOnSite') && FR.offers.amountOnSite === 'Montant à régler sur place');
 });
 
 scenario('Aucune modale quand le serveur refuse', (check) => {
@@ -132,7 +133,7 @@ scenario('Aucune modale quand le serveur refuse', (check) => {
   check('la modale dépend du statut CONFIRMED du serveur',
     /confirmed = booking\?\.status === 'CONFIRMED'/.test(book));
   check('les refus gardent leurs propres blocs',
-    /title="Paiement échoué"/.test(book) && /title="Confirmation trop longue"/.test(book));
+    phrase(book, 'offers.paymentFailed') && phrase(book, 'offers.confirmationDelayed'));
 });
 
 // ---------------------------------------------------------------------------

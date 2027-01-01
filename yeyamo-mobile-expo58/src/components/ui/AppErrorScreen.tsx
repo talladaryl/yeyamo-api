@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useTypedT as useT } from '@/features/language/useT';
 
 type AppErrorScreenProps = {
   title?: string;
@@ -13,13 +14,20 @@ type AppErrorScreenProps = {
 };
 
 export function AppErrorScreen({
-  title = 'Une erreur est survenue',
-  message = "Cette page n'a pas pu être affichée. Vous pouvez réessayer ou continuer vos tests.",
+  title,
+  message,
   error,
   onRetry,
   showContinue = true,
 }: AppErrorScreenProps) {
   const router = useRouter();
+  const t = useT();
+  /*
+   * Les deux replis quittent la liste des parametres : « t » n'y existe pas
+   * encore. C'est le meme defaut que `TrendRail` et `PhoneInput` ont revele.
+   */
+  const resolvedTitle = title ?? t('ui.errorTitle');
+  const resolvedMessage = message ?? t('ui.errorBody');
   const colors = useThemeStore((state) => state.colors);
 
   const goBack = () => {
@@ -41,10 +49,10 @@ export function AppErrorScreen({
         </View>
 
         <Text className="mt-6 text-center text-2xl font-extrabold" style={{ color: colors.text }}>
-          {title}
+          {resolvedTitle}
         </Text>
         <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>
-          {message}
+          {resolvedMessage}
         </Text>
 
         {__DEV__ && error?.message ? (
@@ -53,7 +61,7 @@ export function AppErrorScreen({
             style={{ backgroundColor: colors.card, borderColor: colors.border }}
           >
             <Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>
-              Détail technique
+              {t('ui.technicalDetail')}
             </Text>
             <Text className="mt-1 text-xs leading-5" selectable style={{ color: colors.textMuted }}>
               {error.message}
@@ -65,32 +73,32 @@ export function AppErrorScreen({
           {onRetry ? (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Réessayer de charger la page"
+              accessibilityLabel={t('ui.retryLoading')}
               onPress={onRetry}
               className="items-center rounded-xl bg-[#EF4444] px-5 py-4"
             >
-              <Text className="font-bold text-white">Réessayer</Text>
+              <Text className="font-bold text-white">{t('common.retry')}</Text>
             </TouchableOpacity>
           ) : null}
 
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Revenir à la page précédente"
+            accessibilityLabel={t('ui.goBackPage')}
             onPress={goBack}
             className="items-center rounded-xl border px-5 py-4"
             style={{ backgroundColor: colors.card, borderColor: colors.border }}
           >
-            <Text className="font-bold" style={{ color: colors.text }}>Retour</Text>
+            <Text className="font-bold" style={{ color: colors.text }}>{t('common.back')}</Text>
           </TouchableOpacity>
 
           {showContinue ? (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Ignorer cette erreur et continuer vers l'accueil"
+              accessibilityLabel={t('ui.ignoreAndContinueLabel')}
               onPress={() => router.replace('/(tabs)')}
               className="items-center px-5 py-3"
             >
-              <Text className="font-semibold text-[#EF4444]">Ignorer et continuer les tests</Text>
+              <Text className="font-semibold text-[#EF4444]">{t('ui.ignoreAndContinue')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>

@@ -49,7 +49,7 @@ export default function SplashScreen() {
           className="flex-1"
           onPress={continueToOnboarding}
           activeOpacity={1}
-          accessibilityLabel="Commencer l'onboarding"
+          accessibilityLabel={t('onboarding.startTour')}
         >
           {animationHtml ? (
             <WebView

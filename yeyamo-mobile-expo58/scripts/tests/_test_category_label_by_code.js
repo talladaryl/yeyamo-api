@@ -193,4 +193,12 @@ scenario('La valeur ENVOYÉE au serveur ne change pas avec la langue', (check) =
     /value: item\.name/.test(ecran) && !/value: item\.label/.test(ecran));
 });
 
+scenario('La suggestion garde le nom métier et retraduit le récapitulatif', (check) => {
+  const step = strip(lire('src/app/(create)/suggest-place-step1.tsx'));
+  const review = strip(lire('src/app/(create)/suggest-place-review.tsx'));
+  check('sélecteur réactif', step.includes('categories.data ?? [], language'));
+  check('récapitulatif traduit', review.includes('item.name === placeForm.category') && review.includes('selectedCategory?.label'));
+  check('nom transmis', review.includes('category: placeForm.category?.trim() || undefined'));
+});
+
 runAll();

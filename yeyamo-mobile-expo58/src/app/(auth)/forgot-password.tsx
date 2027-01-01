@@ -89,7 +89,7 @@ export default function ForgotPasswordScreen() {
                     keyboardType="email-address"
                     textContentType="emailAddress"
                     autoComplete="email"
-                    error={errors.email?.message}
+                    error={errors.email ? t('auth.partnerScreen.emailInvalid') : undefined}
                   />
                 )}
               />

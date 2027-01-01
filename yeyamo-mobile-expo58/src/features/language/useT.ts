@@ -29,3 +29,14 @@ export function useT(): (key: string, values?: TranslateValues) => string {
 export function useAppLanguage(): AppLanguage {
   return useLanguageStore((state) => state.language);
 }
+
+type DictionaryKeys<T> = {
+  [K in keyof T & string]: T[K] extends string | { one: string; other: string }
+    ? K
+    : `${K}.${DictionaryKeys<T[K]>}`
+}[keyof T & string];
+
+export type TranslationKey = DictionaryKeys<typeof import('@/i18n/locales/fr.json')>;
+
+// Même crochet, avec contrôle des clés pour les écrans migrés.
+export const useTypedT: () => (key: TranslationKey, values?: TranslateValues) => string = useT;

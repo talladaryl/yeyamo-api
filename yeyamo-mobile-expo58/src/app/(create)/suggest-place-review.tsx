@@ -1,3 +1,6 @@
+import { useAppLanguage, useT } from '@/features/language/useT';
+import { usePlaceCategories } from '@/features/places/placeReferences.hooks';
+import { toActivePlaceCategoryOptions } from '@/features/places/place.categories';
 import { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,11 +28,16 @@ function statusDescription(suggestion: PlaceSuggestion) {
 }
 
 export default function SuggestPlaceReviewScreen() {
+  const language = useAppLanguage();
+  const t = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
   const colors = useThemeStore((state) => state.colors);
   const countryCode = useCountryStore((state) => state.selectedCountryCode);
   const placeForm = useCreateStore((state) => state.placeForm);
+  const categories = usePlaceCategories();
+  const selectedCategory = toActivePlaceCategoryOptions(categories.data ?? [], language)
+    .find((item) => item.name === placeForm.category);
   const resetPlaceForm = useCreateStore((state) => state.resetPlaceForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +155,7 @@ export default function SuggestPlaceReviewScreen() {
           ><Text className="text-sm font-semibold" style={{ color: colors.primary }}>Corriger « {errorTarget.field} » dans « {errorTarget.step} »</Text></TouchableOpacity> : null}
         </View> : null}
         {duplicates.length ? <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><Text className="text-sm font-bold" style={{ color: colors.text }}>Doublons potentiels détectés</Text>{duplicates.map((candidate) => <View key={`${candidate.kind}-${candidate.id}`} className="mt-2"><Text className="text-sm" style={{ color: colors.text }}>{candidate.name}{candidate.certain ? ' · identique' : ' · à vérifier'}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>{candidate.address} · {Math.round(candidate.distanceMeters)} m</Text></View>)}</View> : null}
-        <ReviewCard title="Le lieu" onEdit={() => router.push('/(create)/suggest-place-step1')}><ReviewRow label="Nom" value={placeForm.name || '—'} /><ReviewRow label="Catégorie" value={placeForm.category || 'Non précisée'} /></ReviewCard>
+        <ReviewCard title="Le lieu" onEdit={() => router.push('/(create)/suggest-place-step1')}><ReviewRow label="Nom" value={placeForm.name || '—'} /><ReviewRow label={t('explore.filterSheet.category')} value={selectedCategory?.label || placeForm.category || t('places.categoryMissing')} /></ReviewCard>
         <ReviewCard title="Localisation" onEdit={() => router.push('/(create)/suggest-place-step2')}><ReviewRow label="Pays" value={countryCode ?? 'Non défini'} /><ReviewRow label="Zone administrative" value={placeForm.region || 'Non précisée'} /><ReviewRow label="Ville" value={placeForm.city || 'Non précisée'} /><ReviewRow label="Localité" value={placeForm.locality || 'Non précisée'} /><ReviewRow label="Adresse" value={placeForm.address || '—'} /></ReviewCard>
         <ReviewCard title="Détails" onEdit={() => router.push('/(create)/suggest-place-details')}><ReviewRow label="Description" value={placeForm.description || 'Aucune description'} /></ReviewCard>
       </View>

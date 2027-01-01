@@ -14,6 +14,7 @@
  */
 
 'use strict';
+const { emploieLaPhrase: phrase, FR } = require('./_i18n_phrase');
 
 const fs = require('fs');
 const path = require('path');
@@ -68,13 +69,13 @@ scenario('La feuille de sélection montre ce qu\'il faut décider', (check) => {
   const sheet = code('src/components/tickets/TicketSelectionSheet.tsx');
   check('les catégories disponibles seulement', /type\.available && type\.remaining > 0/.test(sheet));
   check('triées du niveau d\'entrée au plus élevé', /ticketCategoryRank\(left\.name\) - ticketCategoryRank\(right\.name\)/.test(sheet));
-  check('le prix, ou « Gratuit »', /type\.price === 0 \? 'Gratuit'/.test(sheet));
-  check('les places restantes', /place\$\{type\.remaining > 1 \? 's' : ''\} restante/.test(sheet));
+  check('le prix, ou « Gratuit »', sheet.includes("type.price === 0 ? t('common.free')") && phrase(sheet, 'common.free'));
+  check('les places restantes', phrase(sheet, 'tickets.remaining') && sheet.includes('count: type.remaining'));
   check('une quantité bornée par les deux limites',
     /Math\.min\(selected\.remaining, remainingForPerson\)/.test(sheet));
-  check('le maximum par personne est annoncé', /Maximum \$\{maxPerPerson\} billet/.test(sheet));
-  check('le total est affiché', /\$\{total\.toLocaleString\('fr-FR'\)\} \$\{currency\}/.test(sheet));
-  check('un total nul le dit explicitement', /Aucun paiement ne vous sera demandé/.test(sheet));
+  check('le maximum par personne est annoncé', phrase(sheet, 'tickets.maxPerPerson') && sheet.includes('count: maxPerPerson'));
+  check('le total est affiché', sheet.includes('formatAmount(total, language)') && sheet.includes('formatNumber(total, language)} ${currency}'));
+  check('un total nul le dit explicitement', phrase(sheet, 'tickets.noPaymentAsked') && FR.tickets.noPaymentAsked === 'Aucun paiement ne vous sera demandé.');
   check('le refus du serveur s\'affiche dans la feuille', /refusal \? <Text[\s\S]{0,120}refusal\.message/.test(sheet));
   check('bords à 12 au minimum', !/rounded-(?:none|sm|md)\b/.test(sheet));
 });
@@ -93,9 +94,9 @@ scenario('La confirmation n\'ouvre aucun paiement pour un total nul', (check) =>
 
 scenario('La modale « Billet obtenu » est plate et offre deux actions', (check) => {
   const screen = code('src/app/(events)/[id].tsx');
-  check('le titre exact', /obtainedCount > 1 \? 'Billets obtenus' : 'Billet obtenu'/.test(screen));
+  check('le titre exact', phrase(screen, 'tickets.received') && screen.includes('count: obtainedCount') && FR.tickets.received.one === 'Billet obtenu' && FR.tickets.received.other === 'Billets obtenus');
   check('« Voir mon billet » mène à Mes billets', /router\.push\('\/\(profile\)\/tickets'\)/.test(screen));
-  check('« Fermer » existe', /accessibilityLabel="Fermer"/.test(screen));
+  check('« Fermer » existe', screen.includes("accessibilityLabel={t('common.close')}") && phrase(screen, 'common.close'));
   check('aucun dégradé dans la modale', !/LinearGradient/.test(screen));
   check('elle ne s\'ouvre que sur un billet réellement obtenu', /visible=\{obtainedCount > 0\}/.test(screen));
 });

@@ -1,6 +1,7 @@
 import { View, TouchableOpacity, Text } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useTypedT as useT } from '@/features/language/useT';
 
 type PlaceActionsProps = {
   onCall?: () => void;
@@ -10,12 +11,13 @@ type PlaceActionsProps = {
 };
 
 export function PlaceActions({ onCall, onDirections, onWebsite, onShare }: PlaceActionsProps) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const actions = [
-    { icon: 'call', label: 'Appeler', onPress: onCall },
-    { icon: 'navigate', label: 'Itinéraire', onPress: onDirections },
-    { icon: 'globe-outline', label: 'Site Web', onPress: onWebsite },
-    { icon: 'share-outline', label: 'Partager', onPress: onShare },
+    { icon: 'call', label: t('places.call'), onPress: onCall },
+    { icon: 'navigate', label: t('places.directions'), onPress: onDirections },
+    { icon: 'globe-outline', label: t('places.website'), onPress: onWebsite },
+    { icon: 'share-outline', label: t('common.share'), onPress: onShare },
   ];
 
   return (

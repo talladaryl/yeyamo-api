@@ -90,6 +90,7 @@ function ChoiceCard({
   onPress: () => void;
 }) {
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -117,7 +118,7 @@ function ChoiceCard({
       </View>
 
       <View className="mt-5 flex-row items-center justify-between border-t pt-4" style={{ borderColor: colors.border }}>
-        <Text className="text-xs" style={{ color: colors.textSecondary }}>Continuer</Text>
+        <Text className="text-xs" style={{ color: colors.textSecondary }}>{t('common.continue')}</Text>
         <Icon name="arrow-forward" size={18} color={accent} />
       </View>
     </TouchableOpacity>

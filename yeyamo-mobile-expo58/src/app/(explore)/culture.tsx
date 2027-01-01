@@ -46,7 +46,7 @@ export default function CultureExplore() {
   return (
     <SafeScreen>
       <View className="flex-row items-center px-4 py-3">
-        <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour">
+        <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center" accessibilityLabel={t('common.back')}>
           <Icon name="chevron-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <View className="ml-2 flex-1">

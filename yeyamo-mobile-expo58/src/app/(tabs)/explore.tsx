@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MapPinPlus } from '@/components/explore/MapPinPlus';
 import { Icon } from '@/components/ui/Icon';
 import { CategoryCard } from '@/components/explore/CategoryCard';
 import { TrendingPlaceCard } from '@/components/explore/TrendingPlaceCard';
 import { DiscoveryTrendCard } from '@/components/explore/DiscoveryTrendCard';
 import { CardMediaStrip } from '@/components/explore/CardMediaStrip';
 import { useScrollState, VisibleArea } from '@/features/explore/VisibleArea';
+import { useFabMasque, FAB_TRANSLATION, FAB_DUREE_MS } from '@/features/explore/fab-visibility';
 import { ExploreQuickFilters } from '@/components/explore/ExploreQuickFilters';
 import { useCategories, useRegions, useTrendingPlaces } from '@/features/explore/useExplore';
 import type { Region } from '@/features/explore/types';
@@ -173,6 +175,23 @@ export default function ExploreHomeScreen() {
   const isFocused = useIsFocused();
   const scrollState = useScrollState(isFocused);
   const ScrollStateProvider = scrollState.Provider;
+
+  /*
+   * T2b.1 (b). La translation suit l'etat, et rien d'autre. `useNativeDriver`
+   * est possible parce qu'on anime un `transform` : l'animation tourne hors du
+   * fil JavaScript, donc elle ne saccade pas pendant le defilement.
+   */
+  const fabMasque = useFabMasque(scrollState.value.scrollY, scrollState.value.isScrolling);
+  const fabTranslation = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const animation = Animated.timing(fabTranslation, {
+      toValue: fabMasque ? Math.max(FAB_TRANSLATION, tabBarHeight + FAB_BOTTOM_GAP + FAB_SIZE) : 0,
+      duration: FAB_DUREE_MS,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [fabMasque, fabTranslation, tabBarHeight]);
 
   const nearbyPlacesQuery = useNearbyPlacesWidening(location.location, localRadiusKm);
   const cityPlacesQuery = usePlacesInCity(location.location ? null : profileCityId);
@@ -580,7 +599,7 @@ export default function ExploreHomeScreen() {
           ) : offersQuery.isError ? (
             isServiceUnavailable(offersQuery.error)
               ? <Text className="text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.sectionUnavailable')}</Text>
-              : <RetryRailItem label="Offres indisponibles" onPress={() => void offersQuery.refetch()} />
+              : <RetryRailItem label={t('offers.listUnavailable')} onPress={() => void offersQuery.refetch()} />
           ) : offers.length === 0 ? (
             <EmptyRailItem label={t('explore.home.noOffer')} />
           ) : (
@@ -665,7 +684,7 @@ export default function ExploreHomeScreen() {
             ) : trendingPlacesQuery.isError ? (
               isServiceUnavailable(trendingPlacesQuery.error)
                 ? <Text className="text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.sectionUnavailable')}</Text>
-                : <RetryRailItem label="Lieux indisponibles" onPress={() => void trendingPlacesQuery.refetch()} />
+                : <RetryRailItem label={t('explore.placesUnavailable')} onPress={() => void trendingPlacesQuery.refetch()} />
             ) : filteredTrendingPlaces.length === 0 ? (
               <EmptyRailItem label={t('explore.home.noPlace')} />
             ) : (
@@ -764,10 +783,27 @@ export default function ExploreHomeScreen() {
       </ScrollView>
       </ScrollStateProvider>
 
+      {/*
+        * T2b.1 (b). Le bouton S'EFFACE en descendant et REVIENT en remontant ou
+        * à l'arrêt, par une translation courte. Pas de fondu, pas d'ombre
+        * nouvelle : la règle du design plat vaut aussi pour une animation. La
+        * décision vient de `faudraitMasquer`, une fonction pure que le harnais
+        * conduit avec une suite de positions.
+        */}
+      <Animated.View
+        accessibilityElementsHidden={fabMasque}
+        importantForAccessibility={fabMasque ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={fabMasque ? 'none' : 'auto'}
+        className="absolute right-5"
+        style={{
+          bottom: tabBarHeight + FAB_BOTTOM_GAP,
+          transform: [{ translateY: fabTranslation }],
+        }}
+      >
       <TouchableOpacity
         onPress={() => setIsCreateMenuOpen(true)}
         activeOpacity={0.85}
-        className="absolute right-5 items-center justify-center rounded-full"
+        className="items-center justify-center rounded-full"
         /*
          * P1 f. Le bouton RESTE, et ce n'est pas un doublon du « + » de la barre.
          *
@@ -782,7 +818,6 @@ export default function ExploreHomeScreen() {
          * s'arrêter dessous.</p>
          */
         style={{
-          bottom: tabBarHeight + FAB_BOTTOM_GAP,
           height: FAB_SIZE,
           width: FAB_SIZE,
           backgroundColor: '#DC2626',
@@ -794,8 +829,9 @@ export default function ExploreHomeScreen() {
         accessibilityRole="button"
         accessibilityLabel={t('explore.home.createInExplore')}
       >
-        <Icon name="add" size={30} color="#FFFFFF" />
+        <MapPinPlus size={28} color="#FFFFFF" />
       </TouchableOpacity>
+      </Animated.View>
 
       <ExploreCreateMenu
         visible={isCreateMenuOpen}
@@ -894,7 +930,7 @@ function FeaturedRegionCard({ region, onPress }: { region: Region; onPress: () =
           <Text className="text-[11px] font-extrabold uppercase tracking-wider text-white">{t('explore.home.featured')}</Text>
         </View>
         <View>
-          <Text className="text-2xl font-black text-white">Explorez {region.name}</Text>
+          <Text className="text-2xl font-black text-white">{t('explore.visitRegion', { region: region.name })}</Text>
           <Text className="mt-1 text-sm leading-5 text-white/85" numberOfLines={2}>
             {region.description || t('explore.home.regionSubtitle')}
           </Text>
@@ -1235,7 +1271,7 @@ export function RegionPicker({
               <Text className="text-xl font-black" style={{ color: colors.text }}>{t('explore.home.chooseRegion')}</Text>
               <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{t('explore.home.personalizeNearby')}</Text>
             </View>
-            <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel="Fermer">
+            <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityRole="button" accessibilityLabel={t('common.close')}>
               <Icon name="close" size={22} color={colors.text} />
             </TouchableOpacity>
           </View>

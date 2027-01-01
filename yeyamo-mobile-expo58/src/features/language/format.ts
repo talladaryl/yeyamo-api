@@ -64,6 +64,7 @@ function lang(explicit?: AppLanguage): AppLanguage {
  * forcement celui du Cameroun.</p>
  */
 function doualaParts(value: Date | string | number) {
+  if (value == null) return null;
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   const shifted = new Date(date.getTime() + DOUALA_OFFSET_MS);

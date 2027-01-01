@@ -15,6 +15,7 @@
  */
 
 'use strict';
+const { emploieLaPhrase: phrase, FR } = require('./_i18n_phrase');
 
 const fs = require('fs');
 const path = require('path');
@@ -99,7 +100,7 @@ scenario('L\'écran n\'applique que la décision', (check) => {
   const screen = code('src/app/(events)/[id].tsx');
   // T2-C 5.3 : l'entrée est désormais un objet nommé, partagé avec
   // `isActivityClosed` — une seule description de l'activité, deux lectures.
-  check('la décision vient de la fonction unique', /const primaryAction = decidePrimaryAction\(activityInput\);/.test(screen));
+  check('la décision vient de la fonction unique', /const primaryAction = decidePrimaryAction\(activityInput, language\);/.test(screen));
   check('et la fermeture se lit sur la même description', /const closed = isActivityClosed\(activityInput\);/.test(screen));
   check('plus aucun bouton ne lit `ticket_types`', !/event\.ticket_types/.test(screen));
   check('la même requête sert les mesures et le bouton',
@@ -212,8 +213,8 @@ scenario('Une activité terminée n\'accepte plus rien', (check) => {
     decidePrimaryAction({ activityKind: 'EVENT', closed: true, ticketsLoading: true }).kind === 'closed');
 
   const screen = code('src/app/(events)/[id].tsx');
-  check('l\'écran dit depuis quand', /depuis le \$\{formatDoualaDay\(event\?\.closed_at \?\? event\?\.end_date\)\}/.test(screen));
-  check('à l\'heure de Douala', /formatDoualaDay/.test(screen));
+  check('l\'écran dit depuis quand', phrase(screen, 'events.closedSince') && FR.events.closedSince.includes('depuis le {date}') && screen.includes('formatDate(event?.closed_at ?? event?.end_date'));
+  check('à l\'heure de Douala', screen.includes("from '@/features/language/format'") && screen.includes("event?.end_date ?? '', language)"));
   /*
    * MISE A JOUR T2-D 2.1 : l'etat grise a DEMENAGE dans `PostActionButton`.
    *
@@ -223,13 +224,23 @@ scenario('Une activité terminée n\'accepte plus rien', (check) => {
    * une fois la sortie terminee, le bouton reste VISIBLE et refuse l'appui.
    */
   check('le bouton du groupe reste visible mais grisé quand la sortie est terminée',
-    /label="Accéder au groupe"[\s\S]{0,400}disabled=\{closed\}/.test(screen));
+    /label=\{t\('events\.openGroup'\)\}[\s\S]{0,400}disabled=\{closed\}/.test(screen));
   check('et le chargement est distinct de la fermeture',
-    /label="Accéder au groupe"[\s\S]{0,400}isLoading=\{resolveOutingGroup\.isPending\}/.test(screen));
+    /label=\{t\('events\.openGroup'\)\}[\s\S]{0,400}isLoading=\{resolveOutingGroup\.isPending\}/.test(screen));
   const button = code('src/components/ui/PostActionButton.tsx');
   check('le composant partagé atténue au lieu d\'effacer',
     button.includes('opacity: inactive ? 0.55 : 1'));
   check('et il refuse bien l\'appui', button.includes('disabled={inactive}'));
+});
+
+scenario('Les actions gardent la même décision en anglais', (check) => {
+  for (const input of [{ activityKind: 'OUTING' }, { activityKind: 'OUTING', isParticipating: true },
+    { activityKind: 'EVENT', closed: true }, { activityKind: 'EVENT', ticketsLoading: true }]) {
+    const fr = decidePrimaryAction(input, 'fr');
+    const en = decidePrimaryAction(input, 'en');
+    check('même action et même accès', fr.kind === en.kind && fr.enabled === en.enabled);
+    check('libellé traduit', en.label !== fr.label && !en.label.includes('.'));
+  }
 });
 
 runAll();

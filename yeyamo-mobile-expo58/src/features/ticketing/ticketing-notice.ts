@@ -1,3 +1,5 @@
+import { translateIn } from '@/features/language/translate';
+import type { AppLanguage } from '@/features/language/language.mapping';
 import type { PublicEventTickets, TicketSalesState } from './types';
 
 /**
@@ -30,23 +32,23 @@ export interface TicketingNotice {
 
 const NOTICES: Record<Exclude<TicketSalesState, 'ON_SALE'>, { title: string; message: string; icon: string }> = {
   SOLD_OUT: {
-    title: 'Épuisé',
-    message: 'Tous les billets de cet événement ont trouvé preneur.',
+    title: 'tickets.soldOut',
+    message: 'tickets.soldOutBody',
     icon: 'slash',
   },
   SALES_CLOSED: {
-    title: 'Ventes terminées',
-    message: "La vente des billets est close pour cet événement.",
+    title: 'tickets.salesClosed',
+    message: 'tickets.salesClosedBody',
     icon: 'clock',
   },
   SALES_NOT_OPEN: {
-    title: 'Ventes pas encore ouvertes',
-    message: 'La vente commencera prochainement. Revenez un peu plus tard.',
+    title: 'tickets.notOpen',
+    message: 'tickets.notOpenBody',
     icon: 'calendar',
   },
   NO_TICKETS: {
-    title: 'Aucun billet proposé',
-    message: "L'organisateur n'a pas mis de billet en vente pour cet événement.",
+    title: 'tickets.none',
+    message: 'tickets.noneBody',
     icon: 'info',
   },
 };
@@ -59,7 +61,7 @@ const NOTICES: Record<Exclude<TicketSalesState, 'ON_SALE'>, { title: string; mes
  * ce que l'on sait : des billets à afficher, ou rien. C'est exactement
  * l'ancien comportement, et jamais un message inventé.</p>
  */
-export function ticketingNotice(tickets: PublicEventTickets | null | undefined): TicketingNotice {
+export function ticketingNotice(tickets: PublicEventTickets | null | undefined, language: AppLanguage = 'fr'): TicketingNotice {
   const hasTickets = (tickets?.tickets?.length ?? 0) > 0;
   const state = tickets?.salesState ?? (hasTickets ? 'ON_SALE' : 'NO_TICKETS');
 
@@ -71,8 +73,8 @@ export function ticketingNotice(tickets: PublicEventTickets | null | undefined):
   const notice = NOTICES[state];
   return {
     state,
-    title: notice.title,
-    message: notice.message,
+    title: translateIn(language, notice.title),
+    message: translateIn(language, notice.message),
     icon: notice.icon,
     purchaseBlocked: true,
   };

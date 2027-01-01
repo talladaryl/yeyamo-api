@@ -5,15 +5,21 @@ import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import type { PickedMediaAsset } from '@/features/media/media.utils';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useTypedT as useT } from '@/features/language/useT';
 
 export type YeyamoImageFilter = 'original' | 'black-white' | 'warm' | 'cool' | 'high-contrast';
 
-const FILTERS: { id: YeyamoImageFilter; label: string; value: number }[] = [
-  { id: 'original', label: 'Original', value: 0 },
-  { id: 'black-white', label: 'Noir & blanc', value: 1 },
-  { id: 'warm', label: 'Chaud', value: 2 },
-  { id: 'cool', label: 'Froid', value: 3 },
-  { id: 'high-contrast', label: 'Contraste', value: 4 },
+/*
+ * T2c. Le LIBELLE a quitte cette constante : place hors d'un composant, il etait
+ * fige a la langue de la compilation. L'identifiant reste -- c'est lui que le
+ * nuanceur lit -- et le libelle se resout a l'affichage.
+ */
+const FILTERS: { id: YeyamoImageFilter; value: number }[] = [
+  { id: 'original', value: 0 },
+  { id: 'black-white', value: 1 },
+  { id: 'warm', value: 2 },
+  { id: 'cool', value: 3 },
+  { id: 'high-contrast', value: 4 },
 ];
 
 const VERTEX_SHADER = `
@@ -39,12 +45,18 @@ void main() {
 }
 `;
 
+class EditorError extends Error {
+  constructor(readonly key: Exclude<keyof typeof import('@/i18n/locales/fr.json').media, 'filters'>) {
+    super(key);
+  }
+}
+
 function shader(gl: ExpoWebGLRenderingContext, type: number, source: string) {
   const value = gl.createShader(type);
-  if (!value) throw new Error('Impossible de créer le filtre graphique.');
+  if (!value) throw new EditorError('filterCreateFailed');
   gl.shaderSource(value, source);
   gl.compileShader(value);
-  if (!gl.getShaderParameter(value, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(value) ?? 'Filtre invalide.');
+  if (!gl.getShaderParameter(value, gl.COMPILE_STATUS)) throw new EditorError('filterInvalid');
   return value;
 }
 
@@ -53,12 +65,13 @@ export function YeyamoImageFilterEditor({ asset, onConfirm, onCancel }: {
   onConfirm: (asset: PickedMediaAsset) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<YeyamoImageFilter>('original');
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<EditorError['key'] | null>(null);
   const glRef = useRef<ExpoWebGLRenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
 
@@ -77,11 +90,11 @@ export function YeyamoImageFilterEditor({ asset, onConfirm, onCancel }: {
   const initialize = async (gl: ExpoWebGLRenderingContext) => {
     try {
       const program = gl.createProgram();
-      if (!program) throw new Error('Impossible de préparer l’éditeur.');
+      if (!program) throw new EditorError('editorPrepareFailed');
       gl.attachShader(program, shader(gl, gl.VERTEX_SHADER, VERTEX_SHADER));
       gl.attachShader(program, shader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
       gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'Éditeur indisponible.');
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new EditorError('editorUnavailable');
       gl.useProgram(program);
 
       const positions = gl.createBuffer();
@@ -113,7 +126,7 @@ export function YeyamoImageFilterEditor({ asset, onConfirm, onCancel }: {
       setReady(true);
       render(filter);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'L’éditeur ne peut pas charger cette image.');
+      setError(caught instanceof EditorError ? caught.key : 'editorCannotLoad');
     }
   };
 
@@ -136,11 +149,11 @@ export function YeyamoImageFilterEditor({ asset, onConfirm, onCancel }: {
     try {
       render(filter);
       const snapshot = await GLView.takeSnapshotAsync(gl, { format: 'jpeg', compress: 0.92, flip: false });
-      if (typeof snapshot.uri !== 'string') throw new Error('Le filtre n’a pas pu être exporté.');
+      if (typeof snapshot.uri !== 'string') throw new EditorError('filterExportFailed');
       traceMediaRuntime('MEDIA_FILTER_EXPORTED', { flow: 'image-editor', filter, sourceMimeType: asset.mimeType ?? 'unknown', targetMimeType: 'image/jpeg' });
       onConfirm({ ...asset, uri: snapshot.uri, mimeType: 'image/jpeg', fileName: `yeyamo-${filter}.jpg`, width: snapshot.width, height: snapshot.height, fileSize: null });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Le filtre n’a pas pu être enregistré.');
+      setError(caught instanceof EditorError ? caught.key : 'filterSaveFailed');
     } finally {
       setSaving(false);
     }
@@ -151,24 +164,24 @@ export function YeyamoImageFilterEditor({ asset, onConfirm, onCancel }: {
   const previewHeight = Math.min(460, Math.max(240, previewWidth * ratio));
   return <Modal visible transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent><View className="flex-1 items-center justify-center px-4" style={{ backgroundColor: colors.overlay }}>
     <View className="w-full overflow-hidden rounded-3xl border p-4" style={{ maxWidth: 560, backgroundColor: colors.background, borderColor: colors.border }}>
-      <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Ajuster la photo</Text>
-      <Text className="mb-3 mt-1 text-sm" style={{ color: colors.textSecondary }}>Le filtre choisi sera réellement appliqué au fichier envoyé.</Text>
+      <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{t('media.adjustPhoto')}</Text>
+      <Text className="mb-3 mt-1 text-sm" style={{ color: colors.textSecondary }}>{t('media.filterAppliedNotice')}</Text>
       <View className="items-center overflow-hidden rounded-2xl" style={{ backgroundColor: colors.elevated }}>
         <GLView style={{ width: previewWidth, height: previewHeight }} onContextCreate={(gl) => void initialize(gl)} />
         {!ready && !error ? <ActivityIndicator className="absolute inset-0" color={colors.primary} /> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 14 }}>
-        {FILTERS.map((item) => <TouchableOpacity key={item.id} onPress={() => setFilter(item.id)} className="rounded-full border px-4 py-2" style={{ borderColor: filter === item.id ? colors.primary : colors.border, backgroundColor: filter === item.id ? colors.accentSoft : colors.surface }} accessibilityState={{ selected: filter === item.id }}><Text className="text-sm font-semibold" style={{ color: colors.text }}>{item.label}</Text></TouchableOpacity>)}
+        {FILTERS.map((item) => <TouchableOpacity key={item.id} onPress={() => setFilter(item.id)} className="rounded-full border px-4 py-2" style={{ borderColor: filter === item.id ? colors.primary : colors.border, backgroundColor: filter === item.id ? colors.accentSoft : colors.surface }} accessibilityState={{ selected: filter === item.id }}><Text className="text-sm font-semibold" style={{ color: colors.text }}>{t(`media.filters.${item.id}`)}</Text></TouchableOpacity>)}
       </ScrollView>
       {error ? <View className="mb-3">
-        <Text className="text-sm" style={{ color: colors.primary }}>{error}</Text>
+        <Text className="text-sm" style={{ color: colors.primary }}>{t(`media.${error}`)}</Text>
         {/* CP 2.2. Une issue, et pas seulement un constat : la photo choisie
             part telle quelle plutot que d'etre perdue. */}
-        <TouchableOpacity onPress={() => onConfirm(asset)} className="mt-2 min-h-9 self-start justify-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.primary }} accessibilityRole="button" accessibilityLabel="Utiliser la photo sans filtre">
-          <Text className="text-xs font-bold text-white">Utiliser la photo sans filtre</Text>
+        <TouchableOpacity onPress={() => onConfirm(asset)} className="mt-2 min-h-9 self-start justify-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.primary }} accessibilityRole="button" accessibilityLabel={t('media.useWithoutFilter')}>
+          <Text className="text-xs font-bold text-white">{t('media.useWithoutFilter')}</Text>
         </TouchableOpacity>
       </View> : null}
-      <View className="flex-row gap-3"><TouchableOpacity onPress={onCancel} className="flex-1 items-center rounded-xl border py-3" style={{ borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>Annuler</Text></TouchableOpacity><TouchableOpacity onPress={() => void confirm()} disabled={(!ready && filter !== 'original') || saving} className="flex-1 items-center rounded-xl py-3" style={{ backgroundColor: colors.primary, opacity: (!ready && filter !== 'original') || saving ? 0.5 : 1 }}><Text className="font-bold text-white">{saving ? 'Export…' : 'Confirmer'}</Text></TouchableOpacity></View>
+      <View className="flex-row gap-3"><TouchableOpacity onPress={onCancel} className="flex-1 items-center rounded-xl border py-3" style={{ borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>{t('common.cancel')}</Text></TouchableOpacity><TouchableOpacity onPress={() => void confirm()} disabled={(!ready && filter !== 'original') || saving} className="flex-1 items-center rounded-xl py-3" style={{ backgroundColor: colors.primary, opacity: (!ready && filter !== 'original') || saving ? 0.5 : 1 }}><Text className="font-bold text-white">{saving ? t('media.exporting') : t('media.confirm')}</Text></TouchableOpacity></View>
     </View>
   </View></Modal>;
 }

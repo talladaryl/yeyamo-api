@@ -27,6 +27,7 @@
  */
 
 'use strict';
+const { emploieLaPhrase: phrase, FR } = require('./_i18n_phrase');
 
 const fs = require('fs');
 const path = require('path');
@@ -70,7 +71,7 @@ scenario('Le libellé d’accessibilité survit, porté par le carrousel', (chec
   check('le libellé est passé au carrousel',
     /<MediaCarousel[\s\S]{0,400}?accessibilityLabel=\{carouselItems\.length > 1/.test(detail),
     'le libellé a disparu avec le touchable');
-  check('il dit combien d’images', /Images de l’offre, \$\{carouselItems\.length\} au total/.test(detail));
+  check('il dit combien d’images', phrase(detail, 'offers.carouselLabel') && detail.includes('total: carouselItems.length') && FR.offers.carouselLabel.includes('{total}'));
 
   const carousel = code(CAROUSEL);
   check('le carrousel accepte la propriété', /accessibilityLabel\?: string;/.test(carousel));

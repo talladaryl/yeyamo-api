@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useTypedT as useT } from '@/features/language/useT';
 
 /**
  * Le bleu plat du badge, demandé par Daryl (CP 3.1, confirmé T2-D D1).
@@ -79,9 +80,10 @@ export function CertifiedBadge({ size = 'md' }: { size?: CertifiedBadgeSize | nu
   // Une taille numérique reste acceptée le temps que les derniers appels
   // migrent ; elle est bornée aux trois valeurs nommées pour que le badge ne
   // reprenne pas six apparences.
+  const t = useT();
   const pixels = typeof size === 'number' ? nearestNamedSize(size) : CERTIFIED_BADGE_SIZES[size];
   return (
-    <View accessibilityRole="image" accessibilityLabel="Compte partenaire certifié">
+    <View accessibilityRole="image" accessibilityLabel={t('ui.certifiedPartner')}>
       <Svg width={pixels} height={pixels} viewBox="0 0 24 24">
         <Path d={SEAL_PATH} fill={CERTIFIED_BLUE} />
         <Path

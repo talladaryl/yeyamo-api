@@ -25,6 +25,7 @@
  */
 
 'use strict';
+const { emploieLaPhrase: phrase, FR } = require('./_i18n_phrase');
 
 const fs = require('fs');
 const path = require('path');
@@ -210,9 +211,9 @@ scenario('La progression est rendue compte par photo', (check) => {
 scenario('L’ajout de couverture se nomme comme pour un événement', (check) => {
   const editor = code(EDITOR);
   check('la première photo s’annonce comme la couverture',
-    /Ajouter la couverture/.test(editor));
-  check('les suivantes comme des photos', /Ajouter une photo/.test(editor));
-  check('et la caméra reste proposée', /Prendre une photo/.test(editor));
+    phrase(editor, 'places.addCover') && FR.places.addCover === 'Ajouter la couverture');
+  check('les suivantes comme des photos', phrase(editor, 'places.addPhoto') && FR.places.addPhoto === 'Ajouter une photo');
+  check('et la caméra reste proposée', phrase(editor, 'places.takePhoto') && FR.places.takePhoto === 'Prendre une photo');
 });
 
 runAll();

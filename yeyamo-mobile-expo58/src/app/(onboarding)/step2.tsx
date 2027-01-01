@@ -49,7 +49,7 @@ export default function Step2Screen() {
           <Avatar uri="https://i.pravatar.cc/150?img=47" displayName="Sarah M." size={34} />
           <View className="ml-2">
             <Text className="text-xs font-bold text-white">Sarah M.</Text>
-            <Text className="text-[10px] text-white/75">Kribi · il y a 2 h</Text>
+            <Text className="text-[10px] text-white/75">{t('onboarding.sampleTime', { city: 'Kribi' })}</Text>
           </View>
         </View>
         <View className="absolute bottom-5 right-4 items-center gap-4">

@@ -6,12 +6,17 @@ import { useYeyamoMediaPicker, YeyamoMediaPickerError } from '@/components/media
 import { uploadPhotosInPairs } from '@/features/partner-shared/media-photos';
 import { mediaThumbnailUrl } from '@/services/api/contracts';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useTypedT as useT } from '@/features/language/useT';
 
 /** Une couverture et quatre autres : la même borne que le serveur (P2 a). */
 export const MAX_PLACE_PHOTOS = 5;
 
 /** Le message exact que la consigne demande quand la couverture manque. */
-export const PLACE_COVER_REQUIRED_MESSAGE = 'Ajoutez une photo de couverture';
+/*
+ * T2c. Ce n'est plus un MESSAGE, c'est une CLE. Trois ecrans l'importaient :
+ * laisser le francais ici aurait fige leur traduction avec elle.
+ */
+export const PLACE_COVER_REQUIRED_KEY = 'places.addCoverPhoto';
 
 /**
  * Les photos d'un lieu : choisir, réordonner, supprimer (P2 a, c et e).
@@ -45,6 +50,7 @@ export function PlacePhotosEditor({
   onChange: (next: string[]) => void;
   disabled?: boolean;
 }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   const { pickFromLibrary, captureFromCamera } = useYeyamoMediaPicker();
   const [isUploading, setIsUploading] = useState(false);
@@ -116,18 +122,18 @@ export function PlacePhotosEditor({
       const failed = results.length - uploaded.length;
       if (failed > 0) {
         Alert.alert(
-          failed === results.length ? 'Photo non ajoutée' : 'Certaines photos n’ont pas été ajoutées',
+          failed === results.length ? t('places.photoNotAdded') : t('places.somePhotosNotAdded'),
           failed === results.length
-            ? 'L’envoi de la photo a échoué. Vérifiez votre connexion et réessayez.'
-            : `${failed} photo${failed > 1 ? 's' : ''} sur ${results.length} n’${failed > 1 ? 'ont' : 'a'} pas pu être envoyée${failed > 1 ? 's' : ''}. Réessayez de les ajouter.`,
+            ? t('places.photoUploadFailed')
+            : t('places.photosPartlyFailed', { count: failed, total: results.length }),
         );
       }
     } catch (error) {
       Alert.alert(
-        'Photo non ajoutée',
+        t('places.photoNotAdded'),
         error instanceof YeyamoMediaPickerError
           ? error.message
-          : 'L’envoi de la photo a échoué. Vérifiez votre connexion et réessayez.',
+          : t('places.photoUploadFailed'),
       );
     } finally {
       setIsUploading(false);
@@ -151,8 +157,8 @@ export function PlacePhotosEditor({
   return (
     <View>
       <Text className="text-sm" style={{ color: colors.textSecondary }}>
-        La première photo est la couverture : c’est elle qui s’affiche dans Explorer et dans la recherche.
-        {` Jusqu’à ${MAX_PLACE_PHOTOS} photos.`}
+        {t('places.firstPhotoIsCover')}
+        {` ${t('places.upToPhotos', { max: MAX_PLACE_PHOTOS })}`}
       </Text>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 16 }}>
@@ -165,7 +171,7 @@ export function PlacePhotosEditor({
             <Image source={{ uri: mediaThumbnailUrl(mediaId) }} style={{ width: '100%', height: 112 }} contentFit="cover" />
             {index === 0 ? (
               <View className="absolute left-2 top-2 px-2 py-1" style={{ borderRadius: 12, backgroundColor: colors.primary }}>
-                <Text className="text-[10px] font-extrabold" style={{ color: '#FFFFFF' }}>Couverture</Text>
+                <Text className="text-[10px] font-extrabold" style={{ color: '#FFFFFF' }}>{t('places.cover')}</Text>
               </View>
             ) : null}
             <View className="flex-row items-center justify-between px-2 py-2">
@@ -175,7 +181,7 @@ export function PlacePhotosEditor({
                 className="h-9 w-9 items-center justify-center"
                 style={{ borderRadius: 12, backgroundColor: colors.elevated, opacity: index === 0 ? 0.4 : 1 }}
                 accessibilityRole="button"
-                accessibilityLabel={`Reculer la photo ${index + 1}`}
+                accessibilityLabel={t('places.movePhotoBack', { number: index + 1 })}
               >
                 <Icon library="ionicons" name="chevron-back" size={18} color={colors.text} />
               </TouchableOpacity>
@@ -186,9 +192,9 @@ export function PlacePhotosEditor({
                   className="h-9 flex-1 items-center justify-center px-2"
                   style={{ borderRadius: 12, backgroundColor: colors.elevated }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Mettre la photo ${index + 1} en couverture`}
+                  accessibilityLabel={t('places.setPhotoAsCover', { number: index + 1 })}
                 >
-                  <Text className="text-[11px] font-bold" style={{ color: colors.primary }}>Couverture</Text>
+                  <Text className="text-[11px] font-bold" style={{ color: colors.primary }}>{t('places.cover')}</Text>
                 </TouchableOpacity>
               ) : (
                 <View className="flex-1" />
@@ -203,7 +209,7 @@ export function PlacePhotosEditor({
                   opacity: index === mediaIds.length - 1 ? 0.4 : 1,
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`Avancer la photo ${index + 1}`}
+                accessibilityLabel={t('places.movePhotoForward', { number: index + 1 })}
               >
                 <Icon library="ionicons" name="chevron-forward" size={18} color={colors.text} />
               </TouchableOpacity>
@@ -214,9 +220,9 @@ export function PlacePhotosEditor({
               className="items-center py-2"
               style={{ borderTopWidth: 1, borderTopColor: colors.border }}
               accessibilityRole="button"
-              accessibilityLabel={`Retirer la photo ${index + 1}`}
+              accessibilityLabel={t('places.removePhoto', { number: index + 1 })}
             >
-              <Text className="text-xs font-bold" style={{ color: colors.primary }}>Retirer</Text>
+              <Text className="text-xs font-bold" style={{ color: colors.primary }}>{t('places.remove')}</Text>
             </TouchableOpacity>
           </View>
         ))}
@@ -229,7 +235,7 @@ export function PlacePhotosEditor({
               className="items-center justify-center border"
               style={{ height: 112, borderRadius: 12, borderColor: colors.border, backgroundColor: colors.elevated }}
               accessibilityRole="button"
-              accessibilityLabel="Choisir une photo dans la galerie"
+              accessibilityLabel={t('places.pickFromGallery')}
             >
               {isUploading
                 ? (
@@ -249,7 +255,7 @@ export function PlacePhotosEditor({
                 )
                 : <Icon library="ionicons" name="images-outline" size={26} color={colors.textSecondary} />}
               <Text className="mt-2 text-xs font-bold" style={{ color: colors.textSecondary }}>
-                {mediaIds.length === 0 ? 'Ajouter la couverture' : 'Ajouter une photo'}
+                {mediaIds.length === 0 ? t('places.addCover') : t('places.addPhoto')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -258,9 +264,9 @@ export function PlacePhotosEditor({
               className="mt-2 items-center justify-center py-2"
               style={{ borderRadius: 12, backgroundColor: colors.elevated }}
               accessibilityRole="button"
-              accessibilityLabel="Prendre une photo"
+              accessibilityLabel={t('places.takePhoto')}
             >
-              <Text className="text-xs font-bold" style={{ color: colors.primary }}>Prendre une photo</Text>
+              <Text className="text-xs font-bold" style={{ color: colors.primary }}>{t('places.takePhoto')}</Text>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -269,7 +275,7 @@ export function PlacePhotosEditor({
       {mediaIds.length === 0 ? (
         <View className="flex-row items-center border px-4 py-3" style={{ borderRadius: 12, borderColor: colors.border, backgroundColor: colors.card }}>
           <Icon library="ionicons" name="information-circle-outline" size={18} color={colors.primary} />
-          <Text className="ml-3 flex-1 text-xs" style={{ color: colors.textSecondary }}>{PLACE_COVER_REQUIRED_MESSAGE}</Text>
+          <Text className="ml-3 flex-1 text-xs" style={{ color: colors.textSecondary }}>{t(PLACE_COVER_REQUIRED_KEY)}</Text>
         </View>
       ) : null}
     </View>

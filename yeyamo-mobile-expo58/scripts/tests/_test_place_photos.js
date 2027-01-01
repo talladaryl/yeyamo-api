@@ -15,6 +15,7 @@
  */
 
 'use strict';
+const { emploieLaPhrase: phrase, FR } = require('./_i18n_phrase');
 
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +52,7 @@ scenario('Le parcours partenaire a une étape « Photos »', (check) => {
   check('l\'écran existe et porte l\'étape 4 sur 5', /<Stepper currentStep=\{4\} totalSteps=\{5\} \/>/.test(photos));
   check('il utilise le sélecteur partagé', /PlacePhotosEditor/.test(photos));
   check('« Continuer » est désactivé sans couverture', /disabled=\{!hasCover\}/.test(photos));
-  check('et le message est celui de la consigne', /PLACE_COVER_REQUIRED_MESSAGE/.test(photos));
+  check('et le message est celui de la consigne', photos.includes('t(PLACE_COVER_REQUIRED_KEY)') && FR.places.addCoverPhoto === 'Ajoutez une photo de couverture');
 
   const step3 = code('src/app/(partner)/add-place-step3.tsx');
   check('l\'étape précédente y mène', /router\.push\('\/\(partner\)\/add-place-photos'\)/.test(step3));
@@ -81,7 +82,7 @@ scenario('PlaceCoverIsRequiredToPublishTest — rien ne part sans couverture', (
 
   const editor = code('src/components/places/PlacePhotosEditor.tsx');
   check('l\'application annonce la même borne', /MAX_PLACE_PHOTOS = 5/.test(editor));
-  check('la première photo est la couverture', />Couverture</.test(editor));
+  check('la première photo est la couverture', phrase(editor, 'places.cover') && FR.places.cover === 'Couverture');
   check('on peut réordonner', /const move = \(from, to\)/.test(editor) || /const move = \(from: number, to: number\)/.test(editor));
   check('et retirer', /const remove = \(index/.test(editor));
   check('aucune nouvelle dépendance de gestes', !/react-native-draggable|react-native-sortable|PanGestureHandler/.test(editor));

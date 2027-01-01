@@ -3,9 +3,10 @@ import { useRouter } from 'expo-router';
 import { Stepper } from '@/components/ui/Stepper';
 import { CTAButton } from '@/components/ui/CTAButton';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
-import { PlacePhotosEditor, PLACE_COVER_REQUIRED_MESSAGE } from '@/components/places/PlacePhotosEditor';
+import { PlacePhotosEditor, PLACE_COVER_REQUIRED_KEY } from '@/components/places/PlacePhotosEditor';
 import { usePartnerStore } from '@/features/partner/partner.store';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 /**
  * L'étape « Photos » d'un lieu de partenaire (P2 a).
@@ -23,6 +24,7 @@ import { useThemeStore } from '@/features/theme/theme.store';
 export default function AddPlacePhotosScreen() {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   const { placeForm, setPlaceForm } = usePartnerStore();
   const mediaIds = placeForm.mediaIds ?? [];
   const hasCover = mediaIds.length > 0;
@@ -33,7 +35,7 @@ export default function AddPlacePhotosScreen() {
         <View className="px-4 py-3">
           {!hasCover ? (
             <Text className="mb-2 text-center text-xs" style={{ color: colors.textSecondary }}>
-              {PLACE_COVER_REQUIRED_MESSAGE}
+              {t(PLACE_COVER_REQUIRED_KEY)}
             </Text>
           ) : null}
           <View className="flex-row gap-3">

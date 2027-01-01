@@ -9,6 +9,7 @@ import { MediaImage } from '@/components/media/MediaImage';
 import { VideoProgressBar } from './VideoProgressBar';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
 import { useExclusiveVideoPlayback } from '@/features/media/usePlayback';
+import { useTypedT as useT } from '@/features/language/useT';
 
 export interface CarouselMediaItem {
   id: string;
@@ -348,6 +349,7 @@ function MediaUnavailable({ width, height, icon, label, thumbnailUrl, onRetry }:
   /** C3 M3.4. Presente, elle affiche « Reessayer ». Une erreur reseau n'est pas definitive. */
   onRetry?: () => void;
 }) {
+  const t = useT();
   return (
     <View style={{ width, height, backgroundColor: UNAVAILABLE_BACKGROUND }} className="items-center justify-center px-6">
       {thumbnailUrl ? (
@@ -366,9 +368,9 @@ function MediaUnavailable({ width, height, icon, label, thumbnailUrl, onRetry }:
           className="mt-4 items-center justify-center px-5"
           style={{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: UNAVAILABLE_TEXT }}
           accessibilityRole="button"
-          accessibilityLabel="Réessayer la lecture"
+          accessibilityLabel={t('media.retryPlayback')}
         >
-          <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>Réessayer</Text>
+          <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>{t('common.retry')}</Text>
         </TouchableOpacity>
       ) : null}
     </View>
@@ -418,6 +420,7 @@ function VideoPoster({ width, height }: { width: number; height: number }) {
  * change ; si l'original echoue, la vignette prend le relais.</p>
  */
 function CarouselImagePage({ item, width, height, contentFit }: { item: CarouselMediaItem; width: number; height: number; contentFit: 'cover' | 'contain' }) {
+  const t = useT();
   return (
     <MediaImage
       mediaId={String(item.id)}
@@ -430,7 +433,7 @@ function CarouselImagePage({ item, width, height, contentFit }: { item: Carousel
       style={{ width, height }}
       contentFit={contentFit}
       icon="image"
-      label="Image indisponible"
+      label={t('ui.imageUnavailable')}
     />
   );
 }
@@ -443,6 +446,7 @@ function CarouselImagePage({ item, width, height, contentFit }: { item: Carousel
  * decoders open at once on an iPhone, for pages the viewer may never reach.</p>
  */
 function CarouselVideoPage({ item, width, height, contentFit, isCurrentPage, shouldPlay, playbackRate, muted, progressBarBottomInset, progressBarSideInset }: CarouselPageProps) {
+  const t = useT();
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
   /**
@@ -550,7 +554,7 @@ function CarouselVideoPage({ item, width, height, contentFit, isCurrentPage, sho
         width={width}
         height={height}
         icon="video-off"
-        label="Vidéo indisponible"
+        label={t('media.videoUnavailable')}
         thumbnailUrl={item.thumbnailUrl}
         onRetry={retry}
       />

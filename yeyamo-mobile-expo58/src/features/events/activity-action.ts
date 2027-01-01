@@ -1,3 +1,5 @@
+import { translateIn } from '@/features/language/translate';
+import type { AppLanguage } from '@/features/language/language.mapping';
 /**
  * Le bouton principal d'une activité : un seul endroit qui décide (T2-C 2.2).
  *
@@ -114,7 +116,7 @@ function isObtainable(type: AvailableTicketType): boolean {
  * « Obtenir un billet » quand au moins une catégorie gratuite est disponible, et
  * « Réserver » quand toutes les catégories disponibles sont payantes.</p>
  */
-export function decidePrimaryAction(input: ActivityActionInput): PrimaryAction {
+export function decidePrimaryAction(input: ActivityActionInput, language: AppLanguage = 'fr'): PrimaryAction {
   /*
    * T2-C 5.3. Une activité terminée n'accepte plus rien : ni participation, ni
    * billet. Le libellé nomme le type — « Sortie terminée » / « Événement fermé »
@@ -127,34 +129,34 @@ export function decidePrimaryAction(input: ActivityActionInput): PrimaryAction {
   if (isActivityClosed(input)) {
     return {
       kind: 'closed',
-      label: resolveActivityKind(input) === 'OUTING' ? 'Sortie terminée' : 'Événement fermé',
+      label: resolveActivityKind(input) === 'OUTING' ? translateIn(language, 'events.outingClosed') : translateIn(language, 'events.eventClosed'),
       enabled: false,
     };
   }
 
   if (resolveActivityKind(input) === 'OUTING') {
     return input.isParticipating
-      ? { kind: 'leave', label: 'Se désinscrire', enabled: true }
-      : { kind: 'participate', label: 'Participer', enabled: true };
+      ? { kind: 'leave', label: translateIn(language, 'events.leave'), enabled: true }
+      : { kind: 'participate', label: translateIn(language, 'events.participate'), enabled: true };
   }
 
   // Un événement, donc une billetterie. Tant qu'on ne sait pas ce qu'elle
   // contient, on ne propose rien : promettre un billet qui n'existe pas est
   // exactement le défaut que cette fonction ferme.
   if (input.ticketsLoading) {
-    return { kind: 'tickets-loading', label: 'Chargement des billets…', enabled: false };
+    return { kind: 'tickets-loading', label: translateIn(language, 'tickets.loading'), enabled: false };
   }
   if (input.ticketsError) {
-    return { kind: 'tickets-unavailable', label: 'Billetterie indisponible', enabled: false };
+    return { kind: 'tickets-unavailable', label: translateIn(language, 'tickets.salesUnavailable'), enabled: false };
   }
 
   const available = (input.ticketTypes ?? []).filter(isObtainable);
   if (available.length === 0) {
-    return { kind: 'no-tickets', label: 'Aucun billet disponible', enabled: false };
+    return { kind: 'no-tickets', label: translateIn(language, 'tickets.noAvailable'), enabled: false };
   }
   return available.some((type) => type.price === 0)
-    ? { kind: 'free-ticket', label: 'Obtenir un billet', enabled: true }
-    : { kind: 'reserve', label: 'Réserver', enabled: true };
+    ? { kind: 'free-ticket', label: translateIn(language, 'tickets.getTicket'), enabled: true }
+    : { kind: 'reserve', label: translateIn(language, 'events.book'), enabled: true };
 }
 
 /**
@@ -163,8 +165,8 @@ export function decidePrimaryAction(input: ActivityActionInput): PrimaryAction {
  * <p>Une sortie mène à son groupe, un événement à sa page de billetterie. Le
  * fil portait « Voir l'événement » dans les deux cas.</p>
  */
-export function feedActionLabel(kind: ActivityKind): string {
-  return kind === 'OUTING' ? 'Accéder au groupe' : "Voir l'événement";
+export function feedActionLabel(kind: ActivityKind, language: AppLanguage = 'fr'): string {
+  return kind === 'OUTING' ? translateIn(language, 'events.openGroup') : translateIn(language, 'events.viewEvent');
 }
 
 /**
@@ -193,6 +195,7 @@ export function feedActionLabel(kind: ActivityKind): string {
 export function activityActionFor(
   referenceSubtype: string | null | undefined,
   isParticipating?: boolean | null,
+  language: AppLanguage = 'fr',
 ): {
   kind: ActivityKind;
   label: string;
@@ -202,7 +205,7 @@ export function activityActionFor(
   const explicitOuting = typeof referenceSubtype === 'string'
     && referenceSubtype.trim().toUpperCase() === 'OUTING';
   if (!explicitOuting) {
-    return { kind: 'EVENT', label: feedActionLabel('EVENT'), opensGroup: false };
+    return { kind: 'EVENT', label: feedActionLabel('EVENT', language), opensGroup: false };
   }
   /*
    * AP 2.3. Le groupe ne s'ouvre QUE pour un membre confirmé.
@@ -223,6 +226,6 @@ export function activityActionFor(
    * un membre vaut mieux qu'un bouton qui ne mène nulle part.</p>
    */
   return isParticipating === true
-    ? { kind: 'OUTING', label: feedActionLabel('OUTING'), opensGroup: true }
-    : { kind: 'OUTING', label: 'Rejoindre la sortie', opensGroup: false };
+    ? { kind: 'OUTING', label: feedActionLabel('OUTING', language), opensGroup: true }
+    : { kind: 'OUTING', label: translateIn(language, 'events.joinOuting'), opensGroup: false };
 }

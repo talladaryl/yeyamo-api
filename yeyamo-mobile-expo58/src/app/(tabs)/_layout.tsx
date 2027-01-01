@@ -153,7 +153,7 @@ export default function TabsLayout() {
           // Le fil est plein ecran et noir dans les deux themes.
           ...(Platform.OS === 'android' ? { sceneStyle: { backgroundColor: '#000000' } } : null),
           tabBarIcon: ({ focused }) => <TabIcon kind="feed" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
-          tabBarAccessibilityLabel: 'Home feed',
+          tabBarAccessibilityLabel: t('tabs.home'),
         }}
       />
       <Tabs.Screen
@@ -161,7 +161,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.explore'),
           tabBarIcon: ({ focused }) => <TabIcon kind="explore" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
-          tabBarAccessibilityLabel: 'Explore places',
+          tabBarAccessibilityLabel: t('tabs.explore'),
         }}
       />
       <Tabs.Screen
@@ -175,7 +175,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.create'),
           tabBarIcon: ({ focused }) => <TabIcon kind="create" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
-          tabBarAccessibilityLabel: 'Create post',
+          tabBarAccessibilityLabel: t('tabs.create'),
         }}
       />
       <Tabs.Screen
@@ -183,7 +183,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.chats'),
           tabBarIcon: ({ focused }) => <TabIcon kind="chats" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
-          tabBarAccessibilityLabel: 'Chats',
+          tabBarAccessibilityLabel: t('tabs.chats'),
           tabBarBadge: unreadInbox > 0 ? (unreadInbox > 99 ? '99+' : unreadInbox) : undefined,
           tabBarBadgeStyle: badgeStyle,
         }}
@@ -193,7 +193,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.profile'),
           tabBarIcon: ({ focused }) => <TabIcon kind="profile" focused={focused} inactiveColor={colors.textMuted} surfaceColor={colors.tabBar} />,
-          tabBarAccessibilityLabel: 'My profile',
+          tabBarAccessibilityLabel: t('tabs.profile'),
           tabBarBadge: unreadNotifications > 0 ? (unreadNotifications > 99 ? '99+' : unreadNotifications) : undefined,
           tabBarBadgeStyle: badgeStyle,
         }}

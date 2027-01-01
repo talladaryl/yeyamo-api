@@ -531,3 +531,12 @@ les libellés longs, il faudra deux jeux de clés, et je les sépare.
 | `places.reviewsCount.other` | {{count}} avis | {{count}} reviews |
 | `places.withoutPhoto` | {category}, sans photo | {category}, no photo |
 
+
+## Reprise du 1er janvier 2027
+
+Les six entrées de V9__seed_core_place_categories.sql:4–10 correspondent au tableau ci-dessus. Aucun ajout spéculatif. Merci de fournir la sortie de `SELECT slug, name, active FROM place_categories ORDER BY slug;` pour confirmer la production. Aucune requête distante exécutée.
+
+- Cartes courtes conservées, voir src/features/places/place-cover.ts:131–136, src/components/explore/TrendingPlaceCard.tsx:82 et PlaceListItem.tsx:103. La fiche reprend désormais le même choix. Exemple bilingue « Culture · Yaoundé ». Les codes inconnus dépendent du nom disponible dans la réponse.
+- Explorer, src/app/(tabs)/explore.tsx:184–194,794–846. Le SVG MapPinPlus de Lucide remplace le substitut Material. Licence ISC dans src/components/explore/MapPinPlus.tsx. Libellés FR « Créer une aventure ou un lieu » et EN « Create an adventure or a place ». Translation native 180 ms tenant compte de la barre, seuil 24 points, zone haute 80, retour à la pause, nettoyage et exclusion tactile et accessible. Les actions restent celles du menu. Rendu à vérifier sur appareil.
+- Suggestion, src/app/(create)/suggest-place-step1.tsx:28–42 et suggest-place-review.tsx:40,103,158. Option identifiée dans le formulaire par le nom reçu, libellé réactif indépendant. Contrat exact et dette T4 dans review-T2c.md. Le nom serveur peut différer du français. Aucun ID ni slug imposé à la création.
+- Tests sous scripts/tests, _test_category_label_by_code.js et _test_explore_fab_distinct_and_hides_on_scroll.js. Le premier couvre aussi la valeur de soumission. Le second exécute la décision pure et inspecte le branchement React, sans monter un appareil.

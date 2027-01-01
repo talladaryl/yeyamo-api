@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'expo-camera';
 import type { PickedMediaAsset } from '@/features/media/media.utils';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
+import { useTypedT as useT } from '@/features/language/useT';
 
 type MediaPickerOptions = Omit<NonNullable<Parameters<typeof ImagePicker.launchImageLibraryAsync>[0]>, 'mediaTypes'> & {
   mediaTypes?: NonNullable<Parameters<typeof ImagePicker.launchImageLibraryAsync>[0]>['mediaTypes'];
@@ -47,13 +48,15 @@ const H264_EXPORT = ImagePicker.VideoExportPreset.H264_1920x1080;
 
 /** Shared picker with distinct permission and picker-availability failures. */
 export function useYeyamoMediaPicker() {
+  // C'est un CROCHET : `useT` y est legitime, et les messages suivent la langue.
+  const t = useT();
   const pickFromLibrary = async (options: MediaPickerOptions = {}): Promise<YeyamoMediaPickResult> => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) throw new YeyamoMediaPickerError(
       'MEDIA_LIBRARY_PERMISSION_DENIED',
       permission.canAskAgain
-        ? 'Autorisez l’accès à votre galerie pour sélectionner un média.'
-        : 'L’accès à votre galerie est désactivé. Autorisez-le dans les réglages de votre appareil.',
+        ? t('media.galleryPermission')
+        : t('media.galleryDenied'),
     );
     try {
       // L'export H.264 est pose ici, et non sur chaque appel : trois ecrans
@@ -75,7 +78,7 @@ export function useYeyamoMediaPicker() {
       });
       return { cancelled: false, assets: result.assets };
     } catch {
-      throw new YeyamoMediaPickerError('MEDIA_PICKER_UNAVAILABLE', 'Le sélecteur de médias ne peut pas être ouvert pour le moment.');
+      throw new YeyamoMediaPickerError('MEDIA_PICKER_UNAVAILABLE', t('media.pickerUnavailable'));
     }
   };
 
@@ -84,16 +87,16 @@ export function useYeyamoMediaPicker() {
     if (!permission.granted) throw new YeyamoMediaPickerError(
       'CAMERA_PERMISSION_DENIED',
       permission.canAskAgain
-        ? 'Autorisez l’accès à l’appareil photo pour prendre une image.'
-        : 'L’accès à l’appareil photo est désactivé. Autorisez-le dans les réglages de votre appareil.',
+        ? t('media.cameraPermission')
+        : t('media.cameraDenied'),
     );
     if (kind === 'video') {
       const microphone = await Camera.requestMicrophonePermissionsAsync();
       if (!microphone.granted) throw new YeyamoMediaPickerError(
         'MICROPHONE_PERMISSION_DENIED',
         microphone.canAskAgain
-          ? 'Autorisez le microphone pour enregistrer le son de la vidéo.'
-          : 'Le microphone est désactivé. Autorisez-le dans les réglages de votre appareil.',
+          ? t('media.microphonePermission')
+          : t('media.microphoneDenied'),
       );
     }
     try {
@@ -118,7 +121,7 @@ export function useYeyamoMediaPicker() {
       });
       return { cancelled: false, assets: result.assets };
     } catch {
-      throw new YeyamoMediaPickerError('MEDIA_PICKER_UNAVAILABLE', 'L’appareil photo ne peut pas être ouvert pour le moment.');
+      throw new YeyamoMediaPickerError('MEDIA_PICKER_UNAVAILABLE', t('media.cameraUnavailable'));
     }
   };
 

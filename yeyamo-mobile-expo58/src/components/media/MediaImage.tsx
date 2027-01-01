@@ -3,6 +3,7 @@ import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image, type ImageContentFit, type ImageStyle } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { traceMediaRuntime } from '@/features/media/media.runtime-trace';
+import { useTypedT as useT } from '@/features/language/useT';
 
 /**
  * L'affichage d'un média de YeYamo. Un seul composant, partout.
@@ -76,6 +77,7 @@ export function MediaImage({
   unavailableBackground = UNAVAILABLE_BACKGROUND,
   transition,
 }: MediaImageProps) {
+  const t = useT();
   const key = `${mediaId}|${uri ?? ''}|${fallbackUri ?? ''}`;
   const [attempt, setAttempt] = useState(() => ({ key, source: uri ?? fallbackUri ?? null, failed: false }));
 
@@ -94,7 +96,7 @@ export function MediaImage({
       <View
         style={[style as StyleProp<ViewStyle>, { backgroundColor: unavailableBackground, alignItems: 'center', justifyContent: 'center' }]}
         accessibilityRole="image"
-        accessibilityLabel={accessibilityLabel ?? 'Média indisponible'}
+        accessibilityLabel={accessibilityLabel ?? t('media.mediaUnavailable')}
       >
         <Icon library="feather" name={icon} size={iconSize} color={UNAVAILABLE_ICON} />
         {label ? <Text className="mt-2 text-center text-sm" style={{ color: UNAVAILABLE_ICON }}>{label}</Text> : null}

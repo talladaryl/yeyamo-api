@@ -168,7 +168,7 @@ export default function AdventurePlanScreen() {
     <SafeAreaView className="flex-1" edges={['top', 'bottom']} style={{ backgroundColor: colors.background }}>
       <Stack.Screen options={{ headerShown: false }} />
       <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
-        <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('common.back')}><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity>
         {/* P3 d. Un titre lisible, et JAMAIS le code pays : « CM · 5 jours »
             ne dit rien à personne. Le nom du pays vient du référentiel déjà
             chargé ; s'il manque, on garde la seule période plutôt que de

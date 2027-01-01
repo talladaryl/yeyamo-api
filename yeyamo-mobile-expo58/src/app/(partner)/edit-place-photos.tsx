@@ -4,10 +4,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { CTAButton } from '@/components/ui/CTAButton';
 import { YeyamoFormScreen } from '@/components/forms/YeyamoFormScreen';
-import { PlacePhotosEditor, PLACE_COVER_REQUIRED_MESSAGE } from '@/components/places/PlacePhotosEditor';
+import { PlacePhotosEditor, PLACE_COVER_REQUIRED_KEY } from '@/components/places/PlacePhotosEditor';
 import { usePlaceDetail } from '@/features/places/usePlaces';
 import { placesApi } from '@/features/places/places.api';
 import { useThemeStore } from '@/features/theme/theme.store';
+import { useT } from '@/features/language/useT';
 
 function messageFor(error: unknown) {
   return typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
@@ -31,6 +32,7 @@ function messageFor(error: unknown) {
 export default function EditPlacePhotosScreen() {
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
+  const t = useT();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ placeId?: string }>();
   const placeId = typeof params.placeId === 'string' ? params.placeId : '';
@@ -78,7 +80,7 @@ export default function EditPlacePhotosScreen() {
         <View className="px-4 py-3">
           {!hasCover ? (
             <Text className="mb-2 text-center text-xs" style={{ color: colors.textSecondary }}>
-              {PLACE_COVER_REQUIRED_MESSAGE}
+              {t(PLACE_COVER_REQUIRED_KEY)}
             </Text>
           ) : null}
           <View className="flex-row gap-3">

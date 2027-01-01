@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { themeColors } from '@/constants/theme';
+import { useTypedT as useT } from '@/features/language/useT';
 
 /**
  * Partie 5 — le repère « ceci est une vidéo » posé sur une miniature.
@@ -32,6 +33,7 @@ import { themeColors } from '@/constants/theme';
  * nouvelle, ce qui est interdit. `Icon` sert déjà Ionicons partout ici.</p>
  */
 export function VideoPlayBadge({ size = 44 }: { size?: number }) {
+  const t = useT();
   return (
     <View
       pointerEvents="none"
@@ -50,7 +52,7 @@ export function VideoPlayBadge({ size = 44 }: { size?: number }) {
       }}
       accessible
       accessibilityRole="image"
-      accessibilityLabel="Vidéo"
+      accessibilityLabel={t('media.video')}
     >
       {/* `play` est plein, pas `play-outline` : sur une image chargée, un
           contour se lit mal. Ionicons le centre déjà correctement dans son

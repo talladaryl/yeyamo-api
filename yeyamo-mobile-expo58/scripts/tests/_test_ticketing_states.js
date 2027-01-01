@@ -112,11 +112,11 @@ scenario('Des billets présents l\'emportent sur un état contradictoire', (chec
 
 scenario('Les deux écrans lisent la même règle', (check) => {
   const list = code('src/app/(events)/[id]/tickets.tsx');
-  check('l\'écran des billets l\'utilise', list.includes('ticketingNotice(query.data)'));
+  check('l\'écran des billets l\'utilise', list.includes('ticketingNotice(query.data, language)'));
   check('et n\'écrit plus « Aucun billet disponible »', !list.includes('Aucun billet disponible'));
 
   const detail = code('src/app/(events)/[id].tsx');
-  check('la page de l\'événement l\'utilise', detail.includes('ticketingNotice(ticketing)'));
+  check('la page de l\'événement l\'utilise', detail.includes('ticketingNotice(ticketing, language)'));
   check('et affiche le bloc même sans billet vendable',
     detail.includes("activityKind === 'EVENT' && ticketNotice.title"));
 
@@ -150,6 +150,12 @@ scenario('Le serveur tranche les quatre états, pas le téléphone', (check) => 
     controller.includes('return state == null ? null : state.name();'));
   check('en ajout de champ, en fin de record',
     /List<TicketTypeResponse> tickets,\s*\n?\s*String salesState\) \{\}/.test(controller));
+});
+
+scenario('Les avis suivent la langue', (check) => {
+  const data = { salesState: 'SOLD_OUT', tickets: [] };
+  check('anglais', ticketingNotice(data, 'en').title === 'Sold out');
+  check('retour en français', ticketingNotice(data, 'fr').title === 'Épuisé');
 });
 
 runAll();

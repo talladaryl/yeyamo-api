@@ -154,7 +154,7 @@ export default function VerifyCodeScreen() {
                 <CodeInput
                   value={value}
                   onChangeText={onChange}
-                  error={errors.code?.message}
+                  error={errors.code ? t('auth.validation.code') : undefined}
                   disabled={isLoading}
                 />
               )}

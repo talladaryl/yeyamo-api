@@ -16,7 +16,7 @@ import { useAppleIdToken } from '@/features/auth/useAppleIdToken';
 import { partnerApi, type PartnerBusinessType } from '@/features/partner/partner.api';
 import { savePartnerRegistrationDraft } from '@/features/partner/partner-registration-draft';
 import { BUSINESS_TYPES } from '@/features/partner-dashboard/business-types';
-import { DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MESSAGE, isValidDisplayName } from '@/utils/validation';
+import { DISPLAY_NAME_MAX_LENGTH, isValidDisplayName } from '@/utils/validation';
 import { useCountryCallingCode, useCountryName } from '@/features/country/country.hooks';
 import { toE164 } from '@/features/auth/phone';
 import { DEFAULT_COUNTRY_CODE, OPEN_COUNTRY_CODES } from '@/features/country/open-countries';
@@ -159,7 +159,7 @@ export default function RegisterPartnerScreen() {
     <View className="pb-2"><YeyamoFormProgress currentStep={step} totalSteps={PARCOURS_STEPS} label={t('auth.partnerScreen.progressLabel')} description={t('auth.registerScreen.stepsRemaining', { count: PARCOURS_STEPS - step })} /></View>
         {step === 1 ? <View className="gap-4">
           <Text className="text-lg font-bold" style={{ color: colors.text }}>{t('auth.partnerScreen.identitySection')}</Text>
-          <Input label={t('auth.partnerScreen.managerName')} value={displayName} onChangeText={setDisplayName} placeholder={t('auth.partnerScreen.displayName')} maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={DISPLAY_NAME_MESSAGE} error={displayName && !displayNameValid ? DISPLAY_NAME_MESSAGE : undefined} />
+          <Input label={t('auth.partnerScreen.managerName')} value={displayName} onChangeText={setDisplayName} placeholder={t('auth.partnerScreen.displayName')} maxLength={DISPLAY_NAME_MAX_LENGTH} helperText={t('auth.validation.displayName')} error={displayName && !displayNameValid ? t('auth.validation.displayName') : undefined} />
           <Input label={t('auth.partnerScreen.businessEmail')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder={t('auth.partnerScreen.businessEmailPlaceholder')} error={email.trim() && !emailValid ? t('auth.partnerScreen.emailInvalid') : undefined} />
           <Input label={t('auth.partnerScreen.password')} value={password} onChangeText={setPassword} secureTextEntry placeholder={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} helperText={t('auth.partnerScreen.passwordHint', { count: PASSWORD_MIN_LENGTH })} error={password && !passwordValid ? t('auth.partnerScreen.passwordTooShort', { count: PASSWORD_MIN_LENGTH, typed: password.length }) : undefined} />
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>{t('auth.loginScreen.orContinueWith')}</Text>
@@ -168,10 +168,10 @@ export default function RegisterPartnerScreen() {
         </View> : null}
 
         {step === 2 ? <View className="gap-4">
-          <Text className="text-lg font-bold" style={{ color: colors.text }}>Structure</Text>
+          <Text className="text-lg font-bold" style={{ color: colors.text }}>{t('auth.partnerScreen.structure')}</Text>
           {socialAuthenticated ? <Text className="font-semibold" style={{ color: colors.text }}>{t('auth.partnerScreen.connectedWith', { email: authUser?.email ?? '' })}</Text> : <Input label={t('auth.partnerScreen.confirmPassword')} value={passwordConfirmation} onChangeText={setPasswordConfirmation} secureTextEntry placeholder={t('auth.partnerScreen.confirmPasswordHint')} error={passwordConfirmation && passwordConfirmation !== password ? t('auth.partnerScreen.passwordMismatch') : undefined} />}
           <Input label={t('auth.partnerScreen.legalNameLabel')} value={legalName} onChangeText={setLegalName} placeholder={t('auth.partnerScreen.legalName')} />
-          <Input label="Nom commercial (facultatif)" value={tradeName} onChangeText={setTradeName} placeholder="Nom visible" />
+          <Input label={t('auth.partnerScreen.tradeName')} value={tradeName} onChangeText={setTradeName} placeholder={t('auth.partnerScreen.publicName')} />
         </View> : null}
 
         {step === 3 ? <View className="gap-4">
@@ -181,7 +181,7 @@ export default function RegisterPartnerScreen() {
             const selected = businessType === type.value;
             return <TouchableOpacity key={type.value} onPress={() => setBusinessType(type.value)} accessibilityRole="radio" accessibilityState={{ selected }} className="flex-row items-center rounded-full border px-3 py-2" style={{ borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.accentSoft : colors.card }}>
               <View className="mr-2 h-4 w-4 items-center justify-center rounded-full border" style={{ borderColor: selected ? colors.primary : colors.textMuted }}>{selected ? <View className="h-2 w-2 rounded-full" style={{ backgroundColor: colors.primary }} /> : null}</View>
-              <Text className="text-xs font-semibold" style={{ color: selected ? colors.primary : colors.text }}>{type.label}</Text>
+              <Text className="text-xs font-semibold" style={{ color: selected ? colors.primary : colors.text }}>{t(`auth.businessTypes.${type.value}`)}</Text>
             </TouchableOpacity>;
           })}</View>
           <Input label={t('auth.partnerScreen.businessPhone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+237…" />
@@ -201,18 +201,18 @@ export default function RegisterPartnerScreen() {
             de saisie revient de lui-meme.
           */}
           {OPEN_COUNTRY_CODES.length > 1
-            ? <Input label="Code pays" value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder={DEFAULT_COUNTRY_CODE} />
+            ? <Input label={t('auth.partnerScreen.countryCode')} value={countryCode} onChangeText={(value) => setCountryCode(value.toUpperCase().slice(0, 2))} autoCapitalize="characters" maxLength={2} placeholder={DEFAULT_COUNTRY_CODE} />
             : <Input label={t('auth.partnerScreen.country')} value={countryName ?? ''} editable={false} placeholder={t('auth.partnerScreen.loadingShort')} helperText={t('auth.partnerScreen.onlyCountryOpen')} />}
         </View> : null}
 
         {step === 4 ? <View className="gap-4">
-          <Text className="text-lg font-bold" style={{ color: colors.text }}>Finalisation</Text>
+          <Text className="text-lg font-bold" style={{ color: colors.text }}>{t('auth.partnerScreen.finalStep')}</Text>
           <Input label={t('auth.partnerScreen.descriptionLabel')} value={description} onChangeText={setDescription} multiline placeholder={t('auth.partnerScreen.describeActivity')} />
           <View className="rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-            <Summary label="Responsable" value={socialAuthenticated ? authUser?.email ?? email : displayName} />
-            <Summary label="Structure" value={tradeName || legalName} />
-            <Summary label={t('auth.partnerScreen.activity')} value={BUSINESS_TYPES.find((type) => type.value === businessType)?.label ?? '—'} />
-            <Summary label="Pays" value={countryCode.toUpperCase()} />
+            <Summary label={t('auth.partnerScreen.manager')} value={socialAuthenticated ? authUser?.email ?? email : displayName} />
+            <Summary label={t('auth.partnerScreen.structure')} value={tradeName || legalName} />
+            <Summary label={t('auth.partnerScreen.activity')} value={businessType ? t(`auth.businessTypes.${businessType}`) : '—'} />
+            <Summary label={t('auth.partnerScreen.country')} value={countryCode.toUpperCase()} />
           </View>
         </View> : null}
 

@@ -53,17 +53,22 @@ export interface AddToCollectionInput {
 
 export type CollectionTab = 'saved' | 'public';
 
+/*
+ * T2c. Le LIBELLE et la DESCRIPTION ont quitte cette constante : places hors
+ * d'un composant, ils etaient figes a la langue de la compilation. Restent la
+ * valeur -- celle que le serveur attend -- l'icone, et les deux CLES.
+ */
 export const VISIBILITY_OPTIONS = [
   {
     value: 'private' as const,
-    label: 'Privée',
-    description: 'Seulement vous',
+    labelKey: 'collections.visibilityPrivate',
+    descriptionKey: 'collections.visibilityPrivateHint',
     icon: 'lock-closed',
   },
   {
     value: 'public' as const,
-    label: 'Publique',
-    description: 'Visible pour tous les utilisateurs',
+    labelKey: 'collections.visibilityPublic',
+    descriptionKey: 'collections.visibilityPublicHint',
     icon: 'earth',
   },
 ] as const;

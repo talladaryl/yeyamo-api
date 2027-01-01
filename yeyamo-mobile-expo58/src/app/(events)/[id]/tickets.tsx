@@ -1,3 +1,5 @@
+import { useTypedT as useT, useAppLanguage } from '@/features/language/useT';
+import { formatNumber } from '@/features/language/format';
 import { FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { PostActionButton } from '@/components/ui/PostActionButton';
@@ -10,6 +12,8 @@ import { ticketingNotice, type TicketingNotice } from '@/features/ticketing/tick
 import { Feather } from '@expo/vector-icons';
 
 export default function PublicEventTicketsScreen() {
+  const t = useT();
+  const language = useAppLanguage();
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
@@ -21,12 +25,12 @@ export default function PublicEventTicketsScreen() {
    * y compris pour un billet gratuit avec cinq cents places libres dont la
    * fenetre de vente etait fermee.
    */
-  const notice = ticketingNotice(query.data);
+  const notice = ticketingNotice(query.data, language);
   return (
     <SafeScreen>
       <View className="flex-row items-center px-4 pb-3 pt-2">
         <TouchableOpacity onPress={() => router.back()} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
-        <View className="flex-1"><Text className="text-xl font-extrabold" style={{ color: colors.text }}>Billets disponibles</Text><Text numberOfLines={1} className="text-xs" style={{ color: colors.textSecondary }}>{query.data?.eventName ?? 'Événement'}</Text></View>
+        <View className="flex-1"><Text className="text-xl font-extrabold" style={{ color: colors.text }}>{t('events.availableTickets')}</Text><Text numberOfLines={1} className="text-xs" style={{ color: colors.textSecondary }}>{query.data?.eventName ?? t('events.header')}</Text></View>
       </View>
       <FlatList
         data={query.data?.tickets ?? []}
@@ -42,9 +46,11 @@ export default function PublicEventTicketsScreen() {
 }
 
 function PublicTicketCard({ ticket, currency, onPress }: { ticket: PublicTicketType; currency: string; onPress: () => void }) {
+  const t = useT();
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
-  return <View className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="flex-row items-start justify-between"><View className="flex-1"><Text className="text-base font-extrabold" style={{ color: colors.text }}>{ticket.name}</Text><Text className="mt-1 text-lg font-bold text-[#EF4444]">{ticket.price === 0 ? 'Gratuit' : `${ticket.price.toLocaleString('fr-FR')} ${currency}`}</Text><Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>{ticket.remaining} place{ticket.remaining > 1 ? 's' : ''} restante{ticket.remaining > 1 ? 's' : ''}</Text></View><Icon name="ticket-outline" size={25} color={colors.primary} /></View><View className="mt-4"><PostActionButton
-    label={ticket.available ? (ticket.price === 0 ? 'Réserver ce billet' : 'Choisir ce billet') : 'Indisponible'}
+  return <View className="mb-3 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="flex-row items-start justify-between"><View className="flex-1"><Text className="text-base font-extrabold" style={{ color: colors.text }}>{ticket.name}</Text><Text className="mt-1 text-lg font-bold text-[#EF4444]">{ticket.price === 0 ? t('common.free') : `${formatNumber(ticket.price, language)} ${currency}`}</Text><Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>{t('tickets.remaining', { count: ticket.remaining })}</Text></View><Icon name="ticket-outline" size={25} color={colors.primary} /></View><View className="mt-4"><PostActionButton
+    label={ticket.available ? (ticket.price === 0 ? t('events.bookThisTicket') : t('events.chooseThisTicket')) : t('common.unavailable')}
     icon="ticket"
     variant={ticket.available ? 'primary' : 'secondary'}
     disabled={!ticket.available}

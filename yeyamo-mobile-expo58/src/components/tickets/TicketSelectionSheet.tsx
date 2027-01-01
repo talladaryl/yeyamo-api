@@ -3,8 +3,10 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TouchableOpacity
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { normalizeApiError } from '@/services/api/errors';
-import { ticketCategoryColor, ticketCategoryLabel, ticketCategoryRank } from '@/features/ticketing/ticket-category';
+import { resolveTicketCategory, ticketCategoryColor, ticketCategoryLabel, ticketCategoryRank } from '@/features/ticketing/ticket-category';
 import type { PublicTicketType } from '@/features/ticketing/types';
+import { useTypedT as useT, useAppLanguage } from '@/features/language/useT';
+import { formatAmount, formatNumber } from '@/features/language/format';
 
 /**
  * Le choix d'une catégorie et d'une quantité, puis la confirmation (T2-C 3).
@@ -47,6 +49,8 @@ export function TicketSelectionSheet({
   failure,
   onConfirm,
 }: TicketSelectionSheetProps) {
+  const t = useT();
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
   const obtainable = useMemo(
     () => types
@@ -81,16 +85,16 @@ export function TicketSelectionSheet({
           className="absolute inset-0"
           style={{ backgroundColor: colors.overlay }}
           onPress={onClose}
-          accessibilityLabel="Fermer la sélection de billets"
+          accessibilityLabel={t('tickets.closeSelection')}
         />
         <View
           className="rounded-t-[30px] border-t px-4 pt-3"
           style={{ backgroundColor: colors.card, borderColor: colors.border, paddingBottom: 28 }}
         >
           <View className="mb-4 h-1 w-10 self-center rounded-full" style={{ backgroundColor: colors.textMuted }} />
-          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Obtenir un billet</Text>
+          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{t('tickets.getTicket')}</Text>
           <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>
-            {`Maximum ${maxPerPerson} billet${maxPerPerson > 1 ? 's' : ''} par personne pour cet événement.`}
+            {t('tickets.maxPerPerson', { count: maxPerPerson })}
           </Text>
 
           <ScrollView className="mt-4" style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
@@ -105,17 +109,17 @@ export function TicketSelectionSheet({
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  accessibilityLabel={`${ticketCategoryLabel(type.name)}, ${type.price === 0 ? 'gratuit' : `${type.price} ${currency}`}, ${type.remaining} places restantes`}
+                  accessibilityLabel={`${(resolveTicketCategory(type.name) === 'CLASSIQUE' ? t('tickets.classic') : ticketCategoryLabel(type.name))}, ${type.price === 0 ? t('common.free') : `${formatNumber(type.price, language)} ${currency}`}, ${t('tickets.remaining', { count: type.remaining })}`}
                 >
                   <View className="flex-1">
                     <View className="flex-row">
                       <View className="rounded-xl px-2 py-1" style={{ backgroundColor: ticketCategoryColor(type.name) }}>
-                        <Text className="text-[11px] font-extrabold text-white">{ticketCategoryLabel(type.name)}</Text>
+                        <Text className="text-[11px] font-extrabold text-white">{(resolveTicketCategory(type.name) === 'CLASSIQUE' ? t('tickets.classic') : ticketCategoryLabel(type.name))}</Text>
                       </View>
                     </View>
                     <Text className="mt-2 text-sm" style={{ color: colors.textSecondary }}>
-                      {type.price === 0 ? 'Gratuit' : `${type.price.toLocaleString('fr-FR')} ${currency}`}
-                      {` · ${type.remaining} place${type.remaining > 1 ? 's' : ''} restante${type.remaining > 1 ? 's' : ''}`}
+                      {type.price === 0 ? t('common.free') : `${formatNumber(type.price, language)} ${currency}`}
+                      {` · ${t('tickets.remaining', { count: type.remaining })}`}
                     </Text>
                   </View>
                   {active ? <Icon library="feather" name="check-circle" size={20} color={colors.primary} /> : null}
@@ -126,7 +130,7 @@ export function TicketSelectionSheet({
 
           {selected ? (
             <View className="mt-2 flex-row items-center justify-between rounded-xl border px-4 py-3" style={{ borderColor: colors.border }}>
-              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Quantité</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>{t('tickets.quantity')}</Text>
               <View className="flex-row items-center">
                 <TouchableOpacity
                   onPress={() => setQuantity((value) => Math.max(1, value - 1))}
@@ -134,7 +138,7 @@ export function TicketSelectionSheet({
                   className="h-10 w-10 items-center justify-center rounded-xl border"
                   style={{ borderColor: colors.border, opacity: bounded <= 1 ? 0.4 : 1 }}
                   accessibilityRole="button"
-                  accessibilityLabel="Retirer un billet"
+                  accessibilityLabel={t('tickets.removeOne')}
                 >
                   <Icon library="feather" name="minus" size={18} color={colors.text} />
                 </TouchableOpacity>
@@ -145,7 +149,7 @@ export function TicketSelectionSheet({
                   className="h-10 w-10 items-center justify-center rounded-xl border"
                   style={{ borderColor: colors.border, opacity: bounded >= maximum ? 0.4 : 1 }}
                   accessibilityRole="button"
-                  accessibilityLabel="Ajouter un billet"
+                  accessibilityLabel={t('tickets.addOne')}
                 >
                   <Icon library="feather" name="plus" size={18} color={colors.text} />
                 </TouchableOpacity>
@@ -154,14 +158,14 @@ export function TicketSelectionSheet({
           ) : null}
 
           <View className="mt-4 flex-row items-center justify-between">
-            <Text className="text-sm" style={{ color: colors.textSecondary }}>Total</Text>
+            <Text className="text-sm" style={{ color: colors.textSecondary }}>{t('tickets.total')}</Text>
             <Text className="text-lg font-extrabold" style={{ color: colors.text }}>
-              {`${total.toLocaleString('fr-FR')} ${currency}`}
+              {currency === 'FCFA' || currency === 'XAF' ? formatAmount(total, language) : `${formatNumber(total, language)} ${currency}`}
             </Text>
           </View>
           {total === 0 ? (
             <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-              Aucun paiement ne vous sera demandé.
+              {t('tickets.noPaymentAsked')}
             </Text>
           ) : null}
 
@@ -173,11 +177,11 @@ export function TicketSelectionSheet({
             className="mt-4 min-h-13 flex-row items-center justify-center rounded-xl bg-[#EF4444] px-4 py-3.5"
             style={{ opacity: !selected || submitting || remainingForPerson === 0 ? 0.6 : 1 }}
             accessibilityRole="button"
-            accessibilityLabel="Confirmer l'obtention du billet"
+            accessibilityLabel={t('tickets.confirmGetTicket')}
           >
             {submitting ? <ActivityIndicator color="#FFFFFF" /> : (
               <Text className="text-base font-bold text-white">
-                {remainingForPerson === 0 ? 'Maximum atteint' : 'Confirmer'}
+                {remainingForPerson === 0 ? t('tickets.maxReached') : t('tickets.confirm')}
               </Text>
             )}
           </TouchableOpacity>

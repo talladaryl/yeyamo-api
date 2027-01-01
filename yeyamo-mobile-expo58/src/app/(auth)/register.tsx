@@ -143,8 +143,8 @@ export default function RegisterScreen() {
 
         {step === 1 ? <View className="gap-4">
           <View className="mb-2 items-center"><StaticYeyamoSplashLogo /><Text className="mt-3 text-2xl font-extrabold" style={{ color: colors.text }}>{t('auth.registerScreen.identitySection')}</Text></View>
-          <Controller control={control} name="display_name" render={({ field }) => <Input label={t('auth.registerScreen.displayName')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder={t('auth.registerScreen.displayName')} maxLength={DISPLAY_NAME_MAX_LENGTH} error={errors.display_name?.message} />} />
-          <Controller control={control} name="email" render={({ field }) => <Input label="E-mail" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder="Email" keyboardType="email-address" textContentType="emailAddress" autoComplete="email" error={errors.email?.message} />} />
+          <Controller control={control} name="display_name" render={({ field }) => <Input label={t('auth.registerScreen.displayName')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder={t('auth.registerScreen.displayName')} maxLength={DISPLAY_NAME_MAX_LENGTH} error={errors.display_name ? t('auth.validation.displayName') : undefined} />} />
+          <Controller control={control} name="email" render={({ field }) => <Input label={t('auth.email')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder={t('auth.email')} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" error={errors.email ? t('auth.partnerScreen.emailInvalid') : undefined} />} />
           <Text className="my-1 text-center text-sm" style={{ color: colors.textSecondary }}>{t('auth.loginScreen.orContinueWith')}</Text>
           <SocialButton provider="google" onPress={() => void social('google')} disabled={isLoading || !googleRequest} />
           <SocialButton provider="apple" onPress={() => void social('apple')} disabled={isLoading} />
@@ -154,7 +154,7 @@ export default function RegisterScreen() {
           <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{t('auth.registerScreen.countrySection')}</Text>
           <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.card }}>
             <Text className="text-xs" style={{ color: colors.textSecondary }}>{t('auth.registerScreen.countryHint')}</Text>
-            <Text className="mb-2 mt-4 text-sm font-medium" style={{ color: colors.text }}>Pays</Text>
+            <Text className="mb-2 mt-4 text-sm font-medium" style={{ color: colors.text }}>{t('auth.partnerScreen.country')}</Text>
             <TouchableOpacity disabled={countries.isFetching} onPress={() => countries.isError ? void countries.refetch() : setCountrySelectorVisible(true)} className="flex-row items-center justify-between rounded-xl border px-4 py-3" style={{ borderColor: colors.border, backgroundColor: colors.background, opacity: countries.isFetching ? 0.6 : 1 }}>
               <Text style={{ color: selectedCountry ? colors.text : colors.textSecondary }}>{selectedCountry ? `${selectedCountry.flag} ${selectedCountry.name}` : countries.isError ? t('auth.registerScreen.countryRetry') : t('auth.registerScreen.selectCountry')}</Text><Text style={{ color: colors.textSecondary }}>⌄</Text>
             </TouchableOpacity>
@@ -162,7 +162,7 @@ export default function RegisterScreen() {
             {countries.isError ? <Text className="mt-3 text-sm text-[#B91C1C]">{countryLoadingError}</Text> : null}
             {configuration.isLoading ? <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>{t('auth.registerScreen.countryChecking')}</Text> : null}
             {configuration.data ? <>
-              <Text className="mt-4 text-sm font-medium" style={{ color: colors.text }}>Ville (facultatif)</Text>
+              <Text className="mt-4 text-sm font-medium" style={{ color: colors.text }}>{t('auth.optionalCity')}</Text>
               {/*
                 F4 b. Les villes etaient toutes posees a plat, en pastilles.
                 Region, puis arrondissement, puis ville -- par le MEME composant
@@ -177,9 +177,9 @@ export default function RegisterScreen() {
 
         {step === 3 ? <View className="gap-4">
           <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{t('auth.registerScreen.securitySection')}</Text>
-          <PhoneInput label={configuration.data?.callingCode ? t('auth.registerScreen.phoneWithCode', { code: configuration.data.callingCode }) : t('auth.registerScreen.phone')} value={phoneValue} onChangeText={(text) => setValue('phone', text, { shouldDirty: true, shouldValidate: true })} countryCode={configuration.data?.callingCode ?? ''} onCountryCodeChange={() => undefined} placeholder="6XX XX XX XX" error={errors.phone?.message} disabled={!configuration.data} />
-          <Controller control={control} name="password" render={({ field }) => <Input label={t('auth.registerScreen.password')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder={t('auth.registerScreen.passwordHint')} secureTextEntry textContentType="newPassword" error={errors.password?.message} />} />
-          <Controller control={control} name="password_confirmation" render={({ field }) => <Input label={t('auth.registerScreen.confirmPassword')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder={t('auth.registerScreen.confirmPasswordHint')} secureTextEntry textContentType="newPassword" error={errors.password_confirmation?.message} />} />
+          <PhoneInput label={configuration.data?.callingCode ? t('auth.registerScreen.phoneWithCode', { code: configuration.data.callingCode }) : t('auth.registerScreen.phone')} value={phoneValue} onChangeText={(text) => setValue('phone', text, { shouldDirty: true, shouldValidate: true })} countryCode={configuration.data?.callingCode ?? ''} onCountryCodeChange={() => undefined} placeholder="6XX XX XX XX" error={errors.phone ? t('auth.validation.phone') : undefined} disabled={!configuration.data} />
+          <Controller control={control} name="password" render={({ field }) => <Input label={t('auth.registerScreen.password')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder={t('auth.registerScreen.passwordHint')} secureTextEntry textContentType="newPassword" error={errors.password ? t('auth.registerScreen.passwordHint') : undefined} />} />
+          <Controller control={control} name="password_confirmation" render={({ field }) => <Input label={t('auth.registerScreen.confirmPassword')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} placeholder={t('auth.registerScreen.confirmPasswordHint')} secureTextEntry textContentType="newPassword" error={errors.password_confirmation ? t('auth.partnerScreen.passwordMismatch') : undefined} />} />
         </View> : null}
 
         {step === 4 ? <View className="gap-4">

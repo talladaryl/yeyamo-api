@@ -1,3 +1,4 @@
+import { useT } from '@/features/language/useT';
 import type { ReactNode } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,6 +34,7 @@ export function OnboardingLayout({
   showProgress = true,
   backgroundColor,
 }: OnboardingLayoutProps) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="flex-1" style={{ backgroundColor: backgroundColor ?? colors.background }}>
@@ -48,7 +50,7 @@ export function OnboardingLayout({
           </TouchableOpacity>
           {showSkip ? (
             <TouchableOpacity onPress={onSkip} className="rounded-full px-4 py-2" style={{ backgroundColor: `${colors.card}E6` }} activeOpacity={0.75}>
-              <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>Passer</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>{t('onboarding.skip')}</Text>
             </TouchableOpacity>
           ) : <View className="w-10" />}
         </View>
