@@ -5,7 +5,7 @@ const googleMapsAndroidApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_
 
 if (__DEV__ && Platform.OS === 'android' && !googleMapsAndroidApiKey) {
   console.warn(
-    'Google Maps est utilisé sans EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY. Configurez une clé Android restreinte avant de tester la carte native.',
+    'Google Maps est utilisé sans EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY. Configurez une clé Android restreinte avant de tester la carte native.', // i18n-exempt: diagnostic console réservé au développement
   );
 }
 

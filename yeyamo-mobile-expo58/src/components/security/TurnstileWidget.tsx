@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import ENV from '@/config/env';
@@ -28,11 +29,12 @@ function documentFor(siteKey: string, action: TurnstileAction): string {
 
 /** Native bridge for Cloudflare Turnstile. The site key is public and injected by Expo at build time. */
 export function TurnstileWidget({ action, onVerify, onExpire, onError }: TurnstileWidgetProps) {
+  const translate = useTypedT();
   if (!ENV.TURNSTILE_ENABLED) return null;
   const siteKey = ENV.TURNSTILE_SITE_KEY;
 
   if (!siteKey) {
-    return <View className="rounded-xl border border-[#F59E0B] bg-[#FEF3C7] p-3"><Text className="text-xs text-[#92400E]">La vérification anti-robot n’est pas configurée pour cette application.</Text></View>;
+    return <View className="rounded-xl border border-[#F59E0B] bg-[#FEF3C7] p-3"><Text className="text-xs text-[#92400E]">{translate('security.botProtectionIsntConfiguredForThisApp')}</Text></View>;
   }
 
   return (
@@ -51,9 +53,9 @@ export function TurnstileWidget({ action, onVerify, onExpire, onError }: Turnsti
             const payload = message as { type?: string; token?: string; message?: string };
             if (payload.type === 'verified' && payload.token) onVerify(payload.token);
             if (payload.type === 'expired') onExpire();
-            if (payload.type === 'error') onError(payload.message ?? 'La vérification anti-robot a échoué.');
+            if (payload.type === 'error') onError(payload.message ?? translate('security.botCheckFailed'));
           } catch {
-            onError('La vérification anti-robot a retourné une réponse invalide.');
+            onError(translate('security.botCheckReturnedAnInvalidResponse'));
           }
         }}
       />

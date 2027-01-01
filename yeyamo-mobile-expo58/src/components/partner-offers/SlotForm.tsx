@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Input } from '@/components/ui/Input';
@@ -47,6 +48,7 @@ export function SlotForm({
   onCreateOne: (input: CreateSlotInput) => void;
   onCreateRecurrence: (input: RecurrenceInput) => void;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const table = kind === 'TABLE';
   const [mode, setMode] = useState<'one' | 'repeat'>('repeat');
@@ -110,17 +112,17 @@ export function SlotForm({
   return (
     <View>
       <View className="mb-4 flex-row gap-3">
-        <Tile icon="clock" label="Un créneau" selected={mode === 'one'} onPress={() => setMode('one')} />
-        <Tile icon="repeat" label="Créneaux répétés" selected={mode === 'repeat'} onPress={() => setMode('repeat')} />
+        <Tile icon="clock" label={translate('partnerOffers.oneSlot')} selected={mode === 'one'} onPress={() => setMode('one')} />
+        <Tile icon="repeat" label={translate('partnerOffers.recurringTimeSlots')} selected={mode === 'repeat'} onPress={() => setMode('repeat')} />
       </View>
 
       {mode === 'one' ? (
         <View>
-          <DateTimeField label="Date" value={date} onChange={setDate} mode="date" required minimumDate={new Date()} />
-          <DateTimeField label="Heure de début" value={startTime} onChange={setStartTime} mode="time" required />
-          <DateTimeField label="Heure de fin" value={endTime} onChange={setEndTime} mode="time" required />
+          <DateTimeField label={translate('events.date')} value={date} onChange={setDate} mode="date" required minimumDate={new Date()} />
+          <DateTimeField label={translate('partner.startTime')} value={startTime} onChange={setStartTime} mode="time" required />
+          <DateTimeField label={translate('partner.endTime')} value={endTime} onChange={setEndTime} mode="time" required />
           <Input
-            label={table ? 'Couverts' : 'Places'}
+            label={table ? translate('offers.covers') : translate('partnerOffers.spots')}
             value={capacity}
             onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))}
             keyboardType="number-pad"
@@ -128,7 +130,7 @@ export function SlotForm({
         </View>
       ) : (
         <View>
-          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Jours</Text>
+          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{translate('partnerOffers.days')}</Text>
           <View className="mb-4 flex-row flex-wrap gap-2">
             {WEEKDAYS.map((day) => {
               const selected = weekdays.includes(day.key);
@@ -162,9 +164,9 @@ export function SlotForm({
 
           {table ? (
             <View>
-              <DateTimeField label="Ouverture du service" value={openTime} onChange={setOpenTime} mode="time" required />
-              <DateTimeField label="Fermeture du service" value={closeTime} onChange={setCloseTime} mode="time" required />
-              <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Intervalle</Text>
+              <DateTimeField label={translate('partnerOffers.serviceStarts')} value={openTime} onChange={setOpenTime} mode="time" required />
+              <DateTimeField label={translate('partnerOffers.serviceEnds')} value={closeTime} onChange={setCloseTime} mode="time" required />
+              <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{translate('partnerOffers.interval')}</Text>
               <View className="mb-4 flex-row gap-2">
                 {SERVICE_INTERVALS.map((value) => {
                   const selected = interval === value;
@@ -192,39 +194,39 @@ export function SlotForm({
                 })}
               </View>
               <Input
-                label="Durée d’une table (minutes)"
+                label={translate('partnerOffers.tableDurationMinutes')}
                 value={duration}
                 onChangeText={(value) => setDuration(value.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
-                helperText="Le temps qu'une table reste occupée."
+                helperText={translate('partnerOffers.howLongATableStaysOccupied')}
               />
               <View className="h-3" />
               <Input
-                label="Couverts par créneau"
+                label={translate('partnerOffers.guestsPerTimeSlot')}
                 value={capacity}
                 onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
               />
               {startTimes.length > 0 ? (
                 <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
-                  Heures de début : {startTimes.join(', ')}
+                  {translate('partnerOffers.startTimes')} {startTimes.join(', ')}
                 </Text>
               ) : (
                 <Text className="mt-2 text-xs" style={{ color: colors.danger }}>
-                  La fermeture doit suivre l’ouverture.
+                  {translate('partnerOffers.closingTimeMustFollowOpeningTime')}
                 </Text>
               )}
             </View>
           ) : (
             <View>
-              <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Heures de début</Text>
+              <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{translate('partnerOffers.startingTimes')}</Text>
               <View className="mb-2 flex-row flex-wrap gap-2">
                 {activityTimes.map((time) => (
                   <TouchableOpacity
                     key={time}
                     onPress={() => setActivityTimes(activityTimes.filter((item) => item !== time))}
                     accessibilityRole="button"
-                    accessibilityLabel={`Retirer ${time}`}
+                    accessibilityLabel={translate('partnerEvents.removeV0', { v0: String(time) })}
                     className="flex-row items-center gap-2 px-3"
                     style={{
                       minHeight: 44,
@@ -240,7 +242,7 @@ export function SlotForm({
                   </TouchableOpacity>
                 ))}
               </View>
-              <DateTimeField label="Ajouter une heure" value={newTime} onChange={setNewTime} mode="time" />
+              <DateTimeField label={translate('partnerOffers.addATime')} value={newTime} onChange={setNewTime} mode="time" />
               <TouchableOpacity
                 onPress={() => setActivityTimes(activityTimes.includes(newTime)
                   ? activityTimes
@@ -250,17 +252,17 @@ export function SlotForm({
                 style={{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.primary }}
               >
                 <Icon library="feather" name="plus" size={16} color={colors.primary} />
-                <Text className="text-sm font-bold" style={{ color: colors.primary }}>Ajouter cette heure</Text>
+                <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('partnerOffers.addThisTime')}</Text>
               </TouchableOpacity>
               <Input
-                label="Durée (minutes)"
+                label={translate('partnerOffers.durationMinutes')}
                 value={duration}
                 onChangeText={(value) => setDuration(value.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
               />
               <View className="h-3" />
               <Input
-                label="Places par créneau"
+                label={translate('partnerOffers.spotsPerSlot')}
                 value={capacity}
                 onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
@@ -269,27 +271,26 @@ export function SlotForm({
           )}
 
           <View className="h-4" />
-          <DateTimeField label="À partir du" value={fromDate} onChange={setFromDate} mode="date" required minimumDate={new Date()} />
-          <DateTimeField label="Jusqu’au" value={untilDate} onChange={setUntilDate} mode="date" required />
+          <DateTimeField label={translate('partnerOffers.startingOn')} value={fromDate} onChange={setFromDate} mode="date" required minimumDate={new Date()} />
+          <DateTimeField label={translate('booking.until')} value={untilDate} onChange={setUntilDate} mode="date" required />
           {!periodOk ? (
             <Text className="mb-2 text-xs" style={{ color: colors.danger }}>
-              La répétition ne peut pas dépasser 12 semaines.
+              {translate('partnerOffers.recurringSlotsCantSpanMoreThan12')}
             </Text>
           ) : null}
 
           {/* L'aperçu, avant l'envoi : le partenaire doit savoir ce qu'il crée. */}
           <View className="mt-2 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
             <Text className="text-sm font-bold" style={{ color: colors.text }}>
-              {expected > 0 ? `${expected} créneau${expected === 1 ? '' : 'x'} ser${expected === 1 ? 'a' : 'ont'} créé${expected === 1 ? '' : 's'}` : 'Aucun créneau à créer'}
+              {expected > 0 ? translate('partner.slotsPlanned', { count: expected }) : translate('partnerOffers.noSlotsToCreate')}
             </Text>
             {expected > OFFER_LIMITS.recurrenceMaxSlots ? (
               <Text className="mt-1 text-xs" style={{ color: colors.danger }}>
-                Au maximum {OFFER_LIMITS.recurrenceMaxSlots} créneaux par envoi. Raccourcissez la période ou
-                retirez des heures.
+                {translate('partnerOffers.upTo')} {OFFER_LIMITS.recurrenceMaxSlots} {translate('partnerOffers.slotsPerSubmissionShortenTheDateRange')}
               </Text>
             ) : (
               <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-                Les créneaux déjà passés et ceux qui existent déjà seront ignorés.
+                {translate('partnerOffers.pastAndExistingTimeSlotsWillBe')}
               </Text>
             )}
           </View>
@@ -299,11 +300,11 @@ export function SlotForm({
       {result ? (
         <View className="mt-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
           <Text className="text-sm font-bold" style={{ color: colors.text }}>
-            {result.created} créneau{result.created === 1 ? '' : 'x'} créé{result.created === 1 ? '' : 's'}
+            {result.created} {translate('partnerOffers.slot')}{result.created === 1 ? '' : 'x'} {translate('partnerOffers.created')}{result.created === 1 ? '' : 's'}
           </Text>
           {result.skipped > 0 ? (
             <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-              {result.skipped} ignoré{result.skipped === 1 ? '' : 's'} : déjà existant ou déjà passé.
+              {result.skipped} {translate('partnerOffers.skipped')}{result.skipped === 1 ? '' : 's'} {translate('partnerOffers.alreadyExistsOrHasPassed')}
             </Text>
           ) : null}
         </View>
@@ -317,7 +318,7 @@ export function SlotForm({
 
       <View className="mt-5">
         <Button
-          label={mode === 'one' ? 'Ajouter ce créneau' : 'Créer les créneaux'}
+          label={mode === 'one' ? translate('partnerOffers.addThisSlot') : translate('partnerOffers.createTimeSlots')}
           disabled={(mode === 'one' ? !singleValid : !repeatValid) || isSubmitting}
           isLoading={isSubmitting}
           onPress={submit}

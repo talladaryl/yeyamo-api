@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -34,6 +35,7 @@ function FeedSystemBars() {
 }
 
 export default function FeedScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -123,7 +125,7 @@ export default function FeedScreen() {
   // account following nobody with no way back to "Pour vous". The header is
   // therefore rendered in every feed state and only the body varies.
   if (!isHydrated || !isAuthenticated) {
-    return <View className="flex-1 bg-black"><FeedSystemBars /><LoadingState label="Chargement de votre feed…" /></View>;
+    return <View className="flex-1 bg-black"><FeedSystemBars /><LoadingState label={translate('navigation.loadingYourFeed')} /></View>;
   }
 
   // C3 M7. UNE seule expression decide de l'affichage du guide, et elle est lue
@@ -133,8 +135,8 @@ export default function FeedScreen() {
     && welcomeDone && posts.length > 0;
 
   const followsNobody = audience === 'FOLLOWING' && following.data?.length === 0;
-  const emptyTitle = followsNobody ? 'Vous ne suivez encore personne.' : audience === 'FOLLOWING' ? 'Aucune publication de vos abonnements' : 'Aucune publication pour le moment';
-  const emptyMessage = followsNobody ? 'Suivez des profils pour retrouver ici leurs prochaines publications.' : audience === 'FOLLOWING' ? 'Les comptes que vous suivez n’ont pas encore publié de contenu visible.' : 'Explorez Yeyamo ou revenez un peu plus tard.';
+  const emptyTitle = followsNobody ? translate('feed.followNobody') : audience === 'FOLLOWING' ? translate('feed.noFollowingPosts') : translate('feed.noPosts');
+  const emptyMessage = followsNobody ? translate('feed.followHint') : audience === 'FOLLOWING' ? translate('feed.followingSilent') : translate('navigation.exploreYeyamoOrCheckBackLater');
 
   return <View className="flex-1 bg-black">
     <FeedSystemBars />
@@ -144,9 +146,9 @@ export default function FeedScreen() {
         fil est vide, ce qui est le cas le plus probable d'un compte neuf. */}
     {user ? <WelcomeMessage userId={String(user.id)} displayName={user.display_name} onDone={onWelcomeDone} /> : null}
     {feed.isLoading
-      ? <LoadingState label="Chargement de votre feed…" />
+      ? <LoadingState label={translate('navigation.loadingYourFeed')} />
       : feed.isError && posts.length === 0
-        ? <ErrorState title="Impossible de charger le feed" message={feed.error.message} retry={() => void feed.refetch()} />
+        ? <ErrorState title={translate('navigation.couldntLoadTheFeed')} message={feed.error.message} retry={() => void feed.refetch()} />
         : posts.length === 0
           ? <EmptyState title={emptyTitle} message={emptyMessage} />
           : <VerticalFeedList
@@ -166,8 +168,8 @@ export default function FeedScreen() {
         <View pointerEvents="box-none" className="absolute left-0 right-0 items-center">
           <View className="flex-row items-center rounded-full bg-black/35 p-1" accessibilityRole="tablist">
             {([
-              ['FOR_YOU', 'Pour vous'],
-              ['FOLLOWING', 'Abonnements'],
+              ['FOR_YOU', translate('explore.home.forYou')],
+              ['FOLLOWING', translate('profile.following')],
             ] as const).map(([mode, label]) => {
               const active = audience === mode;
               return <TouchableOpacity
@@ -188,8 +190,8 @@ export default function FeedScreen() {
         {/* L'actualisation passe uniquement par le tirer-pour-actualiser du
             RefreshControl de VerticalFeedList, qui appelle deja feed.refetch(). */}
         <View className="flex-row items-center gap-2">
-          <TouchableOpacity onPress={() => router.push('/(explore)/search')} className="h-11 w-11 items-center justify-center" activeOpacity={0.75} accessibilityLabel="Rechercher"><Icon name="search" size={27} color="#FFFFFF" /></TouchableOpacity>
-          <TouchableOpacity onPress={() => router.push('/(social-graph)/passport')} className="h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-[#EF4444]" style={{ shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 5, elevation: 5 }} activeOpacity={0.8} accessibilityLabel="Ouvrir le Passport Yeyamo"><Icon name="id-card-outline" size={23} color="#FFFFFF" /></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/(explore)/search')} className="h-11 w-11 items-center justify-center" activeOpacity={0.75} accessibilityLabel={translate('common.search')}><Icon name="search" size={27} color="#FFFFFF" /></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/(social-graph)/passport')} className="h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-[#EF4444]" style={{ shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 5, elevation: 5 }} activeOpacity={0.8} accessibilityLabel={translate('navigation.openYourYeyamoPassport')}><Icon name="id-card-outline" size={23} color="#FFFFFF" /></TouchableOpacity>
         </View>
       </View>
     </SafeAreaView>

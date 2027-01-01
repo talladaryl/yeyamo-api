@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -34,6 +35,7 @@ export function EventPreview({
   coverMediaId: string | null;
   ticketTypes: readonly TicketTypeView[];
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View>
@@ -51,7 +53,7 @@ export function EventPreview({
           )}
         </View>
         <View className="p-4">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{title || 'Sans titre'}</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{title || translate('partnerEvents.untitled')}</Text>
           <View className="mt-2 flex-row items-center">
             <Icon library="feather" name="calendar" size={14} color={colors.textSecondary} />
             <Text className="ml-2 text-xs" style={{ color: colors.textSecondary }}>
@@ -62,12 +64,12 @@ export function EventPreview({
           <View className="mt-1 flex-row items-center">
             <Icon library="feather" name="map-pin" size={14} color={colors.textSecondary} />
             <Text className="ml-2 flex-1 text-xs" style={{ color: colors.textSecondary }}>
-              {placeName ?? 'Lieu à confirmer'}{placeAddress ? ` · ${placeAddress}` : ''}
+              {placeName ?? translate('booking.placeToBeConfirmed')}{placeAddress ? ` · ${placeAddress}` : ''}
             </Text>
           </View>
           {pendingPlace ? (
             <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>
-              Lieu en cours de vérification par YeYamo. Votre événement reste visible.
+              {translate('partnerEvents.yeyamoIsVerifyingThePlaceYourEvent')}
             </Text>
           ) : null}
           {description ? (
@@ -76,9 +78,9 @@ export function EventPreview({
         </View>
       </View>
 
-      <Text className="mb-2 mt-5 text-sm font-semibold" style={{ color: colors.text }}>Billets</Text>
+      <Text className="mb-2 mt-5 text-sm font-semibold" style={{ color: colors.text }}>{translate('events.tickets')}</Text>
       {ticketTypes.length === 0 ? (
-        <Text className="text-xs" style={{ color: colors.textSecondary }}>Aucun type de billet.</Text>
+        <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('partnerEvents.noTicketTypes')}</Text>
       ) : null}
       {ticketTypes.map((type) => (
         <View

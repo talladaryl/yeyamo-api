@@ -78,3 +78,13 @@ function pourquoi(source, key) {
 }
 
 module.exports = { emploieLaPhrase, estUnePhrase, pourquoi, valeur, FR, EN };
+
+// Restitue les libellés statiques pour les tests métier qui inspectent le JSX.
+module.exports.sourceFr = function sourceFr(source) {
+  return source.replace(/(=\{)?\btranslate\('([\w.]+)'\)(\})?/g,
+    (call, attr, key, end) => {
+      const fr = valeur(FR, key);
+      if (typeof fr !== 'string' || !valeur(EN, key)) return call;
+      return attr && end ? '=' + JSON.stringify(fr) : "'" + fr.replaceAll("'", "\\'") + "'" + (end || '');
+    });
+};

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { Alert, Linking, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -19,33 +20,37 @@ const PREVIEW_RATIO: Record<IdentityDocumentKind, number> = {
   PASSPORT: 1.42,
 };
 
-const KIND_CHOICES: readonly {
+function getKindChoices(translate: ReturnType<typeof useTypedT>): readonly {
   value: IdentityDocumentKind;
   label: string;
   subtitle: string;
   icon: string;
   guidance: string;
-}[] = [
+}[] {
+  return [
   {
     value: 'NATIONAL_ID_CARD',
-    label: 'Carte nationale d’identité',
-    subtitle: 'Recto et verso',
+    label: translate('partner.nationalIdCard'),
+    subtitle: translate('partner.frontAndBack'),
     icon: 'credit-card',
-    guidance: 'Posez la carte à plat, bien éclairée, les quatre coins visibles.',
+    guidance: translate('partner.layTheCardFlatInGoodLight'),
   },
   {
     value: 'PASSPORT',
-    label: 'Passeport',
-    subtitle: 'Page d’identité',
+    label: translate('partner.passport'),
+    subtitle: translate('partner.identityPage'),
     icon: 'book',
-    guidance: 'Ouvrez le passeport à la page avec votre photo, posé à plat, bien éclairé, la page entière visible.',
+    guidance: translate('partner.openYourPassportToThePhotoPage'),
   },
 ];
+}
 
-const SIDE_LABEL: Record<IdentityDocumentKind, Record<DocumentSide, string>> = {
-  NATIONAL_ID_CARD: { FRONT: 'Recto', BACK: 'Verso' },
-  PASSPORT: { FRONT: 'Page d’identité', BACK: 'Verso' },
+function getSideLabel(translate: ReturnType<typeof useTypedT>): Record<IdentityDocumentKind, Record<DocumentSide, string>> {
+  return {
+  NATIONAL_ID_CARD: { FRONT: translate('partner.frontOfId'), BACK: translate('partner.backOfId') },
+  PASSPORT: { FRONT: translate('partner.identityPage'), BACK: translate('partner.backOfId') },
 };
+}
 
 type Props = {
   documents: PartnerDocument[] | undefined;
@@ -60,6 +65,9 @@ type Props = {
 export function IdentityDocumentStep({
   documents, requirements, selectedKind, onSelectKind, highlighted, disabled = false,
 }: Props) {
+  const translate = useTypedT();
+  const KIND_CHOICES = getKindChoices(translate);
+  const SIDE_LABEL = getSideLabel(translate);
   const colors = useThemeStore((state) => state.colors);
   const uploaded = documents?.filter((item) => item.type === 'OWNER_IDENTITY') ?? [];
 
@@ -71,11 +79,11 @@ export function IdentityDocumentStep({
       return;
     }
     Alert.alert(
-      'Changer de pièce',
-      'Les photos déjà envoyées pour l’autre pièce seront supprimées.',
+      translate('partner.changeId'),
+      translate('partner.photosUploadedForThePreviousIdWill'),
       [
-        { text: 'Annuler', style: 'cancel' },
-        { text: 'Changer', style: 'destructive', onPress: () => onSelectKind(kind) },
+        { text: translate('common.cancel'), style: 'cancel' },
+        { text: translate('location.change'), style: 'destructive', onPress: () => onSelectKind(kind) },
       ],
     );
   };
@@ -85,7 +93,7 @@ export function IdentityDocumentStep({
 
   return (
     <View className="gap-5">
-      <Text className="text-lg font-bold" style={{ color: colors.text }}>Votre pièce d’identité</Text>
+      <Text className="text-lg font-bold" style={{ color: colors.text }}>{translate('partner.yourId')}</Text>
 
       {/*
         C1 S4. Demander une pièce d'identité sans dire pourquoi est le moment où un
@@ -99,8 +107,7 @@ export function IdentityDocumentStep({
       >
         <Icon library="feather" name="lock" size={18} color={colors.textSecondary} />
         <Text className="ml-3 flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
-          Votre pièce sert uniquement à vérifier votre identité. Elle n’est jamais publiée, reste
-          invisible pour les autres utilisateurs, et seule l’équipe de vérification YeYamo y accède.
+          {translate('partner.yourIdIsOnlyUsedToVerify')}
         </Text>
       </View>
 
@@ -138,7 +145,7 @@ export function IdentityDocumentStep({
       {choice ? (
         <Text className="text-sm" style={{ color: colors.textSecondary }}>{choice.guidance}</Text>
       ) : (
-        <Text className="text-sm" style={{ color: colors.textSecondary }}>Choisissez le type de pièce pour continuer.</Text>
+        <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('partner.chooseAnIdTypeToContinue')}</Text>
       )}
 
       {selectedKind && choice ? sides.map((side) => (
@@ -166,6 +173,7 @@ type FaceProps = {
 };
 
 function FaceCard({ kind, side, label, existing, highlighted, disabled }: FaceProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const upload = useUploadIdentityPhoto();
   const [preview, setPreview] = useState<string | null>(null);
@@ -180,19 +188,19 @@ function FaceCard({ kind, side, label, existing, highlighted, disabled }: FacePr
     if (photo.outcome === 'cancelled') return;
     if (photo.outcome === 'permission-denied') {
       Alert.alert(
-        source === 'camera' ? 'Appareil photo bloqué' : 'Galerie bloquée',
+        source === 'camera' ? translate('partner.cameraBlocked') : translate('partner.galleryBlocked'),
         source === 'camera'
-          ? 'YeYamo a besoin de l’appareil photo pour prendre la photo de votre pièce.'
-          : 'YeYamo a besoin de la galerie pour choisir la photo de votre pièce.',
+          ? translate('partner.yeyamoNeedsCameraAccessToPhotographYour')
+          : translate('partner.yeyamoNeedsGalleryAccessToSelectYour'),
         [
-          { text: 'Plus tard', style: 'cancel' },
-          { text: 'Ouvrir les Réglages', onPress: () => void Linking.openSettings() },
+          { text: translate('events.later'), style: 'cancel' },
+          { text: translate('explore.lists.openSettings'), onPress: () => void Linking.openSettings() },
         ],
       );
       return;
     }
     if (photo.outcome === 'failed') {
-      setFailure('La photo n’a pas pu être préparée. Reprenez-la.');
+      setFailure(translate('partner.couldntProcessThePhotoTakeAnotherOne'));
       return;
     }
     setPreview(photo.uri);
@@ -201,7 +209,7 @@ function FaceCard({ kind, side, label, existing, highlighted, disabled }: FacePr
       // L'envoi part dès maintenant : le dossier se reprend si l'application se ferme.
       await upload.mutateAsync({ photo, identityKind: kind, side, onProgress: setProgress });
     } catch {
-      setFailure('L’envoi a échoué. Reprenez la photo.');
+      setFailure(translate('partner.uploadFailedTakeThePhotoAgain'));
       setPreview(null);
     }
   };
@@ -219,7 +227,7 @@ function FaceCard({ kind, side, label, existing, highlighted, disabled }: FacePr
         {sent ? (
           <View className="flex-row items-center">
             <Icon library="feather" name="check" size={16} color={colors.primary} />
-            <Text className="ml-1 text-xs font-semibold" style={{ color: colors.primary }}>Envoyé</Text>
+            <Text className="ml-1 text-xs font-semibold" style={{ color: colors.primary }}>{translate('feed.sent')}</Text>
           </View>
         ) : null}
       </View>
@@ -229,7 +237,7 @@ function FaceCard({ kind, side, label, existing, highlighted, disabled }: FacePr
           {preview ? <Image source={{ uri: preview }} contentFit="cover" style={{ width: '100%', height: '100%' }} /> : (
             <View className="flex-1 items-center justify-center">
               <Icon library="feather" name="check" size={28} color={colors.primary} />
-              <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>Photo enregistrée</Text>
+              <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>{translate('partner.photoSaved')}</Text>
             </View>
           )}
         </View>
@@ -237,7 +245,7 @@ function FaceCard({ kind, side, label, existing, highlighted, disabled }: FacePr
 
       {upload.isPending ? (
         <View className="mt-3">
-          <Text className="text-xs" style={{ color: colors.textSecondary }}>Envoi… {Math.round(progress * 100)} %</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('partner.sending')} {Math.round(progress * 100)} %</Text>
           <View className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: colors.elevated }}>
             <View style={{ width: `${Math.round(progress * 100)}%`, height: '100%', backgroundColor: colors.primary }} />
           </View>
@@ -249,13 +257,13 @@ function FaceCard({ kind, side, label, existing, highlighted, disabled }: FacePr
       <View className="mt-4 flex-row gap-3">
         <FaceAction
           icon="camera"
-          label={sent ? 'Reprendre' : 'Prendre une photo'}
+          label={sent ? translate('partner.resume') : translate('places.takePhoto')}
           onPress={() => void start('camera')}
           disabled={disabled || upload.isPending}
         />
         <FaceAction
           icon="image"
-          label="Choisir dans la galerie"
+          label={translate('create.chooseFromGallery')}
           onPress={() => void start('library')}
           disabled={disabled || upload.isPending}
         />

@@ -119,7 +119,7 @@ scenario('L\'écran n\'applique que la décision', (check) => {
 });
 
 scenario('Deux entrées distinctes dans l\'onglet Créer', (check) => {
-  const choice = code('src/app/(create)/choice.tsx');
+  const choice = require('./_i18n_phrase').sourceFr(code('src/app/(create)/choice.tsx'));
   check('« Créer une sortie » existe', /title: 'Créer une sortie'/.test(choice));
   check('« Créer un événement » aussi', /title: 'Créer un événement'/.test(choice));
   check('la sortie annonce l\'absence de billetterie', /sans billetterie/.test(choice));

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { ConversationAvatar } from './ConversationAvatar';
@@ -10,13 +11,14 @@ interface PinnedChatsProps {
 }
 
 export function PinnedChats({ conversations, onPress }: PinnedChatsProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   if (conversations.length === 0) return null;
 
   return (
     <View className="pb-4 pt-1">
       <Text className="mb-3 px-4 text-sm font-bold" style={{ color: colors.text }}>
-        Épinglées
+        {translate('chat.pinned')}
       </Text>
       <ScrollView
         horizontal
@@ -40,7 +42,7 @@ export function PinnedChats({ conversations, onPress }: PinnedChatsProps) {
                 {displayName}
               </Text>
               <Text className="mt-0.5 text-[10px]" style={{ color: colors.textMuted }} numberOfLines={1}>
-                {conversation.type === 'partner' ? 'Partenaire' : conversation.type === 'group' ? 'Groupe' : 'En ligne'}
+                {conversation.type === 'partner' ? translate('auth.partner') : conversation.type === 'group' ? translate('experiences.group') : translate('chat.online')}
               </Text>
             </TouchableOpacity>
           );

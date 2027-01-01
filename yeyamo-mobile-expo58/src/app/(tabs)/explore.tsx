@@ -391,7 +391,7 @@ export default function ExploreHomeScreen() {
   const openDiscovery = (item: DiscoveryItem) => {
     const href = discoveryHref(item);
     if (href) return router.push(href);
-    Alert.alert('Contenu indisponible', t('explore.home.noDetailScreen'));
+    Alert.alert(t('explore.lists.contentUnavailableTitle'), t('explore.home.noDetailScreen'));
   };
   const applyRecommendationFeedback = (item: DiscoveryItem, feedbackType: FeedbackType) => {
     const targetType = recommendationFeedbackTarget(item.type);
@@ -751,7 +751,7 @@ export default function ExploreHomeScreen() {
                 {location.error ?? t('explore.home.useMyPositionHint')}
               </Text>
               <Text className="text-xs font-bold" style={{ color: colors.primary }}>
-                {location.settingsRequired ? t('explore.home.settings') : 'Utiliser ma position'}
+                {location.settingsRequired ? t('explore.home.settings') : t('create.useMyLocation')}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -1313,7 +1313,7 @@ export function RegionPicker({
                   </View>
                   <View className="ml-3 flex-1">
                     <Text className="font-bold" style={{ color: colors.text }}>{region.name}</Text>
-                    <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>{region.places_count ? `${region.places_count} lieux disponibles` : t('explore.home.discoverThisRegion')}</Text>
+                    <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>{region.places_count ? t('navigation.v0PlacesAvailable', { v0: String(region.places_count) }) : t('explore.home.discoverThisRegion')}</Text>
                   </View>
                   {active ? <Icon name="checkmark-circle" size={22} color={colors.primary} /> : null}
                 </TouchableOpacity>

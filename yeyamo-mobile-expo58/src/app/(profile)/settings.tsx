@@ -23,12 +23,12 @@ export default function SettingsScreen() {
 
   const [showThemeSelector, setShowThemeSelector] = useState(false);
 
-  const themeLabel = preference === 'light' ? 'Clair' : preference === 'dark' ? 'Sombre' : 'Système';
+  const themeLabel = preference === 'light' ? t('profile.light') : preference === 'dark' ? t('profile.dark') : t('profile.system');
 
   const handleLogout = () => {
-    Alert.alert('Déconnexion', 'Êtes-vous sûr de vouloir vous déconnecter ?', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Déconnexion', style: 'destructive', onPress: () => logout() },
+    Alert.alert(t('auth.logout'), t('auth.logoutConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('auth.logout'), style: 'destructive', onPress: () => logout() },
     ]);
   };
 
@@ -39,26 +39,26 @@ export default function SettingsScreen() {
           <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </TouchableOpacity>
-          <Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>Paramètres</Text>
+          <Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>{t('profile.settings')}</Text>
         </View>
       </View>
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
         <View className="mt-6 px-4">
-          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>Mon compte</Text>
+          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>{t('settings.account')}</Text>
           <View className="overflow-hidden rounded-xl" style={{ backgroundColor: colors.card }}>
-            <SettingsItem icon="person-outline" label="Modifier le profil" onPress={() => router.push('/(profile)/edit-profile')} />
-            <SettingsItem icon="shield-checkmark-outline" label="Confidentialité" onPress={() => router.push('/(profile)/privacy')} showBorder />
-            <SettingsItem icon="lock-closed-outline" label="Sécurité du compte" onPress={() => router.push('/(profile)/security')} showBorder />
+            <SettingsItem icon="person-outline" label={t('profile.editProfile')} onPress={() => router.push('/(profile)/edit-profile')} />
+            <SettingsItem icon="shield-checkmark-outline" label={t('settings.privacy')} onPress={() => router.push('/(profile)/privacy')} showBorder />
+            <SettingsItem icon="lock-closed-outline" label={t('auth.registerScreen.securitySection')} onPress={() => router.push('/(profile)/security')} showBorder />
           </View>
         </View>
 
         <View className="mt-6 px-4">
-          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>Apparence</Text>
+          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>{t('profile.appearance')}</Text>
           <View className="overflow-hidden rounded-xl" style={{ backgroundColor: colors.card }}>
             <SettingsItem
               icon="color-palette-outline"
-              label="Thème"
+              label={t('settings.theme')}
               value={themeLabel}
               onPress={() => setShowThemeSelector((value) => !value)}
             />
@@ -69,21 +69,21 @@ export default function SettingsScreen() {
         </View>
 
         <View className="mt-6 px-4">
-          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>Préférences</Text>
+          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>{t('settings.preferences')}</Text>
           <View className="overflow-hidden rounded-xl" style={{ backgroundColor: colors.card }}>
             <SettingsItem
               icon="language-outline"
-              label="Langue"
-              value={language === 'en' ? 'English' : 'Français'}
+              label={t('explore.lessons.languageHeader')}
+              value={language === 'en' ? t('settings.languageScreen.englishTitle') : t('settings.languageScreen.frenchTitle')}
               onPress={() => router.push('/(profile)/language')}
             />
-            <SettingsItem icon="notifications-outline" label="Notifications" onPress={() => router.push('/(profile)/notification-settings')} showBorder />
-            <SettingsItem icon="sparkles-outline" label="Centres d’intérêt" onPress={() => router.push('/interests?mode=edit')} showBorder />
+            <SettingsItem icon="notifications-outline" label={t('profile.notifications')} onPress={() => router.push('/(profile)/notification-settings')} showBorder />
+            <SettingsItem icon="sparkles-outline" label={t('profile.interests')} onPress={() => router.push('/interests?mode=edit')} showBorder />
           </View>
         </View>
 
         <View className="mt-6 px-4">
-          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>Support & à propos</Text>
+          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>{t('profile.helpAndAbout')}</Text>
           <View className="overflow-hidden rounded-xl" style={{ backgroundColor: colors.card }}>
             <SettingsItem icon="help-circle-outline" label={t('support.howToUse')} onPress={() => router.push('/(profile)/help')} />
             <SettingsItem icon="help-circle-outline" label={t('support.faq')} onPress={() => router.push('/(profile)/faq')} showBorder />
@@ -99,9 +99,9 @@ export default function SettingsScreen() {
         </View>
 
         <View className="mt-6 px-4">
-          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>Gestion du compte</Text>
+          <Text className="mb-3 text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>{t('profile.accountManagement')}</Text>
           <View className="overflow-hidden rounded-xl" style={{ backgroundColor: colors.card }}>
-            <SettingsItem icon="trash-outline" label="Désactiver / Supprimer le compte" onPress={() => router.push('/(profile)/delete-account')} destructive />
+            <SettingsItem icon="trash-outline" label={t('profile.deactivateOrDeleteAccount')} onPress={() => router.push('/(profile)/delete-account')} destructive />
           </View>
         </View>
 
@@ -113,7 +113,7 @@ export default function SettingsScreen() {
             activeOpacity={0.7}
           >
             <Ionicons name="log-out-outline" size={20} color="#EF4444" />
-            <Text className="text-[#EF4444] font-semibold ml-2">Se déconnecter</Text>
+            <Text className="text-[#EF4444] font-semibold ml-2">{t('partner.signOut')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

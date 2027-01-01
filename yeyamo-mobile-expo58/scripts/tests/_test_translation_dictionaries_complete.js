@@ -56,6 +56,10 @@ function interpolations(texte) {
  * de traduction.</p>
  */
 const IDENTIQUES_ADMISES = new Map([
+  ['partner.demoDining', 'Restaurant est le même nom de catégorie dans les deux langues'],
+  ['partner.demoCulture', 'Culture est le même nom de catégorie dans les deux langues'],
+  ['partner.demoNature', 'Nature est le même nom de catégorie dans les deux langues'],
+  ['notifications.mentions', 'Mentions est commun aux deux langues'],
   ['explore.traditions', 'Traditions est identique dans les deux langues'],
   ['auth.businessTypes.ASSOCIATION', 'Même terme juridique Association'],
   ['experiences.distance', 'Distance est identique dans les deux langues'],

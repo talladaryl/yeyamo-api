@@ -1,3 +1,5 @@
+import { categoryLabel } from '@/features/places/place-cover';
+import { getUserMessage } from '@/services/api/errors';
 import { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -14,11 +16,7 @@ import { PLACE_COVER_REQUIRED_KEY } from '@/components/places/PlacePhotosEditor'
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useT } from '@/features/language/useT';
 
-function messageFor(error: unknown) {
-  return typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
-    ? error.message
-    : 'Impossible de créer ce lieu pour le moment. Réessayez plus tard.';
-}
+
 
 export default function AddPlaceStep4Screen() {
   const router = useRouter();
@@ -61,7 +59,7 @@ export default function AddPlaceStep4Screen() {
       return;
     }
     if (!placeForm.categoryId || !placeForm.regionId || !placeForm.cityId || !placeForm.name || !placeForm.coordinates || !placeForm.exact_address) {
-      Alert.alert('Informations incomplètes', 'Revenez aux étapes précédentes et complétez les références et la localisation du lieu.');
+      Alert.alert(t('partner.incompleteDetails'), t('partner.goBackAndCompleteThePlaceDetails'));
       return;
     }
     /*
@@ -84,7 +82,7 @@ export default function AddPlaceStep4Screen() {
     try {
       const partner = await partnerApi.me();
       if (partner.status !== 'APPROVED') {
-        Alert.alert('Partenaire non approuvé', 'Votre compte partenaire doit être approuvé avant la création d’un lieu.');
+        Alert.alert(t('partner.partnerNotApproved'), t('partner.yourPartnerAccountMustBeApprovedBefore'));
         return;
       }
       await placesApi.createPlace({
@@ -119,11 +117,11 @@ export default function AddPlaceStep4Screen() {
        * brouillon « vérifié avant publication » — ce qui n'arrivait jamais,
        * puisque rien ne vérifiait les brouillons.
        */
-      Alert.alert('Établissement publié', 'Votre établissement est en ligne. Il apparaît dans votre profil, dans Explorer et dans la recherche.', [
-        { text: 'Continuer', onPress: () => router.replace('/(tabs)/explore') },
+      Alert.alert(t('partner.venuePublished'), t('partner.yourVenueIsLiveOnYourProfile'), [
+        { text: t('common.continue'), onPress: () => router.replace('/(tabs)/explore') },
       ]);
     } catch (error) {
-      Alert.alert('Création impossible', messageFor(error));
+      Alert.alert(t('partner.couldntCreate'), getUserMessage(error));
     } finally {
       inFlight.current = false;
       setIsPublishing(false);
@@ -135,13 +133,15 @@ export default function AddPlaceStep4Screen() {
    * T2-B 2.2 : le pied partagé remplace la barre `absolute bottom-0`.
    */
   return <YeyamoFormScreen
-    footer={<View className="flex-row gap-3 px-4 py-3"><View className="flex-1"><CTAButton title="Retour" variant="secondary" onPress={() => router.back()} disabled={isPublishing} /></View><View className="flex-1"><CTAButton title={isDemo ? 'Publier le lieu' : 'Enregistrer le lieu'} onPress={handlePublish} loading={isPublishing} disabled={isPublishing} /></View></View>}
+    footer={<View className="flex-row gap-3 px-4 py-3"><View className="flex-1"><CTAButton title={t('common.back')} variant="secondary" onPress={() => router.back()} disabled={isPublishing} /></View><View className="flex-1"><CTAButton title={isDemo ? t('partner.publishPlace') : t('partner.savePlace')} onPress={handlePublish} loading={isPublishing} disabled={isPublishing} /></View></View>}
   >
-    <View><View className="px-4 py-6"><Stepper currentStep={5} totalSteps={5} /><View className="mb-6 mt-4 items-center"><View className="mb-4 h-24 w-24 items-center justify-center rounded-full bg-[#EF4444]/20"><Icon library="ionicons" name="checkmark-circle" size={48} color={colors.primary} /></View><Text className="mb-2 text-lg font-bold" style={{ color: colors.text }}>Aperçu</Text><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>Vérifiez les informations avant envoi</Text></View>
-      <View className="mb-6 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="p-4"><Text className="mb-1 text-lg font-bold" style={{ color: colors.text }}>{placeForm.name || 'Lieu non renseigné'}</Text><Text className="text-sm" style={{ color: colors.textSecondary }}>{placeForm.category || 'Catégorie non renseignée'}</Text>
-        <Detail label="Adresse" value={placeForm.exact_address} /><Detail label="Ville" value={[placeForm.city, placeForm.region].filter(Boolean).join(', ')} /><Detail label="Téléphone" value={placeForm.phone} /><Detail label="E-mail" value={placeForm.contact_email} /><Detail label="Site web" value={placeForm.website} />
+    <View><View className="px-4 py-6"><Stepper currentStep={5} totalSteps={5} /><View className="mb-6 mt-4 items-center"><View className="mb-4 h-24 w-24 items-center justify-center rounded-full bg-[#EF4444]/20"><Icon library="ionicons" name="checkmark-circle" size={48} color={colors.primary} /></View><Text className="mb-2 text-lg font-bold" style={{ color: colors.text }}>{t('partner.preview')}</Text><Text className="text-center text-sm" style={{ color: colors.textSecondary }}>{t('partner.checkTheDetailsBeforeSubmitting')}</Text></View>
+      <View className="mb-6 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}><View className="p-4"><Text className="mb-1 text-lg font-bold" style={{ color: colors.text }}>{placeForm.name || t('partner.placeNotSpecified')}</Text><Text className="text-sm" style={{ color: colors.textSecondary }}>{!placeForm.categoryId && placeForm.category?.startsWith('demo')
+              ? t(`partner.${placeForm.category}`)
+              : categoryLabel({ slug: placeForm.categorySlug, name: placeForm.category }) || t('partner.categoryNotSpecified')}</Text>
+        <Detail label={t('create.address2')} value={placeForm.exact_address} /><Detail label={t('explore.preferences.city')} value={[placeForm.city, placeForm.region].filter(Boolean).join(', ')} /><Detail label={t('auth.registerScreen.phone')} value={placeForm.phone} /><Detail label={t('partner.email')} value={placeForm.contact_email} /><Detail label={t('places.website')} value={placeForm.website} />
       </View></View>
-      <View className="flex-row rounded-xl border p-4" style={{ backgroundColor: colors.accentSoft, borderColor: colors.border }}><Icon library="ionicons" name="information-circle" size={20} color={colors.primary} /><Text className="ml-3 flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>En mode réel, seuls les champs reconnus par le contrat de création sont envoyés. Les informations éditoriales supplémentaires restent dans le brouillon local.</Text></View>
+      <View className="flex-row rounded-xl border p-4" style={{ backgroundColor: colors.accentSoft, borderColor: colors.border }}><Icon library="ionicons" name="information-circle" size={20} color={colors.primary} /><Text className="ml-3 flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>{t('partner.onlySupportedFieldsAreSubmittedAdditionalEditorial')}</Text></View>
     </View></View>
   </YeyamoFormScreen>;
 }

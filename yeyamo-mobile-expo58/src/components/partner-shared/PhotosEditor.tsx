@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -19,7 +20,7 @@ export function PhotosEditor({
   onPick,
   onRetry,
   /** « Photos de l'événement » par défaut ; « Photos de l'offre » pour une offre. */
-  label = 'Photos de l’événement',
+  label: labelProp,
   onPickVideo,
   video,
   onRemoveVideo,
@@ -42,6 +43,8 @@ export function PhotosEditor({
   /** Retire la vidéo choisie. */
   onRemoveVideo?: () => void;
 }) {
+  const translate = useTypedT();
+  const label = labelProp ?? translate('partner.eventPhotos');
   const colors = useThemeStore((state) => state.colors);
   const remaining = MEDIA_MAXIMUM - photos.length;
   const videoOffered = Boolean(onPickVideo);
@@ -50,15 +53,15 @@ export function PhotosEditor({
   return (
     <View>
       <Text className="text-sm font-semibold" style={{ color: colors.text }}>
-        {videoOffered ? 'Photos ou vidéo' : label}
+        {videoOffered ? translate('partner.photosOrVideo') : label}
         {hasVideo ? '' : ` (${photos.length} / ${MEDIA_MAXIMUM})`}
       </Text>
       <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
         {videoOffered
           ? (hasVideo
-            ? 'Une vidéo de 60 secondes au plus, 100 Mo au plus. Elle se lit dans le fil ; dans Explorer, c’est sa miniature qui s’affiche.'
-            : 'Soit jusqu’à 5 photos — la première sert de couverture —, soit une seule vidéo de 60 secondes au plus. Au moins un média est nécessaire pour publier.')
-          : 'La première photo sert de couverture. Au moins une photo est nécessaire pour publier.'}
+            ? translate('partner.oneVideoUpTo60SecondsAnd')
+            : translate('partner.addUpTo5PhotosWithThe'))
+          : translate('partner.theFirstPhotoIsTheCoverAdd')}
       </Text>
 
       {/*
@@ -73,7 +76,7 @@ export function PhotosEditor({
           style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
         >
           <Text className="text-sm font-semibold" style={{ color: colors.text }}>
-            {video.mediaId ? 'Vidéo prête' : 'Envoi de la vidéo…'}
+            {video.mediaId ? translate('partner.videoReady') : translate('partner.uploadingVideo')}
           </Text>
           {video.mediaId ? null : (
             <View className="mt-2 h-2 overflow-hidden" style={{ borderRadius: 999, backgroundColor: colors.elevated }}>
@@ -90,12 +93,12 @@ export function PhotosEditor({
           <TouchableOpacity
             onPress={() => (video.mediaId ? onRemoveVideo?.() : video.cancel())}
             accessibilityRole="button"
-            accessibilityLabel={video.mediaId ? 'Retirer la vidéo' : 'Annuler l’envoi de la vidéo'}
+            accessibilityLabel={video.mediaId ? translate('partner.removeVideo') : translate('partner.cancelVideoUpload')}
             className="mt-3 items-center justify-center px-4"
             style={{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
           >
             <Text className="text-sm font-bold" style={{ color: colors.text }}>
-              {video.mediaId ? 'Retirer la vidéo' : 'Annuler'}
+              {video.mediaId ? translate('partner.removeVideo') : translate('common.cancel')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -117,7 +120,7 @@ export function PhotosEditor({
           }}
         >
           <Icon library="feather" name="image" size={17} color={colors.primary} />
-          <Text className="text-xs font-bold" style={{ color: colors.primary }}>Galerie</Text>
+          <Text className="text-xs font-bold" style={{ color: colors.primary }}>{translate('create.gallery')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => onPick('camera')}
@@ -133,7 +136,7 @@ export function PhotosEditor({
           }}
         >
           <Icon library="feather" name="camera" size={17} color={colors.primary} />
-          <Text className="text-xs font-bold" style={{ color: colors.primary }}>Appareil photo</Text>
+          <Text className="text-xs font-bold" style={{ color: colors.primary }}>{translate('partner.camera')}</Text>
         </TouchableOpacity>
       </View>
       )}
@@ -147,13 +150,13 @@ export function PhotosEditor({
         <TouchableOpacity
           onPress={() => onPickVideo?.('library')}
           accessibilityRole="button"
-          accessibilityLabel="Choisir une vidéo à la place des photos"
+          accessibilityLabel={translate('partner.chooseAVideoInsteadOfPhotos')}
           className="mt-3 flex-row items-center justify-center gap-2 px-3"
           style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
         >
           <Icon library="feather" name="video" size={17} color={colors.primary} />
           <Text className="text-xs font-bold" style={{ color: colors.primary }}>
-            {photos.length ? 'Remplacer par une vidéo' : 'Choisir une vidéo'}
+            {photos.length ? translate('partner.replaceWithAVideo') : translate('partner.chooseAVideo')}
           </Text>
         </TouchableOpacity>
       ) : null}
@@ -181,25 +184,25 @@ export function PhotosEditor({
             </View>
             <View className="ml-3 flex-1">
               {index === 0 ? (
-                <Text className="text-[11px] font-bold" style={{ color: colors.primary }}>Couverture</Text>
+                <Text className="text-[11px] font-bold" style={{ color: colors.primary }}>{translate('places.cover')}</Text>
               ) : null}
               <Text className="text-xs" style={{ color: colors.textSecondary }}>
-                {photo.state === 'uploading' ? 'Envoi en cours…'
-                  : photo.state === 'failed' ? 'Envoi échoué'
-                    : invalid ? 'Cette image a été refusée' : 'Prête'}
+                {photo.state === 'uploading' ? translate('partner.uploading')
+                  : photo.state === 'failed' ? translate('partner.uploadFailed')
+                    : invalid ? translate('partner.thisImageWasRejected') : translate('partner.ready')}
               </Text>
               {photo.state === 'failed' || invalid ? (
                 <TouchableOpacity onPress={() => onRetry(index)} accessibilityRole="button" style={{ minHeight: 32, justifyContent: 'center' }}>
-                  <Text className="text-xs font-bold" style={{ color: colors.primary }}>Réessayer</Text>
+                  <Text className="text-xs font-bold" style={{ color: colors.primary }}>{translate('common.retry')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
-            <Arrow icon="arrow-left" disabled={index === 0} onPress={() => onChange(movePhoto(photos, index, -1))} label="Déplacer vers la gauche" />
-            <Arrow icon="arrow-right" disabled={index === photos.length - 1} onPress={() => onChange(movePhoto(photos, index, 1))} label="Déplacer vers la droite" />
+            <Arrow icon="arrow-left" disabled={index === 0} onPress={() => onChange(movePhoto(photos, index, -1))} label={translate('partner.moveLeft')} />
+            <Arrow icon="arrow-right" disabled={index === photos.length - 1} onPress={() => onChange(movePhoto(photos, index, 1))} label={translate('partner.moveRight')} />
             <TouchableOpacity
               onPress={() => onChange(photos.filter((_item, position) => position !== index))}
               accessibilityRole="button"
-              accessibilityLabel="Retirer cette photo"
+              accessibilityLabel={translate('partner.removeThisPhoto')}
               className="h-11 w-11 items-center justify-center"
             >
               <Icon library="feather" name="trash-2" size={16} color={colors.danger} />

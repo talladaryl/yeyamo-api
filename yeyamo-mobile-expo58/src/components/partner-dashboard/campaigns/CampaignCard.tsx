@@ -1,24 +1,30 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { Image } from 'expo-image';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { Campaign, CampaignStatus } from '@/features/campaigns/types';
 
-const STATUS: Record<CampaignStatus, { label: string; color: string }> = {
-  DRAFT: { label: 'Brouillon', color: '#71717A' },
-  PENDING_REVIEW: { label: 'En attente', color: '#F59E0B' },
-  APPROVED: { label: 'Approuvée', color: '#22C55E' },
-  ACTIVE: { label: 'Active', color: '#22C55E' },
-  PAUSED: { label: 'En pause', color: '#F59E0B' },
-  COMPLETED: { label: 'Terminée', color: '#7C3AED' },
-  REJECTED: { label: 'Rejetée', color: '#EF4444' },
-  BUDGET_EXHAUSTED: { label: 'Budget épuisé', color: '#EF4444' },
+function getStatus(translate: ReturnType<typeof useTypedT>): Record<CampaignStatus, { label: string; color: string }> {
+  return {
+  DRAFT: { label: translate('partner.draft'), color: '#71717A' },
+  PENDING_REVIEW: { label: translate('profile.pending'), color: '#F59E0B' },
+  APPROVED: { label: translate('profile.approved'), color: '#22C55E' },
+  ACTIVE: { label: translate('profile.activeNow'), color: '#22C55E' },
+  PAUSED: { label: translate('partner.paused'), color: '#F59E0B' },
+  COMPLETED: { label: translate('booking.ended'), color: '#7C3AED' },
+  REJECTED: { label: translate('partner.rejected'), color: '#EF4444' },
+  BUDGET_EXHAUSTED: { label: translate('partner.budgetSpent'), color: '#EF4444' },
 };
+}
 
-const money = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-const shortDate = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+const money = { format: localized.formatNumber };
+const shortDate = { format: localized.formatDayMonthYear };
 
 export function CampaignCard({ campaign, onPress }: { campaign: Campaign; onPress: () => void }) {
+  const translate = useTypedT();
+  const STATUS = getStatus(translate);
   const colors = useThemeStore((state) => state.colors);
   const status = STATUS[campaign.status];
   const progress = campaign.totalBudget > 0 ? Math.min(100, (campaign.amountSpent / campaign.totalBudget) * 100) : 0;
@@ -44,17 +50,17 @@ export function CampaignCard({ campaign, onPress }: { campaign: Campaign; onPres
         </View>
 
         <View className="mt-4 flex-row justify-between">
-          <Text className="text-xs" style={{ color: colors.textSecondary }}>Dépensé</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('partner.spent')}</Text>
           <Text className="text-xs font-bold" style={{ color: colors.text }}>{money.format(campaign.amountSpent)} / {money.format(campaign.totalBudget)} FCFA</Text>
         </View>
         <View className="mt-2 h-2 overflow-hidden rounded-full" style={{ backgroundColor: colors.elevated }}>
           <View className="h-full rounded-full bg-[#EF4444]" style={{ width: `${progress}%` }} />
         </View>
-        <Text className="mt-1 text-[10px]" style={{ color: colors.textMuted }}>Restant : {money.format(remainingAmount)} FCFA</Text>
+        <Text className="mt-1 text-[10px]" style={{ color: colors.textMuted }}>{translate('partner.remaining2')} {money.format(remainingAmount)} FCFA</Text>
 
         <View className="mt-4 flex-row justify-between">
-          <Metric label="Impressions" value={performanceAvailable ? money.format(campaign.impressions) : '—'} />
-          <Metric label="Clics" value={performanceAvailable ? money.format(campaign.clicks) : '—'} />
+          <Metric label={translate('partner.impressionCount')} value={performanceAvailable ? money.format(campaign.impressions) : '—'} />
+          <Metric label={translate('partner.clicks')} value={performanceAvailable ? money.format(campaign.clicks) : '—'} />
           <Metric label="CTR" value={performanceAvailable ? `${ctr.toFixed(1)} %` : '—'} />
         </View>
         <Text className="mt-4 text-[11px]" style={{ color: colors.textMuted }}>

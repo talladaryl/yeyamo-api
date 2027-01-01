@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import {
@@ -85,6 +86,7 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
     onReport,
     extraActionsFor,
   }, ref) {
+  const translate = useTypedT();
     const colors = useThemeStore((state) => state.colors);
     const sheetRef = useRef<BottomSheetModal>(null);
     const [post, setPost] = useState<FeedPost | null>(null);
@@ -138,7 +140,7 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
             <View className="px-4 pb-8 pt-1">
               {hasVideo ? (
                 <View className="mb-2">
-                  <Text className="mb-2 text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>Vitesse</Text>
+                  <Text className="mb-2 text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>{translate('feed.speed')}</Text>
                   <View className="flex-row gap-2">
                     {PLAYBACK_RATES.map((rate) => {
                       const selected = playbackRateFor(post) === rate;
@@ -152,7 +154,7 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
                           style={{ backgroundColor: selected ? colors.primary : colors.elevated }}
                           accessibilityRole="button"
                           accessibilityState={{ selected }}
-                          accessibilityLabel={`Vitesse ${String(rate).replace('.', ',')} fois`}
+                          accessibilityLabel={translate('feed.speedV0X', { v0: String(String(rate).replace('.', ',')) })}
                         >
                           <Text className="text-sm font-extrabold" style={{ color: selected ? '#FFFFFF' : colors.text }}>
                             {`${String(rate).replace('.', ',')}×`}
@@ -166,7 +168,7 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
 
               <ActionRow
                 icon={isSavedFor(post) ? 'bookmark' : 'bookmark'}
-                label={isSavedFor(post) ? 'Retirer des enregistrements' : 'Enregistrer'}
+                label={isSavedFor(post) ? translate('feed.removeFromSaved') : translate('common.save')}
                 onPress={() => {
                   onToggleSave(postId);
                   sheetRef.current?.dismiss();
@@ -175,13 +177,13 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
 
               <ActionRow
                 icon="link"
-                label="Copier le lien"
+                label={translate('feed.copyLink')}
                 onPress={() => void copyLink(post)}
               />
 
               {copied ? (
                 <View className="mb-2 rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
-                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>Lien copié</Text>
+                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('feed.linkCopied')}</Text>
                 </View>
               ) : null}
 
@@ -199,7 +201,7 @@ export const PostActionsSheet = forwardRef<PostActionsSheetHandle, PostActionsSh
               {isOwnPostFor(post) ? null : (
                 <ActionRow
                   icon="flag"
-                  label="Signaler"
+                  label={translate('places.report')}
                   tone="destructive"
                   onPress={() => {
                     sheetRef.current?.dismiss();

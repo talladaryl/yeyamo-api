@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,6 +57,7 @@ export function TicketTypeSheet({
   onSubmit: (input: TicketTypeInput) => void;
   onClose: () => void;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -144,12 +147,12 @@ export function TicketTypeSheet({
           >
             <View className="flex-row items-center px-5 pb-2 pt-4">
               <Text className="flex-1 text-lg font-extrabold" style={{ color: colors.text }}>
-                {initial ? 'Modifier le type de billet' : 'Ajouter un type de billet'}
+                {initial ? translate('partnerEvents.editTicketType') : translate('partner.addTicketType')}
               </Text>
               <TouchableOpacity
                 onPress={onClose}
                 accessibilityRole="button"
-                accessibilityLabel="Fermer"
+                accessibilityLabel={translate('common.close')}
                 className="h-11 w-11 items-center justify-center rounded-full"
                 style={{ backgroundColor: colors.elevated }}
               >
@@ -163,7 +166,7 @@ export function TicketTypeSheet({
                 porte l'étiquette vue par le public, et une seule par événement.
                 Celles déjà définies sont grisées et non sélectionnables.
               */}
-              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Catégorie</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('explore.filterSheet.category')}</Text>
               <View className="mt-2 flex-row flex-wrap gap-2">
                 {TICKET_CATEGORIES.map((value) => {
                   const taken = initial?.category !== value && takenCategories.includes(value);
@@ -183,7 +186,7 @@ export function TicketTypeSheet({
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active, disabled: taken }}
-                      accessibilityLabel={`${ticketCategoryLabel(value)}${taken ? ', déjà définie' : ''}`}
+                      accessibilityLabel={`${ticketCategoryLabel(value)}${taken ? translate('partnerEvents.alreadySet') : ''}`}
                     >
                       <Text className="text-xs font-extrabold" style={{ color: active ? '#FFFFFF' : colors.textSecondary }}>
                         {ticketCategoryLabel(value)}
@@ -194,18 +197,18 @@ export function TicketTypeSheet({
               </View>
               {!categoryValid ? (
                 <Text className="mt-2 text-xs" style={{ color: '#EF4444' }}>
-                  Cette catégorie est déjà définie pour cet événement.
+                  {translate('partnerEvents.thisCategoryIsAlreadySetForThis')}
                 </Text>
               ) : null}
               <View className="h-4" />
 
-              <Input label="Nom du billet" value={name} onChangeText={setName} placeholder="Ex. Entrée simple" autoCapitalize="sentences" />
+              <Input label={translate('partner.ticketName')} value={name} onChangeText={setName} placeholder={translate('partnerEvents.eGGeneralAdmission')} autoCapitalize="sentences" />
               <View className="h-3" />
               <Input
-                label="Description (facultative)"
+                label={translate('auth.partnerScreen.descriptionLabel')}
                 value={description}
                 onChangeText={setDescription}
-                placeholder="Ce que ce billet donne droit"
+                placeholder={translate('partnerEvents.whatsIncludedWithThisTicket')}
                 autoCapitalize="sentences"
               />
 
@@ -214,9 +217,9 @@ export function TicketTypeSheet({
                 style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
               >
                 <View className="flex-1 pr-3">
-                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>Gratuit</Text>
+                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('common.free')}</Text>
                   <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
-                    Aucun paiement : le participant réserve sa place.
+                    {translate('partnerEvents.noPaymentRequiredTheParticipantReservesA')}
                   </Text>
                 </View>
                 <Switch
@@ -236,11 +239,10 @@ export function TicketTypeSheet({
               {!fees.paidTicketsEnabled ? (
                 <View className="mt-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
                   <Text className="text-sm font-bold" style={{ color: colors.text }}>
-                    Billets payants bientôt disponibles
+                    {translate('partnerEvents.paidTicketsComingSoon')}
                   </Text>
                   <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
-                    Pour l’instant, un billet est gratuit : le participant réserve sa place et reçoit
-                    son QR code. La vente de billets ouvrira avec les paiements.
+                    {translate('partnerEvents.ticketsAreCurrentlyFreeParticipantsReserveA')}
                   </Text>
                 </View>
               ) : null}
@@ -248,20 +250,20 @@ export function TicketTypeSheet({
               {!free && fees.paidTicketsEnabled ? (
                 <View className="mt-3">
                   <Input
-                    label="Prix du billet (FCFA)"
+                    label={translate('partnerEvents.ticketPriceCurrency', { currency: 'FCFA' })}
                     value={price}
                     onChangeText={(value) => setPrice(value.replace(/[^0-9]/g, ''))}
                     keyboardType="number-pad"
                     placeholder={String(fees.minimumPaidPrice)}
-                    error={price && !priceValid ? `Un billet payant coûte au moins ${fees.minimumPaidPrice} FCFA.` : undefined}
+                    error={price && !priceValid ? translate('partnerEvents.aPaidTicketCostsAtLeastV0', { v0: String(fees.minimumPaidPrice), currency: 'FCFA' }) : undefined}
                   />
                   {priceValid && numericPrice > 0 ? (
                     <View className="mt-2 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
                       <Text className="text-sm font-bold" style={{ color: colors.text }}>
-                        Vous recevez environ {partnerShare(numericPrice, fees).toLocaleString('fr-FR')} FCFA par billet
+                        {translate('partnerEvents.youllReceiveAbout')} {localized.formatNumber(partnerShare(numericPrice, fees))} {translate('partnerEvents.currencyPerTicket', { currency: 'FCFA' })}
                       </Text>
                       <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-                        Commission YeYamo 3 % et frais de paiement 1,5 % déduits. L’acheteur paie le prix affiché.
+                        {translate('partnerEvents.afterA3YeyamoCommissionAndA')}
                       </Text>
                     </View>
                   ) : null}
@@ -270,15 +272,15 @@ export function TicketTypeSheet({
 
               <View className="h-3" />
               <Input
-                label="Quantité"
+                label={translate('events.quantity')}
                 value={quantity}
                 onChangeText={(value) => setQuantity(value.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
                 placeholder="100"
                 error={quantity && !quantityValid
-                  ? 'Indiquez au moins 1 billet.'
+                  ? translate('partnerEvents.enterAtLeast1Ticket')
                   : quantity && !quantityAboveSold
-                    ? `Déjà ${soldQuantity} billets vendus : la quantité ne peut pas descendre en dessous.`
+                    ? translate('partnerEvents.v0TicketsAlreadySoldTheQuantityCannot', { v0: String(soldQuantity) })
                     : undefined}
               />
 
@@ -291,26 +293,26 @@ export function TicketTypeSheet({
               >
                 <Icon library="feather" name={periodOpen ? 'chevron-up' : 'chevron-down'} size={17} color={colors.primary} />
                 <Text className="ml-2 text-sm font-semibold" style={{ color: colors.primary }}>
-                  Période de vente (facultative)
+                  {translate('partnerEvents.salesPeriodOptional')}
                 </Text>
               </TouchableOpacity>
               {!periodOpen ? (
                 <Text className="text-xs" style={{ color: colors.textSecondary }}>
-                  Par défaut : dès maintenant et jusqu’au début de l’événement.
+                  {translate('partnerEvents.byDefaultSalesStartNowAndEnd')}
                 </Text>
               ) : (
                 <View className="mt-2">
-                  <DateTimeField label="Début des ventes" value={startDate} onChange={setStartDate} mode="date" />
-                  <DateTimeField label="Heure de début" value={startTime} onChange={setStartTime} mode="time" />
-                  <DateTimeField label="Fin des ventes" value={endDate} onChange={setEndDate} mode="date" />
-                  <DateTimeField label="Heure de fin" value={endTime} onChange={setEndTime} mode="time" />
+                  <DateTimeField label={translate('partner.salesStart')} value={startDate} onChange={setStartDate} mode="date" />
+                  <DateTimeField label={translate('partner.startTime')} value={startTime} onChange={setStartTime} mode="time" />
+                  <DateTimeField label={translate('partner.salesEnd')} value={endDate} onChange={setEndDate} mode="date" />
+                  <DateTimeField label={translate('partner.endTime')} value={endTime} onChange={setEndTime} mode="time" />
                   {!periodValid ? (
                     <Text className="text-xs" style={{ color: colors.danger }}>
-                      La fin des ventes doit suivre leur début.
+                      {translate('partnerEvents.salesMustEndAfterTheyStart')}
                     </Text>
                   ) : salesStartAt && salesEndAt ? (
                     <Text className="text-xs" style={{ color: colors.textSecondary }}>
-                      En vente du {formatDoualaDateTime(salesStartAt)} au {formatDoualaDateTime(salesEndAt)}.
+                      {translate('partner.onSaleFrom')} {formatDoualaDateTime(salesStartAt)} {translate('partner.to')} {formatDoualaDateTime(salesEndAt)}.
                     </Text>
                   ) : null}
                 </View>
@@ -322,7 +324,7 @@ export function TicketTypeSheet({
 
               <View className="mt-6">
                 <Button
-                  label={initial ? 'Enregistrer' : 'Ajouter ce type'}
+                  label={initial ? translate('common.save') : translate('partnerEvents.addThisType')}
                   disabled={!valid || isSubmitting}
                   isLoading={isSubmitting}
                   onPress={submit}

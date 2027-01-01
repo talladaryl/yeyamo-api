@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -22,6 +23,7 @@ import type { OfferSlot, RecurrenceResult } from '@/features/partner-offers/part
 const WEEK_MS = 7 * 86_400_000;
 
 export default function OfferSlotsScreen() {
+  const translate = useTypedT();
   const params = useLocalSearchParams<{ id?: string }>();
   const offerId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
@@ -47,10 +49,10 @@ export default function OfferSlotsScreen() {
   const grouped = useMemo(() => groupByDay(slots.data ?? []), [slots.data]);
 
   const confirmDelete = (slot: OfferSlot) => {
-    Alert.alert('Supprimer ce créneau ?', `${formatDoualaDay(slot.startsAt)} à ${formatDoualaTime(slot.startsAt)}.`, [
-      { text: 'Annuler', style: 'cancel' },
+    Alert.alert(translate('partner.deleteThisTimeSlot'), translate('partner.slotDate', { day: formatDoualaDay(slot.startsAt), time: formatDoualaTime(slot.startsAt) }), [
+      { text: translate('common.cancel'), style: 'cancel' },
       {
-        text: 'Supprimer',
+        text: translate('common.delete'),
         style: 'destructive',
         onPress: async () => {
           setFailure(null);
@@ -70,16 +72,16 @@ export default function OfferSlotsScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Créneaux</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('partner.timeSlots')}</Text>
           <Text className="text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>
-            {offer.data?.title ?? 'Offre'}
+            {offer.data?.title ?? translate('offers.offer')}
           </Text>
         </View>
       </View>
@@ -89,19 +91,19 @@ export default function OfferSlotsScreen() {
           onPress={() => setWeekOffset((week) => Math.max(0, week - 1))}
           disabled={weekOffset === 0}
           accessibilityRole="button"
-          accessibilityLabel="Semaine précédente"
+          accessibilityLabel={translate('partner.previousWeek')}
           className="h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated, opacity: weekOffset === 0 ? 0.4 : 1 }}
         >
           <Icon library="feather" name="chevron-left" size={18} color={colors.text} />
         </TouchableOpacity>
         <Text className="text-sm font-semibold" style={{ color: colors.text }}>
-          {weekOffset === 0 ? 'Cette semaine' : `Dans ${weekOffset} semaine${weekOffset === 1 ? '' : 's'}`}
+          {weekOffset === 0 ? translate('partner.thisWeek') : translate('partner.inV0WeekV1', { v0: String(weekOffset), v1: String(weekOffset === 1 ? '' : 's') })}
         </Text>
         <TouchableOpacity
           onPress={() => setWeekOffset((week) => week + 1)}
           accessibilityRole="button"
-          accessibilityLabel="Semaine suivante"
+          accessibilityLabel={translate('partner.nextWeek')}
           className="h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
@@ -113,7 +115,7 @@ export default function OfferSlotsScreen() {
         {slots.isPending ? <ActivityIndicator color={colors.primary} /> : null}
         {!slots.isPending && grouped.length === 0 ? (
           <Text className="text-sm" style={{ color: colors.textSecondary }}>
-            Aucun créneau cette semaine.
+            {translate('partner.noSlotsThisWeek')}
           </Text>
         ) : null}
 
@@ -133,12 +135,12 @@ export default function OfferSlotsScreen() {
                       {formatDoualaTime(slot.startsAt)} → {formatDoualaTime(slot.endsAt)}
                     </Text>
                     <Text className="ml-auto text-xs font-semibold" style={{ color: colors.textSecondary }}>
-                      {slot.reserved} / {slot.capacity} {table ? 'couverts' : 'places'}
+                      {slot.reserved} / {slot.capacity} {table ? translate('partner.guests') : translate('partner.spots')}
                     </Text>
                   </View>
                   {!slot.open ? (
                     <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>
-                      Fermé : plus de nouvelles réservations.
+                      {translate('partner.closedToNewBookings')}
                     </Text>
                   ) : null}
                   <View className="mt-3 flex-row items-center gap-4">
@@ -149,7 +151,7 @@ export default function OfferSlotsScreen() {
                       style={{ minHeight: 44, justifyContent: 'center', opacity: past && !slot.open ? 0.4 : 1 }}
                     >
                       <Text className="text-sm font-bold" style={{ color: colors.primary }}>
-                        {slot.open ? 'Fermer' : 'Rouvrir'}
+                        {slot.open ? translate('common.close') : translate('partner.reopen')}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -157,7 +159,7 @@ export default function OfferSlotsScreen() {
                       accessibilityRole="button"
                       style={{ minHeight: 44, justifyContent: 'center' }}
                     >
-                      <Text className="text-sm font-bold" style={{ color: colors.primary }}>Participants</Text>
+                      <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('events.participants')}</Text>
                     </TouchableOpacity>
                     {/* « Supprimer » n'existe que sans réservation : un créneau vendu
                         ne s'annule que par l'assistance. */}
@@ -167,11 +169,11 @@ export default function OfferSlotsScreen() {
                         accessibilityRole="button"
                         style={{ minHeight: 44, justifyContent: 'center' }}
                       >
-                        <Text className="text-sm font-bold" style={{ color: colors.danger }}>Supprimer</Text>
+                        <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('common.delete')}</Text>
                       </TouchableOpacity>
                     ) : (
                       <Text className="flex-1 text-xs" style={{ color: colors.textMuted }}>
-                        Réservé : fermez-le pour arrêter les réservations.
+                        {translate('partner.alreadyBookedCloseThisSlotToStop')}
                       </Text>
                     )}
                   </View>
@@ -189,7 +191,7 @@ export default function OfferSlotsScreen() {
 
         {adding && offer.data ? (
           <View className="mt-2 p-4" style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
-            <Text className="mb-3 text-sm font-bold" style={{ color: colors.text }}>Ajouter des créneaux</Text>
+            <Text className="mb-3 text-sm font-bold" style={{ color: colors.text }}>{translate('partner.addTimeSlots')}</Text>
             <SlotForm
               kind={offer.data.kind}
               isSubmitting={addSlot.isPending || addRecurrence.isPending}
@@ -206,12 +208,12 @@ export default function OfferSlotsScreen() {
               className="mt-3 items-center justify-center"
               style={{ minHeight: 44 }}
             >
-              <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>Fermer</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>{translate('common.close')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View className="mt-2">
-            <Button label="Ajouter des créneaux" variant="outline" onPress={() => setAdding(true)} />
+            <Button label={translate('partner.addTimeSlots')} variant="outline" onPress={() => setAdding(true)} />
           </View>
         )}
       </ScrollView>

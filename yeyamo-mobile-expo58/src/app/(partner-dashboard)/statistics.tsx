@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Text, TouchableOpacity, View } from 'react-native';
@@ -38,6 +39,7 @@ import { placesApi } from '@/features/places/places.api';
  * chiffre, et un indicateur sans mesure affiche un tiret, jamais un zéro.</p>
  */
 export default function PartnerDashboardScreen() {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
   const [period, setPeriod] = useState<DashboardPeriod>(7);
@@ -71,10 +73,10 @@ export default function PartnerDashboardScreen() {
     : null;
   const publishedPlaces = (establishments.data?.content ?? []).filter((place) => place.status === 'PUBLISHED').length;
 
-  const periodHint = period === 7 ? '7 derniers jours' : '30 derniers jours';
+  const periodHint = period === 7 ? translate('partner.last7Days') : translate('partner.last30Days');
 
   return (
-    <PartnerPage title="Tableau de bord" subtitle="Vos chiffres, tels que le serveur les mesure">
+    <PartnerPage title={translate('partner.dashboard')} subtitle={translate('partner.figuresReportedByTheServer')}>
       {/* La période s'applique aux cartes qui viennent de la série quotidienne. */}
       <View className="mb-4 mt-2 flex-row gap-2">
         {([7, 30] as const).map((value) => (
@@ -90,10 +92,10 @@ export default function PartnerDashboardScreen() {
             }}
             accessibilityRole="button"
             accessibilityState={{ selected: period === value }}
-            accessibilityLabel={value === 7 ? '7 derniers jours' : '30 derniers jours'}
+            accessibilityLabel={value === 7 ? translate('partner.last7Days') : translate('partner.last30Days')}
           >
             <Text className="text-xs font-bold" style={{ color: period === value ? '#FFFFFF' : colors.text }}>
-              {value} jours
+              {value} {translate('partner.days')}
             </Text>
           </TouchableOpacity>
         ))}
@@ -101,13 +103,13 @@ export default function PartnerDashboardScreen() {
 
       <View className="mb-3 flex-row gap-3">
         <DashboardCard
-          label="Vues" icon="eye" hint={periodHint}
+          label={translate('partner.views')} icon="eye" hint={periodHint}
           value={formatCount(totals.views)}
           isLoading={analytics.isLoading} isError={analytics.isError}
           onRetry={() => void analytics.refetch()}
         />
         <DashboardCard
-          label="Réservations" icon="calendar" hint={periodHint}
+          label={translate('profile.reservations')} icon="calendar" hint={periodHint}
           value={formatCount(totals.bookings)}
           isLoading={analytics.isLoading} isError={analytics.isError}
           onRetry={() => void analytics.refetch()}
@@ -116,14 +118,14 @@ export default function PartnerDashboardScreen() {
 
       <View className="mb-3 flex-row gap-3">
         <DashboardCard
-          label="Avis reçus" icon="message-square" hint={periodHint}
+          label={translate('partner.reviewsReceived')} icon="message-square" hint={periodHint}
           value={formatCount(totals.reviews)}
           isLoading={analytics.isLoading} isError={analytics.isError}
           onRetry={() => void analytics.refetch()}
         />
         <DashboardCard
-          label="Note moyenne" icon="star"
-          hint={totals.reviews ? periodHint : 'Aucun avis sur la période'}
+          label={translate('partner.averageRating')} icon="star"
+          hint={totals.reviews ? periodHint : translate('partner.noReviewsDuringThisPeriod')}
           value={formatRating(totals.averageRating)}
           isLoading={analytics.isLoading} isError={analytics.isError}
           onRetry={() => void analytics.refetch()}
@@ -132,13 +134,13 @@ export default function PartnerDashboardScreen() {
 
       <View className="mb-3 flex-row gap-3">
         <DashboardCard
-          label="Valeur des réservations" icon="credit-card" hint={periodHint}
+          label={translate('partner.bookingValue')} icon="credit-card" hint={periodHint}
           value={formatAmount(totals.grossBookingValue)}
           isLoading={analytics.isLoading} isError={analytics.isError}
           onRetry={() => void analytics.refetch()}
         />
         <DashboardCard
-          label="Entrées contrôlées" icon="check-circle" hint={periodHint}
+          label={translate('partner.ticketsChecked')} icon="check-circle" hint={periodHint}
           value={formatCount(totals.checkIns)}
           isLoading={analytics.isLoading} isError={analytics.isError}
           onRetry={() => void analytics.refetch()}
@@ -146,19 +148,19 @@ export default function PartnerDashboardScreen() {
       </View>
 
       <Text className="mb-2 mt-3 px-1 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>
-        Votre espace
+        {translate('partner.yourSpace')}
       </Text>
 
       <View className="mb-3 flex-row gap-3">
         <DashboardCard
-          label="Établissements" icon="home"
-          hint={placeCount === null ? null : `${publishedPlaces} publié${publishedPlaces > 1 ? 's' : ''}`}
+          label={translate('partner.venues')} icon="home"
+          hint={placeCount === null ? null : translate('partner.publishedTotal', { count: publishedPlaces })}
           value={formatCount(placeCount)}
           isLoading={establishments.isLoading} isError={establishments.isError}
           onRetry={() => void establishments.refetch()}
         />
         <DashboardCard
-          label="Abonnés" icon="users"
+          label={translate('profile.followers')} icon="users"
           value={formatCount(stats.data?.followers_count ?? null)}
           isLoading={stats.isLoading} isError={stats.isError}
           onRetry={() => void stats.refetch()}
@@ -167,14 +169,14 @@ export default function PartnerDashboardScreen() {
 
       <View className="mb-3 flex-row gap-3">
         <DashboardCard
-          label="Publications" icon="image"
+          label={translate('profile.publications')} icon="image"
           value={formatCount(stats.data?.publications_count ?? null)}
           isLoading={stats.isLoading} isError={stats.isError}
           onRetry={() => void stats.refetch()}
         />
         <DashboardCard
-          label="Événements à venir" icon="calendar"
-          hint={ticketsBooked === null ? 'Billetterie non lue' : `${formatCount(ticketsBooked)} billet(s) réservé(s)`}
+          label={translate('explore.home.upcomingEvents')} icon="calendar"
+          hint={ticketsBooked === null ? translate('partner.ticketDataUnavailable') : translate('partner.v0TicketSBooked', { v0: String(formatCount(ticketsBooked)) })}
           value={formatCount(events.data ? upcoming.length : null)}
           isLoading={events.isLoading} isError={events.isError}
           onRetry={() => void events.refetch()}
@@ -183,7 +185,7 @@ export default function PartnerDashboardScreen() {
 
       <View className="mb-4 flex-row gap-3">
         <DashboardCard
-          label="Offres actives" icon="tag"
+          label={translate('partner.activeOffers')} icon="tag"
           value={formatCount(offers.data ? offers.data.length : null)}
           isLoading={offers.isLoading} isError={offers.isError}
           onRetry={() => void offers.refetch()}
@@ -193,8 +195,7 @@ export default function PartnerDashboardScreen() {
 
       <View className="mb-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
         <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>
-          Les vues ne sont pas encore séparées entre profil et publications : le serveur rend un
-          total unique. Rien n’est estimé ici.
+          {translate('partner.viewsIncludeBothYourProfileAndPosts')}
         </Text>
       </View>
     </PartnerPage>

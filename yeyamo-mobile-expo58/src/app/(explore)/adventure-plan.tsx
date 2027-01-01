@@ -140,9 +140,9 @@ export default function AdventurePlanScreen() {
   const skip = (recommendation: AdventureRecommendation) => {
     if (!planId || skipRecommendation.isPending) return;
     Alert.alert(t('adventure.skipQuestion'), t('adventure.skipHint'), [
-      { text: 'Annuler', style: 'cancel' },
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Ignorer',
+        text: t('explore.skip'),
         style: 'destructive',
         onPress: () => {
           void skipRecommendation.mutateAsync(recommendation.recommendationId).then((result) => {

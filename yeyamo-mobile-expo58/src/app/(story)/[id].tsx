@@ -1,3 +1,5 @@
+import { formatTimeAgo } from '@/features/language/format';
+import { useTypedT, useAppLanguage } from '@/features/language/useT';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -38,6 +40,7 @@ const { width, height } = Dimensions.get('window');
  * suivant.</p>
  */
 const StoryVideo = memo(function StoryVideo({ storyId, uri, thumbnailUrl, paused }: { storyId: string; uri: string; thumbnailUrl?: string | null; paused: boolean }) {
+  const translate = useTypedT();
   const player = useVideoPlayer(uri, (instance) => {
     instance.loop = false;
   });
@@ -63,7 +66,7 @@ const StoryVideo = memo(function StoryVideo({ storyId, uri, thumbnailUrl, paused
           kind="content"
           style={[StoryStyles.poster, { width, height }]}
           contentFit="contain"
-          accessibilityLabel="Image de la story"
+          accessibilityLabel={translate('stories.storyImage')}
         />
       ) : null}
     </View>
@@ -106,6 +109,7 @@ function captionTextStyle(style: StoryCaptionStyle | undefined): TextStyle {
 const VIEWS_BUTTON_CLEARANCE = 56;
 
 function StoryCaption({ story, bottomInset, onExpandedChange }: { story: Story; bottomInset: number; onExpandedChange: (expanded: boolean) => void }) {
+  const translate = useTypedT();
   const [expanded, setExpanded] = useState(false);
   const expandable = (story.text?.length ?? 0) > 120;
 
@@ -125,18 +129,12 @@ function StoryCaption({ story, bottomInset, onExpandedChange }: { story: Story; 
       <ScrollView style={{ maxHeight: expanded ? height * 0.38 : 92 }} scrollEnabled={expanded} showsVerticalScrollIndicator={false}>
         <Text numberOfLines={expanded ? undefined : 3} className="text-center text-lg leading-6 text-white" style={captionTextStyle(story.caption_style)}>{story.text}</Text>
       </ScrollView>
-      {expandable ? <TouchableOpacity onPress={toggle} className="mt-2 self-center justify-center px-4" style={{ minHeight: 44 }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityState={{ expanded }}><Text className="text-sm font-bold text-white">{expanded ? 'Voir moins' : 'Voir plus'}</Text></TouchableOpacity> : null}
+      {expandable ? <TouchableOpacity onPress={toggle} className="mt-2 self-center justify-center px-4" style={{ minHeight: 44 }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityState={{ expanded }}><Text className="text-sm font-bold text-white">{expanded ? translate('stories.showLess') : translate('stories.showMore')}</Text></TouchableOpacity> : null}
     </View>
   );
 }
 
-function formatCreatedAt(value: string) {
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60_000));
-  if (minutes < 1) return 'À l’instant';
-  if (minutes < 60) return `Il y a ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return `Il y a ${hours} h`;
-}
+
 
 function storyDurationMs(story: Story) {
   const preferred = story.media.type === 'video' && story.media.duration_seconds
@@ -146,6 +144,8 @@ function storyDurationMs(story: Story) {
 }
 
 export default function StoryViewerScreen() {
+  const language = useAppLanguage();
+  const translate = useTypedT();
   const { id, storyIds } = useLocalSearchParams<{ id: string; storyIds?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -256,10 +256,10 @@ export default function StoryViewerScreen() {
    */
   const confirmDelete = useCallback(() => {
     if (!currentStoryId) return;
-    Alert.alert('Supprimer cette story ?', undefined, [
-      { text: 'Annuler', style: 'cancel' },
+    Alert.alert(translate('stories.deleteThisStory'), undefined, [
+      { text: translate('common.cancel'), style: 'cancel' },
       {
-        text: 'Supprimer',
+        text: translate('common.delete'),
         style: 'destructive',
         onPress: () => {
           setActionBusy(true);
@@ -275,13 +275,13 @@ export default function StoryViewerScreen() {
             onError: (error: unknown) => {
               setActionBusy(false);
               setMenuOpen(false);
-              Alert.alert('Suppression impossible', getUserMessage(error));
+              Alert.alert(translate('chat.couldntDelete'), getUserMessage(error));
             },
           });
         },
       },
     ]);
-  }, [currentStoryId, deleteStory, router, sequence]);
+  }, [translate, currentStoryId, deleteStory, router, sequence]);
 
   /**
    * C6b-2 S3. La sourdine EXISTANTE de user-service (`PUT /users/social/{id}/mute`).
@@ -305,9 +305,9 @@ export default function StoryViewerScreen() {
       .catch((error: unknown) => {
         setActionBusy(false);
         setMenuOpen(false);
-        Alert.alert('Sourdine impossible', getUserMessage(error));
+        Alert.alert(translate('stories.couldntMute'), getUserMessage(error));
       });
-  }, [currentStory?.author?.id, queryClient, router]);
+  }, [translate, currentStory?.author?.id, queryClient, router]);
 
   if (detail.isLoading && !currentStory) {
     return <View className="flex-1 items-center justify-center bg-black"><StatusBar hidden /><AndroidLightSystemBars /><ActivityIndicator color="#FFFFFF" /></View>;
@@ -317,9 +317,9 @@ export default function StoryViewerScreen() {
     return (
       <View className="flex-1 items-center justify-center bg-black px-8">
         <StatusBar hidden /><AndroidLightSystemBars />
-        <Text className="text-center text-base text-white">Cette story n’est plus disponible.</Text>
+        <Text className="text-center text-base text-white">{translate('stories.thisStoryIsNoLongerAvailable')}</Text>
         <TouchableOpacity onPress={() => router.back()} className="mt-5 rounded-full bg-white px-5 py-3" accessibilityRole="button">
-          <Text className="font-bold text-black">Retour</Text>
+          <Text className="font-bold text-black">{translate('common.back')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -338,15 +338,15 @@ export default function StoryViewerScreen() {
             placeholderUri={currentStory.media.thumbnail_url}
             style={{ width, height }}
             contentFit="contain"
-            accessibilityLabel="Image de la story"
+            accessibilityLabel={translate('stories.storyImage')}
           />}
 
       <LinearGradient colors={['rgba(0,0,0,0.65)', 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 170 }} pointerEvents="none" />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)']} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 230 }} pointerEvents="none" />
 
       <View className="absolute inset-0 flex-row">
-        <Pressable className="flex-1" onPress={goPrevious} onPressIn={() => setIsPaused(true)} onPressOut={() => setIsPaused(false)} accessibilityLabel="Story précédente" />
-        <Pressable className="flex-1" onPress={goNext} onPressIn={() => setIsPaused(true)} onPressOut={() => setIsPaused(false)} accessibilityLabel="Story suivante" />
+        <Pressable className="flex-1" onPress={goPrevious} onPressIn={() => setIsPaused(true)} onPressOut={() => setIsPaused(false)} accessibilityLabel={translate('stories.previousStory')} />
+        <Pressable className="flex-1" onPress={goNext} onPressIn={() => setIsPaused(true)} onPressOut={() => setIsPaused(false)} accessibilityLabel={translate('stories.nextStory')} />
       </View>
 
       <View className="absolute left-4 right-4 top-12 flex-row gap-1.5" pointerEvents="none">
@@ -369,7 +369,7 @@ export default function StoryViewerScreen() {
               {currentStory.author.certified ? <View className="ml-1"><CertifiedBadge size="sm" /></View> : null}
               {currentStory.author.is_verified ? <Ionicons name="checkmark-circle" size={14} color="#60A5FA" /> : null}
             </View>
-            <Text className="text-xs text-white/80">{formatCreatedAt(currentStory.created_at)}</Text>
+            <Text className="text-xs text-white/80">{formatTimeAgo(currentStory.created_at, language)}</Text>
           </View>
         </View>
         <View className="flex-row items-center gap-2">
@@ -386,10 +386,10 @@ export default function StoryViewerScreen() {
             monter. La couleur vient du theme, et plus d'une classe ecrite a la
             main.
           */}
-          <TouchableOpacity onPress={() => setMenuOpen(true)} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: themeColors.dark.overlay }} accessibilityRole="button" accessibilityLabel="Options de la story">
+          <TouchableOpacity onPress={() => setMenuOpen(true)} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: themeColors.dark.overlay }} accessibilityRole="button" accessibilityLabel={translate('stories.storyOptions')}>
             <Feather name="more-horizontal" size={22} color={themeColors.dark.text} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.back()} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: themeColors.dark.overlay }} accessibilityLabel="Fermer la story">
+          <TouchableOpacity onPress={() => router.back()} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: themeColors.dark.overlay }} accessibilityLabel={translate('stories.closeStory')}>
             <Ionicons name="close" size={25} color={themeColors.dark.text} />
           </TouchableOpacity>
         </View>
@@ -399,7 +399,7 @@ export default function StoryViewerScreen() {
         <TouchableOpacity
           onPress={() => setViewersOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel={`Voir qui a vu cette story : ${currentStory.views_count} vue(s)`}
+          accessibilityLabel={translate('stories.seeWhoViewedThisStoryV0View', { v0: String(currentStory.views_count) })}
           className="absolute left-4 flex-row items-center gap-2 rounded-xl bg-black/45 px-4"
           /*
            * G3 R52. 44 points de haut : c'est la cible minimale, et le bouton en
@@ -418,12 +418,12 @@ export default function StoryViewerScreen() {
         <TouchableOpacity
           onPress={() => openDetail(`/(post)/${sharedPostId}` as never)}
           accessibilityRole="button"
-          accessibilityLabel="Voir la publication partagée"
+          accessibilityLabel={translate('stories.viewSharedPost')}
           className="absolute right-4 flex-row items-center gap-2 rounded-xl bg-black/45 px-3 py-2"
           style={{ bottom: insets.bottom + 16 }}
         >
           <Feather name="image" size={16} color="#FFFFFF" />
-          <Text className="text-sm font-semibold text-white">Voir la publication</Text>
+          <Text className="text-sm font-semibold text-white">{translate('stories.viewPost')}</Text>
         </TouchableOpacity>
       ) : null}
 
@@ -463,7 +463,7 @@ export default function StoryViewerScreen() {
           endpoint, memes motifs, aucun second systeme. */}
       <FeedReportSheet
         visible={reportOpen}
-        target={currentStoryId ? { type: 'STORY', id: String(currentStoryId), heading: 'Signaler cette story' } : null}
+        target={currentStoryId ? { type: 'STORY', id: String(currentStoryId), heading: translate('stories.reportThisStory') } : null}
         onClose={() => setReportOpen(false)}
       />
     </View>

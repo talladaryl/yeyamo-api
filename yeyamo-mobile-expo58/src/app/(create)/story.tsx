@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -24,13 +25,15 @@ import { traceStoryRuntime } from '@/features/social/social.runtime-trace';
 const { width, height } = Dimensions.get('window');
 const imageDurations = [5, 10, 15] as const;
 
-const storyFontOptions: { id: StoryCaptionFont; label: string }[] = [
-  { id: 'SYSTEM', label: 'Systeme' },
+function fontOptions(translate: ReturnType<typeof useTypedT>): { id: StoryCaptionFont; label: string }[] {
+  return [
+  { id: 'SYSTEM', label: translate('stories.systemFont') },
   { id: 'SERIF', label: 'Serif' },
   { id: 'MONOSPACE', label: 'Mono' },
   { id: 'SANS_SERIF', label: 'Sans' },
-  { id: 'CONDENSED', label: 'Condense' },
+  { id: 'CONDENSED', label: translate('stories.condensedFont') },
 ];
+}
 const defaultCaptionStyle: StoryCaptionStyle = { font_family: 'SYSTEM', bold: false, italic: false, underline: false, strikethrough: false };
 
 function StoryPreviewVideo({ uri }: { uri: string }) {
@@ -47,6 +50,7 @@ function videoDurationSeconds(asset: PickedMediaAsset | null) {
 }
 
 export default function CreateStoryScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const { pickFromLibrary, captureFromCamera } = useYeyamoMediaPicker();
   const [asset, setAsset] = useState<PickedMediaAsset | null>(null);
@@ -79,11 +83,11 @@ export default function CreateStoryScreen() {
   const pending = converting || preparing || uploadMedia.isPending || createStory.isPending;
   /** Le libelle du bouton : la phase, puis son avancement. */
   const pendingLabel = converting
-    ? 'Préparation de la photo…'
+    ? translate('create.preparingPhoto')
     : preparing
-    ? `Préparation de la vidéo… ${Math.round(progress * 100)} %`
+    ? translate('create.preparingVideoV0', { v0: String(Math.round(progress * 100)) })
     : uploadMedia.isPending
-      ? `Envoi… ${Math.round(progress * 100)} %`
+      ? translate('create.uploadingV0', { v0: String(Math.round(progress * 100)) })
       : 'Publication...';
   const videoDuration = useMemo(() => videoDurationSeconds(asset), [asset]);
   const effectiveDuration = videoDuration ?? duration;
@@ -121,7 +125,7 @@ export default function CreateStoryScreen() {
       // ouvrir les filtres sur un fichier que l'apercu ne saura pas rendre.
       setError(caught instanceof Error
         ? caught.message
-        : 'Cette photo ne peut pas être préparée. Choisissez-en une autre puis réessayez.');
+        : translate('create.weCouldntPrepareThisPhotoChooseAnother'));
     } finally {
       setConverting(false);
     }
@@ -138,7 +142,7 @@ export default function CreateStoryScreen() {
         else await openPhotoEditor(result.assets[0]);
       }
     } catch (caught) {
-      setError(caught instanceof YeyamoMediaPickerError ? caught.message : 'Le média ne peut pas être sélectionné pour le moment.');
+      setError(caught instanceof YeyamoMediaPickerError ? caught.message : translate('create.youCantSelectMediaRightNow'));
     }
   };
 
@@ -153,7 +157,7 @@ export default function CreateStoryScreen() {
         else await openPhotoEditor(result.assets[0]);
       }
     } catch (caught) {
-      setError(caught instanceof YeyamoMediaPickerError ? caught.message : 'La caméra ne peut pas être ouverte pour le moment.');
+      setError(caught instanceof YeyamoMediaPickerError ? caught.message : translate('create.weCantOpenTheCameraRightNow'));
     }
   };
 
@@ -195,7 +199,7 @@ export default function CreateStoryScreen() {
         // Une limite franchie porte deja son message : la reessayer ne changerait rien.
         setError(caught instanceof VideoLimitError
           ? caught.message
-          : `Le média n’a pas pu être envoyé. ${getUserMessage(caught)}`);
+          : translate('create.couldNotUploadTheMediaV0', { v0: String(getUserMessage(caught)) }));
         return;
       }
     }
@@ -204,10 +208,10 @@ export default function CreateStoryScreen() {
       setUploadedMediaId(null);
       setSubmissionKey(null);
       traceStoryRuntime('STORY_UI_SUCCESS', { flow: 'story' });
-      Alert.alert('Story publiée', 'Votre story est visible pendant 24 heures dans Messages.', [{ text: 'Voir les stories', onPress: () => router.replace('/(tabs)/chats') }]);
+      Alert.alert(translate('create.storyPublished'), translate('create.yourStoryWillAppearInMessagesFor'), [{ text: translate('create.viewStories'), onPress: () => router.replace('/(tabs)/chats') }]);
     } catch (caught) {
       traceStoryRuntime('STORY_UI_ERROR', { flow: 'story', errorType: caught instanceof Error ? caught.name : 'UnknownError' });
-      setError(`La story n’a pas pu être publiée. ${getUserMessage(caught)}`);
+      setError(translate('create.couldNotPublishTheStoryV0', { v0: String(getUserMessage(caught)) }));
     }
   };
 
@@ -226,16 +230,16 @@ export default function CreateStoryScreen() {
           {converting ? (
             <>
               <ActivityIndicator color="#FFFFFF" size="large" />
-              <Text className="mt-5 text-center text-base font-semibold text-white">Préparation de la photo…</Text>
-              <Text className="mt-2 text-center text-sm text-white/70">Un instant : la photo est convertie pour l’aperçu et les filtres.</Text>
+              <Text className="mt-5 text-center text-base font-semibold text-white">{translate('create.preparingPhoto')}</Text>
+              <Text className="mt-2 text-center text-sm text-white/70">{translate('create.preparingThePhotoForPreviewAndFilters')}</Text>
             </>
           ) : (
           <>
           <Icon name="images-outline" size={58} color="#FFFFFF" />
-          <Text className="mt-5 text-center text-base font-semibold text-white">Créer une story photo ou vidéo</Text>
-          <Text className="mt-2 text-center text-sm text-white/70">Choisissez un média : il sera envoyé au service média avant publication.</Text>
-          <TouchableOpacity onPress={() => void chooseMedia()} className="mt-7 rounded-full bg-white px-6 py-3" accessibilityRole="button"><Text className="font-bold text-black">Choisir dans la galerie</Text></TouchableOpacity>
-          <View className="mt-3 flex-row gap-3"><TouchableOpacity onPress={() => void captureMedia('photo')} className="rounded-full border border-white/60 px-5 py-3" accessibilityRole="button"><Text className="font-bold text-white">Photo</Text></TouchableOpacity><TouchableOpacity onPress={() => void captureMedia('video')} className="rounded-full border border-white/60 px-5 py-3" accessibilityRole="button"><Text className="font-bold text-white">Vidéo</Text></TouchableOpacity></View>
+          <Text className="mt-5 text-center text-base font-semibold text-white">{translate('create.createAPhotoOrVideoStory')}</Text>
+          <Text className="mt-2 text-center text-sm text-white/70">{translate('create.chooseAMediaFileToUploadBefore')}</Text>
+          <TouchableOpacity onPress={() => void chooseMedia()} className="mt-7 rounded-full bg-white px-6 py-3" accessibilityRole="button"><Text className="font-bold text-black">{translate('create.chooseFromGallery')}</Text></TouchableOpacity>
+          <View className="mt-3 flex-row gap-3"><TouchableOpacity onPress={() => void captureMedia('photo')} className="rounded-full border border-white/60 px-5 py-3" accessibilityRole="button"><Text className="font-bold text-white">{translate('create.picture')}</Text></TouchableOpacity><TouchableOpacity onPress={() => void captureMedia('video')} className="rounded-full border border-white/60 px-5 py-3" accessibilityRole="button"><Text className="font-bold text-white">{translate('media.video')}</Text></TouchableOpacity></View>
           </>
           )}
         </View>
@@ -246,8 +250,8 @@ export default function CreateStoryScreen() {
           and never at the bottom where the keyboard covers it. */}
       <View className="absolute left-0 right-0 top-0 pt-14">
         <View className="flex-row items-center justify-between px-4">
-          <TouchableOpacity onPress={() => router.back()} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel="Fermer"><Icon name="close" size={25} color="#FFFFFF" /></TouchableOpacity>
-          {asset ? <TouchableOpacity onPress={() => { setAsset(null); setUploadedMediaId(null); setSubmissionKey(null); }} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel="Retirer le média"><Icon name="trash-outline" size={22} color="#FFFFFF" /></TouchableOpacity> : null}
+          <TouchableOpacity onPress={() => router.back()} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel={translate('common.close')}><Icon name="close" size={25} color="#FFFFFF" /></TouchableOpacity>
+          {asset ? <TouchableOpacity onPress={() => { setAsset(null); setUploadedMediaId(null); setSubmissionKey(null); }} disabled={pending} className="h-11 w-11 items-center justify-center rounded-full bg-black/50" accessibilityLabel={translate('create.removeMedia')}><Icon name="trash-outline" size={22} color="#FFFFFF" /></TouchableOpacity> : null}
         </View>
 
         <InlineErrorBanner
@@ -256,23 +260,23 @@ export default function CreateStoryScreen() {
           onRetry={asset ? () => { setError(null); void publish(); } : undefined}
         />
 
-        {asset ? <View className="mt-4 px-4"><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2"><TouchableOpacity onPress={() => void chooseMedia()} disabled={pending} className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">Changer le média</Text></TouchableOpacity>{isVideoAsset(asset) ? <View className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">Vidéo · {effectiveDuration}s</Text></View> : imageDurations.map((value) => <TouchableOpacity key={value} onPress={() => setDuration(value)} disabled={pending} className="rounded-full px-4 py-2" style={{ backgroundColor: value === duration ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-bold" style={{ color: value === duration ? '#000000' : '#FFFFFF' }}>{value}s</Text></TouchableOpacity>)}</ScrollView></View> : null}
+        {asset ? <View className="mt-4 px-4"><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2"><TouchableOpacity onPress={() => void chooseMedia()} disabled={pending} className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">{translate('create.changeMedia')}</Text></TouchableOpacity>{isVideoAsset(asset) ? <View className="rounded-full bg-black/55 px-4 py-2"><Text className="text-xs font-bold text-white">{translate('create.video2')} {effectiveDuration}s</Text></View> : imageDurations.map((value) => <TouchableOpacity key={value} onPress={() => setDuration(value)} disabled={pending} className="rounded-full px-4 py-2" style={{ backgroundColor: value === duration ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-bold" style={{ color: value === duration ? '#000000' : '#FFFFFF' }}>{value}s</Text></TouchableOpacity>)}</ScrollView></View> : null}
       </View>
 
       {asset ? <SafeAreaView edges={['bottom']} className="mt-auto gap-3 px-5 pb-4">
-        <Input value={caption} onChangeText={setCaption} placeholder="Ajouter une legende (facultatif)" maxLength={500} editable={!pending} multiline scrollEnabled inputStyle={{ minHeight: 96, maxHeight: 148 }} containerClassName="rounded-2xl bg-black/60 p-1" helperText={`${caption.length}/500`} />
+        <Input value={caption} onChangeText={setCaption} placeholder={translate('create.addACaptionOptional')} maxLength={500} editable={!pending} multiline scrollEnabled inputStyle={{ minHeight: 96, maxHeight: 148 }} containerClassName="rounded-2xl bg-black/60 p-1" helperText={`${caption.length}/500`} />
         <View className="rounded-2xl bg-black/60 px-3 py-2">
-          <Text className="mb-2 text-xs font-bold text-white">Style de la legende</Text>
+          <Text className="mb-2 text-xs font-bold text-white">{translate('create.captionStyle')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-            {storyFontOptions.map((option) => <TouchableOpacity key={option.id} onPress={() => setCaptionStyle((current) => ({ ...current, font_family: option.id }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.font_family === option.id ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityRole="button" accessibilityState={{ selected: captionStyle.font_family === option.id }}><Text className="text-xs font-bold" style={{ color: captionStyle.font_family === option.id ? '#000000' : '#FFFFFF' }}>{option.label}</Text></TouchableOpacity>)}
-            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, bold: !current.bold }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.bold ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel="Gras"><Text className="text-xs font-bold" style={{ color: captionStyle.bold ? '#000000' : '#FFFFFF' }}>B</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, italic: !current.italic }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.italic ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel="Italique"><Text className="text-xs font-bold italic" style={{ color: captionStyle.italic ? '#000000' : '#FFFFFF' }}>I</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, underline: !current.underline }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.underline ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel="Souligne"><Text className="text-xs font-bold underline" style={{ color: captionStyle.underline ? '#000000' : '#FFFFFF' }}>U</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, strikethrough: !current.strikethrough }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.strikethrough ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel="Barre"><Text className="text-xs font-bold line-through" style={{ color: captionStyle.strikethrough ? '#000000' : '#FFFFFF' }}>S</Text></TouchableOpacity>
+            {fontOptions(translate).map((option) => <TouchableOpacity key={option.id} onPress={() => setCaptionStyle((current) => ({ ...current, font_family: option.id }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.font_family === option.id ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityRole="button" accessibilityState={{ selected: captionStyle.font_family === option.id }}><Text className="text-xs font-bold" style={{ color: captionStyle.font_family === option.id ? '#000000' : '#FFFFFF' }}>{option.label}</Text></TouchableOpacity>)}
+            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, bold: !current.bold }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.bold ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel={translate('create.bold')}><Text className="text-xs font-bold" style={{ color: captionStyle.bold ? '#000000' : '#FFFFFF' }}>B</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, italic: !current.italic }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.italic ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel={translate('create.italic')}><Text className="text-xs font-bold italic" style={{ color: captionStyle.italic ? '#000000' : '#FFFFFF' }}>I</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, underline: !current.underline }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.underline ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel={translate('create.underline')}><Text className="text-xs font-bold underline" style={{ color: captionStyle.underline ? '#000000' : '#FFFFFF' }}>U</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => setCaptionStyle((current) => ({ ...current, strikethrough: !current.strikethrough }))} className="rounded-full px-3 py-2" style={{ backgroundColor: captionStyle.strikethrough ? '#FFFFFF' : 'rgba(255,255,255,0.16)' }} accessibilityLabel={translate('create.strikethrough')}><Text className="text-xs font-bold line-through" style={{ color: captionStyle.strikethrough ? '#000000' : '#FFFFFF' }}>S</Text></TouchableOpacity>
           </ScrollView>
         </View>
-        {keyboardVisible ? <TouchableOpacity onPress={Keyboard.dismiss} className="self-end rounded-full bg-black/60 px-3 py-2" accessibilityRole="button" accessibilityLabel="Fermer le clavier"><Text className="text-xs font-bold text-white">Fermer le clavier</Text></TouchableOpacity> : null}
-        <TouchableOpacity onPress={() => void publish()} disabled={pending} className="items-center rounded-full bg-[#EF4444] px-5 py-4" style={{ opacity: pending ? 0.65 : 1 }} accessibilityRole="button"><Text className="font-bold text-white">{pending ? pendingLabel : 'Publier dans ma story'}</Text></TouchableOpacity>
+        {keyboardVisible ? <TouchableOpacity onPress={Keyboard.dismiss} className="self-end rounded-full bg-black/60 px-3 py-2" accessibilityRole="button" accessibilityLabel={translate('create.dismissKeyboard')}><Text className="text-xs font-bold text-white">{translate('create.dismissKeyboard')}</Text></TouchableOpacity> : null}
+        <TouchableOpacity onPress={() => void publish()} disabled={pending} className="items-center rounded-full bg-[#EF4444] px-5 py-4" style={{ opacity: pending ? 0.65 : 1 }} accessibilityRole="button"><Text className="font-bold text-white">{pending ? pendingLabel : translate('create.shareToMyStory')}</Text></TouchableOpacity>
       </SafeAreaView> : null}
 
       {editingAsset ? <YeyamoImageFilterEditor asset={editingAsset} onCancel={() => setEditingAsset(null)} onConfirm={(filtered) => { setAsset(filtered); setEditingAsset(null); }} /> : null}

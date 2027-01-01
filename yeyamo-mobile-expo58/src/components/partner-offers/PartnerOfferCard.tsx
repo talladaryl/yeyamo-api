@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -7,11 +8,13 @@ import { formatDoualaDateTime, formatPrice } from '@/features/partner-shared/dou
 import type { PartnerOfferSummary } from '@/features/partner-offers/partner-offers.types';
 
 /** Comment chaque état se dit au partenaire. */
-const STATUS_LABEL: Record<PartnerOfferSummary['status'], string> = {
-  DRAFT: 'Brouillon',
-  PUBLISHED: 'Publiée',
-  ARCHIVED: 'Archivée',
+function getStatusLabel(translate: ReturnType<typeof useTypedT>): Record<PartnerOfferSummary['status'], string> {
+  return {
+  DRAFT: translate('partner.draft'),
+  PUBLISHED: translate('partner.published2'),
+  ARCHIVED: translate('partner.archived'),
 };
+}
 
 export function PartnerOfferCard({
   offer,
@@ -20,6 +23,8 @@ export function PartnerOfferCard({
   offer: PartnerOfferSummary;
   onPress: () => void;
 }) {
+  const translate = useTypedT();
+  const STATUS_LABEL = getStatusLabel(translate);
   const colors = useThemeStore((state) => state.colors);
   const table = offer.kind === 'TABLE';
   const published = offer.status === 'PUBLISHED';
@@ -28,7 +33,7 @@ export function PartnerOfferCard({
     <TouchableOpacity
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${offer.title}, ${table ? 'table' : 'activité'}, ${STATUS_LABEL[offer.status]}`}
+      accessibilityLabel={`${offer.title}, ${table ? 'table' : translate('offers.activity2')}, ${STATUS_LABEL[offer.status]}`}
       className="mb-4 overflow-hidden"
       style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
     >
@@ -49,7 +54,7 @@ export function PartnerOfferCard({
             réservent pas de la même façon. */}
         <View className="absolute left-3 top-3 px-2.5 py-1" style={{ borderRadius: 12, backgroundColor: colors.surfaceGlassStrong }}>
           <Text className="text-[11px] font-bold" style={{ color: colors.text }}>
-            {table ? 'Table' : 'Activité'}
+            {table ? translate('offers.table') : translate('auth.partnerScreen.activity')}
           </Text>
         </View>
         <View
@@ -67,15 +72,15 @@ export function PartnerOfferCard({
         <View className="mt-2 flex-row items-center">
           <Icon library="feather" name="map-pin" size={13} color={colors.textSecondary} />
           <Text className="ml-2 flex-1 text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>
-            {offer.locationName ?? 'Lieu à confirmer'}
+            {offer.locationName ?? translate('booking.placeToBeConfirmed')}
           </Text>
         </View>
         <View className="mt-1 flex-row items-center">
           <Icon library="feather" name="clock" size={13} color={colors.textSecondary} />
           <Text className="ml-2 text-xs" style={{ color: colors.textSecondary }}>
             {offer.nextSlotStartsAt
-              ? `Prochain créneau : ${formatDoualaDateTime(offer.nextSlotStartsAt)}`
-              : 'Aucun créneau à venir'}
+              ? translate('offers.nextSlotV0', { v0: String(formatDoualaDateTime(offer.nextSlotStartsAt)) })
+              : translate('partnerOffers.noUpcomingTimeSlots2')}
           </Text>
         </View>
         <View className="mt-2 flex-row items-center justify-between">
@@ -89,7 +94,7 @@ export function PartnerOfferCard({
               rien annoncer qu'un zéro qui ferait croire à une absence de réservation. */}
           {offer.upcomingBookings !== null ? (
             <Text className="text-xs font-semibold" style={{ color: colors.text }}>
-              {offer.upcomingBookings} réservation{offer.upcomingBookings === 1 ? '' : 's'} à venir
+              {offer.upcomingBookings} {translate('partnerOffers.booking')}{offer.upcomingBookings === 1 ? '' : 's'} {translate('partnerOffers.upcoming')}
             </Text>
           ) : null}
         </View>

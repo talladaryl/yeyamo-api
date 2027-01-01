@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 // ÉCRAN 4 - Ajouter un lieu à une collection
 import { View, Text, TouchableOpacity, ScrollView, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,12 +10,13 @@ import type { EntityId } from '@/types/api.types';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function AddToCollectionScreen() {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const router = useRouter();
   const params = useLocalSearchParams<{ placeId?: string; placeName?: string; placeImage?: string }>();
   
   const placeId = params.placeId || '';
-  const placeName = params.placeName || 'La Falaise Resort';
+  const placeName = params.placeName || 'La Falaise Resort'; // i18n-exempt: nom propre de l’établissement
   const placeImage = params.placeImage || 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400';
 
   const { data: collections, isLoading } = useCollectionSummaries();
@@ -25,7 +27,7 @@ export default function AddToCollectionScreen() {
 
   const handleSave = async () => {
     if (!selectedCollectionId) {
-      Alert.alert('Erreur', 'Veuillez sélectionner une collection');
+      Alert.alert(translate('common.error'), translate('collections.selectACollection'));
       return;
     }
 
@@ -36,11 +38,11 @@ export default function AddToCollectionScreen() {
         place_id: placeId,
       });
 
-      Alert.alert('Succès', 'Lieu ajouté à la collection', [
-        { text: 'OK', onPress: () => router.back() },
+      Alert.alert(translate('common.success'), translate('collections.placeAddedToCollection'), [
+        { text: translate('collections.gotIt'), onPress: () => router.back() },
       ]);
     } catch {
-      Alert.alert('Erreur', 'Impossible d\'ajouter le lieu à la collection');
+      Alert.alert(translate('common.error'), translate('collections.couldntAddThisPlaceToTheCollection'));
     } finally {
       setIsSubmitting(false);
     }
@@ -52,11 +54,11 @@ export default function AddToCollectionScreen() {
       <View className="px-4 py-3 border-b" style={{ borderColor: colors.border }}>
         <View className="flex-row items-center justify-between">
           <TouchableOpacity onPress={() => router.back()} disabled={isSubmitting}>
-            <Text className="text-[#EF4444] text-base font-semibold">Annuler</Text>
+            <Text className="text-[#EF4444] text-base font-semibold">{translate('common.cancel')}</Text>
           </TouchableOpacity>
-          <Text className="text-xl font-bold" style={{ color: colors.text }}>Enregistrer</Text>
+          <Text className="text-xl font-bold" style={{ color: colors.text }}>{translate('common.save')}</Text>
           <TouchableOpacity onPress={() => router.push('/(collections)/create')} disabled={isSubmitting}>
-            <Text className="text-[#EF4444] text-base font-semibold">Nouveau</Text>
+            <Text className="text-[#EF4444] text-base font-semibold">{translate('collections.new')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -68,11 +70,11 @@ export default function AddToCollectionScreen() {
             <Image source={{ uri: placeImage }} className="w-16 h-16 rounded-lg" />
             <View className="flex-1 ml-3">
               <Text className="font-semibold text-base" style={{ color: colors.text }}>{placeName}</Text>
-              <Text className="text-sm" style={{ color: colors.textSecondary }}>Hôtel & Resort • Kribi</Text>
+              <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('collections.hotelResortKribi')}</Text>
               <View className="flex-row items-center mt-1">
                 <Ionicons name="star" size={14} color="#F59E0B" />
                 <Text className="text-sm ml-1" style={{ color: colors.text }}>4.8</Text>
-                <Text className="text-sm ml-1" style={{ color: colors.textSecondary }}>(208 avis)</Text>
+                <Text className="text-sm ml-1" style={{ color: colors.textSecondary }}>{translate('collections.label208Reviews')}</Text>
               </View>
             </View>
           </View>
@@ -80,11 +82,11 @@ export default function AddToCollectionScreen() {
 
         {/* Liste des collections */}
         <View className="px-4 py-4">
-          <Text className="font-semibold text-lg mb-4" style={{ color: colors.text }}>Choisir une collection</Text>
+          <Text className="font-semibold text-lg mb-4" style={{ color: colors.text }}>{translate('collections.chooseACollection')}</Text>
 
           {isLoading ? (
             <View className="py-12">
-              <Text className="text-center" style={{ color: colors.textSecondary }}>Chargement...</Text>
+              <Text className="text-center" style={{ color: colors.textSecondary }}>{translate('common.loading')}</Text>
             </View>
           ) : collections && collections.length > 0 ? (
             collections.map((collection) => (
@@ -113,7 +115,7 @@ export default function AddToCollectionScreen() {
                 <View className="flex-1">
                   <Text className="font-semibold text-base" style={{ color: colors.text }}>{collection.name}</Text>
                   <Text className="text-sm" style={{ color: colors.textSecondary }}>
-                    {collection.places_count} {collection.places_count > 1 ? 'lieux' : 'lieu'}
+                    {collection.places_count} {collection.places_count > 1 ? translate('collections.places') : translate('navigation.place')}
                   </Text>
                 </View>
 
@@ -135,15 +137,15 @@ export default function AddToCollectionScreen() {
           ) : (
             <View className="items-center py-12">
               <Ionicons name="albums-outline" size={64} color={colors.textSecondary} />
-              <Text className="text-lg font-semibold mt-4" style={{ color: colors.text }}>Aucune collection</Text>
+              <Text className="text-lg font-semibold mt-4" style={{ color: colors.text }}>{translate('collections.noCollections')}</Text>
               <Text className="text-center mt-2 px-8" style={{ color: colors.textSecondary }}>
-                Créez votre première collection
+                {translate('collections.createYourFirstCollection')}
               </Text>
               <TouchableOpacity
                 onPress={() => router.push('/(collections)/create')}
                 className="bg-[#EF4444] px-6 py-3 rounded-xl mt-6"
               >
-                <Text className="font-semibold text-white">Créer une collection</Text>
+                <Text className="font-semibold text-white">{translate('collections.createACollection')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -169,7 +171,7 @@ export default function AddToCollectionScreen() {
                 color: !selectedCollectionId || isSubmitting ? colors.textMuted : colors.onPrimary,
               }}
             >
-              {isSubmitting ? 'Enregistrement...' : 'Enregistrer'}
+              {isSubmitting ? 'Enregistrement...' : translate('common.save')}
             </Text>
           </TouchableOpacity>
         </View>

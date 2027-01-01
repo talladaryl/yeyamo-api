@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -10,6 +11,7 @@ interface EstablishmentCardProps {
 }
 
 export function EstablishmentCard({ establishment, onPress }: EstablishmentCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const content = <>
       <Image
@@ -31,7 +33,7 @@ export function EstablishmentCard({ establishment, onPress }: EstablishmentCardP
               {establishment.rating}
             </Text>
             <Text className="text-xs" style={{ color: colors.textSecondary }}>
-              ({establishment.reviews_count} avis)
+              ({establishment.reviews_count} {translate('experiences.reviews')}
             </Text>
           </View>
           <Text className="max-w-[46%] text-right text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>

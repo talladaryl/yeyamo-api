@@ -101,6 +101,7 @@ function mapNotification(item: BackendNotification): Notification {
   return {
     id: item.id,
     type: item.eventType,
+    originalText: { title: item.title, body: item.body },
     title: text.title,
     content: text.body,
     action_url: typeof data.actionUrl === 'string' ? data.actionUrl : undefined,

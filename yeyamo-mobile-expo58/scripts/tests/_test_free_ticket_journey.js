@@ -33,7 +33,7 @@ const {
 } = require(PROJECT_ROOT + '/src/features/ticketing/ticket-category.ts');
 
 function read(relative) {
-  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
+  return require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8')).replace(/\r\n/g, '\n');
 }
 function strip(source) {
   return source
@@ -103,11 +103,11 @@ scenario('La modale « Billet obtenu » est plate et offre deux actions', (check
 
 scenario('« Mes billets » a deux onglets', (check) => {
   const tickets = code('src/app/(profile)/tickets.tsx');
-  check('« Actifs » et « Passés »', /const TABS = \['Actifs', 'Passés'\] as const;/.test(tickets));
-  check('« Actifs » demande VALID au serveur', /Actifs: 'VALID'/.test(tickets));
+  check('« Actifs » et « Passés »', /const TABS = \['active', 'past'\] as const;/.test(tickets));
+  check('« Actifs » demande VALID au serveur', /active: 'VALID'/.test(tickets));
   check('un billet utilisé rejoint « Passés »', /PAST: TicketStatus\[\] = \['USED'/.test(tickets));
-  check('l\'onglet actif est celui par défaut', /useState<\(typeof TABS\)\[number\]>\('Actifs'\)/.test(tickets));
-  check('l\'état vide dit lequel des deux est vide', /tab === 'Actifs' \? 'Aucun billet actif' : 'Aucun billet passé'/.test(tickets));
+  check('l\'onglet actif est celui par défaut', /useState<\(typeof TABS\)\[number\]>\('active'\)/.test(tickets));
+  check('l\'état vide dit lequel des deux est vide', /tab === 'active' \? 'Aucun billet actif' : 'Aucun billet passé'/.test(tickets));
 });
 
 scenario('Le serveur refuse ce qu\'il doit refuser', (check) => {
@@ -148,7 +148,7 @@ scenario('L\'étiquette de catégorie apparaît aux quatre endroits', (check) =>
   check('en aplat, bords à 12', /borderRadius: 12, backgroundColor: ticketCategoryColor/.test(card));
 
   const scans = code('src/app/(partner-dashboard)/event/[id]/ticket-scans.tsx');
-  check('sur l\'écran de contrôle', /Catégorie \$\{ticketCategoryLabel\(response\.category\)\}/.test(scans));
+  check('sur l\'écran de contrôle', /categoryV0V1.*ticketCategoryLabel\(response\.category\)/.test(scans));
 
   const sheetPartner = code('src/components/partner-events/TicketTypeSheet.tsx');
   check('et à la création, pour choisir', /TICKET_CATEGORIES\.map\(\(value\)/.test(sheetPartner));

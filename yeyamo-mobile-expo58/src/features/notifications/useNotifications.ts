@@ -1,3 +1,6 @@
+import { useCallback } from 'react';
+import { useAppLanguage } from '@/features/language/useT';
+import { notificationText } from './notification-text';
 // Hooks personnalisés pour les notifications
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/auth.store';
@@ -9,6 +12,16 @@ import type { EntityId } from '@/types/api.types';
 import { MOCK_NOTIFICATIONS } from './mockData';
 import type { PushTokenRegistration } from './notifications.api';
 import type { Notification } from './types';
+
+// Le cache garde les originaux pour retraduire les replis sans requête.
+function useLocalizedNotifications() {
+  const language = useAppLanguage();
+  return useCallback((items: Notification[]) => items.map(item => {
+    if (!item.originalText) return item;
+    const text = notificationText(item.type, item.originalText.title, item.originalText.body, language);
+    return { ...item, title: text.title, content: text.body };
+  }), [language]);
+}
 
 type NotificationCacheSnapshot = [readonly unknown[], Notification[] | number | undefined][];
 
@@ -43,6 +56,7 @@ export function useNotifications() {
   const viewerId = useAuthStore((state) => String(state.user?.id ?? 'anonymous'));
   return useQuery({
     queryKey: notificationKeys(isDemo, viewerId).all,
+    select: useLocalizedNotifications(),
     queryFn: async () => {
       if (isDemo) return MOCK_NOTIFICATIONS;
       return withActors(await notificationsApi.getNotifications());
@@ -91,6 +105,7 @@ export function useUnreadNotifications() {
   const viewerId = useAuthStore((state) => String(state.user?.id ?? 'anonymous'));
   return useQuery({
     queryKey: notificationKeys(isDemo, viewerId).unread,
+    select: useLocalizedNotifications(),
     queryFn: () =>
       isDemo
         ? Promise.resolve(MOCK_NOTIFICATIONS.filter((n) => !n.is_read))

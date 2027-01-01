@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -49,9 +50,13 @@ import type { PartnerEventInput, PartnerEventUpdateInput, TicketTypeInput } from
  * continuer ni de publier.
  */
 const TOTAL_STEPS = 6;
-const STEP_TITLES = ['Informations', 'Date et lieu', 'Billets', 'Photos ou vidéo', 'Équipe', 'Aperçu et publication'];
+function getStepTitles(translate: ReturnType<typeof useTypedT>) {
+  return [translate('support.information'), translate('partner.dateAndPlace'), translate('events.tickets'), translate('partner.photosOrVideo'), translate('partner.team'), translate('partner.previewAndPublish')];
+}
 
 export default function CreatePartnerEventScreen() {
+  const translate = useTypedT();
+  const STEP_TITLES = getStepTitles(translate);
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const profile = usePartnerProfile();
@@ -130,7 +135,7 @@ export default function CreatePartnerEventScreen() {
         kind: 'existing',
         place: {
           id: event.placeId,
-          name: event.locationName ?? 'Lieu sélectionné',
+          name: event.locationName ?? translate('partner.selectedPlace'),
           address: event.locationAddress,
           latitude: event.locationLatitude,
           longitude: event.locationLongitude,
@@ -164,14 +169,14 @@ export default function CreatePartnerEventScreen() {
      */
     const startsInThePast = new Date(event.startAt).getTime() <= Date.now();
     if (startsInThePast) {
-      setFailure('La date de début de ce brouillon est passée. Choisissez une nouvelle date avant de publier.');
+      setFailure(translate('partner.thisDraftsStartDateIsInThe'));
       setStep(2);
       return;
     }
     // Un brouillon repris s'ouvre a l'etape des billets : les deux premieres sont
     // deja remplies, et c'est la que la creation s'arrete le plus souvent.
     setStep(3);
-  }, [draft.data, loadedDraft, resumed]);
+  }, [translate, draft.data, loadedDraft, resumed]);
 
   const startAt = doualaToIso(startDate, startTime);
   const endAt = doualaToIso(endDate, endTime);
@@ -384,7 +389,7 @@ export default function CreatePartnerEventScreen() {
       );
     } catch (error) {
       // Video trop longue ou trop lourde : le message dit quoi faire.
-      Alert.alert('Vidéo refusée', getUserMessage(error));
+      Alert.alert(translate('partner.videoRejected'), getUserMessage(error));
       return;
     }
     if (!picked || picked.uris.length === 0) return;
@@ -433,7 +438,7 @@ export default function CreatePartnerEventScreen() {
     } catch (error) {
       setVideo(null);
       if (!controller.signal.aborted) {
-        Alert.alert('Vidéo refusée', getUserMessage(error));
+        Alert.alert(translate('partner.videoRejected'), getUserMessage(error));
       }
     }
   };
@@ -464,10 +469,10 @@ export default function CreatePartnerEventScreen() {
       if (normalized.code === 'EVENT_PUBLISH_REQUIREMENTS_MISSING') {
         const missing = normalized.missingRequirements ?? [];
         setFailure(missing.includes('TICKET_TYPE') && missing.includes('MEDIA')
-          ? 'Ajoutez au moins un type de billet et une photo avant de publier.'
+          ? translate('partner.addAtLeastOneTicketTypeAnd')
           : missing.includes('MEDIA')
-            ? 'Ajoutez au moins une photo avant de publier.'
-            : 'Ajoutez au moins un type de billet avant de publier.');
+            ? translate('partner.addAtLeastOnePhotoBeforePublishing')
+            : translate('partner.addAtLeastOneTicketTypeBefore'));
         setStep(missing.includes('TICKET_TYPE') ? 3 : 4);
         return;
       }
@@ -486,10 +491,10 @@ export default function CreatePartnerEventScreen() {
   useDiscardGuard({
     hasUnsavedWork: Boolean(title.trim() || description.trim() || eventId),
     enabled: !saving && !publish.isPending,
-    title: eventId ? 'Quitter la création ?' : 'Abandonner cette création ?',
+    title: eventId ? translate('create.leaveWithoutFinishing') : translate('partner.discardThisDraft'),
     message: eventId
-      ? 'Votre brouillon est enregistré. Vous pourrez le reprendre depuis Mes événements.'
-      : 'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+      ? translate('partner.draftSavedResumeItFromMyEvents')
+      : translate('partner.yourChangesHaventBeenSavedAndWill'),
     onDiscard: () => router.replace(eventId ? '/(partner-dashboard)/events' : '/(partner-dashboard)/dashboard'),
   });
 
@@ -507,11 +512,11 @@ export default function CreatePartnerEventScreen() {
        */
       if (title.trim() || description.trim()) {
         Alert.alert(
-          'Abandonner cette création ?',
-          'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+          translate('partner.discardThisDraft'),
+          translate('partner.yourChangesHaventBeenSavedAndWill'),
           [
-            { text: 'Continuer la création', style: 'cancel' },
-            { text: 'Abandonner', style: 'destructive', onPress: () => router.back() },
+            { text: translate('partner.keepEditing'), style: 'cancel' },
+            { text: translate('partner.discard'), style: 'destructive', onPress: () => router.back() },
           ],
         );
         return;
@@ -520,11 +525,11 @@ export default function CreatePartnerEventScreen() {
       return;
     }
     Alert.alert(
-      'Quitter la création ?',
-      'Votre brouillon est enregistré. Vous pourrez le reprendre depuis Mes événements.',
+      translate('create.leaveWithoutFinishing'),
+      translate('partner.draftSavedResumeItFromMyEvents'),
       [
-        { text: 'Continuer la création', style: 'cancel' },
-        { text: 'Quitter', onPress: () => router.replace('/(partner-dashboard)/events') },
+        { text: translate('partner.keepEditing'), style: 'cancel' },
+        { text: translate('create.leave'), onPress: () => router.replace('/(partner-dashboard)/events') },
       ],
     );
   };
@@ -541,17 +546,17 @@ export default function CreatePartnerEventScreen() {
         <TouchableOpacity
           onPress={() => (step > 1 ? setStep(step - 1) : quit())}
           accessibilityRole="button"
-          accessibilityLabel={step > 1 ? 'Étape précédente' : 'Quitter'}
+          accessibilityLabel={step > 1 ? translate('partner.previousStep') : translate('create.leave')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Créer un événement</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('partner.createAnEvent')}</Text>
           <Text className="text-xs" style={{ color: colors.textSecondary }}>{STEP_TITLES[step - 1]}</Text>
         </View>
-        <TouchableOpacity onPress={quit} accessibilityRole="button" accessibilityLabel="Fermer" className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
+        <TouchableOpacity onPress={quit} accessibilityRole="button" accessibilityLabel={translate('common.close')} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
           <Icon name="close" size={21} color={colors.text} />
         </TouchableOpacity>
       </View>
@@ -560,7 +565,7 @@ export default function CreatePartnerEventScreen() {
         <YeyamoFormProgress
           currentStep={step}
           totalSteps={TOTAL_STEPS}
-          label={`Étape ${step} sur ${TOTAL_STEPS}`}
+          label={translate('partner.stepV0OfV1', { v0: String(step), v1: String(TOTAL_STEPS) })}
           description={STEP_TITLES[step - 1]}
         />
       </View>
@@ -570,19 +575,19 @@ export default function CreatePartnerEventScreen() {
           {step === 1 ? (
             <View>
               <Input
-                label="Titre de l’événement"
+                label={translate('partner.eventTitle')}
                 value={title}
                 onChangeText={(value) => setTitle(value.slice(0, PARTNER_EVENT_LIMITS.titleMax))}
-                placeholder="Ex. Concert au bord du fleuve"
+                placeholder={translate('partner.eGRiversideConcert')}
                 autoCapitalize="sentences"
-                helperText={`${title.trim().length} / ${PARTNER_EVENT_LIMITS.titleMax} — au moins ${PARTNER_EVENT_LIMITS.titleMin} caractères`}
+                helperText={translate('partner.v0V1AtLeastV2Characters', { v0: String(title.trim().length), v1: String(PARTNER_EVENT_LIMITS.titleMax), v2: String(PARTNER_EVENT_LIMITS.titleMin) })}
               />
               <View className="h-4" />
               <Input
-                label="Description"
+                label={translate('events.description')}
                 value={description}
                 onChangeText={(value) => setDescription(value.slice(0, PARTNER_EVENT_LIMITS.descriptionMax))}
-                placeholder="Programme, artistes, ambiance…"
+                placeholder={translate('partner.programPerformersAtmosphere')}
                 multiline
                 autoCapitalize="sentences"
                 helperText={`${description.length} / ${PARTNER_EVENT_LIMITS.descriptionMax}`}
@@ -592,13 +597,13 @@ export default function CreatePartnerEventScreen() {
 
           {step === 2 ? (
             <View>
-              <DateTimeField label="Date de début" value={startDate} onChange={setStartDate} mode="date" required minimumDate={new Date()} />
-              <DateTimeField label="Heure de début" value={startTime} onChange={setStartTime} mode="time" required />
-              <DateTimeField label="Date de fin" value={endDate} onChange={setEndDate} mode="date" required />
-              <DateTimeField label="Heure de fin" value={endTime} onChange={setEndTime} mode="time" required />
+              <DateTimeField label={translate('adventure.startDate')} value={startDate} onChange={setStartDate} mode="date" required minimumDate={new Date()} />
+              <DateTimeField label={translate('partner.startTime')} value={startTime} onChange={setStartTime} mode="time" required />
+              <DateTimeField label={translate('adventure.endDate')} value={endDate} onChange={setEndDate} mode="date" required />
+              <DateTimeField label={translate('partner.endTime')} value={endTime} onChange={setEndTime} mode="time" required />
               {startAt && !datesValid ? (
                 <Text className="mb-3 text-xs" style={{ color: colors.danger }}>
-                  L’événement doit commencer dans le futur et se terminer après son début.
+                  {translate('partner.theEventMustStartInTheFuture')}
                 </Text>
               ) : null}
 
@@ -607,9 +612,9 @@ export default function CreatePartnerEventScreen() {
                 style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
               >
                 <View className="flex-1 pr-3">
-                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>Limiter le nombre de places</Text>
+                  <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('partner.limitCapacity')}</Text>
                   <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
-                    Sans limite, seules les quantités de billets comptent.
+                    {translate('partner.withoutALimitCapacityDependsOnTicket')}
                   </Text>
                 </View>
                 <Switch
@@ -621,7 +626,7 @@ export default function CreatePartnerEventScreen() {
               </View>
               {limited ? (
                 <Input
-                  label="Nombre total de places"
+                  label={translate('partner.totalCapacity')}
                   value={capacity}
                   onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))}
                   keyboardType="number-pad"
@@ -653,9 +658,9 @@ export default function CreatePartnerEventScreen() {
 
           {step === 3 ? (
             <View>
-              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Types de billets</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('partner.ticketTypes')}</Text>
               <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-                Au moins un type est nécessaire. Un billet à 0 FCFA est gratuit.
+                {translate('partner.addAtLeastOneTypeATicket', { currency: 'FCFA' })}
               </Text>
               {ticketTypes.isPending ? <ActivityIndicator className="mt-5" color={colors.primary} /> : null}
               {(ticketTypes.data ?? []).map((type) => (
@@ -667,11 +672,11 @@ export default function CreatePartnerEventScreen() {
                   <View className="flex-1">
                     <Text className="text-sm font-bold" style={{ color: colors.text }}>{type.name}</Text>
                     <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
-                      {formatPrice(type.price)} · {type.quantityTotal} billets
+                      {formatPrice(type.price)} · {type.quantityTotal} {translate('partner.tickets')}
                     </Text>
                   </View>
                   {!type.active ? (
-                    <Text className="text-[11px] font-bold" style={{ color: colors.textMuted }}>Hors vente</Text>
+                    <Text className="text-[11px] font-bold" style={{ color: colors.textMuted }}>{translate('partner.offSale')}</Text>
                   ) : null}
                 </View>
               ))}
@@ -682,7 +687,7 @@ export default function CreatePartnerEventScreen() {
                 style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.primary }}
               >
                 <Icon library="feather" name="plus" size={17} color={colors.primary} />
-                <Text className="text-sm font-bold" style={{ color: colors.primary }}>Ajouter un type de billet</Text>
+                <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('partner.addTicketType')}</Text>
               </TouchableOpacity>
             </View>
           ) : null}
@@ -713,7 +718,7 @@ export default function CreatePartnerEventScreen() {
               <EventTeamInvite eventId={eventId} />
             ) : (
               <Text className="text-sm" style={{ color: colors.textSecondary }}>
-                Enregistrez d’abord les informations de l’événement pour composer votre équipe.
+                {translate('partner.saveYourEventDetailsBeforeAddingTeam')}
               </Text>
             )
           ) : null}
@@ -743,7 +748,7 @@ export default function CreatePartnerEventScreen() {
                   style={{ minHeight: 44 }}
                 >
                   {/* La saisie est conservee : rien n'a ete efface par l'echec. */}
-                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>Réessayer</Text>
+                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('common.retry')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -752,10 +757,10 @@ export default function CreatePartnerEventScreen() {
 
         <View className="border-t px-4 pb-4 pt-3" style={{ borderColor: colors.border }}>
           {step === TOTAL_STEPS ? (
-            <Button label="Publier" isLoading={publish.isPending} disabled={publish.isPending} onPress={() => void publishEvent()} />
+            <Button label={translate('create.publish')} isLoading={publish.isPending} disabled={publish.isPending} onPress={() => void publishEvent()} />
           ) : (
             <Button
-              label="Continuer"
+              label={translate('common.continue')}
               disabled={!stepValid || saving}
               isLoading={saving}
               onPress={() => void continueFrom()}
@@ -769,7 +774,7 @@ export default function CreatePartnerEventScreen() {
               style={{ minHeight: 44 }}
             >
               <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
-                Enregistrer en brouillon
+                {translate('partner.saveAsDraft')}
               </Text>
             </TouchableOpacity>
           ) : null}

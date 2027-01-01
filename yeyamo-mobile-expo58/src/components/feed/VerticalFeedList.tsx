@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
 import { useYeyamoTabBarMetrics } from '@/components/navigation/tabBarMetrics';
@@ -76,6 +77,7 @@ type VerticalFeedListProps = {
 const FEED_OVERLAY_GAP = 0;
 
 export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = false, isFetchingNextPage = false, nextPageError, onRetryNextPage, firstItemActionRefs, suspended = false }: VerticalFeedListProps) {
+  const translate = useTypedT();
   const router = useRouter();
   const queryClient = useQueryClient();
   const colors = useThemeStore((state) => state.colors);
@@ -284,8 +286,8 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     });
     if (navigation.destination === 'OWN_PROFILE_TAB') current.router.push('/(tabs)/profile');
     else if (navigation.destination === 'PUBLIC_PROFILE' && navigation.profileId) current.router.push(`/(profile)/${navigation.profileId}`);
-    else Alert.alert('Profil indisponible', "L'auteur de cette publication n'a pas encore de profil social utilisable.");
-  }, [findPost]);
+    else Alert.alert(translate('profile.profileUnavailable'), translate('feed.theAuthorDoesntHaveAnAvailableSocial'));
+  }, [translate, findPost]);
 
   const followAuthorOf = useCallback(async (postId: string) => {
     const post = findPost(postId);
@@ -333,9 +335,9 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
         else next.delete(authorId);
         return next;
       });
-      Alert.alert('Action impossible', "Votre abonnement n'a pas pu être mis à jour.");
+      Alert.alert(translate('adventure.actionFailedTitle'), translate('feed.weCouldntUpdateYourFollowingStatus'));
     }
-  }, [findPost]);
+  }, [translate, findPost]);
 
   // Stable : le message ephemere se referme seul, et son minuteur ne doit pas
   // etre relance a chaque rendu du Feed.
@@ -408,9 +410,9 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
           restoredSaved: wasSaved, status: apiError.status ?? null, serverCode: apiError.code ?? null,
         });
         applySaved(postId, wasSaved);
-        Alert.alert('Enregistrement impossible', getUserMessage(error));
+        Alert.alert(translate('adventure.saveFailedTitle'), getUserMessage(error));
       });
-  }, [applySaved]);
+  }, [translate, applySaved]);
 
   const openOutingGroupOf = useCallback(async (postId: string) => {
     const post = findPost(postId);
@@ -427,13 +429,13 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       const apiError = error as AppApiError;
       traceMessageRuntime('OUTING_GROUP_NAVIGATION_ERROR', { outingId, source: 'feed', status: apiError.status ?? null, code: apiError.code ?? null });
       const message = apiError.status === 403
-        ? 'Participez d’abord à cette sortie pour accéder à son groupe.'
+        ? translate('feed.joinThisOutingBeforeOpeningItsGroup')
         : apiError.status === 404
-          ? 'Le groupe de cette sortie est encore en cours de préparation. Réessayez dans un instant.'
-          : 'Le groupe n’a pas pu être ouvert. Réessayez plus tard.';
-      Alert.alert('Groupe indisponible', message);
+          ? translate('events.groupWait')
+          : translate('feed.couldntOpenTheGroupTryAgainLater');
+      Alert.alert(translate('events.groupError'), message);
     }
-  }, [findPost]);
+  }, [translate, findPost]);
 
   // ─── Gestionnaires passés aux cartes : créés une seule fois ────────────────
   const handleLike = useCallback((postId: string) => {
@@ -500,15 +502,15 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     const wasInterested = interestedPostIdsRef.current.has(post.id);
     applyInterested(post.id, !wasInterested);
     setEphemeralMessage(wasInterested
-      ? 'Votre avis a été retiré.'
-      : 'Nous vous montrerons davantage de publications comme celle-ci.');
+      ? translate('feed.yourFeedbackWasRemoved')
+      : translate('feed.wellShowYouMorePostsLikeThis'));
     if (latest.current.isDemo) return;
     void feedApi.sendPostFeedback(post.id, wasInterested ? 'NOT_INTERESTED' : 'INTERESTED')
       .catch((error: unknown) => {
         applyInterested(post.id, wasInterested);
         setEphemeralMessage(getUserMessage(error));
       });
-  }, [applyInterested, findPost]);
+  }, [translate, applyInterested, findPost]);
 
   /**
    * « Pas interesse » : la publication quitte le fil de ce porteur, et de lui
@@ -520,10 +522,10 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     const post = findPost(postId);
     if (!post) return;
     actionsSheetRef.current?.dismiss();
-    hidePost(post.id, 'Cette publication ne vous sera plus proposée.', () => latest.current.isDemo
+    hidePost(post.id, translate('feed.weWontRecommendThisPostAgain'), () => latest.current.isDemo
       ? Promise.resolve()
       : feedApi.sendPostFeedback(post.id, 'NOT_INTERESTED'));
-  }, [findPost, hidePost]);
+  }, [translate, findPost, hidePost]);
 
   const handleEditCaption = useCallback((postId: string) => {
     const post = findPost(postId);
@@ -540,44 +542,44 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
   const handleConfirmDelete = useCallback((postId: string) => {
     const post = findPost(postId);
     if (!post) return;
-    hidePost(post.id, 'Publication supprimée.', () => latest.current.isDemo
+    hidePost(post.id, translate('feed.postDeleted'), () => latest.current.isDemo
       ? Promise.resolve()
       : feedApi.deletePost(post.id));
-  }, [findPost, hidePost]);
+  }, [translate, findPost, hidePost]);
 
   /** Enregistre la nouvelle legende et redessine la seule carte concernee. */
   const handleSaveCaption = useCallback(async (postId: string, caption: string) => {
     if (latest.current.isDemo) {
       setFeedPostCaption(queryClient, postId, caption || null, new Date().toISOString());
-      setEphemeralMessage('Légende modifiée.');
+      setEphemeralMessage(translate('feed.captionUpdated'));
       return;
     }
     const updated = await feedApi.updatePostCaption(postId, caption);
     setFeedPostCaption(queryClient, postId, updated.caption ?? null, updated.editedAt ?? null);
-    setEphemeralMessage('Légende modifiée.');
-  }, [queryClient]);
+    setEphemeralMessage(translate('feed.captionUpdated'));
+  }, [translate, queryClient]);
 
   /** Épingle ou désépingle, selon l'état lu par le serveur (C6c P3). */
   const handleTogglePin = useCallback((postId: string) => {
     const pinned = ownPostState.data?.pinned === true;
     actionsSheetRef.current?.dismiss();
     pinPost.mutate({ postId, pinned: !pinned }, {
-      onSuccess: () => setEphemeralMessage(pinned ? 'Publication désépinglée.' : 'Publication épinglée sur votre profil.'),
+      onSuccess: () => setEphemeralMessage(pinned ? translate('feed.postUnpinned') : translate('feed.postPinnedToYourProfile')),
       // Le serveur refuse la quatrième avec 409 PIN_LIMIT_REACHED et sa propre
       // phrase : l'interface la montre telle quelle.
       onError: (error: unknown) => setEphemeralMessage(getUserMessage(error)),
     });
-  }, [ownPostState.data?.pinned, pinPost]);
+  }, [translate, ownPostState.data?.pinned, pinPost]);
 
   /** Ouvre ou ferme les commentaires (C6c X3). */
   const handleToggleComments = useCallback((postId: string) => {
     const enabled = ownPostState.data?.commentsEnabled !== false;
     actionsSheetRef.current?.dismiss();
     setPostComments.mutate({ postId, enabled: !enabled }, {
-      onSuccess: () => setEphemeralMessage(enabled ? 'Commentaires désactivés.' : 'Commentaires activés.'),
+      onSuccess: () => setEphemeralMessage(enabled ? translate('feed.commentsDisabled') : translate('feed.commentsEnabled')),
       onError: (error: unknown) => setEphemeralMessage(getUserMessage(error)),
     });
-  }, [ownPostState.data?.commentsEnabled, setPostComments]);
+  }, [translate, ownPostState.data?.commentsEnabled, setPostComments]);
 
   /**
    * Partage la publication en story (C6c P4).
@@ -597,19 +599,19 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
       sharedPostId: postId,
       idempotencyKey: randomUuid(),
     })
-      .then(() => setEphemeralMessage('Partagée en story.'))
+      .then(() => setEphemeralMessage(translate('feed.sharedToYourStory')))
       .catch((error: unknown) => setEphemeralMessage(getUserMessage(error)));
-  }, [createStory, findPost]);
+  }, [translate, createStory, findPost]);
 
   /** Archive la publication : elle quitte le profil public et le fil (C6c X3). */
   const handleArchive = useCallback((postId: string) => {
     const archived = ownPostState.data?.status === 'ARCHIVED';
     actionsSheetRef.current?.dismiss();
     archivePost.mutate({ postId, archived: !archived }, {
-      onSuccess: () => setEphemeralMessage(archived ? 'Publication désarchivée.' : 'Publication archivée.'),
+      onSuccess: () => setEphemeralMessage(archived ? translate('feed.postUnarchived') : translate('feed.postArchived')),
       onError: (error: unknown) => setEphemeralMessage(getUserMessage(error)),
     });
-  }, [archivePost, ownPostState.data?.status]);
+  }, [translate, archivePost, ownPostState.data?.status]);
 
   /**
    * Les actions propres a une publication.
@@ -648,13 +650,13 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
     return [
       {
         key: 'interested',
-        label: interestedPostIdsRef.current.has(post.id) ? 'Retirer « Intéressé »' : 'Intéressé',
+        label: interestedPostIdsRef.current.has(post.id) ? translate('feed.removeInterest') : translate('events.interested'),
         icon: 'thumbs-up',
         onPress: handleInterested,
       },
-      { key: 'not-interested', label: 'Pas intéressé', icon: 'eye-off', onPress: handleNotInterested },
+      { key: 'not-interested', label: translate('explore.feedback.notInterested'), icon: 'eye-off', onPress: handleNotInterested },
     ];
-  }, [handleArchive, handleEditCaption, handleInterested, handleNotInterested, handleRequestDelete,
+  }, [translate, handleArchive, handleEditCaption, handleInterested, handleNotInterested, handleRequestDelete,
       handleShareToStory, handleToggleComments, handleTogglePin, menuPostId, ownPostState.data]);
 
   const handleSave = useCallback((postId: string) => {
@@ -752,11 +754,11 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
           maxToRenderPerBatch={3}
           windowSize={3}
           refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}
-          ListFooterComponent={isFetchingNextPage ? <View className="items-center py-6"><Text className="text-sm" style={{ color: colors.textSecondary }}>Chargement des publications…</Text></View> : nextPageError ? <View className="px-5 py-5"><Text className="mb-3 text-center text-sm" style={{ color: colors.textSecondary }}>{nextPageError}</Text>{onRetryNextPage ? <Button label="Réessayer" variant="secondary" onPress={onRetryNextPage} /> : null}</View> : null}
+          ListFooterComponent={isFetchingNextPage ? <View className="items-center py-6"><Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('navigation.loadingPosts')}</Text></View> : nextPageError ? <View className="px-5 py-5"><Text className="mb-3 text-center text-sm" style={{ color: colors.textSecondary }}>{nextPageError}</Text>{onRetryNextPage ? <Button label={translate('common.retry')} variant="secondary" onPress={onRetryNextPage} /> : null}</View> : null}
           ListEmptyComponent={(
             <View className="flex-1 items-center justify-center px-8 py-20">
-              <Text className="text-center text-base font-semibold" style={{ color: colors.text }}>Aucune publication pour le moment</Text>
-              <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>Les nouvelles découvertes apparaîtront ici.</Text>
+              <Text className="text-center text-base font-semibold" style={{ color: colors.text }}>{translate('feed.noPosts')}</Text>
+              <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>{translate('feed.newDiscoveriesWillAppearHere')}</Text>
             </View>
           )}
         />
@@ -773,13 +775,13 @@ export function VerticalFeedList({ posts, onEndReached, onRefresh, refreshing = 
         onSendToFriend={(conversationId) => {
           if (!sharePost) return;
           sendMessage.mutate(
-            { conversation_id: conversationId, body: `Découvre cette publication sur Yeyamo\n${postShareUrl(sharePost.id)}` },
+            { conversation_id: conversationId, body: translate('feed.discoverThisPostOnYeyamoV0', { v0: String(postShareUrl(sharePost.id)) }) },
             {
               onSuccess: () => {
                 setSharePost(null);
-                Alert.alert('Envoyé', 'La publication a été envoyée.');
+                Alert.alert(translate('feed.sent'), translate('feed.postSent'));
               },
-              onError: () => Alert.alert('Envoi impossible', "La publication n'a pas pu être envoyée."),
+              onError: () => Alert.alert(translate('comments.sendErrorTitle'), translate('feed.couldntSendThePost')),
             },
           );
         }}

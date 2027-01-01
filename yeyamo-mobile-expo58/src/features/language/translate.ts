@@ -12,7 +12,8 @@ import type { AppLanguage } from './language.mapping';
 
 export type TranslateValues = Record<string, string | number>;
 
-const DICTIONARIES: Record<AppLanguage, unknown> = { fr, en };
+// Each dictionary must be assignable to the other, including nested keys.
+const DICTIONARIES: Record<AppLanguage, typeof fr & typeof en> = { fr, en };
 
 /**
  * Les interpolations, identiques dans les deux langues.
@@ -51,7 +52,7 @@ function pluralKey(key: string, values: TranslateValues | undefined): string {
 function lookup(language: AppLanguage, key: string): string | undefined {
   const dictionary = DICTIONARIES[language] as Record<string, unknown> | undefined;
   const value = key.split('.').reduce<unknown>((current, part) => {
-    if (current && typeof current === 'object' && part in current) {
+    if (current && typeof current === 'object' && Object.prototype.hasOwnProperty.call(current, part)) {
       return (current as Record<string, unknown>)[part];
     }
     return undefined;

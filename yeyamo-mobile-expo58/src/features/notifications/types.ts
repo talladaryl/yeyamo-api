@@ -24,6 +24,7 @@ export interface Notification {
     | 'AUTHENTICITY_VERIFIED'
     | string;
   user?: UserSummary;
+  originalText?: { title: string; body: string };
   title?: string;
   content: string;
   action_url?: string;

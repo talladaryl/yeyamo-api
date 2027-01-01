@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
@@ -7,6 +8,7 @@ import { usePartnerEvent } from '@/features/partner-events/usePartnerEvents';
 import { EventTeamInvite } from '@/components/partner-events/EventTeamInvite';
 
 export default function EventStaffScreen() {
+  const translate = useTypedT();
   const params = useLocalSearchParams<{ id?: string }>();
   const eventId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
@@ -19,16 +21,16 @@ export default function EventStaffScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Équipe</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('partner.team')}</Text>
           <Text className="text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>
-            {event.data?.title ?? 'Événement'}
+            {event.data?.title ?? translate('create.event')}
           </Text>
         </View>
       </View>

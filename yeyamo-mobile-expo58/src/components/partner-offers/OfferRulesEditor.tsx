@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Input } from '@/components/ui/Input';
 import { Icon } from '@/components/ui/Icon';
@@ -52,6 +54,7 @@ export function OfferRulesEditor({
   locked?: boolean;
   onChange: (value: OfferRules) => void;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const table = kind === 'TABLE';
   const price = Number(value.unitPrice.replace(/[^0-9]/g, ''));
@@ -67,8 +70,7 @@ export function OfferRulesEditor({
         <View className="mb-4 flex-row items-start p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
           <Icon library="feather" name="lock" size={15} color={colors.textSecondary} />
           <Text className="ml-2 flex-1 text-xs" style={{ color: colors.text }}>
-            Ce champ ne peut plus être modifié après la première réservation. Les réservations déjà faites
-            gardent leurs conditions.
+            {translate('partner.youCantEditThisFieldAfterThe')}
           </Text>
         </View>
       ) : null}
@@ -78,11 +80,11 @@ export function OfferRulesEditor({
         style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
       >
         <View className="flex-1 pr-3">
-          <Text className="text-sm font-semibold" style={{ color: colors.text }}>Gratuit</Text>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('common.free')}</Text>
           <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
             {table
-              ? 'Aucun acompte : la table se réserve sans paiement.'
-              : 'Aucun paiement : la place se réserve directement.'}
+              ? translate('partnerOffers.noDepositBookATableWithoutPaying')
+              : translate('partnerOffers.noPaymentRequiredReserveASpotDirectly')}
           </Text>
         </View>
         <Switch
@@ -96,14 +98,14 @@ export function OfferRulesEditor({
 
       {!value.free ? (
         <Input
-          label={table ? 'Prix moyen par couvert (FCFA)' : 'Prix par personne (FCFA)'}
+          label={table ? translate('partnerOffers.averagePricePerGuestCurrency', { currency: 'FCFA' }) : translate('partnerOffers.pricePerPersonCurrency', { currency: 'FCFA' })}
           value={value.unitPrice}
           editable={!locked}
           onChangeText={(next) => onChange({ ...value, unitPrice: next.replace(/[^0-9]/g, '') })}
           keyboardType="number-pad"
           placeholder={String(OFFER_LIMITS.minimumPaidPrice)}
           error={value.unitPrice && !priceValid
-            ? `Un prix payant est d’au moins ${OFFER_LIMITS.minimumPaidPrice} FCFA.`
+            ? translate('partnerOffers.theMinimumPriceIsV0Currency', { v0: String(OFFER_LIMITS.minimumPaidPrice), currency: 'FCFA' })
             : undefined}
         />
       ) : null}
@@ -111,12 +113,12 @@ export function OfferRulesEditor({
       {table && !value.free ? (
         <View className="mt-4">
           <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>
-            Acompte demandé : {value.depositRate} %
+            {translate('partnerOffers.requiredDeposit')} {value.depositRate} %
           </Text>
           <View className="flex-row items-center gap-3">
             <Stepper
               icon="minus"
-              label="Diminuer l’acompte"
+              label={translate('partnerOffers.reduceDeposit')}
               disabled={locked || value.depositRate <= OFFER_LIMITS.depositRateMin}
               onPress={() => onChange({
                 ...value,
@@ -137,7 +139,7 @@ export function OfferRulesEditor({
             </View>
             <Stepper
               icon="plus"
-              label="Augmenter l’acompte"
+              label={translate('partnerOffers.increaseDeposit')}
               disabled={locked || value.depositRate >= OFFER_LIMITS.depositRateMax}
               onPress={() => onChange({
                 ...value,
@@ -148,10 +150,10 @@ export function OfferRulesEditor({
           {priceValid && price > 0 ? (
             <View className="mt-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
               <Text className="text-sm font-bold" style={{ color: colors.text }}>
-                Pour {EXAMPLE_PARTY_SIZE} personnes, l’acompte sera de {formatPrice(example)}.
+                {translate('partnerOffers.for')} {EXAMPLE_PARTY_SIZE} {translate('partnerOffers.peopleTheDepositWillBe')} {formatPrice(example)}.
               </Text>
               <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-                Il est déduit de l’addition sur place.
+                {translate('partnerOffers.itsDeductedFromTheBillOnSite')}
               </Text>
             </View>
           ) : null}
@@ -161,18 +163,18 @@ export function OfferRulesEditor({
       {!value.free && priceValid && price > 0 ? (
         <View className="mt-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
           <Text className="text-sm font-bold" style={{ color: colors.text }}>
-            Vous recevez environ {share.toLocaleString('fr-FR')} FCFA
+            {translate('partnerEvents.youllReceiveAbout')} {localized.formatNumber(share)} FCFA
             <Text className="text-xs font-normal" style={{ color: colors.textSecondary }}>
-              {table ? ' par acompte' : ' par personne'}
+              {table ? ' ' + translate('partnerOffers.perDeposit') : ' ' + translate('experiences.perPerson')}
             </Text>
           </Text>
           <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-            Commission YeYamo 3 % et frais de paiement 1,5 % déduits. Le client paie le montant affiché.
+            {translate('partnerOffers.afterA3YeyamoCommissionAndA')}
           </Text>
         </View>
       ) : null}
 
-      <Text className="mb-2 mt-5 text-sm font-semibold" style={{ color: colors.text }}>Délai d’annulation</Text>
+      <Text className="mb-2 mt-5 text-sm font-semibold" style={{ color: colors.text }}>{translate('partnerOffers.cancellationPeriod')}</Text>
       <View className="flex-row flex-wrap gap-2">
         {windows.map((window) => {
           const selected = value.cancellationWindow === window;
@@ -202,15 +204,15 @@ export function OfferRulesEditor({
         })}
       </View>
       <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
-        Vos clients peuvent annuler jusqu’à {CANCELLATION_WINDOW_LABEL[value.cancellationWindow]} avant.
+        {translate('partnerOffers.customersCanCancelUpTo')} {CANCELLATION_WINDOW_LABEL[value.cancellationWindow]} {translate('partnerOffers.inAdvance')}
         {table
-          ? ' Au-delà, l’acompte vous reste acquis.'
-          : ' Au-delà, la réservation n’est plus annulable.'}
+          ? ' ' + translate('partnerOffers.afterThatYouKeepTheDeposit')
+          : ' ' + translate('partnerOffers.afterThatTheBookingCantBeCanceled')}
       </Text>
 
       {table ? (
         <View className="mt-5">
-          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Retard toléré</Text>
+          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{translate('partnerOffers.gracePeriod2')}</Text>
           <View className="flex-row gap-2">
             {OFFER_LIMITS.lateTolerances.map((minutes) => {
               const selected = value.lateToleranceMinutes === minutes;
@@ -233,26 +235,26 @@ export function OfferRulesEditor({
                   }}
                 >
                   <Text className="text-xs font-semibold" style={{ color: selected ? colors.primary : colors.text }}>
-                    {minutes} minutes
+                    {minutes} {translate('partnerOffers.mins')}
                   </Text>
                 </TouchableOpacity>
               );
             })}
           </View>
           <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
-            Au-delà, vous pourrez marquer la réservation « Absent » et libérer la table.
+            {translate('partnerOffers.afterThatYouCanMarkTheBooking')}
           </Text>
         </View>
       ) : null}
 
       <View className="mt-5">
         <Input
-          label="Taille de groupe maximale"
+          label={translate('partnerOffers.maximumGroupSize')}
           value={value.maxPartySize}
           editable={!locked}
           onChangeText={(next) => onChange({ ...value, maxPartySize: next.replace(/[^0-9]/g, '') })}
           keyboardType="number-pad"
-          helperText={`De 1 à ${OFFER_LIMITS.partySizeMax} personnes par réservation.`}
+          helperText={translate('partnerOffers.from1ToV0GuestsPerReservation', { v0: String(OFFER_LIMITS.partySizeMax) })}
         />
       </View>
     </View>

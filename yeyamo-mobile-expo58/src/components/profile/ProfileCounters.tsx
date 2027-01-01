@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, TouchableOpacity, View } from 'react-native';
 
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -52,15 +53,16 @@ export function ProfileCounters({
   onFollowersPress,
   onFollowingPress,
 }: ProfileCountersProps) {
+  const translate = useTypedT();
   return (
     <View className="mt-5 w-full flex-row items-center justify-center">
-      <Counter value={publications} label="Publications" />
+      <Counter value={publications} label={translate('profile.publications')} />
       <CounterDivider />
-      <Counter value={followers} label="Abonnés" onPress={onFollowersPress} />
+      <Counter value={followers} label={translate('profile.followers')} onPress={onFollowersPress} />
       <CounterDivider />
-      <Counter value={following} label="Abonnements" onPress={onFollowingPress} />
+      <Counter value={following} label={translate('profile.following')} onPress={onFollowingPress} />
       <CounterDivider />
-      <Counter value={likesReceived} label="J’aime reçus" />
+      <Counter value={likesReceived} label={translate('profile.likesReceived')} />
     </View>
   );
 }

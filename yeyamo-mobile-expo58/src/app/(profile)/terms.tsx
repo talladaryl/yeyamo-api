@@ -41,15 +41,14 @@ export default function TermsOfServiceScreen() {
           style={{ backgroundColor: `${colors.primary}10`, borderColor: `${colors.primary}35` }}
         >
           <Text className="text-sm leading-6" style={{ color: colors.text }}>
-            Les conditions d’utilisation de YeYamo sont en cours de publication. La version en
-            vigueur est consultable sur notre site, dont le lien figure au bas de cette page.
+            {t('profile.werePublishingTheYeyamoTermsOfUse')}
           </Text>
         </View>
       ) : null}
 
       {TERMS_LAST_UPDATED.trim() !== '' ? (
         <Text className="mb-5 text-xs" style={{ color: colors.textMuted }}>
-          Dernière mise à jour : {TERMS_LAST_UPDATED}
+          {t('profile.lastUpdated')} {TERMS_LAST_UPDATED}
         </Text>
       ) : null}
 
@@ -64,7 +63,7 @@ export default function TermsOfServiceScreen() {
             </Text>
           ) : (
             <Text className="text-sm leading-6 italic" style={{ color: colors.textMuted }}>
-              Cette section est en cours de publication.
+              {t('profile.thisSectionIsBeingPublished')}
             </Text>
           )}
         </View>
@@ -77,17 +76,17 @@ export default function TermsOfServiceScreen() {
         style={{ backgroundColor: colors.card, borderColor: colors.border }}
       >
         <Text className="text-sm leading-6" style={{ color: colors.textSecondary }}>
-          La version complète et à jour est publiée sur notre site.
+          {t('profile.theFullCurrentVersionIsAvailableOn')}
         </Text>
         <TouchableOpacity
           onPress={() => void Linking.openURL(TERMS_URL)}
           className="mt-3 min-h-12 flex-row items-center"
           accessibilityRole="link"
-          accessibilityLabel="Ouvrir les conditions d’utilisation sur yeyamo.com"
+          accessibilityLabel={t('profile.openTheTermsOfUseOnYeyamo')}
         >
           <Icon name="document-text-outline" size={19} color={colors.primary} />
           <Text className="ml-2 flex-1 text-sm font-bold" style={{ color: colors.primary }}>
-            Conditions d’utilisation sur yeyamo.com
+            {t('profile.termsOfUseOnYeyamoCom')}
           </Text>
         </TouchableOpacity>
       </View>

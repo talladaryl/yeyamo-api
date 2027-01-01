@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { Alert, View, Text, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -10,6 +11,7 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { formValidation } from '@/utils/formValidation';
 
 export default function AddPlaceStep3Screen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const { placeForm, setPlaceForm, setPlaceStep } = usePartnerStore();
@@ -23,7 +25,7 @@ export default function AddPlaceStep3Screen() {
 
   const handleContinue = () => {
     const error = formValidation.phone(phone, true) ?? formValidation.email(email) ?? formValidation.url(website);
-    if (error) { Alert.alert('Coordonnées à vérifier', error); return; }
+    if (error) { Alert.alert(translate('partner.checkYourContactDetails'), error); return; }
     setPlaceForm({
       phone,
       contact_email: email,
@@ -60,13 +62,13 @@ export default function AddPlaceStep3Screen() {
 
           {/* Section: Détails du lieu */}
           <Text className="text-lg font-bold mb-4" style={{ color: colors.text }}>
-            Détails du lieu
+            {translate('partner.placeDetails')}
           </Text>
 
           {/* Téléphone */}
           <View className="mb-4">
             <Text className="text-sm font-medium mb-2" style={{ color: colors.text }}>
-              Téléphone <Text className="text-[#EF4444]">*</Text>
+              {translate('auth.registerScreen.phone')} <Text className="text-[#EF4444]">*</Text>
             </Text>
             <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
               <Icon library="ionicons" name="call-outline" size={20} color={colors.textSecondary} />
@@ -84,7 +86,7 @@ export default function AddPlaceStep3Screen() {
           {/* Email */}
           <View className="mb-4">
             <Text className="text-sm font-medium mb-2" style={{ color: colors.text }}>
-              Email
+              {translate('auth.email')}
             </Text>
             <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
               <Icon library="ionicons" name="mail-outline" size={20} color={colors.textSecondary} />
@@ -103,7 +105,7 @@ export default function AddPlaceStep3Screen() {
           {/* Site web */}
           <View className="mb-4">
             <Text className="text-sm font-medium mb-2" style={{ color: colors.text }}>
-              Site web (optionnel)
+              {translate('partner.websiteOptional')}
             </Text>
             <View className="flex-row items-center rounded-xl px-4 py-3 border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
               <Icon library="ionicons" name="globe-outline" size={20} color={colors.textSecondary} />
@@ -121,10 +123,10 @@ export default function AddPlaceStep3Screen() {
 
           {/* Section: Réseaux sociaux */}
           <Text className="text-base font-semibold mb-3 mt-4" style={{ color: colors.text }}>
-            Site web et réseaux sociaux
+            {translate('partner.websiteAndSocialMedia')}
           </Text>
           <Text className="text-xs mb-4" style={{ color: colors.textSecondary }}>
-            Ex: www.exemple.com ou @exemple
+            {translate('partner.eGWwwExampleComOrExample')}
           </Text>
 
           {/* Facebook */}

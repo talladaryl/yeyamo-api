@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 // Carte de suggestion d'utilisateur
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
@@ -13,6 +14,7 @@ interface SuggestionCardProps {
 }
 
 export function SuggestionCard({ user, onPress, onDismiss }: SuggestionCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="px-4 py-3 border-b" style={{ borderColor: colors.border }}>
@@ -50,7 +52,7 @@ export function SuggestionCard({ user, onPress, onDismiss }: SuggestionCardProps
           className="flex-1 bg-[#EF4444] py-2.5 rounded-full items-center"
           activeOpacity={0.8}
         >
-          <Text className="text-sm font-semibold text-white">Suivre</Text>
+          <Text className="text-sm font-semibold text-white">{translate('profile.follow')}</Text>
         </TouchableOpacity>
         {onDismiss && (
           <TouchableOpacity
@@ -58,7 +60,7 @@ export function SuggestionCard({ user, onPress, onDismiss }: SuggestionCardProps
             className="px-4 py-2.5 rounded-full items-center" style={{ backgroundColor: colors.elevated }}
             activeOpacity={0.8}
           >
-            <Text className="text-sm font-semibold" style={{ color: colors.text }}>Ignorer</Text>
+            <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('explore.skip')}</Text>
           </TouchableOpacity>
         )}
       </View>

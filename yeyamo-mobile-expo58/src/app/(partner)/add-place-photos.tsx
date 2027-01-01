@@ -40,11 +40,11 @@ export default function AddPlacePhotosScreen() {
           ) : null}
           <View className="flex-row gap-3">
             <View className="flex-1">
-              <CTAButton title="Retour" variant="secondary" onPress={() => router.back()} />
+              <CTAButton title={t('common.back')} variant="secondary" onPress={() => router.back()} />
             </View>
             <View className="flex-1">
               <CTAButton
-                title="Continuer"
+                title={t('common.continue')}
                 onPress={() => router.push('/(partner)/add-place-step4')}
                 disabled={!hasCover}
               />
@@ -55,7 +55,7 @@ export default function AddPlacePhotosScreen() {
     >
       <View className="px-4 py-6">
         <Stepper currentStep={4} totalSteps={5} />
-        <Text className="mb-2 mt-4 text-xl font-extrabold" style={{ color: colors.text }}>Photos</Text>
+        <Text className="mb-2 mt-4 text-xl font-extrabold" style={{ color: colors.text }}>{t('places.photos')}</Text>
         <PlacePhotosEditor
           mediaIds={mediaIds}
           onChange={(next) => setPlaceForm({ mediaIds: next })}

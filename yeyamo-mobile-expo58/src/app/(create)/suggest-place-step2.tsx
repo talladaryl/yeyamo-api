@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -18,6 +19,7 @@ type Coordinates = { latitude: number; longitude: number };
 const neutralMapRegion = { latitude: 0, longitude: 0, latitudeDelta: 80, longitudeDelta: 80 };
 
 export default function SuggestPlaceStep2Screen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const initial = useRef(useCreateStore.getState().placeForm).current;
@@ -75,7 +77,7 @@ export default function SuggestPlaceStep2Screen() {
    */
   const continueToDetails = () => {
     if (!countryCode || !address.trim()) {
-      Alert.alert('Localisation incomplète', 'Choisissez un pays et renseignez l’adresse du lieu.');
+      Alert.alert(translate('create.incompleteLocation'), translate('create.chooseACountryAndEnterTheAddress'));
       return;
     }
     setPlaceForm({
@@ -98,17 +100,17 @@ export default function SuggestPlaceStep2Screen() {
   };
 
   return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueToDetails} />}>
-    <YeyamoFormProgress currentStep={2} totalSteps={4} label="Suggérer un lieu" />
-    <YeyamoFormStep title="Où se situe ce lieu ?" description="Les identifiants de géographie proviennent du service Pays Yeyamo ; les coordonnées sont choisies sur la carte.">
+    <YeyamoFormProgress currentStep={2} totalSteps={4} label={translate('create.suggestPlace')} />
+    <YeyamoFormStep title={translate('create.whereIsThisPlace')} description={translate('create.yeyamoSuppliesTheGeographicDetailsYouCan')}>
       <View className="gap-4">
-        <Input label="Pays" value={countryCode ?? ''} placeholder="Choisissez un pays dans vos préférences" editable={false} helperText="Le code pays sélectionné sera envoyé au backend avec la suggestion." />
+        <Input label={translate('adventure.country')} value={countryCode ?? ''} placeholder={translate('create.chooseACountryInYourPreferences')} editable={false} helperText={translate('create.theSelectedCountryCodeWillBeSent')} />
         <AdministrativeAreaFields countryCode={countryCode} value={area} onChange={setArea} />
-        <Input label="Adresse ou indication *" value={address} onChangeText={setAddress} placeholder="Ex. Avenue de la Liberté, entrée principale" multiline maxLength={250} returnKeyType="done" blurOnSubmit={false} />
+        <Input label={translate('create.addressOrDirections')} value={address} onChangeText={setAddress} placeholder={translate('create.eGAvenueDeLaLibertMain')} multiline maxLength={250} returnKeyType="done" blurOnSubmit={false} />
         <View className="h-60 overflow-hidden rounded-2xl border" style={{ borderColor: colors.border }}>
           <NativeMap provider={PROVIDER_GOOGLE} style={{ flex: 1 }} initialRegion={coordinates ? { ...coordinates, latitudeDelta: 0.08, longitudeDelta: 0.08 } : neutralMapRegion} onPress={(event: { nativeEvent: { coordinate: Coordinates } }) => setCoordinates(event.nativeEvent.coordinate)}>
             {coordinates ? <NativeMarker coordinate={coordinates} pinColor={colors.primary} draggable onDragEnd={(event: { nativeEvent: { coordinate: Coordinates } }) => setCoordinates(event.nativeEvent.coordinate)} /> : null}
           </NativeMap>
-          <View className="absolute left-3 right-3 top-3 rounded-xl p-3" style={{ backgroundColor: colors.surfaceGlassStrong }}><Text className="text-xs font-semibold" style={{ color: colors.text }}>{coordinates ? 'Position choisie' : 'Position facultative : touchez la carte, ou utilisez votre position'}</Text></View>
+          <View className="absolute left-3 right-3 top-3 rounded-xl p-3" style={{ backgroundColor: colors.surfaceGlassStrong }}><Text className="text-xs font-semibold" style={{ color: colors.text }}>{coordinates ? translate('create.selectedLocation') : translate('create.optionalLocationTapTheMapOrUse')}</Text></View>
         </View>
         {/*
           G2.2 (R23). Le MEME choix qu'a la creation d'un evenement : « utiliser
@@ -120,29 +122,29 @@ export default function SuggestPlaceStep2Screen() {
           onPress={() => { void takeCurrentPosition(); }}
           disabled={location.isLoading}
           accessibilityRole="button"
-          accessibilityLabel="Utiliser ma position actuelle"
+          accessibilityLabel={translate('create.useMyCurrentLocation')}
           className="flex-row items-center gap-3 rounded-2xl border p-4"
           style={{ borderColor: colors.border, backgroundColor: colors.surface, opacity: location.isLoading ? 0.6 : 1 }}
         >
           {location.isLoading
             ? <ActivityIndicator color={colors.primary} />
             : <Icon library="ionicons" name="locate" size={18} color={colors.primary} />}
-          <Text className="text-sm font-semibold" style={{ color: colors.text }}>Utiliser ma position</Text>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('create.useMyLocation')}</Text>
         </TouchableOpacity>
         {location.error ? <View className="gap-2">
           <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>{location.error}</Text>
           {location.settingsRequired ? <TouchableOpacity
             onPress={location.openSettings}
             accessibilityRole="button"
-            accessibilityLabel="Ouvrir les réglages de localisation"
+            accessibilityLabel={translate('explore.home.openLocationSettings')}
             className="self-start rounded-xl border px-4 py-2"
             style={{ borderColor: colors.border }}
           >
-            <Text className="text-xs font-bold" style={{ color: colors.primary }}>Ouvrir les réglages</Text>
+            <Text className="text-xs font-bold" style={{ color: colors.primary }}>{translate('create.openSettings')}</Text>
           </TouchableOpacity> : null}
           {/* Et la suite reste possible : la position n'est pas obligatoire. */}
           <Text className="text-xs leading-5" style={{ color: colors.textMuted }}>
-            Vous pouvez continuer sans position : l’adresse suffit.
+            {translate('create.youCanContinueWithoutCoordinatesTheAddress')}
           </Text>
         </View> : null}
       </View>

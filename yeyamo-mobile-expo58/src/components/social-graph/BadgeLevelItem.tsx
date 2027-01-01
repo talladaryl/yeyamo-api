@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 // Item de niveau de badge
 import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +11,7 @@ interface BadgeLevelItemProps {
 }
 
 export function BadgeLevelItem({ level, isActive }: BadgeLevelItemProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="flex-row items-start py-4 border-b" style={{ borderColor: colors.border }}>
@@ -32,7 +34,7 @@ export function BadgeLevelItem({ level, isActive }: BadgeLevelItemProps) {
             className="font-semibold text-base"
             style={{ color: level.is_unlocked ? colors.text : colors.textSecondary }}
           >
-            Niv. {level.level}
+            {translate('social.lv')} {level.level}
           </Text>
           <View
             className="ml-2 px-2 py-0.5 rounded-full"
@@ -52,8 +54,8 @@ export function BadgeLevelItem({ level, isActive }: BadgeLevelItemProps) {
           style={{ color: colors.textSecondary }}
         >
           {level.xp_required === 0
-            ? 'Niveau de départ'
-            : `${level.xp_required} XP requis`}
+            ? translate('social.startingLevel')
+            : translate('social.v0XpRequired', { v0: String(level.xp_required) })}
         </Text>
 
         {level.reward && (

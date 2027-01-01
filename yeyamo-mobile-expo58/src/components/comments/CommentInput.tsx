@@ -54,8 +54,8 @@ export function CommentInput({
 
   return <View className="border-t px-3 pt-2" style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.borderSoft }}>
     {replyTargetName ? <View className="mb-2 flex-row items-center justify-between rounded-xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
-      <Text className="flex-1 text-xs font-semibold" style={{ color: colors.textSecondary }}>Réponse à {replyTargetName}</Text>
-      <TouchableOpacity onPress={onCancelReply} accessibilityRole="button" accessibilityLabel="Annuler la réponse"><Text className="text-xs font-bold" style={{ color: colors.primary }}>Annuler</Text></TouchableOpacity>
+      <Text className="flex-1 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t('chat.replyingTo')} {replyTargetName}</Text>
+      <TouchableOpacity onPress={onCancelReply} accessibilityRole="button" accessibilityLabel={t('chat.cancelReply')}><Text className="text-xs font-bold" style={{ color: colors.primary }}>{t('common.cancel')}</Text></TouchableOpacity>
     </View> : null}
     <View className="flex-row items-end gap-2 pb-2">
       <Avatar uri={avatarUrl} displayName={resolvedDisplayName} size={34} />
@@ -69,7 +69,7 @@ export function CommentInput({
           autoFocus={autoFocus}
           multiline
           maxLength={500}
-          accessibilityLabel={replyTargetName ? `Répondre à ${replyTargetName}` : t('comments.placeholder')}
+          accessibilityLabel={replyTargetName ? t('comments.replyToV0', { v0: String(replyTargetName) }) : t('comments.placeholder')}
         />
       </View>
       <TouchableOpacity

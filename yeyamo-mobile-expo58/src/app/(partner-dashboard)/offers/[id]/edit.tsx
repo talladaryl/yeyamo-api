@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -26,6 +27,7 @@ import { OFFER_LIMITS } from '@/features/partner-offers/partner-offers.types';
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
 export default function EditOfferScreen() {
+  const translate = useTypedT();
   const params = useLocalSearchParams<{ id?: string }>();
   const offerId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
@@ -155,7 +157,7 @@ export default function EditOfferScreen() {
   const retryPhoto = async (index: number) => {
     const photo = photos[index];
     if (!photo?.uri) {
-      Alert.alert('Photo à remplacer', 'Retirez cette photo puis ajoutez-en une autre.');
+      Alert.alert(translate('partner.replacePhoto'), translate('partner.removeThisPhotoAndAddAnotherOne'));
       return;
     }
     setInvalidMediaIds((ids) => ids.filter((id) => id !== photo.mediaId));
@@ -189,26 +191,26 @@ export default function EditOfferScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
-        <Text className="flex-1 text-lg font-extrabold" style={{ color: colors.text }}>Modifier l’offre</Text>
+        <Text className="flex-1 text-lg font-extrabold" style={{ color: colors.text }}>{translate('partner.editOffer')}</Text>
       </View>
 
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
           <Input
-            label="Titre"
+            label={translate('create.title2')}
             value={title}
             onChangeText={(value) => setTitle(value.slice(0, OFFER_LIMITS.titleMax))}
             helperText={`${title.trim().length} / ${OFFER_LIMITS.titleMax}`}
           />
           <View className="h-4" />
           <Input
-            label="Description"
+            label={translate('events.description')}
             value={description}
             onChangeText={(value) => setDescription(value.slice(0, OFFER_LIMITS.descriptionMax))}
             multiline
@@ -226,7 +228,7 @@ export default function EditOfferScreen() {
           {lockedFields.length > 0 ? (
             <View className="mt-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.dangerSoft }}>
               <Text className="text-xs" style={{ color: colors.danger }}>
-                Champs refusés par le serveur : {lockedFields.join(', ')}.
+                {translate('partner.fieldsRejectedByTheServer')} {lockedFields.join(', ')}.
               </Text>
             </View>
           ) : null}
@@ -236,17 +238,16 @@ export default function EditOfferScreen() {
             <View className="p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated, borderWidth: 1, borderColor: colors.border }}>
               <View className="flex-row items-center">
                 <Icon library="feather" name="lock" size={14} color={colors.textSecondary} />
-                <Text className="ml-2 text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>Lieu</Text>
+                <Text className="ml-2 text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>{translate('create.location')}</Text>
               </View>
               <Text className="mt-1 text-sm" style={{ color: colors.text }}>
-                {detail.locationName ?? 'Lieu à confirmer'}
+                {detail.locationName ?? translate('booking.placeToBeConfirmed')}
               </Text>
               {detail.locationAddress ? (
                 <Text className="text-xs" style={{ color: colors.textSecondary }}>{detail.locationAddress}</Text>
               ) : null}
               <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>
-                Ce champ ne peut plus être modifié après la première réservation. Les réservations déjà faites
-                gardent leurs conditions.
+                {translate('partner.youCantEditThisFieldAfterThe')}
               </Text>
             </View>
           ) : changingPlace ? (
@@ -254,8 +255,8 @@ export default function EditOfferScreen() {
               <PlacePicker
                 value={place}
                 countryCode={profile.data?.primaryCountryCode}
-                label="Lieu de l’offre"
-                subject="Votre offre"
+                label={translate('partner.offerLocation')}
+                subject={translate('partner.yourOffer')}
                 onChange={(next) => {
                   setPlace(next);
                   setDuplicates(null);
@@ -277,13 +278,13 @@ export default function EditOfferScreen() {
                 className="mt-3 items-center justify-center"
                 style={{ minHeight: 44 }}
               >
-                <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>Garder le lieu actuel</Text>
+                <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>{translate('partner.keepCurrentPlace')}</Text>
               </TouchableOpacity>
             </>
           ) : (
             <View className="p-3.5" style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
-              <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>Lieu</Text>
-              <Text className="mt-1 text-sm" style={{ color: colors.text }}>{detail.locationName ?? 'Lieu à confirmer'}</Text>
+              <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>{translate('create.location')}</Text>
+              <Text className="mt-1 text-sm" style={{ color: colors.text }}>{detail.locationName ?? translate('booking.placeToBeConfirmed')}</Text>
               {detail.locationAddress ? (
                 <Text className="text-xs" style={{ color: colors.textSecondary }}>{detail.locationAddress}</Text>
               ) : null}
@@ -293,7 +294,7 @@ export default function EditOfferScreen() {
                 className="mt-2 justify-center"
                 style={{ minHeight: 44 }}
               >
-                <Text className="text-sm font-bold" style={{ color: colors.primary }}>Changer de lieu</Text>
+                <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('create.changePlace')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -302,7 +303,7 @@ export default function EditOfferScreen() {
           <PhotosEditor
             photos={photos}
             invalidMediaIds={invalidMediaIds}
-            label="Photos de l’offre"
+            label={translate('partner.offerPhotos')}
             onChange={setPhotos}
             onPick={(source) => void attachPhotos(source)}
             onRetry={(index) => void retryPhoto(index)}
@@ -313,7 +314,7 @@ export default function EditOfferScreen() {
               <Text className="text-sm" style={{ color: colors.danger }}>{failure}</Text>
               {retryable ? (
                 <TouchableOpacity onPress={() => void save()} accessibilityRole="button" className="mt-2 items-center justify-center" style={{ minHeight: 44 }}>
-                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>Réessayer</Text>
+                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('common.retry')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -321,7 +322,7 @@ export default function EditOfferScreen() {
         </ScrollView>
 
         <View className="border-t px-4 pb-4 pt-3" style={{ borderColor: colors.border }}>
-          <Button label="Enregistrer" disabled={!valid || update.isPending} isLoading={update.isPending} onPress={() => void save()} />
+          <Button label={translate('common.save')} disabled={!valid || update.isPending} isLoading={update.isPending} onPress={() => void save()} />
         </View>
       </KeyboardAvoidingView>
     </SafeScreen>

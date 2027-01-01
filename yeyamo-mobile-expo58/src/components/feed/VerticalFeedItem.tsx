@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { forwardRef, memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -122,6 +123,7 @@ function VerticalFeedItemComponent({
   onLongPress,
   actionRefs,
 }: VerticalFeedItemProps) {
+  const translate = useTypedT();
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   // Height of the caption panel, measured so the pagination dots can sit just
   // above it instead of behind the text.
@@ -207,7 +209,7 @@ function VerticalFeedItemComponent({
     ? (backendLinked.type === 'PROVERB' ? '/(explore)/proverbs/' : '/(explore)/recipes/')
     : legacyLinked ? ({ proverb: '/(explore)/proverbs/', recipe: '/(explore)/recipes/', artwork: '/(explore)/artworks/', artist: '/(explore)/artisans/', language: '/(explore)/languages/', culture: '/(explore)/culture/' } as const)[legacyLinked.type] : null;
   const linkedId = backendLinked?.id ?? legacyLinked?.id;
-  const linkedLabel = backendLinked ? backendLinked.title ?? (backendLinked.type === 'PROVERB' ? 'Voir le proverbe' : 'Voir la recette') : legacyLinked?.label;
+  const linkedLabel = backendLinked ? backendLinked.title ?? (backendLinked.type === 'PROVERB' ? translate('feed.viewProverb') : translate('feed.viewRecipe')) : legacyLinked?.label;
   const description = post.caption?.trim() ?? '';
   const descriptionExpandable = description.length > 200 || description.split(/\r?\n/).length > COLLAPSED_DESCRIPTION_LINES;
   const isActivity = post.reference_type === 'EVENT' && Boolean(post.reference_id);
@@ -341,7 +343,7 @@ function VerticalFeedItemComponent({
             progressBarBottomInset={progressBarBottom}
             progressBarSideInset={progressBarSideInset}
             onIndexChange={handleCarouselIndexChange}
-          /> : <View className="flex-1 items-center justify-center bg-[#171717] px-8"><Text className="text-center text-2xl font-bold leading-9 text-white">{description || 'Publication Yeyamo'}</Text></View>}
+          /> : <View className="flex-1 items-center justify-center bg-[#171717] px-8"><Text className="text-center text-2xl font-bold leading-9 text-white">{description || translate('feed.yeyamoPost')}</Text></View>}
           <DoubleTapHeart ref={heartRef} />
         </View>
       </GestureDetector>
@@ -363,14 +365,14 @@ function VerticalFeedItemComponent({
       <View className="absolute right-3 gap-4" style={{ bottom: bottomOverlayInset + PANEL_BOTTOM_OFFSET }}>
         <View className="items-center pb-1">
           {reachable
-            ? <TouchableOpacity onPress={() => onAuthorPress(postId)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Ouvrir le profil de ${post.author.display_name}`}><Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size={44} /></TouchableOpacity>
+            ? <TouchableOpacity onPress={() => onAuthorPress(postId)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={translate('posts.openV0SProfile', { v0: String(post.author.display_name) })}><Avatar uri={post.author.avatar_url} displayName={post.author.display_name} size={44} /></TouchableOpacity>
             : <Avatar displayName={post.author.display_name} size={44} muted />}
-          {canFollow ? <TouchableOpacity onPress={() => onFollow(postId)} activeOpacity={0.8} className="-mt-2 h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#EF4444]" accessibilityRole="button" accessibilityLabel={isFollowing ? `Ne plus suivre ${post.author.display_name}` : `Suivre ${post.author.display_name}`}><Icon library="ionicons" name={isFollowing ? 'checkmark' : 'add'} size={16} color="#FFFFFF" /></TouchableOpacity> : null}
+          {canFollow ? <TouchableOpacity onPress={() => onFollow(postId)} activeOpacity={0.8} className="-mt-2 h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#EF4444]" accessibilityRole="button" accessibilityLabel={isFollowing ? translate('feed.unfollowV0', { v0: String(post.author.display_name) }) : translate('feed.followV0', { v0: String(post.author.display_name) })}><Icon library="ionicons" name={isFollowing ? 'checkmark' : 'add'} size={16} color="#FFFFFF" /></TouchableOpacity> : null}
         </View>
-        <FeedAction ref={actionRefs?.like} icon={post.is_liked ? 'heart' : 'heart-outline'} active={post.is_liked} label={formatCount(post.likes_count)} accessibilityLabel="Aimer la publication" onPress={() => onLike(postId)} />
-        <FeedAction ref={actionRefs?.comment} icon="chatbubble-outline" label={formatCount(post.comments_count)} accessibilityLabel="Ouvrir les commentaires" onPress={() => onComment(postId)} />
-        <FeedAction icon="arrow-redo-outline" label={formatCount(post.shares_count)} accessibilityLabel="Partager la publication" onPress={() => onShare(postId)} />
-        <TouchableOpacity onPress={() => onSave(postId)} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Enregistrer la publication'}><Icon library="ionicons" name={isSaved ? 'bookmark' : 'bookmark-outline'} size={29} color="#FFFFFF" /></TouchableOpacity>
+        <FeedAction ref={actionRefs?.like} icon={post.is_liked ? 'heart' : 'heart-outline'} active={post.is_liked} label={formatCount(post.likes_count)} accessibilityLabel={translate('feed.likePost2')} onPress={() => onLike(postId)} />
+        <FeedAction ref={actionRefs?.comment} icon="chatbubble-outline" label={formatCount(post.comments_count)} accessibilityLabel={translate('feed.openComments')} onPress={() => onComment(postId)} />
+        <FeedAction icon="arrow-redo-outline" label={formatCount(post.shares_count)} accessibilityLabel={translate('posts.sharePost')} onPress={() => onShare(postId)} />
+        <TouchableOpacity onPress={() => onSave(postId)} className="items-center" activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={isSaved ? translate('experiences.removeFromFavorites') : translate('feed.savePost2')}><Icon library="ionicons" name={isSaved ? 'bookmark' : 'bookmark-outline'} size={29} color="#FFFFFF" /></TouchableOpacity>
       </View>
 
       {hasInformationPanel ? <View className="absolute left-4 right-20" style={{ bottom: bottomOverlayInset + PANEL_BOTTOM_OFFSET }} onLayout={(event) => setPanelHeight(Math.round(event.nativeEvent.layout.height))}>
@@ -383,7 +385,7 @@ function VerticalFeedItemComponent({
             style={{ textShadowColor: '#000000', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 }}
             numberOfLines={descriptionExpanded ? undefined : COLLAPSED_DESCRIPTION_LINES}
           >{description}</Text>
-          {descriptionExpandable ? <TouchableOpacity onPress={() => setDescriptionExpanded((value) => !value)} className="min-h-8 self-start justify-center" accessibilityRole="button" accessibilityLabel={descriptionExpanded ? 'Voir moins de description' : 'Voir plus de description'}><Text className="text-sm font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{descriptionExpanded ? 'Voir moins' : 'Voir plus'}</Text></TouchableOpacity> : null}
+          {descriptionExpandable ? <TouchableOpacity onPress={() => setDescriptionExpanded((value) => !value)} className="min-h-8 self-start justify-center" accessibilityRole="button" accessibilityLabel={descriptionExpanded ? translate('feed.showLessOfTheDescription') : translate('feed.showMoreOfTheDescription')}><Text className="text-sm font-extrabold text-white" style={{ textShadowColor: '#000000', textShadowRadius: 3 }}>{descriptionExpanded ? translate('stories.showLess') : translate('stories.showMore')}</Text></TouchableOpacity> : null}
         </> : null}
 
         {/* T2-D 2.1. Même bouton, variante posée sur le média : la puce était
@@ -425,7 +427,7 @@ function VerticalFeedItemComponent({
              perdu. `mt-1` fait de meme au-dessus. */
           className="mt-1 mb-1"
           label={activityAction.label}
-          accessibilityLabel="Accéder au groupe de cette sortie"
+          accessibilityLabel={translate('events.openGroupLabel')}
           icon="users"
           trailingIcon="chevron-right"
           onPress={() => onOpenOutingGroup(postId)}

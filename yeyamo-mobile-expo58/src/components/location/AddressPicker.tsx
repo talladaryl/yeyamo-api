@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -24,7 +25,9 @@ export interface AddressPickerProps {
   onChange: (address: ResolvedAddress | null) => void;
 }
 
-export function AddressPicker({ label = 'Adresse *', address, onChange }: AddressPickerProps) {
+export function AddressPicker({ label: labelProp, address, onChange }: AddressPickerProps) {
+  const translate = useTypedT();
+  const label = labelProp ?? translate('create.address');
   const colors = useThemeStore((state) => state.colors);
   const location = useLocation();
   const biasedPosition = useMemo(
@@ -126,11 +129,11 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
         <TouchableOpacity
           onPress={changeAddress}
           accessibilityRole="button"
-          accessibilityLabel="Changer l'adresse"
+          accessibilityLabel={translate('location.changeAddress')}
           className="mt-3 self-start rounded-xl border px-4 py-2"
           style={{ borderColor: colors.border }}
         >
-          <Text className="text-xs font-semibold" style={{ color: colors.text }}>Changer</Text>
+          <Text className="text-xs font-semibold" style={{ color: colors.text }}>{translate('location.change')}</Text>
         </TouchableOpacity>
       </View>
     </View>;
@@ -146,16 +149,15 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
         <View className="flex-row items-start gap-3">
           <Feather name="map-pin" size={18} color={colors.primary} />
           <Text className="flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
-            Votre position est enregistrée, mais son adresse n’a pas pu être retrouvée. Donnez un nom à ce lieu
-            pour continuer.
+            {translate('location.yourLocationWasSavedButWeCouldnt')}
           </Text>
         </View>
         <View className="mt-3">
           <Input
-            label="Nom du lieu *"
+            label={translate('create.placeName')}
             value={manualName}
             onChangeText={setManualName}
-            placeholder="Ex. Entrée du parc, carrefour Dideros"
+            placeholder={translate('location.eGParkEntranceDiderosJunction')}
             autoCapitalize="sentences"
             returnKeyType="done"
             onEndEditing={pushManualName}
@@ -165,11 +167,11 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
         <TouchableOpacity
           onPress={changeAddress}
           accessibilityRole="button"
-          accessibilityLabel="Changer l'adresse"
+          accessibilityLabel={translate('location.changeAddress')}
           className="mt-1 self-start rounded-xl border px-4 py-2"
           style={{ borderColor: colors.border }}
         >
-          <Text className="text-xs font-semibold" style={{ color: colors.text }}>Changer</Text>
+          <Text className="text-xs font-semibold" style={{ color: colors.text }}>{translate('location.change')}</Text>
         </TouchableOpacity>
       </View>
     </View>;
@@ -185,36 +187,36 @@ export function AddressPicker({ label = 'Adresse *', address, onChange }: Addres
         const suggestion = search.suggestions.find((entry) => entry.placeId === item.id);
         if (suggestion) void search.select(suggestion);
       }}
-      placeholder="Rue, quartier, établissement…"
-      helperText={`Saisissez au moins ${MIN_ADDRESS_QUERY_LENGTH} caractères.`}
+      placeholder={translate('location.streetNeighborhoodVenue')}
+      helperText={translate('location.enterAtLeastV0Characters', { v0: String(MIN_ADDRESS_QUERY_LENGTH) })}
       isLoading={search.isSearching || search.isResolving}
       error={search.error ?? undefined}
-      emptyMessage="Aucune adresse trouvée."
+      emptyMessage={translate('location.noAddressFound')}
       minQueryLength={MIN_ADDRESS_QUERY_LENGTH}
     />
     <TouchableOpacity
       onPress={() => { void takeCurrentPosition(); }}
       disabled={location.isLoading || search.isResolving}
       accessibilityRole="button"
-      accessibilityLabel="Utiliser ma position actuelle"
+      accessibilityLabel={translate('create.useMyCurrentLocation')}
       className="flex-row items-center gap-3 rounded-2xl border p-4"
       style={{ borderColor: colors.border, backgroundColor: colors.surface, opacity: location.isLoading ? 0.6 : 1 }}
     >
       {location.isLoading
         ? <ActivityIndicator color={colors.primary} />
         : <Feather name="crosshair" size={18} color={colors.primary} />}
-      <Text className="text-sm font-semibold" style={{ color: colors.text }}>Ma position actuelle</Text>
+      <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('location.myCurrentLocation')}</Text>
     </TouchableOpacity>
     {location.error ? <View className="gap-2">
       <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>{location.error}</Text>
       {location.settingsRequired ? <TouchableOpacity
         onPress={location.openSettings}
         accessibilityRole="button"
-        accessibilityLabel="Ouvrir les réglages"
+        accessibilityLabel={translate('create.openSettings')}
         className="self-start rounded-xl border px-4 py-2"
         style={{ borderColor: colors.border }}
       >
-        <Text className="text-xs font-semibold" style={{ color: colors.text }}>Ouvrir les réglages</Text>
+        <Text className="text-xs font-semibold" style={{ color: colors.text }}>{translate('create.openSettings')}</Text>
       </TouchableOpacity> : null}
     </View> : null}
   </View>;

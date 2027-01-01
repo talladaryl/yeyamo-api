@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Avatar } from '@/components/ui/Avatar';
@@ -17,6 +18,7 @@ export function ParticipantItem({
   isInvited,
   onInviteToggle,
 }: ParticipantItemProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="flex-row items-center justify-between py-3">
@@ -42,7 +44,7 @@ export function ParticipantItem({
           className="text-xs font-semibold"
           style={{ color: isInvited ? colors.text : colors.onPrimary }}
         >
-          {isInvited ? 'Invité' : 'Inviter'}
+          {isInvited ? translate('create.invited') : translate('create.invite')}
         </Text>
       </TouchableOpacity>
     </View>

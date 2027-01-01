@@ -28,7 +28,7 @@ const { suggestionFieldTarget, suggestionSubmissionProblem } =
   require(PROJECT_ROOT + '/src/features/places/suggestion-fields.ts');
 
 function read(relative) {
-  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
+  return require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8')).replace(/\r\n/g, '\n');
 }
 function serverCode(relative) {
   return fs.readFileSync(path.join(SERVER_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
@@ -117,7 +117,7 @@ scenario('L’écran de relecture branche le verdict du serveur', (check) => {
   check('il passe par la règle partagée', /suggestionSubmissionProblem\(/.test(review));
   check('et il ouvre l’étape nommée', /router\.push\(errorTarget\.route\)/.test(review));
   check('le bouton nomme le champ ET l’étape',
-    /Corriger « \{errorTarget\.field\} » dans « \{errorTarget\.step\} »/.test(review));
+    /correctV0StepV1.*v0: errorTarget\.field, v1: errorTarget\.step/.test(review));
   check('la cible est remise à zéro à chaque envoi', /setErrorTarget\(null\)/.test(review));
 });
 

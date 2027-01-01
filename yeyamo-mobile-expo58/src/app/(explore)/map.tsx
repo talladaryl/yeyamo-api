@@ -87,7 +87,7 @@ export default function MapScreen() {
       </View>
     </SafeAreaView>
 
-    {!mapReady ? <View className="absolute left-4 right-4 top-28 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>{mapLoadTimedOut ? 'Carte indisponible' : t('explore.mapScreen.loading')}</Text><Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>{mapLoadTimedOut ? t('explore.mapScreen.nativeFailed') : t('explore.mapScreen.initializing')}</Text></View> : null}
+    {!mapReady ? <View className="absolute left-4 right-4 top-28 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>{mapLoadTimedOut ? t('explore.mapUnavailable') : t('explore.mapScreen.loading')}</Text><Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>{mapLoadTimedOut ? t('explore.mapScreen.nativeFailed') : t('explore.mapScreen.initializing')}</Text></View> : null}
 
     {selectedPlace ? <PlacePreview place={selectedPlace} onClose={() => setSelectedPlace(null)} onOpen={() => router.push(`/(places)/${selectedPlace.id}`)} onRoute={() => { const href = routeScreenHref({ latitude: selectedPlace.coordinates.latitude, longitude: selectedPlace.coordinates.longitude, label: selectedPlace.name }); if (href) router.push(href); }} /> : null}
     {!selectedPlace && !isDemo && !currentLocation ? <LocationNotice loading={isLocationLoading} message={locationError} onRetry={() => void requestLocation()} settingsRequired={locationSettingsRequired} onOpenSettings={openLocationSettings} /> : null}

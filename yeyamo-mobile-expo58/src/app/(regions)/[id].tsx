@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
@@ -11,6 +12,7 @@ import { useUpcomingEvents } from '@/features/events/useEvents';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function RegionDetailScreen() {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -63,7 +65,7 @@ export default function RegionDetailScreen() {
           {/* Badge */}
           <View className="bg-[#EF4444] self-start px-3 py-1.5 rounded-full mb-3">
             <Text className="text-xs font-semibold" style={{ color: colors.text }}>
-              Région de l'Ouest
+              Région de l'Ouest{/* i18n-exempt: nom propre de région */}
             </Text>
           </View>
 
@@ -83,7 +85,7 @@ export default function RegionDetailScreen() {
               <Text className="text-2xl font-bold" style={{ color: colors.text }}>
                 {region.places_count}
               </Text>
-              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>Lieux</Text>
+              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{translate('explore.lists.placesTitle')}</Text>
             </View>
 
             <View className="w-px h-12" style={{ backgroundColor: colors.elevated }} />
@@ -92,7 +94,7 @@ export default function RegionDetailScreen() {
               <Text className="text-2xl font-bold" style={{ color: colors.text }}>
                 {region.events_count}
               </Text>
-              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>Événements</Text>
+              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{translate('explore.events')}</Text>
             </View>
 
             <View className="w-px h-12" style={{ backgroundColor: colors.elevated }} />
@@ -101,7 +103,7 @@ export default function RegionDetailScreen() {
               <Text className="text-2xl font-bold" style={{ color: colors.text }}>
                 {region.experiences_count}
               </Text>
-              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>Expériences</Text>
+              <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{translate('explore.experiences')}</Text>
             </View>
           </View>
         </View>
@@ -110,13 +112,13 @@ export default function RegionDetailScreen() {
         <View className="mb-6">
           <View className="px-4 flex-row items-center justify-between mb-3">
             <Text className="text-lg font-bold" style={{ color: colors.text }}>
-              À ne pas manquer
+              {translate('regions.highlights')}
             </Text>
             <TouchableOpacity
               onPress={() => router.push('/(explore)/places')}
               activeOpacity={0.7}
             >
-              <Text className="text-[#EF4444] text-sm font-semibold">Voir tout</Text>
+              <Text className="text-[#EF4444] text-sm font-semibold">{translate('common.seeAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -139,13 +141,13 @@ export default function RegionDetailScreen() {
         <View className="mb-6">
           <View className="px-4 flex-row items-center justify-between mb-3">
             <Text className="text-lg font-bold" style={{ color: colors.text }}>
-              Prochains événements
+              {translate('regions.upcomingEvents')}
             </Text>
             <TouchableOpacity
               onPress={() => router.push('/(explore)/events')}
               activeOpacity={0.7}
             >
-              <Text className="text-[#EF4444] text-sm font-semibold">Voir tout</Text>
+              <Text className="text-[#EF4444] text-sm font-semibold">{translate('common.seeAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -171,7 +173,7 @@ export default function RegionDetailScreen() {
       {/* Fixed Bottom CTA */}
       <SafeAreaView className="absolute bottom-0 left-0 right-0 border-t px-4 py-3" style={{ borderColor: colors.border, backgroundColor: colors.background }}>
         <CTAButton
-          title="Explorer la région"
+          title={translate('regions.exploreTheRegion')}
           variant="primary"
           onPress={() => router.push({
             pathname: '/(explore)/places',

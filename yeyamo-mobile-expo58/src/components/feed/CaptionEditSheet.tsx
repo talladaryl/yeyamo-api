@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
@@ -50,6 +51,7 @@ export interface CaptionEditSheetProps {
  */
 export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSheetProps>(
   function CaptionEditSheet({ onSave }, ref) {
+  const translate = useTypedT();
     const colors = useThemeStore((state) => state.colors);
     const insets = useSafeAreaInsets();
     const keyboardHeight = useSheetKeyboardHeight();
@@ -118,7 +120,7 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
       if (!text.trim() && !carriesMedia) {
         // Refuse ici plutot que de laisser le serveur repondre 400 : le texte
         // tape reste a l'ecran, et la personne lit pourquoi tout de suite.
-        setError('Cette publication n’a pas de photo : elle a besoin d’une legende.');
+        setError(translate('feed.thisPostNeedsACaptionBecauseIt'));
         return;
       }
       setIsSaving(true);
@@ -164,12 +166,12 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
                 onPress={() => sheetRef.current?.dismiss()}
                 className="h-11 w-11 items-center justify-center"
                 accessibilityRole="button"
-                accessibilityLabel="Fermer"
+                accessibilityLabel={translate('common.close')}
               >
                 <Icon library="feather" name="x" size={22} color={colors.text} />
               </TouchableOpacity>
               <Text className="flex-1 text-center text-[16px] font-extrabold" style={{ color: colors.text }}>
-                Modifier la légende
+                {translate('feed.editCaption')}
               </Text>
               <TouchableOpacity
                 onPress={() => void save()}
@@ -177,11 +179,11 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
                 className="h-11 min-w-11 items-center justify-center rounded-xl px-3"
                 style={{ backgroundColor: isSaving ? colors.elevated : colors.primary }}
                 accessibilityRole="button"
-                accessibilityLabel="Enregistrer la légende"
+                accessibilityLabel={translate('feed.saveCaption')}
               >
                 {isSaving
                   ? <ActivityIndicator size="small" color={colors.textMuted} />
-                  : <Text className="text-sm font-extrabold text-white">Enregistrer</Text>}
+                  : <Text className="text-sm font-extrabold text-white">{translate('common.save')}</Text>}
               </TouchableOpacity>
             </View>
 
@@ -201,7 +203,7 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
               onChangeText={(value) => setText(value.slice(0, CAPTION_LIMIT))}
               onFocus={() => { keyboardVisibleRef.current = true; }}
               onBlur={() => { keyboardVisibleRef.current = false; }}
-              placeholder="Écrivez votre légende"
+              placeholder={translate('feed.writeYourCaption')}
               placeholderTextColor={colors.textMuted}
               multiline
               scrollEnabled
@@ -213,8 +215,8 @@ export const CaptionEditSheet = forwardRef<CaptionEditSheetHandle, CaptionEditSh
             <View className="flex-row items-center justify-between px-4 pt-2">
               <Text className="text-xs" style={{ color: colors.textSecondary }}>
                 {carriesMedia
-                  ? 'Une légende vide retire le texte.'
-                  : 'Sans photo, la légende est obligatoire.'}
+                  ? translate('feed.leaveTheCaptionBlankToRemoveThe')
+                  : translate('feed.aCaptionIsRequiredWithoutAPhoto')}
               </Text>
               {text.length >= COUNTER_THRESHOLD ? (
                 <Text

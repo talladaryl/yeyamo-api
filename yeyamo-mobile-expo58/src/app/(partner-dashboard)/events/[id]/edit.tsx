@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -25,6 +26,7 @@ import { PARTNER_EVENT_LIMITS } from '@/features/partner-events/partner-events.t
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
 export default function EditPartnerEventScreen() {
+  const translate = useTypedT();
   const params = useLocalSearchParams<{ id?: string }>();
   const eventId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
@@ -170,7 +172,7 @@ export default function EditPartnerEventScreen() {
         PARTNER_EVENT_LIMITS.mediaMax - (kind === 'video' ? 0 : photos.length),
       );
     } catch (error) {
-      Alert.alert('Vidéo refusée', getUserMessage(error));
+      Alert.alert(translate('partner.videoRejected'), getUserMessage(error));
       return;
     }
     if (!picked || picked.uris.length === 0) return;
@@ -208,7 +210,7 @@ export default function EditPartnerEventScreen() {
     } catch (error) {
       setVideo(null);
       if (!controller.signal.aborted) {
-        Alert.alert('Vidéo refusée', getUserMessage(error));
+        Alert.alert(translate('partner.videoRejected'), getUserMessage(error));
       }
     }
   };
@@ -216,7 +218,7 @@ export default function EditPartnerEventScreen() {
   const retryPhoto = async (index: number) => {
     const photo = photos[index];
     if (!photo?.uri) {
-      Alert.alert('Photo à remplacer', 'Retirez cette photo puis ajoutez-en une autre.');
+      Alert.alert(translate('partner.replacePhoto'), translate('partner.removeThisPhotoAndAddAnotherOne'));
       return;
     }
     setInvalidMediaIds((ids) => ids.filter((id) => id !== photo.mediaId));
@@ -250,27 +252,27 @@ export default function EditPartnerEventScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
-        <Text className="flex-1 text-lg font-extrabold" style={{ color: colors.text }}>Modifier l’événement</Text>
+        <Text className="flex-1 text-lg font-extrabold" style={{ color: colors.text }}>{translate('partner.editEvent')}</Text>
       </View>
 
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
           <Input
-            label="Titre de l’événement"
+            label={translate('partner.eventTitle')}
             value={title}
             onChangeText={(value) => setTitle(value.slice(0, PARTNER_EVENT_LIMITS.titleMax))}
             helperText={`${title.trim().length} / ${PARTNER_EVENT_LIMITS.titleMax}`}
-            error={lockedFields.includes('title') ? 'Ce champ a été refusé par le serveur.' : undefined}
+            error={lockedFields.includes('title') ? translate('partner.theServerRejectedThisField') : undefined}
           />
           <View className="h-4" />
           <Input
-            label="Description"
+            label={translate('events.description')}
             value={description}
             onChangeText={(value) => setDescription(value.slice(0, PARTNER_EVENT_LIMITS.descriptionMax))}
             multiline
@@ -280,16 +282,16 @@ export default function EditPartnerEventScreen() {
           <View className="h-5" />
           {locked ? (
             <ReadOnlyBlock
-              label="Date et heure"
+              label={translate('partner.dateAndTime')}
               value={`${formatDoualaDateTime(detail.startAt)} → ${formatDoualaDateTime(detail.endAt)}`}
               highlighted={lockedFields.some((field) => field === 'startAt' || field === 'endAt')}
             />
           ) : (
             <>
-              <DateTimeField label="Date de début" value={startDate} onChange={setStartDate} mode="date" required />
-              <DateTimeField label="Heure de début" value={startTime} onChange={setStartTime} mode="time" required />
-              <DateTimeField label="Date de fin" value={endDate} onChange={setEndDate} mode="date" required />
-              <DateTimeField label="Heure de fin" value={endTime} onChange={setEndTime} mode="time" required />
+              <DateTimeField label={translate('adventure.startDate')} value={startDate} onChange={setStartDate} mode="date" required />
+              <DateTimeField label={translate('partner.startTime')} value={startTime} onChange={setStartTime} mode="time" required />
+              <DateTimeField label={translate('adventure.endDate')} value={endDate} onChange={setEndDate} mode="date" required />
+              <DateTimeField label={translate('partner.endTime')} value={endTime} onChange={setEndTime} mode="time" required />
             </>
           )}
 
@@ -298,10 +300,10 @@ export default function EditPartnerEventScreen() {
             style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
           >
             <View className="flex-1 pr-3">
-              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Limiter le nombre de places</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('partner.limitCapacity')}</Text>
               {sold > 0 ? (
                 <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
-                  {sold} billets vendus : la capacité ne peut pas descendre en dessous.
+                  {sold} {translate('partner.ticketsSoldYouCantSetCapacityBelow')}
                 </Text>
               ) : null}
             </View>
@@ -314,21 +316,21 @@ export default function EditPartnerEventScreen() {
           </View>
           {limited ? (
             <Input
-              label="Nombre total de places"
+              label={translate('partner.totalCapacity')}
               value={capacity}
               onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"
               error={!capacityValid
-                ? `La capacité doit valoir au moins ${Math.max(1, sold, totalQuantities)} (billets vendus et quantités mises en vente).`
-                : lockedFields.includes('capacity') ? 'Ce champ a été refusé par le serveur.' : undefined}
+                ? translate('partner.capacityMustBeAtLeastV0Tickets', { v0: String(Math.max(1, sold, totalQuantities)) })
+                : lockedFields.includes('capacity') ? translate('partner.theServerRejectedThisField') : undefined}
             />
           ) : null}
 
           <View className="h-3" />
           {locked ? (
             <ReadOnlyBlock
-              label="Lieu"
-              value={`${detail.locationName ?? 'Lieu à confirmer'}${detail.locationAddress ? ` · ${detail.locationAddress}` : ''}`}
+              label={translate('create.location')}
+              value={`${detail.locationName ?? translate('booking.placeToBeConfirmed')}${detail.locationAddress ? ` · ${detail.locationAddress}` : ''}`}
               highlighted={lockedFields.some((field) => field.startsWith('location') || field === 'placeId' || field === 'proposedPlace')}
             />
           ) : changingPlace ? (
@@ -357,14 +359,14 @@ export default function EditPartnerEventScreen() {
                 className="mt-3 items-center justify-center"
                 style={{ minHeight: 44 }}
               >
-                <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>Garder le lieu actuel</Text>
+                <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>{translate('partner.keepCurrentPlace')}</Text>
               </TouchableOpacity>
             </>
           ) : (
             <View className="p-3.5" style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
-              <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>Lieu</Text>
+              <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>{translate('create.location')}</Text>
               <Text className="mt-1 text-sm" style={{ color: colors.text }}>
-                {detail.locationName ?? 'Lieu à confirmer'}
+                {detail.locationName ?? translate('booking.placeToBeConfirmed')}
               </Text>
               {detail.locationAddress ? (
                 <Text className="text-xs" style={{ color: colors.textSecondary }}>{detail.locationAddress}</Text>
@@ -375,7 +377,7 @@ export default function EditPartnerEventScreen() {
                 className="mt-2 justify-center"
                 style={{ minHeight: 44 }}
               >
-                <Text className="text-sm font-bold" style={{ color: colors.primary }}>Changer de lieu</Text>
+                <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('create.changePlace')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -397,7 +399,7 @@ export default function EditPartnerEventScreen() {
               <Text className="text-sm" style={{ color: colors.danger }}>{failure}</Text>
               {retryable ? (
                 <TouchableOpacity onPress={() => void save()} accessibilityRole="button" className="mt-2 items-center justify-center" style={{ minHeight: 44 }}>
-                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>Réessayer</Text>
+                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('common.retry')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -405,7 +407,7 @@ export default function EditPartnerEventScreen() {
         </ScrollView>
 
         <View className="border-t px-4 pb-4 pt-3" style={{ borderColor: colors.border }}>
-          <Button label="Enregistrer" disabled={!valid || update.isPending} isLoading={update.isPending} onPress={() => void save()} />
+          <Button label={translate('common.save')} disabled={!valid || update.isPending} isLoading={update.isPending} onPress={() => void save()} />
         </View>
       </KeyboardAvoidingView>
     </SafeScreen>
@@ -420,6 +422,7 @@ export default function EditPartnerEventScreen() {
  * vient de refuser (`details.fields` d'un `EVENT_LOCKED_AFTER_SALES`).</p>
  */
 function ReadOnlyBlock({ label, value, highlighted }: { label: string; value: string; highlighted: boolean }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View
@@ -439,7 +442,7 @@ function ReadOnlyBlock({ label, value, highlighted }: { label: string; value: st
       </View>
       <Text className="mt-1 text-sm" style={{ color: colors.text }}>{value}</Text>
       <Text className="mt-1 text-xs" style={{ color: highlighted ? colors.danger : colors.textMuted }}>
-        Ce champ ne peut plus être modifié après la première vente. Contactez le support.
+        {translate('partner.youCantEditThisFieldAfterThe2')}
       </Text>
     </View>
   );

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
@@ -12,24 +13,31 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { traceCountryRuntime } from '@/features/country/country.runtime-trace';
 import type { CreationOption } from '@/features/create/types';
 
-const commonOptions: CreationOption[] = [
-  { id: 'publication', title: 'Créer une publication', description: 'Partagez une photo, une vidéo ou un texte', icon: 'phone-portrait', iconLibrary: 'ionicons', color: '#EF4444' },
-  { id: 'story', title: 'Créer une story', description: 'Partagez un moment qui disparaît après 24h', icon: 'book', iconLibrary: 'ionicons', color: '#F59E0B' },
-  { id: 'event', title: 'Créer une sortie', description: 'Invitez la communauté à une activité, sans billetterie', icon: 'calendar', iconLibrary: 'ionicons', color: '#10B981' },
+function getCommonOptions(translate: ReturnType<typeof useTypedT>): CreationOption[] {
+  return [
+  { id: 'publication', title: translate('navigation.createAPost'), description: translate('create.shareAPhotoVideoOrText'), icon: 'phone-portrait', iconLibrary: 'ionicons', color: '#EF4444' },
+  { id: 'story', title: translate('create.createAStory'), description: translate('create.shareAMomentThatDisappearsAfter24'), icon: 'book', iconLibrary: 'ionicons', color: '#F59E0B' },
+  { id: 'event', title: translate('create.createAnOuting'), description: translate('create.inviteTheCommunityToAnActivityWithout'), icon: 'calendar', iconLibrary: 'ionicons', color: '#10B981' },
   // T2-C 2.1. Deux entrées distinctes, deux parcours : une sortie est une
   // activité sociale avec un groupe de discussion, un événement a une
   // billetterie. Celle-ci ne figure que pour un partenaire APPROUVÉ, comme
   // « Ajouter un établissement » ; le filtre ci-dessous l'écarte sinon.
-  { id: 'partnerEvent', title: 'Créer un événement', description: 'Vendez ou distribuez des billets par catégorie', icon: 'ticket', iconLibrary: 'ionicons', color: '#10B981' },
-  { id: 'place', title: 'Suggérer un lieu', description: 'Proposez un lieu à découvrir sur Yeyamo', icon: 'location', iconLibrary: 'ionicons', color: '#3B82F6' },
+  { id: 'partnerEvent', title: translate('partner.createAnEvent'), description: translate('create.sellOrDistributeTicketsByCategory'), icon: 'ticket', iconLibrary: 'ionicons', color: '#10B981' },
+  { id: 'place', title: translate('create.suggestPlace'), description: translate('create.suggestAPlaceToDiscoverOnYeyamo'), icon: 'location', iconLibrary: 'ionicons', color: '#3B82F6' },
   // T2-B 1.1. Ne figure que pour un partenaire APPROUVÉ. `commonOptions` les
   // contient toutes les deux ; le filtre ci-dessous n'en garde qu'une.
-  { id: 'establishment', title: 'Ajouter un établissement', description: 'Publiez votre lieu, visible immédiatement', icon: 'business', iconLibrary: 'ionicons', color: '#3B82F6' },
-  { id: 'culture', title: 'Transmettre un savoir', description: 'Proposez un récit, une tradition ou une expression', icon: 'leaf', iconLibrary: 'ionicons', color: '#B45309' },
+  { id: 'establishment', title: translate('create.addAVenue'), description: translate('create.publishYourPlaceAndMakeItVisible'), icon: 'business', iconLibrary: 'ionicons', color: '#3B82F6' },
+  { id: 'culture', title: translate('create.shareKnowledge'), description: translate('create.shareATaleTraditionOrExpression'), icon: 'leaf', iconLibrary: 'ionicons', color: '#B45309' },
 ];
-const artworkOption: CreationOption = { id: 'artwork', title: 'Ajouter une œuvre', description: 'Présentez une création de votre atelier', icon: 'color-palette', iconLibrary: 'ionicons', color: '#7C3AED' };
+}
+function getArtworkOption(translate: ReturnType<typeof useTypedT>): CreationOption {
+  return { id: 'artwork', title: translate('create.addArtwork'), description: translate('create.showcaseSomethingYouMadeInYourWorkshop'), icon: 'color-palette', iconLibrary: 'ionicons', color: '#7C3AED' };
+}
 
 export default function CreateChoiceScreen() {
+  const translate = useTypedT();
+  const commonOptions = getCommonOptions(translate);
+  const artworkOption = getArtworkOption(translate);
   const router = useRouter();
   const userType = useAuthStore((state) => state.user?.user_type);
   /**
@@ -129,20 +137,20 @@ export default function CreateChoiceScreen() {
    */
   return <View className="flex-1" style={{ backgroundColor: colors.background }}>
     {isResolving
-      ? <LoadingState label="Chargement des options de création…" />
+      ? <LoadingState label={translate('create.loadingCreationOptions')} />
       : <ScrollView className="flex-1 px-4" showsVerticalScrollIndicator={false}>
           <View className="pb-6 pt-4">
-            <Text className="mb-2 text-2xl font-bold" style={{ color: colors.text }}>Bonjour</Text>
-            <Text className="text-2xl font-bold" style={{ color: colors.text }}>Que souhaitez-vous partager aujourd’hui ?</Text>
+            <Text className="mb-2 text-2xl font-bold" style={{ color: colors.text }}>{translate('create.hello')}</Text>
+            <Text className="text-2xl font-bold" style={{ color: colors.text }}>{translate('create.whatWouldYouLikeToShareToday')}</Text>
           </View>
           <View className="pb-6">
             {isUnavailable
               ? <View className="items-center rounded-2xl px-5 py-8" style={{ backgroundColor: colors.card }}>
                   <Icon library="ionicons" name="cloud-offline-outline" size={32} color={colors.textMuted} />
-                  <Text className="mt-3 text-center text-lg font-bold" style={{ color: colors.text }}>Options indisponibles</Text>
-                  <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>Impossible de charger les options de création. Vérifiez votre connexion.</Text>
+                  <Text className="mt-3 text-center text-lg font-bold" style={{ color: colors.text }}>{translate('create.optionsUnavailable')}</Text>
+                  <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>{translate('create.couldntLoadCreationOptionsCheckYourConnection')}</Text>
                   <View className="mt-5 w-full">
-                    <Button label="Réessayer" onPress={retry} disabled={isResolving} />
+                    <Button label={translate('common.retry')} onPress={retry} disabled={isResolving} />
                   </View>
                 </View>
               : <>
@@ -156,14 +164,14 @@ export default function CreateChoiceScreen() {
                       pays est nommé, et le réglage est à un geste. */}
                   {options.length === 0 ? <View className="items-center rounded-2xl px-5 py-8" style={{ backgroundColor: colors.card }}>
                       <Icon library="ionicons" name="earth-outline" size={32} color={colors.textMuted} />
-                      <Text className="mt-3 text-center text-lg font-bold" style={{ color: colors.text }}>Publication indisponible ici</Text>
+                      <Text className="mt-3 text-center text-lg font-bold" style={{ color: colors.text }}>{translate('create.postingUnavailableHere')}</Text>
                       <Text className="mt-2 text-center text-sm" style={{ color: colors.textSecondary }}>
                         {countryName
-                          ? `Votre compte est réglé sur ${countryName}. La publication n’y est pas encore ouverte.`
-                          : 'Votre compte n’a pas encore de pays. Choisissez-le pour publier.'}
+                          ? translate('create.yourAccountIsSetToV0Publishing', { v0: String(countryName) })
+                          : translate('create.chooseACountryForYourAccountBefore')}
                       </Text>
                       <View className="mt-5 w-full">
-                        <Button label="Modifier mon pays" onPress={() => router.push('/(explore)/preferences')} />
+                        <Button label={translate('create.changeMyCountry')} onPress={() => router.push('/(explore)/preferences')} />
                       </View>
                     </View> : null}
                 </>}

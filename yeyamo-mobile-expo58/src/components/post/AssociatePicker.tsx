@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -42,6 +43,7 @@ export interface AssociatePickerProps {
 }
 
 export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<string | null>(null);
@@ -60,12 +62,12 @@ export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
         className="flex-row items-center justify-between rounded-xl border px-4 py-3"
         style={{ backgroundColor: colors.surface, borderColor: colors.border }}
         accessibilityRole="button"
-        accessibilityLabel="Associer cette publication à un contenu"
+        accessibilityLabel={translate('posts.linkThisPostToContent')}
       >
         <View className="flex-1">
-          <Text className="text-sm font-semibold" style={{ color: colors.text }}>Associer à (facultatif)</Text>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('posts.linkToOptional')}</Text>
           <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-            {selection ? selection.title : 'Un lieu, un événement, une recette, un proverbe, une œuvre, un artisan, un défi'}
+            {selection ? selection.title : translate('posts.aPlaceEventRecipeProverbArtworkArtisan')}
           </Text>
         </View>
         <Feather name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textSecondary} />
@@ -83,7 +85,7 @@ export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
             onPress={() => onChange(null)}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Retirer l’association"
+            accessibilityLabel={translate('posts.removeLink')}
           >
             <Feather name="x" size={16} color={colors.textSecondary} />
           </TouchableOpacity>
@@ -120,11 +122,11 @@ export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
                 <TextInput
                   value={search}
                   onChangeText={setSearch}
-                  placeholder="Rechercher…"
+                  placeholder={translate('explore.catalog.searchPlaceholder')}
                   placeholderTextColor={colors.textMuted}
                   className="text-sm"
                   style={{ color: colors.text, minHeight: 36 }}
-                  accessibilityLabel="Rechercher un contenu à associer"
+                  accessibilityLabel={translate('posts.searchForContentToLink')}
                 />
               </View>
 
@@ -138,7 +140,7 @@ export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
             </>
           ) : (
             <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>
-              Choisissez d’abord un type.
+              {translate('posts.chooseATypeFirst')}
             </Text>
           )}
         </View>
@@ -169,10 +171,11 @@ function ResultRow({ title, subtitle, onPress }: { title: string; subtitle?: str
 }
 
 function Empty({ loading }: { loading: boolean }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>
-      {loading ? 'Recherche…' : 'Aucun résultat'}
+      {loading ? translate('profile.searching') : translate('profile.noResults')}
     </Text>
   );
 }

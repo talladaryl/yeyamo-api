@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { isAxiosError } from 'axios';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -22,22 +24,24 @@ const isValidDate = (value: string) => {
     && date.getUTCMonth() === Number(month) - 1
     && date.getUTCDate() === Number(day);
 };
-const schema = z.object({
-  name: z.string().trim().min(1, 'Le nom est obligatoire'),
+function getSchema(translate: ReturnType<typeof useTypedT>) {
+  return z.object({
+  name: z.string().trim().min(1, translate('partner.nameIsRequired')),
   description: z.string().trim(),
-  price: z.string().trim().refine((value) => value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0, 'Le prix doit être supérieur ou égal à 0'),
-  quantity: z.string().trim().refine((value) => Number.isInteger(Number(value)) && Number(value) > 0, 'La quantité doit être supérieure à 0'),
-  salesStartDate: z.string().trim().refine(isValidDate, 'Date invalide (AAAA-MM-JJ)'),
-  salesEndDate: z.string().trim().refine(isValidDate, 'Date invalide (AAAA-MM-JJ)'),
-  maxPerBuyer: z.string().trim().refine((value) => Number.isInteger(Number(value)) && Number(value) >= 1, 'Le maximum doit être supérieur ou égal à 1'),
+  price: z.string().trim().refine((value) => value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0, translate('partner.priceMustBeZeroOrMore')),
+  quantity: z.string().trim().refine((value) => Number.isInteger(Number(value)) && Number(value) > 0, translate('partner.quantityMustBeGreaterThanZero')),
+  salesStartDate: z.string().trim().refine(isValidDate, translate('partner.invalidDateYyyyMmDd')),
+  salesEndDate: z.string().trim().refine(isValidDate, translate('partner.invalidDateYyyyMmDd')),
+  maxPerBuyer: z.string().trim().refine((value) => Number.isInteger(Number(value)) && Number(value) >= 1, translate('partner.theMaximumMustBeAtLeast1')),
   accessZone: z.string().trim(),
   entryInstructions: z.string().trim(),
 }).superRefine((values, context) => {
   if (isValidDate(values.salesStartDate) && isValidDate(values.salesEndDate) && values.salesEndDate < values.salesStartDate) {
-    context.addIssue({ code: 'custom', path: ['salesEndDate'], message: 'La fin des ventes doit suivre le début' });
+    context.addIssue({ code: 'custom', path: ['salesEndDate'], message: translate('partner.salesMustEndAfterTheyStart') });
   }
 });
-type FormValues = z.infer<typeof schema>;
+}
+type FormValues = z.infer<ReturnType<typeof getSchema>>;
 
 const defaults: FormValues = {
   name: '', description: '', price: '', quantity: '', salesStartDate: '', salesEndDate: '',
@@ -45,6 +49,8 @@ const defaults: FormValues = {
 };
 
 export default function TicketCreateScreen() {
+  const translate = useTypedT();
+  const schema = getSchema(translate);
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
@@ -56,7 +62,7 @@ export default function TicketCreateScreen() {
   const submit = handleSubmit(async (values) => {
     try {
       await mutation.mutateAsync(ticketFormToCreateRequest(values));
-      Alert.alert('Billet créé', 'Le type de billet a été ajouté à cet événement.');
+      Alert.alert(translate('partner.ticketCreated'), translate('partner.ticketTypeAddedToThisEvent'));
       router.back();
     } catch (error) {
       if (isAxiosError(error)) {
@@ -69,7 +75,7 @@ export default function TicketCreateScreen() {
           });
         }
         if (error.response?.status === 409) {
-          Alert.alert('Conflit de billetterie', body?.detail ?? body?.message ?? 'Un type de billet similaire existe déjà ou la configuration a changé.');
+          Alert.alert(translate('partner.ticketingConflict'), body?.detail ?? body?.message ?? translate('partner.aSimilarTicketTypeAlreadyExistsOr'));
         }
       }
     }
@@ -79,26 +85,26 @@ export default function TicketCreateScreen() {
     <SafeScreen>
       <View className="flex-row items-center px-4 pb-3 pt-2">
         <TouchableOpacity onPress={goBack} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
-        <View><Text className="text-xl font-extrabold" style={{ color: colors.text }}>Créer un billet</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>Billetterie de l’événement</Text></View>
+        <View><Text className="text-xl font-extrabold" style={{ color: colors.text }}>{translate('partner.createTicket')}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('partner.eventTicketing')}</Text></View>
       </View>
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
           <View className="gap-4 pt-2">
-            <Field control={control} name="name" label="Nom du billet" placeholder="Ex. Pass terrasse" error={errors.name?.message} />
-            <Field control={control} name="description" label="Description" placeholder="Décrivez les avantages de ce billet" error={errors.description?.message} multiline />
-            <Field control={control} name="price" label="Prix (FCFA)" placeholder="0" error={errors.price?.message} keyboardType="numeric" />
-            <Field control={control} name="quantity" label="Quantité" placeholder="100" error={errors.quantity?.message} keyboardType="number-pad" />
-            <DateTimeField label="Début des ventes" value={preview.salesStartDate} onChange={(value) => setValue('salesStartDate', value, { shouldValidate: true })} mode="date" required minimumDate={new Date()} error={errors.salesStartDate?.message} />
-            <DateTimeField label="Fin des ventes" value={preview.salesEndDate} onChange={(value) => setValue('salesEndDate', value, { shouldValidate: true })} mode="date" required minimumDate={preview.salesStartDate ? new Date(`${preview.salesStartDate}T00:00:00`) : new Date()} error={errors.salesEndDate?.message} />
-            <Field control={control} name="maxPerBuyer" label="Maximum par acheteur" placeholder="1" error={errors.maxPerBuyer?.message} keyboardType="number-pad" />
-            <Field control={control} name="accessZone" label="Zone d’accès" placeholder="Ex. Terrasse, Carré VIP…" error={errors.accessZone?.message} />
-            <Field control={control} name="entryInstructions" label="Instructions d’entrée" placeholder="Informations à présenter à l’entrée" error={errors.entryInstructions?.message} multiline />
+            <Field control={control} name="name" label={translate('partner.ticketName')} placeholder={translate('partner.eGTerracePass')} error={errors.name?.message} />
+            <Field control={control} name="description" label={translate('events.description')} placeholder={translate('partner.describeWhatThisTicketIncludes')} error={errors.description?.message} multiline />
+            <Field control={control} name="price" label={translate('partner.priceCurrency', { currency: 'FCFA' })} placeholder="0" error={errors.price?.message} keyboardType="numeric" />
+            <Field control={control} name="quantity" label={translate('events.quantity')} placeholder="100" error={errors.quantity?.message} keyboardType="number-pad" />
+            <DateTimeField label={translate('partner.salesStart')} value={preview.salesStartDate} onChange={(value) => setValue('salesStartDate', value, { shouldValidate: true })} mode="date" required minimumDate={new Date()} error={errors.salesStartDate?.message} />
+            <DateTimeField label={translate('partner.salesEnd')} value={preview.salesEndDate} onChange={(value) => setValue('salesEndDate', value, { shouldValidate: true })} mode="date" required minimumDate={preview.salesStartDate ? new Date(`${preview.salesStartDate}T00:00:00`) : new Date()} error={errors.salesEndDate?.message} />
+            <Field control={control} name="maxPerBuyer" label={translate('partner.limitPerBuyer')} placeholder="1" error={errors.maxPerBuyer?.message} keyboardType="number-pad" />
+            <Field control={control} name="accessZone" label={translate('partner.accessArea')} placeholder={translate('partner.eGTerraceVipArea')} error={errors.accessZone?.message} />
+            <Field control={control} name="entryInstructions" label={translate('partner.entryInstructions')} placeholder={translate('partner.whatToShowAtTheEntrance')} error={errors.entryInstructions?.message} multiline />
           </View>
 
-          <Text className="mb-3 mt-7 text-base font-extrabold" style={{ color: colors.text }}>Aperçu</Text>
+          <Text className="mb-3 mt-7 text-base font-extrabold" style={{ color: colors.text }}>{translate('partner.preview')}</Text>
           <TicketPreview name={preview.name} description={preview.description} price={preview.price} zone={preview.accessZone} />
-          {mutation.isError ? <Text className="mt-3 text-center text-sm text-[#EF4444]">Impossible de créer le billet. Réessayez.</Text> : null}
-          <View className="mt-5"><Button label="Créer le billet" onPress={submit} isLoading={mutation.isPending} /></View>
+          {mutation.isError ? <Text className="mt-3 text-center text-sm text-[#EF4444]">{translate('partner.couldntCreateTheTicketTryAgain')}</Text> : null}
+          <View className="mt-5"><Button label={translate('partner.createThisTicket')} onPress={submit} isLoading={mutation.isPending} /></View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeScreen>
@@ -110,6 +116,7 @@ function Field({ control, name, label, error, ...props }: { control: ReturnType<
 }
 
 function TicketPreview({ name, description, price, zone }: { name: string; description: string; price: string; zone: string }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
-  return <View className="overflow-hidden rounded-2xl bg-[#EF4444]"><View className="p-5"><View className="flex-row items-center justify-between"><Text className="text-xs font-bold uppercase tracking-widest text-white/80">YeYamo Ticket</Text><Icon name="qr-code-outline" size={28} color="#FFFFFF" /></View><Text className="mt-5 text-xl font-extrabold text-white">{name.trim() || 'Nom du billet'}</Text><Text className="mt-1 text-sm text-white/80" numberOfLines={2}>{description.trim() || 'Description de votre billet'}</Text><View className="mt-5 flex-row justify-between border-t border-white/25 pt-4"><View><Text className="text-[10px] text-white/70">PRIX</Text><Text className="mt-1 font-bold text-white">{Number(price || 0).toLocaleString('fr-FR')} FCFA</Text></View><View className="items-end"><Text className="text-[10px] text-white/70">ACCÈS</Text><Text className="mt-1 font-bold text-white">{zone.trim() || 'Zone libre'}</Text></View></View></View><View className="h-2" style={{ backgroundColor: colors.card }} /></View>;
+  return <View className="overflow-hidden rounded-2xl bg-[#EF4444]"><View className="p-5"><View className="flex-row items-center justify-between"><Text className="text-xs font-bold uppercase tracking-widest text-white/80">YeYamo Ticket</Text><Icon name="qr-code-outline" size={28} color="#FFFFFF" /></View><Text className="mt-5 text-xl font-extrabold text-white">{name.trim() || translate('partner.ticketName')}</Text><Text className="mt-1 text-sm text-white/80" numberOfLines={2}>{description.trim() || translate('partner.describeYourTicket')}</Text><View className="mt-5 flex-row justify-between border-t border-white/25 pt-4"><View><Text className="text-[10px] text-white/70">{translate('partner.price')}</Text><Text className="mt-1 font-bold text-white">{localized.formatNumber(Number(price || 0))} FCFA</Text></View><View className="items-end"><Text className="text-[10px] text-white/70">{translate('partner.access')}</Text><Text className="mt-1 font-bold text-white">{zone.trim() || translate('partner.openArea')}</Text></View></View></View><View className="h-2" style={{ backgroundColor: colors.card }} /></View>;
 }

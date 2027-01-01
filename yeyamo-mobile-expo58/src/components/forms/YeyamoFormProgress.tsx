@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useRef } from 'react';
 import { Animated, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -22,6 +23,7 @@ export function YeyamoFormProgress({
   animated = true,
   style,
 }: YeyamoFormProgressProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const safeTotal = Math.max(1, totalSteps);
   const safeCurrent = Math.min(Math.max(1, currentStep), safeTotal);
@@ -54,7 +56,7 @@ export function YeyamoFormProgress({
             {label ? <Text className="text-sm font-extrabold" style={{ color: colors.text }}>{label}</Text> : null}
             {description ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{description}</Text> : null}
           </View>
-          {showStepLabel ? <Text className="text-xs font-bold" style={{ color: colors.primary }}>Étape {safeCurrent}/{safeTotal}</Text> : null}
+          {showStepLabel ? <Text className="text-xs font-bold" style={{ color: colors.primary }}>{translate('forms.step')} {safeCurrent}/{safeTotal}</Text> : null}
         </View>
       ) : null}
       <View className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: colors.elevated }}>

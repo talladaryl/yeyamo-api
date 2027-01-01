@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -31,6 +33,7 @@ const IN_REVIEW = new Set<PartnerStatus>(['SUBMITTED', 'UNDER_REVIEW']);
  * Daryl a mesures.</p>
  */
 export function PartnerStatusScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const access = usePartnerAccess();
@@ -56,7 +59,7 @@ export function PartnerStatusScreen() {
   }, [access.status, profile]);
 
   if (access.isLoading) {
-    return <SafeScreen><LoadingState label="Vérification de votre dossier…" /></SafeScreen>;
+    return <SafeScreen><LoadingState label={translate('partner.checkingYourApplication')} /></SafeScreen>;
   }
 
   // Aucun statut et une erreur : on ne conclut rien. Ni porte ouverte, ni ecran
@@ -68,14 +71,14 @@ export function PartnerStatusScreen() {
         {notFound ? (
           <StatusCard
             icon="briefcase"
-            title="Aucun dossier partenaire"
-            message="Votre compte n'a pas encore de dossier professionnel. Créez-le pour ouvrir votre espace partenaire."
-            primary={{ label: 'Créer mon dossier', onPress: () => router.replace('/(auth)/register-partner') }}
+            title={translate('partner.noPartnerApplication')}
+            message={translate('partner.createABusinessApplicationToAccessYour')}
+            primary={{ label: translate('partner.createMyApplication'), onPress: () => router.replace('/(auth)/register-partner') }}
           />
         ) : (
           <ErrorState
-            title="Impossible de lire votre dossier"
-            message="Vérifiez votre connexion, puis réessayez."
+            title={translate('partner.couldntLoadYourApplication')}
+            message={translate('partner.checkYourConnectionAndTryAgain')}
             retry={() => void profile.refetch()}
           />
         )}
@@ -88,11 +91,11 @@ export function PartnerStatusScreen() {
       <SafeScreen>
         <StatusCard
           icon="alert-circle"
-          title="Dossier incomplet"
+          title={translate('profile.incompleteApplication')}
           message={profile.data?.statusReason
             ?? profile.data?.reviewComment
-            ?? "Votre pièce d'identité n'a pas encore été acceptée. Reprenez la dernière étape pour l'envoyer."}
-          primary={{ label: 'Reprendre mon dossier', onPress: () => router.replace('/partner-identity') }}
+            ?? translate('partner.yourIdHasntBeenAcceptedYetReturn')}
+          primary={{ label: translate('partner.resumeApplication'), onPress: () => router.replace('/partner-identity') }}
         />
       </SafeScreen>
     );
@@ -104,11 +107,11 @@ export function PartnerStatusScreen() {
         <StatusCard
           icon="x-circle"
           tone="danger"
-          title="Dossier refusé"
+          title={translate('partner.applicationRejected')}
           message={profile.data?.statusReason
             ?? profile.data?.reviewComment
-            ?? "Votre dossier n'a pas été retenu. L'assistance peut vous en dire la raison."}
-          primary={{ label: 'Contacter le support', onPress: () => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`) }}
+            ?? translate('partner.yourApplicationWasntAcceptedContactSupportFor')}
+          primary={{ label: translate('support.contact'), onPress: () => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`) }}
         />
       </SafeScreen>
     );
@@ -120,11 +123,11 @@ export function PartnerStatusScreen() {
         <StatusCard
           icon="alert-triangle"
           tone="danger"
-          title="Compte partenaire suspendu"
+          title={translate('partner.partnerAccountSuspended')}
           message={profile.data?.statusReason
             ?? profile.data?.reviewComment
-            ?? 'Vos offres ne sont plus visibles. Contactez l’assistance pour rétablir votre compte.'}
-          primary={{ label: 'Contacter le support', onPress: () => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`) }}
+            ?? translate('partner.yourOffersAreHiddenContactSupportTo')}
+          primary={{ label: translate('support.contact'), onPress: () => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`) }}
         />
       </SafeScreen>
     );
@@ -133,14 +136,14 @@ export function PartnerStatusScreen() {
   // Reste : SUBMITTED, UNDER_REVIEW, DELETED, et APPROVED sans le role dans le
   // jeton -- ce dernier cas se resout par « Actualiser », qui relit et rafraichit.
   const sentOn = profile.data?.submittedAt
-    ? new Date(profile.data.submittedAt).toLocaleDateString('fr-FR')
+    ? localized.formatDate(new Date(profile.data.submittedAt))
     : null;
   const inReview = IN_REVIEW.has(access.status) || access.status === 'APPROVED';
   return (
     <SafeScreen>
       <StatusCard
         icon="clock"
-        title={inReview ? `Dossier en cours de validation${access.status ? ` · ${access.status}` : ''}` : 'Dossier clos'}
+        title={inReview ? translate('partner.applicationUnderReviewV0', { v0: String(access.status ? ` · ${access.status}` : '') }) : translate('partner.applicationClosed')}
         /*
          * T2-A 4.1. Ce qui attend, et ce qui s'ouvrira.
          *
@@ -150,15 +153,15 @@ export function PartnerStatusScreen() {
          * restent affichés juste en dessous.</p>
          */
         message={inReview
-          ? `Votre compte partenaire est en attente de validation. La publication de lieux, d'événements, d'offres et d'œuvres sera disponible après vérification. Réponse sous ${REVIEW_HOURS} heures.${sentOn ? ` Dossier envoyé le ${sentOn}.` : ''}`
-          : "Ce dossier partenaire n'est plus actif."}
+          ? translate('partner.yourPartnerAccountIsPendingApprovalYou', { v0: String(REVIEW_HOURS), v1: String(sentOn ? translate('partner.sentDate', { date: sentOn }) : '') })
+          : translate('partner.thisPartnerApplicationIsNoLongerActive')}
         primary={inReview
-          ? { label: 'Actualiser', onPress: () => void refresh(), isLoading: refreshing }
+          ? { label: translate('partner.refresh'), onPress: () => void refresh(), isLoading: refreshing }
           : undefined}
       />
       {inReview ? (
         <Text className="px-6 pb-6 text-center text-xs leading-5" style={{ color: colors.textSecondary }}>
-          En attendant, vous pouvez utiliser YeYamo comme n’importe quel explorateur.
+          {translate('partner.youCanStillUseYeyamoAsAn')}
         </Text>
       ) : null}
     </SafeScreen>
@@ -175,6 +178,7 @@ function StatusCard({
   primary?: { label: string; onPress: () => void; isLoading?: boolean };
   tone?: 'neutral' | 'danger';
 }) {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const accent = tone === 'danger' ? colors.danger : colors.primary;
@@ -199,7 +203,7 @@ function StatusCard({
         ) : null}
         <View className="mt-3">
           <Button
-            label="Revenir à YeYamo"
+            label={translate('partner.returnToYeyamo')}
             variant="outline"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
           />

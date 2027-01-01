@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -35,13 +36,14 @@ export function DashboardCard({
   isError = false,
   onRetry,
 }: DashboardCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
 
   return (
     <View
       className="flex-1 p-4"
       style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
-      accessibilityLabel={isError ? `${label} : donnée indisponible` : `${label} : ${value}`}
+      accessibilityLabel={isError ? translate('partner.v0DataUnavailable', { v0: String(label) }) : `${label} : ${value}`}
     >
       <View className="flex-row items-center gap-2">
         <Icon library="feather" name={icon} size={15} color={colors.textSecondary} />
@@ -53,7 +55,7 @@ export function DashboardCard({
       {isError ? (
         <View className="mt-2">
           <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>
-            Impossible de charger cette donnée
+            {translate('partner.couldntLoadThisInformation')}
           </Text>
           {onRetry ? (
             <TouchableOpacity
@@ -61,9 +63,9 @@ export function DashboardCard({
               className="mt-2 self-start px-3 py-1.5"
               style={{ borderRadius: 12, backgroundColor: colors.primary }}
               accessibilityRole="button"
-              accessibilityLabel={`Réessayer : ${label}`}
+              accessibilityLabel={translate('partner.retryV0', { v0: String(label) })}
             >
-              <Text className="text-xs font-bold text-white">Réessayer</Text>
+              <Text className="text-xs font-bold text-white">{translate('common.retry')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>

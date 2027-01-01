@@ -1,4 +1,4 @@
-import { useAppLanguage, useT } from '@/features/language/useT';
+import { useTypedT, useAppLanguage, useT } from '@/features/language/useT';
 import { usePlaceCategories } from '@/features/places/placeReferences.hooks';
 import { toActivePlaceCategoryOptions } from '@/features/places/place.categories';
 import { useState } from 'react';
@@ -20,11 +20,11 @@ import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 import { suggestionSubmissionProblem, type SuggestionFieldTarget } from '@/features/places/suggestion-fields';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
 
-function statusDescription(suggestion: PlaceSuggestion) {
-  if (suggestion.status === 'APPROVED') return 'Votre suggestion a été approuvée par le serveur.';
-  if (suggestion.status === 'REJECTED') return suggestion.moderationReason || 'Votre suggestion a été refusée par le serveur.';
+function statusDescription(translate: ReturnType<typeof useTypedT>, suggestion: PlaceSuggestion) {
+  if (suggestion.status === 'APPROVED') return translate('create.yourSuggestionWasApproved');
+  if (suggestion.status === 'REJECTED') return suggestion.moderationReason || translate('create.yourSuggestionWasDeclined');
   // T2-B 1.3. Le libellé demandé, mot pour mot.
-  return 'Merci ! Votre suggestion sera examinée par l’équipe YeYamo.';
+  return translate('create.thankYouTheYeyamoTeamWillReview');
 }
 
 export default function SuggestPlaceReviewScreen() {
@@ -57,7 +57,7 @@ export default function SuggestPlaceReviewScreen() {
     if (isSubmitting) return;
     const coordinates = placeForm.coordinates;
     if (!placeForm.name?.trim() || !placeForm.address?.trim() || !coordinates || !countryCode) {
-      setError('Le nom, le pays, l’adresse et la position du lieu sont requis.');
+      setError(t('create.enterThePlaceNameCountryAddressAnd'));
       return;
     }
     setError(null);
@@ -79,7 +79,7 @@ export default function SuggestPlaceReviewScreen() {
       const certain = candidates.filter((candidate) => candidate.certain);
       if (certain.length) {
         setDuplicates(candidates);
-        setError('Un lieu identique existe déjà ou une suggestion identique est déjà en attente. La suggestion n’a pas été envoyée.');
+        setError(t('create.thisPlaceAlreadyExistsOrAnIdentical'));
         return;
       }
       setDuplicates(candidates);
@@ -134,38 +134,39 @@ export default function SuggestPlaceReviewScreen() {
       {/* T2-B : aucun emoji — règle de design du lot. L'icône Feather dit la
           même chose, et elle suit le thème. */}
       <View className="items-center"><Icon library="feather" name="map-pin" size={30} color={colors.primary} /></View>
-      <Text className="mt-4 text-center text-2xl font-extrabold" style={{ color: colors.text }}>Suggestion envoyée</Text>
-      <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>{statusDescription(createdSuggestion)}</Text>
-      <Text className="mt-2 text-center text-xs" style={{ color: colors.textMuted }}>Statut serveur : {createdSuggestion.status}{createdSuggestion.media.length ? ` · ${createdSuggestion.media.length} média(s) joint(s)` : ''}</Text>
-      <View className="mt-6 gap-3"><Button label="Voir mes suggestions" onPress={() => router.replace('/(profile)/place-suggestions')} /><Button label="Retour à Explorer" variant="secondary" onPress={() => router.replace('/(tabs)/explore')} /></View>
+      <Text className="mt-4 text-center text-2xl font-extrabold" style={{ color: colors.text }}>{t('create.suggestionSent')}</Text>
+      <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>{statusDescription(t, createdSuggestion)}</Text>
+      <Text className="mt-2 text-center text-xs" style={{ color: colors.textMuted }}>{t('create.serverStatus')} {createdSuggestion.status}{createdSuggestion.media.length ? t('create.v0AttachedMediaFileS', { v0: String(createdSuggestion.media.length) }) : ''}</Text>
+      <View className="mt-6 gap-3"><Button label={t('create.viewMySuggestions')} onPress={() => router.replace('/(profile)/place-suggestions')} /><Button label={t('create.backToExplore')} variant="secondary" onPress={() => router.replace('/(tabs)/explore')} /></View>
     </View>
   </View></YeyamoFormScreen>;
 
-  return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel="Envoyer la suggestion" loading={isSubmitting} disabled={isSubmitting} />}>
-    <YeyamoFormProgress currentStep={4} totalSteps={4} label="Suggérer un lieu" />
-    <YeyamoFormStep title="Vérifiez votre suggestion" description="Le serveur vérifie d’abord les doublons et soumet ensuite le lieu à la modération.">
+  return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel={t('create.submitSuggestion')} loading={isSubmitting} disabled={isSubmitting} />}>
+    <YeyamoFormProgress currentStep={4} totalSteps={4} label={t('create.suggestPlace')} />
+    <YeyamoFormStep title={t('create.reviewYourSuggestion')} description={t('create.wellCheckForDuplicatesBeforeSendingThe')}>
       <View className="gap-4">
         {error ? <View className="rounded-xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.accentSoft }}>
           <Text className="text-sm" style={{ color: colors.text }}>{error}</Text>
           {errorTarget ? <TouchableOpacity
             className="mt-3"
             accessibilityRole="button"
-            accessibilityLabel={`Corriger ${errorTarget.field}, étape ${errorTarget.step}`}
+            accessibilityLabel={t('create.correctV0StepV1', { v0: String(errorTarget.field), v1: String(errorTarget.step) })}
             onPress={() => router.push(errorTarget.route)}
-          ><Text className="text-sm font-semibold" style={{ color: colors.primary }}>Corriger « {errorTarget.field} » dans « {errorTarget.step} »</Text></TouchableOpacity> : null}
+          ><Text className="text-sm font-semibold" style={{ color: colors.primary }}>{t('create.correctV0StepV1', { v0: errorTarget.field, v1: errorTarget.step })}</Text></TouchableOpacity> : null}
         </View> : null}
-        {duplicates.length ? <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><Text className="text-sm font-bold" style={{ color: colors.text }}>Doublons potentiels détectés</Text>{duplicates.map((candidate) => <View key={`${candidate.kind}-${candidate.id}`} className="mt-2"><Text className="text-sm" style={{ color: colors.text }}>{candidate.name}{candidate.certain ? ' · identique' : ' · à vérifier'}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>{candidate.address} · {Math.round(candidate.distanceMeters)} m</Text></View>)}</View> : null}
-        <ReviewCard title="Le lieu" onEdit={() => router.push('/(create)/suggest-place-step1')}><ReviewRow label="Nom" value={placeForm.name || '—'} /><ReviewRow label={t('explore.filterSheet.category')} value={selectedCategory?.label || placeForm.category || t('places.categoryMissing')} /></ReviewCard>
-        <ReviewCard title="Localisation" onEdit={() => router.push('/(create)/suggest-place-step2')}><ReviewRow label="Pays" value={countryCode ?? 'Non défini'} /><ReviewRow label="Zone administrative" value={placeForm.region || 'Non précisée'} /><ReviewRow label="Ville" value={placeForm.city || 'Non précisée'} /><ReviewRow label="Localité" value={placeForm.locality || 'Non précisée'} /><ReviewRow label="Adresse" value={placeForm.address || '—'} /></ReviewCard>
-        <ReviewCard title="Détails" onEdit={() => router.push('/(create)/suggest-place-details')}><ReviewRow label="Description" value={placeForm.description || 'Aucune description'} /></ReviewCard>
+        {duplicates.length ? <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><Text className="text-sm font-bold" style={{ color: colors.text }}>{t('create.possibleDuplicatesFound')}</Text>{duplicates.map((candidate) => <View key={`${candidate.kind}-${candidate.id}`} className="mt-2"><Text className="text-sm" style={{ color: colors.text }}>{candidate.name}{candidate.certain ? ' ' + t('create.identical') : ' ' + t('create.needsReview')}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>{candidate.address} · {Math.round(candidate.distanceMeters)} m</Text></View>)}</View> : null}
+        <ReviewCard title={t('create.thePlace')} onEdit={() => router.push('/(create)/suggest-place-step1')}><ReviewRow label={t('create.name')} value={placeForm.name || '—'} /><ReviewRow label={t('explore.filterSheet.category')} value={selectedCategory?.label || placeForm.category || t('places.categoryMissing')} /></ReviewCard>
+        <ReviewCard title={t('support.privacySections.location.title')} onEdit={() => router.push('/(create)/suggest-place-step2')}><ReviewRow label={t('adventure.country')} value={countryCode ?? t('create.notSet')} /><ReviewRow label={t('create.administrativeArea')} value={placeForm.region || t('places.categoryMissing')} /><ReviewRow label={t('explore.preferences.city')} value={placeForm.city || t('places.categoryMissing')} /><ReviewRow label={t('create.locality')} value={placeForm.locality || t('places.categoryMissing')} /><ReviewRow label={t('create.address2')} value={placeForm.address || '—'} /></ReviewCard>
+        <ReviewCard title={t('places.details')} onEdit={() => router.push('/(create)/suggest-place-details')}><ReviewRow label={t('events.description')} value={placeForm.description || t('create.noDescription')} /></ReviewCard>
       </View>
     </YeyamoFormStep>
   </YeyamoFormScreen>;
 }
 
 function ReviewCard({ title, onEdit, children }: { title: string; onEdit: () => void; children: React.ReactNode }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
-  return <View className="rounded-2xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><View className="mb-3 flex-row items-center justify-between"><Text className="text-base font-bold" style={{ color: colors.text }}>{title}</Text><TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Modifier ${title}`}><Text className="text-sm font-semibold" style={{ color: colors.primary }}>Modifier</Text></TouchableOpacity></View>{children}</View>;
+  return <View className="rounded-2xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}><View className="mb-3 flex-row items-center justify-between"><Text className="text-base font-bold" style={{ color: colors.text }}>{title}</Text><TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel={translate('create.editV0', { v0: String(title) })}><Text className="text-sm font-semibold" style={{ color: colors.primary }}>{translate('common.edit')}</Text></TouchableOpacity></View>{children}</View>;
 }
 
 function ReviewRow({ label, value }: { label: string; value: string }) {

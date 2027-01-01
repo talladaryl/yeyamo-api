@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import {
@@ -43,6 +44,7 @@ export interface ConfirmDeleteSheetProps {
  */
 export const ConfirmDeleteSheet = forwardRef<ConfirmDeleteSheetHandle, ConfirmDeleteSheetProps>(
   function ConfirmDeleteSheet({ onConfirm }, ref) {
+  const translate = useTypedT();
     const colors = useThemeStore((state) => state.colors);
     const sheetRef = useRef<BottomSheetModal>(null);
     const [postId, setPostId] = useState<string | null>(null);
@@ -77,11 +79,10 @@ export const ConfirmDeleteSheet = forwardRef<ConfirmDeleteSheetHandle, ConfirmDe
               </View>
               <View className="ml-3 flex-1">
                 <Text className="text-[16px] font-extrabold" style={{ color: colors.text }}>
-                  Supprimer cette publication ?
+                  {translate('feed.deleteThisPost')}
                 </Text>
                 <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>
-                  Elle disparaîtra de votre profil et du fil de tout le monde. Cette action est
-                  définitive.
+                  {translate('feed.thisWillPermanentlyRemoveThePostFrom')}
                 </Text>
               </View>
             </View>
@@ -95,9 +96,9 @@ export const ConfirmDeleteSheet = forwardRef<ConfirmDeleteSheetHandle, ConfirmDe
               className="mb-2 min-h-12 items-center justify-center rounded-xl py-3"
               style={{ backgroundColor: colors.danger }}
               accessibilityRole="button"
-              accessibilityLabel="Supprimer la publication"
+              accessibilityLabel={translate('feed.deletePost')}
             >
-              <Text className="text-sm font-extrabold" style={{ color: colors.background }}>Supprimer</Text>
+              <Text className="text-sm font-extrabold" style={{ color: colors.background }}>{translate('common.delete')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -105,9 +106,9 @@ export const ConfirmDeleteSheet = forwardRef<ConfirmDeleteSheetHandle, ConfirmDe
               className="min-h-12 items-center justify-center rounded-xl py-3"
               style={{ backgroundColor: colors.elevated }}
               accessibilityRole="button"
-              accessibilityLabel="Annuler"
+              accessibilityLabel={translate('common.cancel')}
             >
-              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Annuler</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('common.cancel')}</Text>
             </TouchableOpacity>
           </View>
         </BottomSheetView>

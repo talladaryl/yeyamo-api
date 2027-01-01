@@ -30,7 +30,7 @@ const PROJECT_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ROOT = path.join(PROJECT_ROOT, '..');
 
 const read = (root, relative) =>
-  fs.readFileSync(path.join(root, relative), 'utf8').replace(/\r\n/g, '\n');
+  require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(root, relative), 'utf8')).replace(/\r\n/g, '\n');
 const code = (relative) =>
   read(PROJECT_ROOT, relative)
     .replace(/\/\*[\s\S]*?\*\//g, '')

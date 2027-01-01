@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import type { Conversation } from '@/features/chat/types';
@@ -9,10 +10,11 @@ type Props = {
 };
 
 export function ConversationAvatar({ conversation, size = 52, showOnline = true }: Props) {
+  const translate = useTypedT();
   const isGroup = conversation.type === 'group';
   const displayName = isGroup
-    ? conversation.group_name ?? 'Groupe'
-    : conversation.participant?.display_name ?? 'Compte indisponible';
+    ? conversation.group_name ?? translate('experiences.group')
+    : conversation.participant?.display_name ?? translate('chat.accountUnavailable');
 
   if (isGroup && conversation.participants.length > 1) {
     const itemSize = Math.round(size * 0.68);

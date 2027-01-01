@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Input } from '@/components/ui/Input';
@@ -28,6 +29,7 @@ import type { StaffMember } from '@/features/partner-events/partner-events.types
  * parce qu'une invitation n'est pas partie.</p>
  */
 export function EventTeamInvite({ eventId, compact = false }: { eventId: string; compact?: boolean }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const staff = useEventStaff(eventId);
   const invite = useInviteToEventTeam(eventId);
@@ -64,8 +66,7 @@ export function EventTeamInvite({ eventId, compact = false }: { eventId: string;
       {compact ? null : (
         <View className="mb-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
           <Text className="text-xs leading-5" style={{ color: colors.text }}>
-            Un membre d’équipe peut seulement scanner les billets de cet événement, et seulement de trois
-            heures avant le début à six heures après la fin. Il ne voit ni vos ventes ni vos revenus.
+            {translate('partnerEvents.teamMembersCanOnlyScanTicketsFor')}
           </Text>
         </View>
       )}
@@ -83,35 +84,35 @@ export function EventTeamInvite({ eventId, compact = false }: { eventId: string;
           </View>
           <View className="ml-3 flex-1">
             <Text className="text-sm font-bold" style={{ color: colors.text }}>{member.displayName}</Text>
-            <Text className="text-xs" style={{ color: colors.textSecondary }}>Contrôle des billets</Text>
+            <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('profile.ticketChecks')}</Text>
           </View>
           <TouchableOpacity
             onPress={() => void removeMember(member)}
             accessibilityRole="button"
-            accessibilityLabel={`Retirer ${member.displayName}`}
+            accessibilityLabel={translate('partnerEvents.removeV0', { v0: String(member.displayName) })}
             style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}
           >
-            <Text className="text-sm font-bold" style={{ color: colors.danger }}>Retirer</Text>
+            <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('places.remove')}</Text>
           </TouchableOpacity>
         </View>
       ))}
 
       <View className="mt-1 p-4" style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
         <Input
-          label="@identifiant ou adresse e-mail"
+          label={translate('partnerEvents.usernameOrEmailAddress')}
           value={entry}
           onChangeText={(value) => { setEntry(value); setSent(null); setFailure(null); }}
           keyboardType={target.kind === 'EMAIL' ? 'email-address' : 'default'}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="@scanneur-officiel"
+          placeholder={translate('partnerEvents.officialChecker')}
           helperText={hint ?? TEAM_INVITE_HELPER}
         />
         {failure ? <Text className="mt-2 text-sm" style={{ color: colors.danger }}>{failure}</Text> : null}
         {sent ? <Text className="mt-2 text-sm leading-5" style={{ color: colors.textSecondary }}>{sent}</Text> : null}
         <View className="mt-4">
           <Button
-            label="Inviter cette personne"
+            label={translate('partnerEvents.inviteThisPerson')}
             disabled={!target.submittable || invite.isPending}
             isLoading={invite.isPending}
             onPress={() => void submit()}

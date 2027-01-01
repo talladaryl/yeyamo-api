@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
@@ -10,18 +11,22 @@ import type { ReportReason } from '@/features/interactions/moderation.api';
 import { useBlockedUsers, useMutedUsers, useSocialSafetyActions } from '@/features/social/useSocial';
 import { useThemeStore } from '@/features/theme/theme.store';
 
-const REPORT_REASONS: { value: ReportReason; label: string }[] = [
-  { value: 'SPAM', label: 'Spam ou publicité indésirable' },
-  { value: 'HARASSMENT', label: 'Harcèlement' },
-  { value: 'HATE_SPEECH', label: 'Discours haineux' },
-  { value: 'VIOLENCE', label: 'Violence ou menace' },
-  { value: 'FRAUD', label: 'Fraude ou escroquerie' },
-  { value: 'MISINFORMATION', label: 'Désinformation' },
-  { value: 'PERSONAL_DATA', label: 'Données personnelles' },
-  { value: 'OTHER', label: 'Autre motif' },
+function getReportReasons(translate: ReturnType<typeof useTypedT>): { value: ReportReason; label: string }[] {
+  return [
+  { value: 'SPAM', label: translate('profile.spamOrUnwantedAdvertising') },
+  { value: 'HARASSMENT', label: translate('feed.harassment') },
+  { value: 'HATE_SPEECH', label: translate('feed.hateSpeech') },
+  { value: 'VIOLENCE', label: translate('profile.violenceOrThreats') },
+  { value: 'FRAUD', label: translate('profile.fraudOrScam') },
+  { value: 'MISINFORMATION', label: translate('profile.misinformation') },
+  { value: 'PERSONAL_DATA', label: translate('profile.personalData') },
+  { value: 'OTHER', label: translate('feed.otherReason') },
 ];
+}
 
 export function ProfileSafetySheet({ visible, onClose, profileId, displayName }: { visible: boolean; onClose: () => void; profileId: string; displayName: string }) {
+  const translate = useTypedT();
+  const REPORT_REASONS = getReportReasons(translate);
   const mutedUsers = useMutedUsers();
   const blockedUsers = useBlockedUsers();
   const safety = useSocialSafetyActions();
@@ -38,7 +43,7 @@ export function ProfileSafetySheet({ visible, onClose, profileId, displayName }:
       await safety[kind].mutateAsync(profileId);
       onClose();
     } catch {
-      Alert.alert('Action impossible', 'Cette modification n’a pas pu être enregistrée. Réessayez.');
+      Alert.alert(translate('adventure.actionFailedTitle'), translate('profile.couldntSaveThisChangeTryAgain'));
     }
   };
 
@@ -47,14 +52,14 @@ export function ProfileSafetySheet({ visible, onClose, profileId, displayName }:
     try {
       await report.mutateAsync({ targetType: 'USER', targetId: profileId, reason, ...(details.trim() ? { details: details.trim() } : {}) });
       setReason(undefined); setDetails(''); setReporting(false); onClose();
-      Alert.alert('Signalement envoyé', 'Merci. Le signalement a été transmis à la modération.');
+      Alert.alert(translate('places.reportSent'), translate('profile.thanksYourReportWasSentToThe'));
     } catch {
-      Alert.alert('Signalement impossible', 'Le signalement n’a pas pu être envoyé. Réessayez.');
+      Alert.alert(translate('places.reportFailed'), translate('profile.couldntSendTheReportTryAgain'));
     }
   };
 
-  return <YeyamoModal visible={visible} onClose={() => { setReporting(false); onClose(); }} title={reporting ? 'Signaler ce profil' : `Options pour ${displayName}`}>
-    {reporting ? <View><FormSelect label="Motif" value={reason} options={REPORT_REASONS} placeholder="Choisir un motif" onChange={(value) => setReason(value as ReportReason)} required /><Input label="Détails (facultatif)" value={details} onChangeText={setDetails} placeholder="Ajoutez un contexte utile" multiline containerClassName="mt-3" /><View className="mt-4 flex-row gap-3"><View className="flex-1"><Button label="Retour" variant="secondary" onPress={() => setReporting(false)} /></View><View className="flex-1"><Button label="Envoyer" onPress={() => void submitReport()} disabled={!reason || report.isPending} isLoading={report.isPending} /></View></View></View> : <View className="gap-2"><SheetAction iconLibrary="feather" icon={muted ? 'eye' : 'eye-off'} label={muted ? 'Réactiver ce profil' : 'Masquer ce profil'} description={muted ? 'Son contenu pourra de nouveau apparaître dans votre fil.' : 'Masque discrètement son contenu de votre fil personnalisé.'} disabled={pending} onPress={() => void runSafetyAction(muted ? 'unmute' : 'mute')} /><SheetAction icon={blocked ? 'lock-open-outline' : 'ban-outline'} label={blocked ? 'Débloquer ce profil' : 'Bloquer ce profil'} description={blocked ? 'Rétablit la possibilité d’interagir.' : 'Retire aussi les abonnements dans les deux sens.'} disabled={pending} onPress={() => void runSafetyAction(blocked ? 'unblock' : 'block')} /><SheetAction icon="flag-outline" label="Signaler ce profil" description="Choisissez un motif pour la modération." disabled={pending} onPress={() => setReporting(true)} danger /></View>}
+  return <YeyamoModal visible={visible} onClose={() => { setReporting(false); onClose(); }} title={reporting ? translate('profile.reportProfile') : translate('profile.optionsForV0', { v0: String(displayName) })}>
+    {reporting ? <View><FormSelect label={translate('partner.reason')} value={reason} options={REPORT_REASONS} placeholder={translate('profile.chooseAReason')} onChange={(value) => setReason(value as ReportReason)} required /><Input label={translate('profile.detailsOptional')} value={details} onChangeText={setDetails} placeholder={translate('profile.addUsefulContext')} multiline containerClassName="mt-3" /><View className="mt-4 flex-row gap-3"><View className="flex-1"><Button label={translate('common.back')} variant="secondary" onPress={() => setReporting(false)} /></View><View className="flex-1"><Button label={translate('chat.send')} onPress={() => void submitReport()} disabled={!reason || report.isPending} isLoading={report.isPending} /></View></View></View> : <View className="gap-2"><SheetAction iconLibrary="feather" icon={muted ? 'eye' : 'eye-off'} label={muted ? translate('profile.unmuteProfile') : translate('profile.muteProfile')} description={muted ? translate('profile.theirContentMayAppearInYourFeed') : translate('profile.quietlyHideTheirContentFromYourPersonalized')} disabled={pending} onPress={() => void runSafetyAction(muted ? 'unmute' : 'mute')} /><SheetAction icon={blocked ? 'lock-open-outline' : 'ban-outline'} label={blocked ? translate('profile.unblockProfile') : translate('profile.blockProfile')} description={blocked ? translate('profile.allowInteractionsAgain') : translate('profile.thisAlsoRemovesBothFollows')} disabled={pending} onPress={() => void runSafetyAction(blocked ? 'unblock' : 'block')} /><SheetAction icon="flag-outline" label={translate('profile.reportProfile')} description={translate('profile.chooseAReasonForTheModerators')} disabled={pending} onPress={() => setReporting(true)} danger /></View>}
   </YeyamoModal>;
 }
 

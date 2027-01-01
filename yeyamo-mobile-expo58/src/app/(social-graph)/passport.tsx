@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
@@ -14,17 +16,21 @@ import {
 import { useThemeStore } from '@/features/theme/theme.store';
 import { ErrorState, LoadingState } from '@/components/ui/ViewStates';
 
-const MODULES = [
-  { label: 'Badges', icon: 'trophy', color: '#F59E0B', route: '/(social-graph)/badges' },
-  { label: 'Missions', icon: 'flag', color: '#EF4444', route: '/(social-graph)/passport/missions' },
-  { label: 'Statistiques', icon: 'stats-chart', color: '#2563EB', route: '/(social-graph)/passport/statistics' },
-  { label: 'Historique XP', icon: 'time', color: '#F97316', route: '/(social-graph)/passport/timeline' },
-  { label: 'Tampons', icon: 'albums', color: '#06B6D4', route: '/(social-graph)/passport/collections' },
-  { label: 'Classement', icon: 'podium', color: '#16A34A', route: '/(social-graph)/passport/leaderboard' },
-  { label: 'Récompenses', icon: 'gift', color: '#EC4899', route: '/(social-graph)/passport/rewards' },
+function getModules(translate: ReturnType<typeof useTypedT>) {
+  return [
+  { label: translate('social.yourBadges'), icon: 'trophy', color: '#F59E0B', route: '/(social-graph)/badges' },
+  { label: translate('social.challenges'), icon: 'flag', color: '#EF4444', route: '/(social-graph)/passport/missions' },
+  { label: translate('social.statistics'), icon: 'stats-chart', color: '#2563EB', route: '/(social-graph)/passport/statistics' },
+  { label: translate('social.xpHistory'), icon: 'time', color: '#F97316', route: '/(social-graph)/passport/timeline' },
+  { label: translate('social.stamps'), icon: 'albums', color: '#06B6D4', route: '/(social-graph)/passport/collections' },
+  { label: translate('social.leaderboard'), icon: 'podium', color: '#16A34A', route: '/(social-graph)/passport/leaderboard' },
+  { label: translate('social.rewards'), icon: 'gift', color: '#EC4899', route: '/(social-graph)/passport/rewards' },
 ] as const;
+}
 
 export default function PassportScreen() {
+  const translate = useTypedT();
+  const MODULES = getModules(translate);
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const summaryQuery = usePassportSummary();
@@ -34,10 +40,10 @@ export default function PassportScreen() {
   const rewardsQuery = usePassportRewards();
   const summary = summaryQuery.data;
 
-  if (summaryQuery.isLoading) return <SafeScreen><LoadingState label="Chargement de votre Passeport…" /></SafeScreen>;
+  if (summaryQuery.isLoading) return <SafeScreen><LoadingState label={translate('social.loadingYourPassport')} /></SafeScreen>;
 
   if (summaryQuery.isError || !summary) {
-    return <SafeScreen><ErrorState title="Impossible de charger votre Passeport" message="Les données de progression doivent être fournies par le backend." retry={() => void summaryQuery.refetch()} /></SafeScreen>;
+    return <SafeScreen><ErrorState title={translate('social.couldntLoadYourPassport')} message={translate('social.progressDataIsUnavailableFromTheServer')} retry={() => void summaryQuery.refetch()} /></SafeScreen>;
   }
 
   const progress = summary.nextLevelThreshold > summary.currentLevelThreshold
@@ -49,24 +55,24 @@ export default function PassportScreen() {
     <SafeScreen>
       <View className="flex-row items-center justify-between px-4 pb-3 pt-2">
         <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/profile')} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="chevron-back" size={22} color={colors.text} /></TouchableOpacity>
-        <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Passeport YeYamo</Text>
+        <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('social.yeyamoPassport')}</Text>
         <TouchableOpacity onPress={() => router.push('/(social-graph)/passport/rewards')} className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="gift-outline" size={21} color={colors.text} /></TouchableOpacity>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <View className="rounded-3xl bg-[#EF4444] p-5">
-          <Text className="text-xs font-bold uppercase tracking-widest text-white/70">Votre progression</Text>
-          <Text className="mt-2 text-3xl font-extrabold text-white">Niveau {summary.level}</Text>
-          <Text className="mt-1 text-sm font-semibold text-white/90">{summary.totalXp.toLocaleString('fr-FR')} XP au total</Text>
-          <View className="mt-5"><View className="mb-2 flex-row justify-between"><Text className="text-xs text-white/80">Niveau suivant</Text><Text className="text-xs font-bold text-white">{summary.xpToNextLevel.toLocaleString('fr-FR')} XP restants</Text></View><View className="rounded-full bg-white/25 p-1"><AnimatedProgressBar value={progress} color="#FFFFFF" height={8} /></View></View>
-          <View className="mt-5 flex-row border-t border-white/20 pt-4"><Metric label="Série actuelle" value={`${summary.currentStreak} j`} /><Metric label="Meilleure série" value={`${summary.longestStreak} j`} divided /><Metric label="Tampons" value={String(summary.passportStampsCount)} divided /></View>
+          <Text className="text-xs font-bold uppercase tracking-widest text-white/70">{translate('social.yourProgress')}</Text>
+          <Text className="mt-2 text-3xl font-extrabold text-white">{translate('experiences.level')} {summary.level}</Text>
+          <Text className="mt-1 text-sm font-semibold text-white/90">{localized.formatNumber(summary.totalXp)} {translate('social.totalXp')}</Text>
+          <View className="mt-5"><View className="mb-2 flex-row justify-between"><Text className="text-xs text-white/80">{translate('social.nextLevel')}</Text><Text className="text-xs font-bold text-white">{localized.formatNumber(summary.xpToNextLevel)} {translate('social.xpRemaining')}</Text></View><View className="rounded-full bg-white/25 p-1"><AnimatedProgressBar value={progress} color="#FFFFFF" height={8} /></View></View>
+          <View className="mt-5 flex-row border-t border-white/20 pt-4"><Metric label={translate('social.currentStreak')} value={`${summary.currentStreak} j`} /><Metric label={translate('social.bestStreak')} value={`${summary.longestStreak} j`} divided /><Metric label={translate('social.stamps')} value={String(summary.passportStampsCount)} divided /></View>
         </View>
 
-        {isPartialError ? <View className="mt-4 rounded-xl border border-[#F59E0B] p-3"><Text className="text-xs text-[#92400E]">Certaines données du Passeport sont temporairement indisponibles. Les valeurs affichées restent celles confirmées par le backend.</Text></View> : null}
-        <PassportSectionTitle title="Mon Passeport" />
+        {isPartialError ? <View className="mt-4 rounded-xl border border-[#F59E0B] p-3"><Text className="text-xs text-[#92400E]">{translate('social.somePassportDataIsTemporarilyUnavailableThe')}</Text></View> : null}
+        <PassportSectionTitle title={translate('social.myPassport')} />
         <View className="flex-row flex-wrap justify-between">{MODULES.map((item) => <ModuleCard key={item.label} {...item} onPress={() => router.push(item.route as Href)} />)}</View>
 
-        <PassportSectionTitle title="Résumé" />
-        <View className="gap-3"><SummaryRow icon="trophy" label="Badges obtenus" value={String(summary.earnedBadgesCount)} /><SummaryRow icon="flag" label="Missions actives" value={String((missionsQuery.data ?? []).filter((mission) => mission.userStatus === 'ACTIVE').length)} /><SummaryRow icon="gift" label="Récompenses disponibles" value={String(summary.availableRewardsCount)} /><SummaryRow icon="albums" label="Tampons enregistrés" value={String(stampsQuery.data?.length ?? summary.passportStampsCount)} /></View>
+        <PassportSectionTitle title={translate('create.summary')} />
+        <View className="gap-3"><SummaryRow icon="trophy" label={translate('social.badgesEarned')} value={String(summary.earnedBadgesCount)} /><SummaryRow icon="flag" label={translate('social.activeMissions')} value={String((missionsQuery.data ?? []).filter((mission) => mission.userStatus === 'ACTIVE').length)} /><SummaryRow icon="gift" label={translate('social.availableRewards')} value={String(summary.availableRewardsCount)} /><SummaryRow icon="albums" label={translate('social.collectedStamps')} value={String(stampsQuery.data?.length ?? summary.passportStampsCount)} /></View>
       </ScrollView>
     </SafeScreen>
   );

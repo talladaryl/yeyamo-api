@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import {
@@ -25,6 +26,7 @@ import { formValidation } from '@/utils/formValidation';
 type FieldErrors = Partial<Record<keyof CampaignDraft, string>>;
 
 export default function CampaignCreateScreen() {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const router = useRouter();
   const { draft, step, update, setStep, reset } = useCampaignDraftStore();
@@ -38,18 +40,18 @@ export default function CampaignCreateScreen() {
 
   const continueToNextStep = () => {
     setFormError(null);
-    if (step === 1 && (!draft.name.trim() || !draft.promotedEntityId.trim())) return setFormError('Le nom et le contenu promu sont requis.');
+    if (step === 1 && (!draft.name.trim() || !draft.promotedEntityId.trim())) return setFormError(translate('partner.enterANameAndSelectContentTo'));
     if (step === 3) {
-      const error = formValidation.positiveNumber(draft.totalBudget, 'Budget total', true)
-        ?? formValidation.positiveNumber(draft.dailyBudget, 'Budget journalier', true)
-        ?? formValidation.date(draft.startAt, 'Date de début', true)
-        ?? formValidation.date(draft.endAt, 'Date de fin', true)
+      const error = formValidation.positiveNumber(draft.totalBudget, translate('partner.totalBudget'), true)
+        ?? formValidation.positiveNumber(draft.dailyBudget, translate('partner.dailyBudget'), true)
+        ?? formValidation.date(draft.startAt, translate('adventure.startDate'), true)
+        ?? formValidation.date(draft.endAt, translate('adventure.endDate'), true)
         ?? formValidation.dateOrder(draft.startAt, draft.endAt);
       if (error) return setFormError(error);
-      if (Number(draft.dailyBudget) > Number(draft.totalBudget)) return setFormError('Le budget journalier ne peut pas dépasser le budget total.');
+      if (Number(draft.dailyBudget) > Number(draft.totalBudget)) return setFormError(translate('partner.theDailyBudgetCantExceedTheTotal'));
     }
-    if (step === 4 && draft.minimumAge && draft.maximumAge && Number(draft.minimumAge) > Number(draft.maximumAge)) return setFormError('L’âge maximum doit être supérieur ou égal à l’âge minimum.');
-    if (step === 5 && draft.destinationUrl && formValidation.url(draft.destinationUrl)) return setFormError(formValidation.url(draft.destinationUrl) ?? 'Lien invalide.');
+    if (step === 4 && draft.minimumAge && draft.maximumAge && Number(draft.minimumAge) > Number(draft.maximumAge)) return setFormError(translate('partner.maximumAgeCantBeLowerThanMinimum'));
+    if (step === 5 && draft.destinationUrl && formValidation.url(draft.destinationUrl)) return setFormError(formValidation.url(draft.destinationUrl) ?? translate('partner.invalidLink'));
     setStep(step + 1);
   };
 
@@ -60,13 +62,13 @@ export default function CampaignCreateScreen() {
     try {
       payload = campaignDraftToCreateRequest(draft);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Formulaire invalide.');
+      setFormError(error instanceof Error ? error.message : translate('partner.checkTheForm'));
       return;
     }
     createCampaign.mutate(payload, {
       onSuccess: (campaign) => {
         reset();
-        Alert.alert('Campagne créée', 'La campagne a été enregistrée comme brouillon.');
+        Alert.alert(translate('partner.campaignCreated'), translate('partner.campaignSavedAsADraft'));
         router.replace(`/(partner-dashboard)/campaign/${campaign.id}`);
       },
       onError: (error) => {
@@ -80,78 +82,78 @@ export default function CampaignCreateScreen() {
             const backendFields = body?.validationErrors ?? {};
             setFieldErrors(backendFields as FieldErrors);
           }
-          setFormError(body?.detail ?? body?.message ?? `Erreur serveur (${error.response?.status ?? 'réseau'}).`);
+          setFormError(body?.detail ?? body?.message ?? translate('partner.serverErrorV0', { v0: String(error.response?.status ?? translate('partner.network')) }));
           return;
         }
-        setFormError(error instanceof Error ? error.message : 'Création impossible.');
+        setFormError(error instanceof Error ? error.message : translate('partner.couldntCreate2'));
       },
     });
   };
 
   return (
-    <PartnerPage title="Créer une campagne" subtitle={`Étape ${step} sur 6`}>
+    <PartnerPage title={translate('partner.createACampaign')} subtitle={translate('partner.stepV0Of6', { v0: String(step) })}>
       <View className="mt-3"><Stepper currentStep={step} totalSteps={6} /></View>
       <View className="mt-3 rounded-2xl border p-5" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
         {step === 1 ? (
           <>
-            <Field label="Nom" value={draft.name} onChangeText={(name) => update({ name })} error={fieldErrors.name} />
-            <Field label="ID du contenu promu" value={draft.promotedEntityId} onChangeText={(promotedEntityId) => update({ promotedEntityId })} error={fieldErrors.promotedEntityId} />
-            <Choice label="Objectif" value={draft.objective} values={['AWARENESS', 'TRAFFIC', 'ENGAGEMENT', 'EVENT_TICKET_SALES', 'BOOKING', 'STORE_VISIT', 'FOLLOW_PARTNER']} onChange={(objective) => update({ objective })} />
+            <Field label={translate('create.name')} value={draft.name} onChangeText={(name) => update({ name })} error={fieldErrors.name} />
+            <Field label={translate('partner.promotedContentId')} value={draft.promotedEntityId} onChangeText={(promotedEntityId) => update({ promotedEntityId })} error={fieldErrors.promotedEntityId} />
+            <Choice label={translate('partner.goal')} value={draft.objective} values={['AWARENESS', 'TRAFFIC', 'ENGAGEMENT', 'EVENT_TICKET_SALES', 'BOOKING', 'STORE_VISIT', 'FOLLOW_PARTNER']} onChange={(objective) => update({ objective })} />
           </>
         ) : null}
         {step === 2 ? (
           <>
-            <Choice label="Type de contenu" value={draft.promotedEntityType} values={['PLACE', 'EVENT', 'POST', 'PARTNER_PROFILE', 'EXPERIENCE']} onChange={(promotedEntityType) => update({ promotedEntityType })} />
-            <Choice label="Facturation" value={draft.billingModel} values={['CPM', 'CPC', 'CPA', 'FIXED_BUDGET']} onChange={(billingModel) => update({ billingModel })} />
+            <Choice label={translate('partner.contentType')} value={draft.promotedEntityType} values={['PLACE', 'EVENT', 'POST', 'PARTNER_PROFILE', 'EXPERIENCE']} onChange={(promotedEntityType) => update({ promotedEntityType })} />
+            <Choice label={translate('partner.billing')} value={draft.billingModel} values={['CPM', 'CPC', 'CPA', 'FIXED_BUDGET']} onChange={(billingModel) => update({ billingModel })} />
           </>
         ) : null}
         {step === 3 ? (
           <>
-            <Field label="Budget total (XAF)" value={draft.totalBudget} onChangeText={(totalBudget) => update({ totalBudget })} keyboardType="numeric" error={fieldErrors.totalBudget} />
-            <Field label="Budget journalier (XAF)" value={draft.dailyBudget} onChangeText={(dailyBudget) => update({ dailyBudget })} keyboardType="numeric" error={fieldErrors.dailyBudget} />
-            <DateTimeField label="Date de début" value={draft.startAt} onChange={(startAt) => update({ startAt })} minimumDate={new Date()} error={fieldErrors.startAt} required />
-            <DateTimeField label="Date de fin" value={draft.endAt} onChange={(endAt) => update({ endAt })} minimumDate={draft.startAt ? new Date(`${draft.startAt}T12:00:00`) : new Date()} error={fieldErrors.endAt} required />
+            <Field label={translate('partner.totalBudgetXaf')} value={draft.totalBudget} onChangeText={(totalBudget) => update({ totalBudget })} keyboardType="numeric" error={fieldErrors.totalBudget} />
+            <Field label={translate('partner.dailyBudgetXaf')} value={draft.dailyBudget} onChangeText={(dailyBudget) => update({ dailyBudget })} keyboardType="numeric" error={fieldErrors.dailyBudget} />
+            <DateTimeField label={translate('adventure.startDate')} value={draft.startAt} onChange={(startAt) => update({ startAt })} minimumDate={new Date()} error={fieldErrors.startAt} required />
+            <DateTimeField label={translate('adventure.endDate')} value={draft.endAt} onChange={(endAt) => update({ endAt })} minimumDate={draft.startAt ? new Date(`${draft.startAt}T12:00:00`) : new Date()} error={fieldErrors.endAt} required />
           </>
         ) : null}
         {step === 4 ? (
           <>
-            <Field label="Pays (codes séparés par des virgules)" value={draft.countryCodes} onChangeText={(countryCodes) => update({ countryCodes })} />
-            <Field label="IDs villes" value={draft.cityIds} onChangeText={(cityIds) => update({ cityIds })} />
-            <Field label="Âge minimum" value={draft.minimumAge} onChangeText={(minimumAge) => update({ minimumAge })} keyboardType="numeric" />
-            <Field label="Âge maximum" value={draft.maximumAge} onChangeText={(maximumAge) => update({ maximumAge })} keyboardType="numeric" />
-            <Field label="IDs centres d'intérêt" value={draft.interestIds} onChangeText={(interestIds) => update({ interestIds })} />
+            <Field label={translate('partner.countriesCommaSeparatedCodes')} value={draft.countryCodes} onChangeText={(countryCodes) => update({ countryCodes })} />
+            <Field label={translate('partner.cityIds')} value={draft.cityIds} onChangeText={(cityIds) => update({ cityIds })} />
+            <Field label={translate('partner.minimumAge')} value={draft.minimumAge} onChangeText={(minimumAge) => update({ minimumAge })} keyboardType="numeric" />
+            <Field label={translate('partner.maximumAge')} value={draft.maximumAge} onChangeText={(maximumAge) => update({ maximumAge })} keyboardType="numeric" />
+            <Field label={translate('partner.interestIds')} value={draft.interestIds} onChangeText={(interestIds) => update({ interestIds })} />
           </>
         ) : null}
         {step === 5 ? (
           <>
-            <Field label="Titre créatif" value={draft.title} onChangeText={(title) => update({ title })} />
-            <Field label="Description" value={draft.description} onChangeText={(description) => update({ description })} multiline />
-            <Field label="Image — URL média" value={draft.imageUrl} onChangeText={(imageUrl) => update({ imageUrl })} autoCapitalize="none" />
-            <Text className="-mt-2 mb-4 text-xs" style={{ color: colors.textMuted }}>L’API Campaign attend actuellement une URL. L’association d’un upload média à une campagne n’est pas encore publiée par le backend.</Text>
-            <Text className="mb-2 text-xs font-bold" style={{ color: colors.textSecondary }}>Action suggérée</Text>
+            <Field label={translate('partner.adHeadline')} value={draft.title} onChangeText={(title) => update({ title })} />
+            <Field label={translate('events.description')} value={draft.description} onChangeText={(description) => update({ description })} multiline />
+            <Field label={translate('partner.imageUrl')} value={draft.imageUrl} onChangeText={(imageUrl) => update({ imageUrl })} autoCapitalize="none" />
+            <Text className="-mt-2 mb-4 text-xs" style={{ color: colors.textMuted }}>{translate('partner.campaignsCurrentlyRequireAUrlYouCant')}</Text>
+            <Text className="mb-2 text-xs font-bold" style={{ color: colors.textSecondary }}>{translate('partner.suggestedAction')}</Text>
             <View className="mb-4 flex-row flex-wrap gap-2">
-              {suggestedActions.map((action) => <TouchableOpacity key={action.label} onPress={() => update({ callToAction: action.label })} className="rounded-full border px-3 py-2" style={{ borderColor: action.label === draft.callToAction ? colors.primary : colors.borderSoft, backgroundColor: action.recommended ? colors.accentSoft : colors.surface }}><Text className="text-xs font-bold" style={{ color: action.label === draft.callToAction ? colors.primary : colors.text }}>{action.label}{action.recommended ? ' · Recommandé' : ''}</Text></TouchableOpacity>)}
+              {suggestedActions.map((action) => <TouchableOpacity key={action.label} onPress={() => update({ callToAction: action.label })} className="rounded-full border px-3 py-2" style={{ borderColor: action.label === draft.callToAction ? colors.primary : colors.borderSoft, backgroundColor: action.recommended ? colors.accentSoft : colors.surface }}><Text className="text-xs font-bold" style={{ color: action.label === draft.callToAction ? colors.primary : colors.text }}>{action.label}{action.recommended ? ' ' + translate('partner.recommended') : ''}</Text></TouchableOpacity>)}
             </View>
-            <Field label="Call to action" value={draft.callToAction} onChangeText={(callToAction) => update({ callToAction })} />
-            <Field label="Lien externe (facultatif)" value={draft.destinationUrl} onChangeText={(destinationUrl) => update({ destinationUrl })} autoCapitalize="none" />
+            <Field label={translate('partner.actionButton')} value={draft.callToAction} onChangeText={(callToAction) => update({ callToAction })} />
+            <Field label={translate('partner.externalLinkOptional')} value={draft.destinationUrl} onChangeText={(destinationUrl) => update({ destinationUrl })} autoCapitalize="none" />
           </>
         ) : null}
         {step === 6 ? (
           <View>
-            <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Aperçu</Text>
-            <Preview label="Campagne" value={draft.name} />
-            <Preview label="Contenu" value={`${draft.promotedEntityType} · ${draft.promotedEntityId}`} />
-            <Preview label="Budget" value={`${draft.totalBudget || '0'} XAF · ${draft.dailyBudget || '0'} XAF/jour`} />
-            <Preview label="Période" value={`${draft.startAt} — ${draft.endAt}`} />
-            <Preview label="Ciblage" value={draft.countryCodes || 'Non renseigné'} />
+            <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('partner.preview')}</Text>
+            <Preview label={translate('partner.campaign')} value={draft.name} />
+            <Preview label={translate('create.content')} value={`${draft.promotedEntityType} · ${draft.promotedEntityId}`} />
+            <Preview label={translate('partner.spendingLimit')} value={translate('partner.v0XafV1XafDay', { v0: String(draft.totalBudget || '0'), v1: String(draft.dailyBudget || '0') })} />
+            <Preview label={translate('partner.period')} value={`${draft.startAt} — ${draft.endAt}`} />
+            <Preview label={translate('partner.targeting')} value={draft.countryCodes || translate('explore.detail.notProvided')} />
           </View>
         ) : null}
 
         {formError ? <Text className="mt-3 text-sm font-semibold text-red-500">{formError}</Text> : null}
         <View className="mt-6 flex-row gap-3">
-          {step > 1 ? <Action label="Retour" secondary onPress={() => setStep(step - 1)} disabled={createCampaign.isPending} /> : null}
+          {step > 1 ? <Action label={translate('common.back')} secondary onPress={() => setStep(step - 1)} disabled={createCampaign.isPending} /> : null}
           <Action
-            label={step === 6 ? 'Créer le brouillon' : 'Continuer'}
+            label={step === 6 ? translate('partner.createDraft') : translate('common.continue')}
             onPress={step === 6 ? submit : continueToNextStep}
             disabled={createCampaign.isPending}
             pending={step === 6 && createCampaign.isPending}

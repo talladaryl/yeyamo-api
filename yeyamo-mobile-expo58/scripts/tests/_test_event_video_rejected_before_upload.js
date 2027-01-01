@@ -176,11 +176,11 @@ scenario('Le refus ET l’acceptation sont tracés : le journal peut enfin répo
 });
 
 scenario('Le code du serveur reste traduit, jamais « erreur inattendue »', (check) => {
-  const table = read('src/services/api/errors.ts');
+  const table = require('./_i18n_phrase').FR.errors.server;
   for (const serverCode of ['EVENT_VIDEO_TOO_LONG', 'EVENT_VIDEO_CODEC_UNSUPPORTED']) {
-    check(`${serverCode} est traduit`, table.includes(`${serverCode}:`));
+    check(`${serverCode} est traduit`, Boolean(table[serverCode]));
   }
-  check('la traduction nomme la limite', /60 secondes|60 s\b/.test(table));
+  check('la traduction nomme la limite', /60 secondes|60 s\b/.test(table.EVENT_VIDEO_TOO_LONG));
 });
 
 runAll();

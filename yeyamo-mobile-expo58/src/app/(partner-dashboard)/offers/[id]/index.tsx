@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -19,6 +20,7 @@ import { CANCELLATION_WINDOW_LABEL } from '@/features/partner-offers/partner-off
 import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 
 export default function PartnerOfferDetailScreen() {
+  const translate = useTypedT();
   const params = useLocalSearchParams<{ id?: string; published?: string }>();
   const offerId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
@@ -33,8 +35,8 @@ export default function PartnerOfferDetailScreen() {
   useEffect(() => {
     if (params.published !== '1' || confirmed.current) return;
     confirmed.current = true;
-    Alert.alert('Offre publiée', 'Votre offre est maintenant visible et réservable.');
-  }, [params.published]);
+    Alert.alert(translate('partner.offerPublished'), translate('partner.yourOfferIsNowVisibleAndOpen'));
+  }, [translate, params.published]);
 
   if (offer.isPending) {
     return (
@@ -47,13 +49,13 @@ export default function PartnerOfferDetailScreen() {
   if (!offer.data) {
     return (
       <SafeScreen>
-        <Header title="Offre" onBack={() => router.back()} />
+        <Header title={translate('offers.offer')} onBack={() => router.back()} />
         <View className="flex-1 items-center justify-center px-8">
           <Text className="text-center text-sm" style={{ color: colors.textSecondary }}>
             {getUserMessage(offer.error)}
           </Text>
           <View className="mt-5 w-48">
-            <Button label="Réessayer" variant="outline" onPress={() => void offer.refetch()} />
+            <Button label={translate('common.retry')} variant="outline" onPress={() => void offer.refetch()} />
           </View>
         </View>
       </SafeScreen>
@@ -76,12 +78,12 @@ export default function PartnerOfferDetailScreen() {
       const normalized = normalizeApiError(error);
       if (normalized.code === 'OFFER_PUBLISH_REQUIREMENTS_MISSING') {
         const missing = normalized.missingRequirements ?? [];
-        Alert.alert('Publication impossible', missing.includes('MEDIA') && missing.includes('SLOT')
-          ? 'Ajoutez au moins un créneau à venir et une photo.'
-          : missing.includes('MEDIA') ? 'Ajoutez au moins une photo.' : 'Ajoutez au moins un créneau à venir.');
+        Alert.alert(translate('create.couldntPublish'), missing.includes('MEDIA') && missing.includes('SLOT')
+          ? translate('partner.addAtLeastOneUpcomingSlotAnd')
+          : missing.includes('MEDIA') ? translate('partner.addAtLeastOnePhoto') : translate('partner.addAtLeastOneUpcomingTimeSlot2'));
         return;
       }
-      Alert.alert('Action impossible', getUserMessage(normalized));
+      Alert.alert(translate('adventure.actionFailedTitle'), getUserMessage(normalized));
     }
   };
 
@@ -101,72 +103,70 @@ export default function PartnerOfferDetailScreen() {
 
         <View className="px-4 pt-4">
           <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>
-            {table ? 'Table' : 'Activité'}
+            {table ? translate('offers.table') : translate('auth.partnerScreen.activity')}
           </Text>
           <Text className="mt-1 text-xl font-extrabold" style={{ color: colors.text }}>{detail.title}</Text>
           <View className="mt-2 flex-row items-center">
             <Icon library="feather" name="map-pin" size={14} color={colors.textSecondary} />
             <Text className="ml-2 flex-1 text-xs" style={{ color: colors.textSecondary }}>
-              {detail.locationName ?? 'Lieu à confirmer'}
+              {detail.locationName ?? translate('booking.placeToBeConfirmed')}
               {detail.locationAddress ? ` · ${detail.locationAddress}` : ''}
             </Text>
           </View>
           <Text className="mt-2 text-xs font-bold" style={{ color: published ? '#15803D' : colors.textMuted }}>
-            {draft ? 'Brouillon' : published ? 'Publiée' : 'Archivée'}
+            {draft ? translate('partner.draft') : published ? translate('partner.published2') : translate('partner.archived')}
           </Text>
 
           {detail.proposedPlaceStatus === 'PENDING' ? (
             <View className="mt-3 flex-row items-center p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
               <Icon library="feather" name="clock" size={16} color={colors.textSecondary} />
               <Text className="ml-2 flex-1 text-xs" style={{ color: colors.text }}>
-                Lieu en cours de vérification par YeYamo. Votre offre reste visible avec son adresse.
+                {translate('partner.yeyamoIsVerifyingThePlaceYourOffer')}
               </Text>
             </View>
           ) : null}
           {detail.proposedPlaceStatus === 'REJECTED' ? (
             <View className="mt-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
               <Text className="text-xs" style={{ color: colors.text }}>
-                Le lieu proposé n’a pas été retenu au catalogue des lieux. Votre offre garde son adresse et
-                reste visible.
+                {translate('partner.theProposedPlaceWasntAddedToThe2')}
               </Text>
             </View>
           ) : null}
 
           {/* Les conditions, telles que l'acheteur les lit. */}
           <View className="mt-5 p-4" style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
-            <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>Conditions</Text>
+            <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>{translate('partner.terms')}</Text>
             <Text className="mt-2 text-sm" style={{ color: colors.text }}>
               {detail.unitPrice === 0
-                ? 'Gratuit'
+                ? translate('common.free')
                 : table
-                  ? `${formatPrice(detail.unitPrice)} par couvert · acompte de ${detail.depositRate} %`
-                  : `${formatPrice(detail.unitPrice)} par personne`}
+                  ? translate('partner.v0PerGuestV1Deposit', { v0: String(formatPrice(detail.unitPrice)), v1: String(detail.depositRate) })
+                  : translate('partner.v0PerPerson', { v0: String(formatPrice(detail.unitPrice)) })}
             </Text>
             {table && detail.unitPrice > 0 && detail.depositRate != null ? (
               <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-                Pour 2 personnes : {formatPrice(depositAmount(detail.unitPrice, 2, detail.depositRate))} d’acompte,
-                déduit de l’addition.
+                {translate('partner.for2People')} {formatPrice(depositAmount(detail.unitPrice, 2, detail.depositRate))} {translate('partner.depositDeductedFromTheBill')}
               </Text>
             ) : null}
             <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
-              Annulation jusqu’à {CANCELLATION_WINDOW_LABEL[detail.cancellationWindow]} avant
+              {translate('partner.cancelUpTo')} {CANCELLATION_WINDOW_LABEL[detail.cancellationWindow]} {translate('partner.before')}
               {table && detail.lateToleranceMinutes != null
-                ? ` · retard toléré ${detail.lateToleranceMinutes} minutes`
+                ? translate('partner.v0MinutesGracePeriod', { v0: String(detail.lateToleranceMinutes) })
                 : ''}
             </Text>
             <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
-              Groupe de {detail.maxPartySize} personnes au maximum
+              {translate('partner.groupOf')} {detail.maxPartySize} {translate('partner.peopleMaximum')}
               {detail.upcomingBookings !== null
-                ? ` · ${detail.upcomingBookings} réservation${detail.upcomingBookings === 1 ? '' : 's'} à venir`
+                ? translate('partner.v0UpcomingReservationV1', { v0: String(detail.upcomingBookings), v1: String(detail.upcomingBookings === 1 ? '' : 's') })
                 : ''}
             </Text>
           </View>
 
-          <Text className="mb-2 mt-5 text-sm font-semibold" style={{ color: colors.text }}>Prochains créneaux</Text>
+          <Text className="mb-2 mt-5 text-sm font-semibold" style={{ color: colors.text }}>{translate('partner.upcomingTimeSlots')}</Text>
           {slots.isPending ? <ActivityIndicator color={colors.primary} /> : null}
           {!slots.isPending && upcoming.length === 0 ? (
             <Text className="text-xs" style={{ color: colors.textSecondary }}>
-              Aucun créneau à venir. Ajoutez-en depuis « Créneaux ».
+              {translate('partner.noUpcomingSlotsAddSomeUnderTime')}
             </Text>
           ) : null}
           {upcoming.map((slot) => (
@@ -182,7 +182,7 @@ export default function PartnerOfferDetailScreen() {
                 {formatDoualaDateTime(slot.startsAt)}
               </Text>
               <Text className="mr-2 text-xs" style={{ color: slot.open ? colors.textSecondary : colors.textMuted }}>
-                {slot.reserved} / {slot.capacity}{slot.open ? '' : ' · fermé'}
+                {slot.reserved} / {slot.capacity}{slot.open ? '' : ' ' + translate('partner.closed')}
               </Text>
               <Icon name="chevron-forward" size={18} color={colors.textMuted} />
             </TouchableOpacity>
@@ -192,28 +192,28 @@ export default function PartnerOfferDetailScreen() {
             {draft ? (
               <Action
                 icon="edit-3"
-                label="Reprendre la création"
+                label={translate('partner.resumeEditing')}
                 onPress={() => router.push(`/(partner-dashboard)/offers/create?offerId=${offerId}`)}
               />
             ) : null}
-            <Action icon="edit-2" label="Modifier" onPress={() => router.push(`/(partner-dashboard)/offers/${offerId}/edit`)} />
-            <Action icon="calendar" label="Créneaux" onPress={() => router.push(`/(partner-dashboard)/offers/${offerId}/slots`)} />
+            <Action icon="edit-2" label={translate('common.edit')} onPress={() => router.push(`/(partner-dashboard)/offers/${offerId}/edit`)} />
+            <Action icon="calendar" label={translate('partner.timeSlots')} onPress={() => router.push(`/(partner-dashboard)/offers/${offerId}/slots`)} />
             <Action
               icon="maximize"
-              label="Scanner les réservations"
+              label={translate('partner.scanBookings')}
               onPress={() => router.push(
                 `/(partner-dashboard)/event/${offerId}/ticket-scans?title=${encodeURIComponent(detail.title)}`)}
             />
-            <Action icon="external-link" label="Voir la page publique" onPress={() => router.push(`/(offers)/${offerId}`)} />
+            <Action icon="external-link" label={translate('partner.viewPublicPage')} onPress={() => router.push(`/(offers)/${offerId}`)} />
             {draft ? (
               <View className="mt-3">
-                <Button label="Publier" isLoading={publish.isPending} onPress={() => void act('publish')} />
+                <Button label={translate('create.publish')} isLoading={publish.isPending} onPress={() => void act('publish')} />
               </View>
             ) : null}
             {published && !detail.hasConfirmedBookings ? (
               <View className="mt-3">
                 <Button
-                  label="Repasser en brouillon"
+                  label={translate('partner.revertToDraft')}
                   variant="outline"
                   isLoading={unpublish.isPending}
                   onPress={() => void act('unpublish')}
@@ -222,8 +222,7 @@ export default function PartnerOfferDetailScreen() {
             ) : null}
             {published && detail.hasConfirmedBookings ? (
               <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>
-                Des réservations existent : l’offre ne peut plus repasser en brouillon. Fermez ses créneaux pour
-                arrêter les réservations.
+                {translate('partner.thisOfferHasBookingsAndCantRevert')}
               </Text>
             ) : null}
           </View>
@@ -234,13 +233,14 @@ export default function PartnerOfferDetailScreen() {
 }
 
 function Header({ title, onBack }: { title: string; onBack: () => void }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="flex-row items-center px-4 pb-3 pt-2">
       <TouchableOpacity
         onPress={onBack}
         accessibilityRole="button"
-        accessibilityLabel="Retour"
+        accessibilityLabel={translate('common.back')}
         className="mr-3 h-11 w-11 items-center justify-center rounded-full"
         style={{ backgroundColor: colors.elevated }}
       >

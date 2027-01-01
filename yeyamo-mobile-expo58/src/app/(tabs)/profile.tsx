@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, Share, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -27,15 +28,19 @@ import type { UserPublication } from '@/features/profile/types';
 
 type ProfileTab = 'posts' | 'reposts' | 'collections' | 'likes' | 'saved';
 
-const PROFILE_TABS: { id: ProfileTab; label: string; icon: string; activeIcon: string }[] = [
-  { id: 'posts', label: 'Publications', icon: 'grid-outline', activeIcon: 'grid' },
-  { id: 'reposts', label: 'Republications', icon: 'repeat-outline', activeIcon: 'repeat' },
-  { id: 'collections', label: 'Collections', icon: 'albums-outline', activeIcon: 'albums' },
-  { id: 'likes', label: 'J’aime', icon: 'heart-outline', activeIcon: 'heart' },
-  { id: 'saved', label: 'Favoris', icon: 'bookmark-outline', activeIcon: 'bookmark' },
+function getProfileTabs(translate: ReturnType<typeof useTypedT>): { id: ProfileTab; label: string; icon: string; activeIcon: string }[] {
+  return [
+  { id: 'posts', label: translate('profile.publications'), icon: 'grid-outline', activeIcon: 'grid' },
+  { id: 'reposts', label: translate('profile.reposts'), icon: 'repeat-outline', activeIcon: 'repeat' },
+  { id: 'collections', label: translate('navigation.yourCollections'), icon: 'albums-outline', activeIcon: 'albums' },
+  { id: 'likes', label: translate('navigation.likes'), icon: 'heart-outline', activeIcon: 'heart' },
+  { id: 'saved', label: translate('profile.favorites'), icon: 'bookmark-outline', activeIcon: 'bookmark' },
 ];
+}
 
 export default function ProfileScreen() {
+  const translate = useTypedT();
+  const PROFILE_TABS = getProfileTabs(translate);
   const router = useRouter();
   const { user } = useAuth();
   const colors = useThemeStore((state) => state.colors);
@@ -171,10 +176,10 @@ export default function ProfileScreen() {
   }, [router, selectedTab, user?.id]);
 
   if (!user) return null;
-  if (profile.isLoading) return <LoadingState label="Chargement du profil…" />;
-  if (profile.isError || !data) return <ErrorState title="Profil indisponible" message="Impossible de récupérer vos informations." retry={() => void profile.refetch()} />;
+  if (profile.isLoading) return <LoadingState label={translate('profile.loadingProfile')} />;
+  if (profile.isError || !data) return <ErrorState title={translate('profile.profileUnavailable')} message={translate('navigation.couldntLoadYourDetails')} retry={() => void profile.refetch()} />;
 
-  const share = () => void Share.share({ title: `Profil de ${data.display_name}`, message: `Découvrez le profil de ${data.display_name} sur Yeyamo.`, url: `https://yeyamo.app/@${data.username}` });
+  const share = () => void Share.share({ title: translate('navigation.v0SProfile', { v0: String(data.display_name) }), message: translate('navigation.discoverV0SProfileOnYeyamo', { v0: String(data.display_name) }), url: `https://yeyamo.app/@${data.username}` });
   const openOwnStory = () => {
     if (!ownStory) return;
     traceStoryRuntime('STORY_RING_RESOLUTION', { flow: 'profile', storyId: String(ownStory.id), profileId: String(ownStory.author.id), active: true });
@@ -186,29 +191,29 @@ export default function ProfileScreen() {
   const content = () => {
     // C4 T6. Le meme libelle que sur le profil des autres, et une phrase ecrite
     // pour la personne : l'ancienne parlait d'un « contrat backend persistant ».
-    if (selectedTab === 'reposts') return <ProfileEmptyState icon="repeat-outline" title="Aucune republication" message="Les publications que vous republiez apparaîtront ici." />;
+    if (selectedTab === 'reposts') return <ProfileEmptyState icon="repeat-outline" title={translate('profile.noReposts')} message={translate('navigation.yourRepostsWillAppearHere')} />;
     if (selectedTab === 'collections') {
-      if (collections.isLoading) return <View className="h-40"><LoadingState label="Chargement des collections…" /></View>;
-      if (collections.isError) return <View className="h-40"><ErrorState title="Collections indisponibles" retry={() => void collections.refetch()} /></View>;
-      if (!collections.data?.length) return <ProfileEmptyState icon="albums-outline" title="Aucune collection" message="Vos collections de lieux apparaîtront ici." />;
-      return <View className="gap-2 px-4 py-4">{collections.data.map((collection) => <TouchableOpacity key={collection.id} onPress={() => router.push('/(collections)')} className="rounded-xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel={`Ouvrir la collection ${collection.name}`}><Text className="font-bold" style={{ color: colors.text }}>{collection.name}</Text><Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{collection.places_count} lieu{collection.places_count > 1 ? 'x' : ''} · {collection.visibility === 'public' ? 'Publique' : 'Privée'}</Text></TouchableOpacity>)}</View>;
+      if (collections.isLoading) return <View className="h-40"><LoadingState label={translate('collections.loadingCollections')} /></View>;
+      if (collections.isError) return <View className="h-40"><ErrorState title={translate('collections.collectionsUnavailable')} retry={() => void collections.refetch()} /></View>;
+      if (!collections.data?.length) return <ProfileEmptyState icon="albums-outline" title={translate('collections.noCollections')} message={translate('navigation.yourPlaceCollectionsWillAppearHere')} />;
+      return <View className="gap-2 px-4 py-4">{collections.data.map((collection) => <TouchableOpacity key={collection.id} onPress={() => router.push('/(collections)')} className="rounded-xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel={translate('navigation.openCollectionV0', { v0: String(collection.name) })}><Text className="font-bold" style={{ color: colors.text }}>{collection.name}</Text><Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{collection.places_count} {translate('navigation.place')}{collection.places_count > 1 ? 'x' : ''} · {collection.visibility === 'public' ? translate('collections.visibilityPublic') : translate('collections.visibilityPrivate')}</Text></TouchableOpacity>)}</View>;
     }
     const query = selectedTab === 'likes' ? likes : publications;
     if (selectedTab === 'saved') {
-      if (saved.isLoading) return <View className="h-40"><LoadingState label="Chargement des favoris..." /></View>;
-      if (saved.isError) return <View className="h-40"><ErrorState title="Favoris indisponibles" retry={() => void saved.refetch()} /></View>;
-      if (!savedPosts.length) return <ProfileEmptyState icon="bookmark-outline" title="Aucun favori" message="Les publications enregistrees apparaissent ici." />;
+      if (saved.isLoading) return <View className="h-40"><LoadingState label={translate('navigation.loadingFavorites')} /></View>;
+      if (saved.isError) return <View className="h-40"><ErrorState title={translate('navigation.favoritesUnavailable')} retry={() => void saved.refetch()} /></View>;
+      if (!savedPosts.length) return <ProfileEmptyState icon="bookmark-outline" title={translate('profile.noFavorites')} message={translate('navigation.savedPostsAppearHere')} />;
       return <PublicationGrid publications={savedPosts} onPressPublication={onPublicationPress} />;
     }
-    if (query.isLoading) return <View className="h-40"><LoadingState label={selectedTab === 'likes' ? 'Chargement des mentions J’aime…' : 'Chargement des publications…'} /></View>;
-    if (query.isError) return <View className="h-40"><ErrorState title={selectedTab === 'likes' ? 'Mentions J’aime indisponibles' : 'Publications indisponibles'} retry={() => void query.refetch()} /></View>;
+    if (query.isLoading) return <View className="h-40"><LoadingState label={selectedTab === 'likes' ? translate('navigation.loadingLikes') : translate('navigation.loadingPosts')} /></View>;
+    if (query.isError) return <View className="h-40"><ErrorState title={selectedTab === 'likes' ? translate('navigation.likesUnavailable') : translate('profile.postsUnavailable')} retry={() => void query.refetch()} /></View>;
     // C1 S3. Un compte neuf arrive forcement ici. L'ancien libelle, « Vos
     // publications reellement creees apparaitront ici », parlait au developpeur et
     // laissait la personne devant un carre vide sans rien a faire : l'etat vide
     // propose maintenant l'action, au meme endroit que le bouton Creer.
     if (!displayedPosts.length) return selectedTab === 'likes'
-      ? <ProfileEmptyState icon="heart-outline" title="Aucune publication aimée" message="Les publications que vous aimez apparaîtront ici." />
-      : <ProfileEmptyState icon="grid-outline" title="Aucune publication pour le moment" message="Partagez une découverte, un lieu ou un moment : vos publications apparaîtront ici." actionLabel="Créer une publication" onAction={() => router.push(user.user_type === 'partner' ? '/(partner)/choice' : '/(create)/choice')} />;
+      ? <ProfileEmptyState icon="heart-outline" title={translate('navigation.noLikedPosts')} message={translate('navigation.postsYouLikeWillAppearHere')} />
+      : <ProfileEmptyState icon="grid-outline" title={translate('feed.noPosts')} message={translate('navigation.shareADiscoveryAPlaceOrA')} actionLabel={translate('navigation.createAPost')} onAction={() => router.push(user.user_type === 'partner' ? '/(partner)/choice' : '/(create)/choice')} />;
     return <PublicationGrid publications={displayedPosts} onPressPublication={onPublicationPress} />;
   };
 
@@ -216,13 +221,13 @@ export default function ProfileScreen() {
     <SafeScreen style={{ backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={{ paddingBottom: tabBarHeight + 18 }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}>
         <View className="h-14 flex-row items-center px-3">
-          <TouchableOpacity onPress={() => router.push('/(profile)/find-friends')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Trouver des amis"><Icon name="person-add-outline" size={25} color={colors.text} /></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/(profile)/find-friends')} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('profile.findFriends')}><Icon name="person-add-outline" size={25} color={colors.text} /></TouchableOpacity>
           <Text className="flex-1 text-center font-extrabold" style={{ color: colors.text }}>@{data.username}</Text>
-          <TouchableOpacity onPress={share} className="h-11 w-11 items-center justify-center" accessibilityLabel="Partager le profil"><Icon name="arrow-redo-outline" size={25} color={colors.text} /></TouchableOpacity>
-          <TouchableOpacity onPress={() => { traceProfileRuntime('PROFILE_MENU_OPEN', { flow: 'profile', viewerAuthUserId: user.id }); router.push('/(profile)/menu'); }} className="h-11 w-11 items-center justify-center" accessibilityLabel="Ouvrir le menu"><Icon name="menu" size={28} color={colors.text} /></TouchableOpacity>
+          <TouchableOpacity onPress={share} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('navigation.shareProfile')}><Icon name="arrow-redo-outline" size={25} color={colors.text} /></TouchableOpacity>
+          <TouchableOpacity onPress={() => { traceProfileRuntime('PROFILE_MENU_OPEN', { flow: 'profile', viewerAuthUserId: user.id }); router.push('/(profile)/menu'); }} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('navigation.openMenu')}><Icon name="menu" size={28} color={colors.text} /></TouchableOpacity>
         </View>
         <View className="items-center px-5 pb-5 pt-4">
-          {ownStory ? <StoryRing uri={data.avatar_url} displayName={data.display_name} size={100} isViewed={ownStory.viewed} showAddButton addButtonSize={32} onAddPress={openStoryCreator} onPress={openOwnStoryChooser} /> : <View><Avatar uri={data.avatar_url} displayName={data.display_name} size={100} /><TouchableOpacity onPress={openStoryCreator} className="absolute -bottom-1 -right-1 h-8 w-8 items-center justify-center rounded-full border-2" style={{ borderColor: colors.background, backgroundColor: colors.primary }} accessibilityLabel="Ajouter une story"><Icon name="add" size={22} color="#FFFFFF" /></TouchableOpacity></View>}
+          {ownStory ? <StoryRing uri={data.avatar_url} displayName={data.display_name} size={100} isViewed={ownStory.viewed} showAddButton addButtonSize={32} onAddPress={openStoryCreator} onPress={openOwnStoryChooser} /> : <View><Avatar uri={data.avatar_url} displayName={data.display_name} size={100} /><TouchableOpacity onPress={openStoryCreator} className="absolute -bottom-1 -right-1 h-8 w-8 items-center justify-center rounded-full border-2" style={{ borderColor: colors.background, backgroundColor: colors.primary }} accessibilityLabel={translate('navigation.addStory')}><Icon name="add" size={22} color="#FFFFFF" /></TouchableOpacity></View>}
           {/* T2-D D1. Le badge APRÈS le nom, et par le composant unique : c'était
               le seul des treize appels à le placer avant, et son commentaire
               l'assumait. Plus aucun écran ne décide de ce placement. */}
@@ -268,23 +273,23 @@ export default function ProfileScreen() {
             onFollowersPress={() => router.push('/(profile)/followers')}
             onFollowingPress={() => router.push('/(profile)/following')}
           />
-          <View className="mt-5 flex-row gap-2"><TouchableOpacity onPress={() => router.push('/(profile)/edit-profile')} className="min-w-36 items-center rounded-lg border px-5 py-2.5" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>Modifier le profil</Text></TouchableOpacity><TouchableOpacity onPress={share} className="h-10 w-11 items-center justify-center rounded-lg border" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel="Partager le profil"><Icon name="share-outline" size={20} color={colors.text} /></TouchableOpacity></View>
+          <View className="mt-5 flex-row gap-2"><TouchableOpacity onPress={() => router.push('/(profile)/edit-profile')} className="min-w-36 items-center rounded-lg border px-5 py-2.5" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-bold" style={{ color: colors.text }}>{translate('profile.editProfile')}</Text></TouchableOpacity><TouchableOpacity onPress={share} className="h-10 w-11 items-center justify-center rounded-lg border" style={{ backgroundColor: colors.card, borderColor: colors.border }} accessibilityLabel={translate('navigation.shareProfile')}><Icon name="share-outline" size={20} color={colors.text} /></TouchableOpacity></View>
         </View>
         <View className="flex-row border-y" style={{ backgroundColor: colors.background, borderColor: colors.border }}>{PROFILE_TABS.map((tab) => <ProfileTabButton key={tab.id} tab={tab} active={selectedTab === tab.id} onPress={() => selectTab(tab.id)} />)}</View>
         {content()}
       </ScrollView>
-      <YeyamoModal visible={storyChooserOpen} onClose={() => setStoryChooserOpen(false)} title="Votre story">
+      <YeyamoModal visible={storyChooserOpen} onClose={() => setStoryChooserOpen(false)} title={translate('navigation.yourStory')}>
         <View className="gap-2 pb-2">
-          <Text className="text-sm" style={{ color: colors.textSecondary }}>Choisissez ce que vous souhaitez ouvrir.</Text>
-          <TouchableOpacity onPress={() => setStoryChooserOpen(false)} className="rounded-xl border px-4 py-3" style={{ borderColor: colors.border, backgroundColor: colors.card }} accessibilityLabel="Voir le profil"><Text className="font-bold" style={{ color: colors.text }}>Voir le profil</Text></TouchableOpacity>
-          <TouchableOpacity onPress={() => { setStoryChooserOpen(false); openOwnStory(); }} className="rounded-xl px-4 py-3" style={{ backgroundColor: colors.primary }} accessibilityLabel="Voir la story"><Text className="font-bold text-white">Voir la story</Text></TouchableOpacity>
+          <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('navigation.chooseWhatToOpen')}</Text>
+          <TouchableOpacity onPress={() => setStoryChooserOpen(false)} className="rounded-xl border px-4 py-3" style={{ borderColor: colors.border, backgroundColor: colors.card }} accessibilityLabel={translate('navigation.viewProfile')}><Text className="font-bold" style={{ color: colors.text }}>{translate('navigation.viewProfile')}</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => { setStoryChooserOpen(false); openOwnStory(); }} className="rounded-xl px-4 py-3" style={{ backgroundColor: colors.primary }} accessibilityLabel={translate('navigation.viewStory')}><Text className="font-bold text-white">{translate('navigation.viewStory')}</Text></TouchableOpacity>
         </View>
       </YeyamoModal>
     </SafeScreen>
   );
 }
 
-function ProfileTabButton({ tab, active, onPress }: { tab: (typeof PROFILE_TABS)[number]; active: boolean; onPress: () => void }) {
+function ProfileTabButton({ tab, active, onPress }: { tab: (ReturnType<typeof getProfileTabs>)[number]; active: boolean; onPress: () => void }) {
   const colors = useThemeStore((state) => state.colors);
   return <TouchableOpacity onPress={onPress} className="flex-1 items-center border-b-2 py-3" style={{ borderColor: active ? colors.primary : 'transparent' }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={tab.label}><Icon name={active ? tab.activeIcon : tab.icon} size={23} color={active ? colors.primary : colors.textMuted} /></TouchableOpacity>;
 }

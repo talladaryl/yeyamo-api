@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -60,6 +61,7 @@ const SHEET = {
 export function StoryActionsSheet({
   visible, isOwnStory, authorName, busy = false, onClose, onDelete, onMute, onReport,
 }: StoryActionsSheetProps) {
+  const translate = useTypedT();
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View className="flex-1 justify-end">
@@ -67,7 +69,7 @@ export function StoryActionsSheet({
           className="absolute inset-0"
           style={{ backgroundColor: SHEET.scrim }}
           onPress={onClose}
-          accessibilityLabel="Fermer le menu"
+          accessibilityLabel={translate('chat.closeMenu')}
         />
         <SafeAreaView
           edges={['bottom']}
@@ -82,15 +84,15 @@ export function StoryActionsSheet({
             {isOwnStory ? (
               <SheetAction
                 icon="trash-2"
-                label="Supprimer la story"
+                label={translate('stories.deleteStory')}
                 color={SHEET.danger}
                 busy={busy}
                 onPress={onDelete}
               />
             ) : (
               <>
-                <SheetAction icon="volume-x" label={`Mettre en sourdine ${authorName}`} onPress={onMute} busy={busy} />
-                <SheetAction icon="flag" label="Signaler la story" onPress={onReport} />
+                <SheetAction icon="volume-x" label={translate('stories.muteV0', { v0: String(authorName) })} onPress={onMute} busy={busy} />
+                <SheetAction icon="flag" label={translate('stories.reportStory')} onPress={onReport} />
               </>
             )}
             <TouchableOpacity
@@ -100,9 +102,9 @@ export function StoryActionsSheet({
               className="mt-2 min-h-12 items-center justify-center rounded-xl px-4 py-3"
               style={{ backgroundColor: SHEET.row }}
               accessibilityRole="button"
-              accessibilityLabel="Annuler"
+              accessibilityLabel={translate('common.cancel')}
             >
-              <Text className="text-sm font-semibold" style={{ color: SHEET.text }}>Annuler</Text>
+              <Text className="text-sm font-semibold" style={{ color: SHEET.text }}>{translate('common.cancel')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>

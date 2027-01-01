@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 // ÉCRAN 6 - Suggestions d'amis
 import { useState } from 'react';
 import { View, Text, FlatList } from 'react-native';
@@ -9,6 +10,7 @@ import { useFollowActions, useFriendSuggestions } from '@/features/social/useSoc
 import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function FindFriendsScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const { data: friendSuggestions = [] } = useFriendSuggestions();
@@ -23,21 +25,21 @@ export default function FindFriendsScreen() {
           headerShown: true,
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitle: "Trouver des amis",
+          headerTitle: translate('profile.findFriends'),
         }}
       />
 
       {/* Header Info */}
       <View className="px-4 py-4 border-b" style={{ borderColor: colors.border }}>
-        <Text className="mb-1 text-lg font-bold" style={{ color: colors.text }}>Trouvez vos amis</Text>
+        <Text className="mb-1 text-lg font-bold" style={{ color: colors.text }}>{translate('profile.findYourFriends')}</Text>
         <Text className="text-sm" style={{ color: colors.textSecondary }}>
-          Découvrez les suggestions calculées par Yeyamo
+          {translate('profile.exploreSuggestionsFromYeyamo')}
         </Text>
       </View>
 
       {/* Suggestions List */}
       <View className="px-4 py-2">
-        <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Amis en commun</Text>
+        <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{translate('profile.mutualFriends')}</Text>
       </View>
 
       <FlatList
@@ -55,7 +57,7 @@ export default function FindFriendsScreen() {
           <View className="items-center justify-center py-12">
             <Icon library="ionicons" name="people-circle-outline" size={64} color={colors.elevated} />
             <Text className="text-sm mt-4 text-center px-8" style={{ color: colors.textSecondary }}>
-              Aucune suggestion disponible pour le moment.
+              {translate('profile.noSuggestionsRightNow')}
             </Text>
           </View>
         }

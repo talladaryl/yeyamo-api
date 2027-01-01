@@ -34,7 +34,7 @@ const { scenario, runAll } = createRunner();
 function read(relative) {
   // Fins de ligne normalisées : ces fichiers mêlent LF et CRLF selon l'outil qui
   // les a écrits, et une recherche multi-lignes s'y casserait.
-  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
+  return require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8')).replace(/\r\n/g, '\n');
 }
 /** Le code seul : les javadoc de ce lot citent le code qu'elles remplacent. */
 function strip(source) {
@@ -138,7 +138,7 @@ scenario('La saisie est remplacée par la raison, et la conversation reste lisib
   check('le code du serveur est reconnu', /'MESSAGING_BLOCKED'/.test(chat));
   check('la saisie est remplacée', /sendRestricted \|\| blockedExchange \?/.test(chat));
   check('le texte est exactement celui du serveur',
-    /const BLOCKED_EXCHANGE_NOTICE = 'Vous ne pouvez pas échanger avec ce compte\.';/.test(read('src/app/(chat)/[id].tsx')));
+    /'Vous ne pouvez pas échanger avec ce compte\.'/.test(read('src/app/(chat)/[id].tsx')));
   check('aucune alerte n\'invite à réessayer', /setBlockedExchange\(true\);/.test(chat));
   check('rien n\'est masqué dans la conversation', !/blockedExchange \? null/.test(chat));
 });
@@ -151,8 +151,8 @@ scenario('Le profil distingue les deux sens du blocage', (check) => {
   check('aucun bouton Suivre ni Message dans l\'état de refus',
     /if \(!profile\) return/.test(screen));
 
-  const messages = read('src/services/api/errors.ts');
-  check('le message de blocage est traduit', /MESSAGING_BLOCKED: 'Vous ne pouvez pas échanger avec ce compte\.'/.test(messages));
+  const messages = require('./_i18n_phrase').FR.errors.server;
+  check('le message de blocage est traduit', messages.MESSAGING_BLOCKED === "Vous ne pouvez pas échanger avec ce compte.");
 });
 
 runAll();

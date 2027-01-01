@@ -1,3 +1,4 @@
+import { translateIn } from './translate';
 import { currentLanguage } from './language.store';
 import type { AppLanguage } from './language.mapping';
 
@@ -328,4 +329,16 @@ export function formatDayRange(start: Date | string | number, end: Date | string
   if (a.month !== b.month) return `${formatDayMonth(start, l)} – ${formatDayMonth(end, l)}`;
   const month = MONTHS_SHORT[l][b.month];
   return l === 'fr' ? `${a.day}-${b.day} ${month}` : `${month} ${a.day}-${b.day}`;
+}
+
+/** Dates relatives pour les listes, avec repli sur la date à Douala. */
+export function formatTimeAgo(value: string, language: AppLanguage, now = Date.now()): string {
+  const seconds = (now - Date.parse(value)) / 1000;
+  if (!Number.isFinite(seconds)) return '';
+  if (seconds < 0) return formatDateTime(value, language);
+  if (seconds < 60) return translateIn(language, 'datetime.now');
+  if (seconds < 3600) return translateIn(language, 'datetime.minutesAgo', { value: Math.floor(seconds / 60) });
+  if (seconds < 86400) return translateIn(language, 'datetime.hoursAgo', { value: Math.floor(seconds / 3600) });
+  if (seconds < 604800) return translateIn(language, 'datetime.daysAgo', { count: Math.floor(seconds / 86400) });
+  return formatDayMonth(value, language);
 }

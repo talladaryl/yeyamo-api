@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 // Item d'événement auquel l'utilisateur participe
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
@@ -10,13 +12,14 @@ interface EventParticipantItemProps {
 }
 
 export function EventParticipantItem({ participation, onPress }: EventParticipantItemProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const { event, status } = participation;
   const participantsPreview = participation.participants_preview ?? [];
   const totalParticipants = participation.total_participants ?? participation.participants_count;
   const eventDate = new Date(event.start_date);
-  const day = eventDate.getDate();
-  const month = eventDate.toLocaleDateString('fr-FR', { month: 'short' }).toUpperCase();
+  const day = localized.formatDayBadge(eventDate);
+  const month = localized.formatMonthBadge(eventDate).toUpperCase();
 
   return (
     <TouchableOpacity
@@ -37,7 +40,7 @@ export function EventParticipantItem({ participation, onPress }: EventParticipan
             {event.title}
           </Text>
           <Text className="text-sm mb-2" style={{ color: colors.textSecondary }} numberOfLines={1}>
-            {event.place.name} • {eventDate.toLocaleDateString('fr-FR')}
+            {event.place.name} • {localized.formatDate(eventDate)}
           </Text>
 
           {/* Participants */}
@@ -56,7 +59,7 @@ export function EventParticipantItem({ participation, onPress }: EventParticipan
               ))}
             </View>
             <Text className="text-xs" style={{ color: colors.textSecondary }}>
-              {totalParticipants}+ participants
+              {totalParticipants}{translate('profile.attendees')}
             </Text>
           </View>
         </View>
@@ -64,7 +67,7 @@ export function EventParticipantItem({ participation, onPress }: EventParticipan
         {/* Statut */}
         {status === 'confirmed' && (
           <View className="px-3 py-1 rounded-full self-start" style={{ backgroundColor: colors.successSoft }}>
-            <Text className="text-xs font-semibold" style={{ color: colors.success }}>Confirmée</Text>
+            <Text className="text-xs font-semibold" style={{ color: colors.success }}>{translate('profile.confirmed2')}</Text>
           </View>
         )}
       </View>

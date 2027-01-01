@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -24,13 +26,14 @@ import { getUserMessage } from '@/services/api/errors';
 import { traceCreateRuntime } from '@/features/create/create.runtime-trace';
 import { createIdempotencyKey } from '@/services/api/contracts';
 
-function formatDateTime(date?: string, time?: string) {
-  if (!date || !time) return 'À définir';
+function formatDateTime(translate: ReturnType<typeof useTypedT>, date?: string, time?: string) {
+  if (!date || !time) return translate('create.unsetDate');
   const value = new Date(`${date}T${time}:00`);
-  return Number.isNaN(value.getTime()) ? `${date} · ${time}` : `${value.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} · ${time}`;
+  return Number.isNaN(value.getTime()) ? `${date} · ${time}` : `${localized.formatDate(value)} · ${time}`;
 }
 
 export default function EventReviewScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const eventForm = useCreateStore((state) => state.eventForm);
@@ -63,13 +66,13 @@ export default function EventReviewScreen() {
     const latitude = Number(eventForm.latitude);
     const longitude = Number(eventForm.longitude);
     if (!eventForm.title || !eventForm.location || !eventForm.date || !eventForm.time || !eventForm.end_time || !eventForm.max_participants || !countryCode || (hasCustomLocation && (!Number.isFinite(latitude) || !Number.isFinite(longitude)))) {
-      setError('Certaines informations de la sortie sont manquantes. Revenez à l’étape concernée pour les compléter.');
+      setError(translate('create.someOutingDetailsAreMissingGoBack'));
       return;
     }
     const startAt = new Date(`${eventForm.date}T${eventForm.time}:00`);
     const endAt = new Date(`${eventForm.date}T${eventForm.end_time}:00`);
     if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
-      setError('Les horaires de la sortie ne sont pas valides.');
+      setError(translate('create.checkTheTimesForYourOuting'));
       return;
     }
 
@@ -171,11 +174,11 @@ export default function EventReviewScreen() {
     return <YeyamoFormScreen><View className="flex-1 items-center justify-center px-6">
       <View className="w-full rounded-3xl border p-6" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
         <View className="items-center"><Icon name="checkmark-circle" size={40} color={colors.primary} /></View>
-        <Text className="mt-4 text-center text-2xl font-extrabold" style={{ color: colors.text }}>{createdEvent.status === 'PUBLISHED' ? 'Sortie publiée' : 'Sortie soumise'}</Text>
-        <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>{createdEvent.status === 'PUBLISHED' ? 'Votre sortie est maintenant disponible sur Yeyamo.' : 'Votre sortie est en attente de modération. Elle ne sera visible qu’après publication par le serveur.'}</Text>
-        <Text className="mt-2 text-center text-xs" style={{ color: colors.textMuted }}>Statut serveur : {createdEvent.status ?? 'PENDING'}</Text>
-        {createdEvent.social_distribution?.publishToFeed || createdEvent.social_distribution?.publishToStory ? <Text className="mt-2 text-center text-xs leading-5" style={{ color: colors.textMuted }}>La diffusion Feed/Story demandée reste en attente de la publication et de son traitement serveur.</Text> : null}
-        <View className="mt-6 gap-3"><Button label="Voir la sortie" onPress={() => router.replace(`/(events)/${createdEvent.id}` as never)} /><Button label="Retour à Explorer" variant="secondary" onPress={() => router.replace('/(tabs)/explore')} /></View>
+        <Text className="mt-4 text-center text-2xl font-extrabold" style={{ color: colors.text }}>{createdEvent.status === 'PUBLISHED' ? translate('create.outingPublished') : translate('create.outingSubmitted')}</Text>
+        <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>{createdEvent.status === 'PUBLISHED' ? translate('create.yourOutingIsNowAvailableOnYeyamo') : translate('create.yourOutingIsAwaitingModerationItWill')}</Text>
+        <Text className="mt-2 text-center text-xs" style={{ color: colors.textMuted }}>{translate('create.serverStatus')} {createdEvent.status ?? 'PENDING'}</Text>
+        {createdEvent.social_distribution?.publishToFeed || createdEvent.social_distribution?.publishToStory ? <Text className="mt-2 text-center text-xs leading-5" style={{ color: colors.textMuted }}>{translate('create.sharingToYourFeedOrStoryWill')}</Text> : null}
+        <View className="mt-6 gap-3"><Button label={translate('create.viewOuting')} onPress={() => router.replace(`/(events)/${createdEvent.id}` as never)} /><Button label={translate('create.backToExplore')} variant="secondary" onPress={() => router.replace('/(tabs)/explore')} /></View>
       </View>
     </View></YeyamoFormScreen>;
   }
@@ -183,7 +186,7 @@ export default function EventReviewScreen() {
   return <YeyamoFormScreen
     banner={<InlineErrorBanner message={error} onDismiss={() => setError(null)} onRetry={() => { setError(null); void submit(); }} />}
     footer={uploadRatio === null
-      ? <YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel="Créer la sortie" loading={isSubmitting} disabled={isSubmitting} />
+      ? <YeyamoFormFooter onBack={() => router.back()} onContinue={() => void submit()} continueLabel={translate('create.createOuting')} loading={isSubmitting} disabled={isSubmitting} />
       : (
         /*
          * G1 R30. Pendant l'envoi de la couverture, le pied dit OU on en est et
@@ -192,17 +195,17 @@ export default function EventReviewScreen() {
          */
         <View className="px-4 py-3">
           <Text className="mb-2 text-center text-sm" style={{ color: colors.textSecondary }}>
-            {`Envoi de la couverture… ${Math.round(uploadRatio * 100)} %`}
+            {translate('create.uploadingCoverV0', { v0: String(Math.round(uploadRatio * 100)) })}
           </Text>
           <Button
-            label="Annuler l’envoi"
+            label={translate('create.cancelSubmission')}
             variant="secondary"
             onPress={() => uploadAbort.current?.abort()}
           />
         </View>
       )}>
-    <YeyamoFormProgress currentStep={5} totalSteps={5} label="Créer une sortie" />
-    <YeyamoFormStep title="Vérifiez votre sortie" description="Vous pouvez revenir sur chaque section pour la modifier avant de créer la sortie.">
+    <YeyamoFormProgress currentStep={5} totalSteps={5} label={translate('create.createAnOuting')} />
+    <YeyamoFormStep title={translate('create.reviewYourOuting')} description={translate('create.youCanEditEachSectionBeforeCreating')}>
       <View className="gap-4">
         {/* T2-D 4.1. La couverture peut être une vidéo : un composant image
             n'en montrerait rien. Le fichier est encore local -- il n'est
@@ -213,23 +216,23 @@ export default function EventReviewScreen() {
             : <Image source={{ uri: eventForm.cover_image_url }} style={{ width: '100%', height: 180, borderRadius: 16 }} contentFit="cover" />
           : null}
         {/* Shown by the fixed InlineErrorBanner above the scroll area. */}
-        <SummaryCard title="Activité" editLabel="Modifier l’activité" onPress={() => router.push('/(create)/event')}>
-          <SummaryRow label="Titre" value={eventForm.title || '—'} /><SummaryRow label="Description" value={eventForm.description || 'Aucune description'} />
+        <SummaryCard title={translate('auth.partnerScreen.activity')} editLabel={translate('create.editActivity')} onPress={() => router.push('/(create)/event')}>
+          <SummaryRow label={translate('create.title2')} value={eventForm.title || '—'} /><SummaryRow label={translate('events.description')} value={eventForm.description || translate('create.noDescription')} />
         </SummaryCard>
-        <SummaryCard title="Lieu et horaire" editLabel="Modifier le lieu" onPress={() => router.push('/(create)/event-location')}>
-          <SummaryRow label="Lieu" value={eventForm.location_label || eventForm.location || '—'} />
-          <SummaryRow label="Adresse" value={eventForm.location_address || '—'} />
-          <SummaryRow label="Début" value={formatDateTime(eventForm.date, eventForm.time)} />
-          <SummaryRow label="Fin" value={formatDateTime(eventForm.date, eventForm.end_time)} />
+        <SummaryCard title={translate('create.placeAndTime')} editLabel={translate('create.editPlace')} onPress={() => router.push('/(create)/event-location')}>
+          <SummaryRow label={translate('create.location')} value={eventForm.location_label || eventForm.location || '—'} />
+          <SummaryRow label={translate('create.address2')} value={eventForm.location_address || '—'} />
+          <SummaryRow label={translate('adventure.start')} value={formatDateTime(translate, eventForm.date, eventForm.time)} />
+          <SummaryRow label={translate('adventure.end')} value={formatDateTime(translate, eventForm.date, eventForm.end_time)} />
         </SummaryCard>
-        <SummaryCard title="Organisation" editLabel="Modifier l’organisation" onPress={() => router.push('/(create)/event-organization')}>
-          <SummaryRow label="Participants" value={`${eventForm.max_participants ?? '—'} maximum`} />
-          <SummaryRow label="Inscriptions" value={eventSettings.allow_strangers ? 'Ouvertes aux personnes non invitées' : 'Sur invitation'} />
+        <SummaryCard title={translate('create.organization')} editLabel={translate('create.editArrangements')} onPress={() => router.push('/(create)/event-organization')}>
+          <SummaryRow label={translate('events.participants')} value={translate('create.maximumV0', { v0: String(eventForm.max_participants ?? '—') })} />
+          <SummaryRow label={translate('create.registrations')} value={eventSettings.allow_strangers ? translate('create.openToPeopleWithoutAnInvitation') : translate('create.inviteOnly')} />
         </SummaryCard>
-        <SummaryCard title="Visibilité" editLabel="Modifier la visibilité" onPress={() => router.push('/(create)/event-settings')}>
-          <SummaryRow label="Visibilité" value={eventSettings.visibility === 'public' ? 'Public' : 'Sur invitation'} />
-          <SummaryRow label="Partage extérieur" value={eventSettings.allow_share_outside ? 'Autorisé' : 'Désactivé'} />
-          {eventForm.share_to_feed || eventForm.share_to_story ? <Text className="mt-3 text-xs leading-5" style={{ color: colors.textSecondary }}>La diffusion demandée est transmise au serveur. Elle ne crée ni post ni Story localement et sera traitée après publication.</Text> : null}
+        <SummaryCard title={translate('collections.visibility')} editLabel={translate('create.editVisibility')} onPress={() => router.push('/(create)/event-settings')}>
+          <SummaryRow label={translate('collections.visibility')} value={eventSettings.visibility === 'public' ? translate('create.everyone') : translate('create.inviteOnly')} />
+          <SummaryRow label={translate('create.externalSharing')} value={eventSettings.allow_share_outside ? translate('create.allowed') : translate('create.disabled')} />
+          {eventForm.share_to_feed || eventForm.share_to_story ? <Text className="mt-3 text-xs leading-5" style={{ color: colors.textSecondary }}>{translate('create.sharingRequestsAreProcessedAfterPublicationNo')}</Text> : null}
         </SummaryCard>
       </View>
     </YeyamoFormStep>
@@ -237,9 +240,10 @@ export default function EventReviewScreen() {
 }
 
 function SummaryCard({ title, editLabel, onPress, children }: { title: string; editLabel: string; onPress: () => void; children: React.ReactNode }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return <View className="rounded-2xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
-    <View className="mb-3 flex-row items-center justify-between"><Text className="text-base font-bold" style={{ color: colors.text }}>{title}</Text><TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={editLabel}><Text className="text-sm font-semibold" style={{ color: colors.primary }}>Modifier</Text></TouchableOpacity></View>
+    <View className="mb-3 flex-row items-center justify-between"><Text className="text-base font-bold" style={{ color: colors.text }}>{title}</Text><TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={editLabel}><Text className="text-sm font-semibold" style={{ color: colors.primary }}>{translate('common.edit')}</Text></TouchableOpacity></View>
     {children}
   </View>;
 }
@@ -257,11 +261,12 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
  * unique, donc elle s'arrête en quittant l'écran.</p>
  */
 function CoverVideoPreview({ uri }: { uri: string }) {
+  const translate = useTypedT();
   const player = useVideoPlayer(uri, (current) => { current.pause(); });
   usePausableMediaPlayback(`create-event-review-cover:${uri}`, player);
   return (
     <View className="overflow-hidden" style={{ borderRadius: 16 }}>
-      <VideoView player={player} style={{ width: '100%', height: 180 }} contentFit="cover" nativeControls accessibilityLabel="Aperçu de la vidéo de couverture" />
+      <VideoView player={player} style={{ width: '100%', height: 180 }} contentFit="cover" nativeControls accessibilityLabel={translate('create.coverVideoPreview')} />
     </View>
   );
 }

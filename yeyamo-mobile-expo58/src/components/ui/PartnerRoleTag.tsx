@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, View } from 'react-native';
 import { useThemeStore } from '@/features/theme/theme.store';
 
@@ -17,14 +18,16 @@ import { useThemeStore } from '@/features/theme/theme.store';
  * <p>Plate, sans dégradé, border-radius 12, aucune icône : elle accompagne le
  * badge rond de {@link CertifiedBadge} sans lui faire concurrence.</p>
  */
-export function PartnerRoleTag({ label = 'Partenaire' }: { label?: string }) {
+export function PartnerRoleTag({ label: labelProp }: { label?: string }) {
+  const translate = useTypedT();
+  const label = labelProp ?? translate('auth.partner');
   const colors = useThemeStore((state) => state.colors);
   return (
     <View
       className="rounded-xl px-2 py-0.5"
       style={{ backgroundColor: colors.elevated, borderColor: colors.border, borderWidth: 1 }}
       accessibilityRole="text"
-      accessibilityLabel="Compte partenaire"
+      accessibilityLabel={translate('auth.accountTypeScreen.partnerTitle')}
     >
       <Text className="text-xs font-bold" style={{ color: colors.textSecondary }}>{label}</Text>
     </View>

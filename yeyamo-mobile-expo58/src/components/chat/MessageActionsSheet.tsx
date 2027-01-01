@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -54,6 +55,7 @@ export function MessageActionsSheet({
   visible, sentAt, clockOffsetMs, isOwn, hasText, isDeleted, canPin, isPinned, notice,
   onClose, onAction,
 }: MessageActionsSheetProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const [tick, setTick] = useState(0);
 
@@ -71,7 +73,7 @@ export function MessageActionsSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View className="flex-1 justify-end">
-        <Pressable className="absolute inset-0 bg-black/45" onPress={onClose} accessibilityLabel="Fermer le menu" />
+        <Pressable className="absolute inset-0 bg-black/45" onPress={onClose} accessibilityLabel={translate('chat.closeMenu')} />
         <SafeAreaView edges={['bottom']} className="overflow-hidden rounded-t-3xl" style={{ backgroundColor: colors.surfaceElevated }}>
           <View className="items-center pb-2 pt-3">
             <View className="h-1 w-11 rounded-full" style={{ backgroundColor: colors.textMuted }} />
@@ -121,9 +123,9 @@ export function MessageActionsSheet({
               className="mt-2 min-h-12 items-center justify-center rounded-xl px-4 py-3"
               style={{ backgroundColor: colors.elevated }}
               accessibilityRole="button"
-              accessibilityLabel="Annuler"
+              accessibilityLabel={translate('common.cancel')}
             >
-              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Annuler</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('common.cancel')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>

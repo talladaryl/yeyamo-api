@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
@@ -17,10 +18,11 @@ export function EventOrganizer({
   onFollowPress,
   isFollowing = false,
 }: EventOrganizerProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="border-t px-4 py-4" style={{ borderColor: colors.border }}>
-      <Text className="mb-3 text-lg font-bold" style={{ color: colors.text }}>Organisateur</Text>
+      <Text className="mb-3 text-lg font-bold" style={{ color: colors.text }}>{translate('events.organizer')}</Text>
 
       <View className="flex-row items-center gap-3">
         <TouchableOpacity onPress={onProfilePress} activeOpacity={0.8}>
@@ -52,7 +54,7 @@ export function EventOrganizer({
           activeOpacity={0.8}
         >
           <Text className="text-sm font-semibold" style={{ color: isFollowing ? colors.text : '#FFFFFF' }}>
-            {isFollowing ? 'Abonné' : 'Suivre'}
+            {isFollowing ? translate('profile.following2') : translate('profile.follow')}
           </Text>
         </TouchableOpacity>
       </View>

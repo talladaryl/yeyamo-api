@@ -1,5 +1,5 @@
 import '../../global.css';
-import { useT } from '@/features/language/useT';
+import { useTypedT, useT } from '@/features/language/useT';
 import { useLanguageStore } from '@/features/language/language.store';
 import { installLanguageProfileSync } from '@/features/language/language.sync';
 import { useEffect, useRef, useState } from 'react';
@@ -101,6 +101,7 @@ export default function RootLayout() {
 }
 
 function RootNavigator() {
+  const translate = useTypedT();
   const router = useRouter();
   const segments = useSegments();
   /** H2 3.3 : `mode=edit` distingue une visite deliberee d'un atterrissage. */
@@ -206,10 +207,10 @@ function RootNavigator() {
       // A terminal 401 must also tear down the persisted session and STOMP
       // connection so a subsequent account cannot inherit this identity.
       void authService.clearLocalSession('TERMINAL_401');
-      Alert.alert('Session expirée', 'Votre session a expiré. Reconnectez-vous.');
+      Alert.alert(translate('ui.sessionExpired'), translate('ui.yourSessionHasExpiredSignInAgain'));
       router.replace('/(auth)/login');
     });
-  }, [router]);
+  }, [translate, router]);
 
   // Hydrate session from SecureStore on boot
   useEffect(() => {
@@ -646,7 +647,7 @@ function RootNavigator() {
             headerShown: true,
             headerStyle: { backgroundColor: colors.background },
             headerTintColor: colors.text,
-            headerTitle: 'Publication',
+            headerTitle: translate('create.publication'),
             headerTitleStyle: { fontWeight: '600' },
             headerLeft: () => (
               <TouchableOpacity onPress={() => router.back()} className="ml-2">
@@ -705,7 +706,7 @@ function RootNavigator() {
                 onPress={() => router.back()}
                 className="ml-4 bg-black/50 w-10 h-10 rounded-full items-center justify-center"
                 accessibilityRole="button"
-                accessibilityLabel="Retour"
+                accessibilityLabel={translate('common.back')}
               >
                 <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
               </TouchableOpacity>
@@ -729,7 +730,7 @@ function RootNavigator() {
                 onPress={() => router.back()}
                 className="ml-4 bg-black/50 w-10 h-10 rounded-full items-center justify-center"
                 accessibilityRole="button"
-                accessibilityLabel="Retour"
+                accessibilityLabel={translate('common.back')}
               >
                 <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
               </TouchableOpacity>

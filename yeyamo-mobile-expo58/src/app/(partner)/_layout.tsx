@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useRef } from 'react';
 import { Stack, router } from 'expo-router';
 import { TouchableOpacity } from 'react-native';
@@ -32,6 +33,7 @@ export const unstable_settings = {
  * declarait. `choice`, lui, est une carte : voir l'ancre ci-dessus.</p>
  */
 export default function PartnerCreateLayout() {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const creation = useCreationAccess();
 
@@ -50,7 +52,7 @@ export default function PartnerCreateLayout() {
    */
   const everAllowed = useRef(false);
   if (creation.canCreate) everAllowed.current = true;
-  if (creation.isLoading && !everAllowed.current) return <LoadingState label="Vérification de votre compte…" />;
+  if (creation.isLoading && !everAllowed.current) return <LoadingState label={translate('create.checkingYourAccount')} />;
   if (!creation.canCreate && !creation.isLoading) return <PartnerStatusScreen />;
 
   /*
@@ -80,10 +82,10 @@ export default function PartnerCreateLayout() {
       {/* Les deux dernières étapes portent un en-tête. Il est déclaré ICI, et
           non depuis l'écran : une bascule de `headerShown` après le montage
           remonte l'écran et perd la saisie en cours. */}
-      <Stack.Screen name="add-place-step3" options={{ ...placeHeader(colors), presentation: 'card' }} />
-      <Stack.Screen name="add-place-photos" options={{ ...placeHeader(colors), presentation: 'card' }} />
-      <Stack.Screen name="add-place-step4" options={{ ...placeHeader(colors), presentation: 'card' }} />
-      <Stack.Screen name="edit-place-photos" options={{ ...placeHeader(colors), headerTitle: 'Modifier les photos', presentation: 'card' }} />
+      <Stack.Screen name="add-place-step3" options={{ ...placeHeader(colors, translate), presentation: 'card' }} />
+      <Stack.Screen name="add-place-photos" options={{ ...placeHeader(colors, translate), presentation: 'card' }} />
+      <Stack.Screen name="add-place-step4" options={{ ...placeHeader(colors, translate), presentation: 'card' }} />
+      <Stack.Screen name="edit-place-photos" options={{ ...placeHeader(colors, translate), headerTitle: translate('partner.editPhotos'), presentation: 'card' }} />
       <Stack.Screen name="publication" options={{ presentation: 'card' }} />
       <Stack.Screen name="offer" options={{ presentation: 'card' }} />
     </Stack>
@@ -91,15 +93,15 @@ export default function PartnerCreateLayout() {
 }
 
 /** L'en-tête commun des deux dernières étapes d'un lieu partenaire. */
-function placeHeader(colors: { background: string; text: string }) {
+function placeHeader(colors: { background: string; text: string }, translate: ReturnType<typeof useTypedT>) {
   return {
     headerShown: true,
     headerStyle: { backgroundColor: colors.background },
     headerTintColor: colors.text,
-    headerTitle: 'Ajouter un lieu',
+    headerTitle: translate('collections.addAPlace'),
     headerTitleStyle: { fontSize: 18, fontWeight: '600' as const },
     headerLeft: () => (
-      <TouchableOpacity onPress={() => router.back()} className="ml-4" accessibilityRole="button" accessibilityLabel="Retour">
+      <TouchableOpacity onPress={() => router.back()} className="ml-4" accessibilityRole="button" accessibilityLabel={translate('common.back')}>
         <Icon library="ionicons" name="arrow-back" size={24} color={colors.text} />
       </TouchableOpacity>
     ),

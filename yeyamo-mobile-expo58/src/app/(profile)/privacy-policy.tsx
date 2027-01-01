@@ -28,17 +28,17 @@ export default function PrivacyPolicyScreen() {
           canonique, sans retirer la version embarquee. */}
       <View className="mb-5 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
         <Text className="text-sm leading-6" style={{ color: colors.textSecondary }}>
-          La version complete et a jour est publiee sur notre site.
+          {t('profile.theFullUpToDateVersionIs')}
         </Text>
         <TouchableOpacity
           onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
           className="mt-3 min-h-12 flex-row items-center"
           accessibilityRole="link"
-          accessibilityLabel="Ouvrir la politique de confidentialite sur yeyamo.com"
+          accessibilityLabel={t('profile.openThePrivacyPolicyOnYeyamoCom')}
         >
           <Icon name="document-text-outline" size={19} color={colors.primary} />
           <Text className="ml-2 flex-1 text-sm font-bold" style={{ color: colors.primary }}>
-            Politique de confidentialite sur yeyamo.com
+            {t('profile.privacyPolicyOnYeyamoCom')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -46,11 +46,11 @@ export default function PrivacyPolicyScreen() {
           className="min-h-12 flex-row items-center border-t"
           style={{ borderColor: colors.border }}
           accessibilityRole="link"
-          accessibilityLabel="Ouvrir la page de suppression de compte sur yeyamo.com"
+          accessibilityLabel={t('profile.openTheAccountDeletionPageOnYeyamo')}
         >
           <Icon name="trash-outline" size={19} color={colors.primary} />
           <Text className="ml-2 flex-1 text-sm font-bold" style={{ color: colors.primary }}>
-            Comment supprimer mon compte
+            {t('profile.howToDeleteMyAccount')}
           </Text>
         </TouchableOpacity>
       </View>

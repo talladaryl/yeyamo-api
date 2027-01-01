@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, Alert, Dimensions, Platform, Pressable, ScrollView, Share, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { openDetail } from '@/features/navigation/modal-stack';
@@ -37,6 +38,7 @@ import { getUserMessage } from '@/services/api/errors';
 const { width } = Dimensions.get('window');
 
 export default function PostDetailScreen() {
+  const translate = useTypedT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
@@ -98,7 +100,7 @@ export default function PostDetailScreen() {
     if (!post) return;
     setMenuOpen(false);
     const postId = String(post.id);
-    const failed = (error: unknown) => Alert.alert('Action impossible', getUserMessage(error));
+    const failed = (error: unknown) => Alert.alert(translate('adventure.actionFailedTitle'), getUserMessage(error));
     switch (key) {
       case 'pin':
         pinPost.mutate({ postId, pinned: post.pinned !== true }, { onError: failed });
@@ -125,7 +127,7 @@ export default function PostDetailScreen() {
       case 'delete':
         confirmDeleteSheetRef.current?.present(postId);
     }
-  }, [archivePost, createStory, pinPost, post, refetch, setPostComments]);
+  }, [translate, archivePost, createStory, pinPost, post, refetch, setPostComments]);
 
   /** Enregistre la nouvelle description, puis relit la publication. */
   const handleSaveCaption = useCallback(async (postId: string, caption: string) => {
@@ -136,8 +138,8 @@ export default function PostDetailScreen() {
   const handleConfirmDelete = useCallback((postId: string) => {
     void deletePost(postId)
       .then(() => router.back())
-      .catch((error: unknown) => Alert.alert('Suppression impossible', getUserMessage(error)));
-  }, [deletePost, router]);
+      .catch((error: unknown) => Alert.alert(translate('chat.couldntDelete'), getUserMessage(error)));
+  }, [translate, deletePost, router]);
 
   // Videos of the carousel play only while this screen is the focused one, so
   // navigating to the comments or back to the Feed stops the sound. Le focus ne
@@ -207,7 +209,7 @@ export default function PostDetailScreen() {
       traceInteractionRuntime('LIKE_REFETCH', { flow: 'post-detail', postId: id, viewerUserId, afterLiked: !previous });
     } catch {
       setInteractionState({ postId: id, isLiked: previous, isSaved, likesCount: previousCount });
-      Alert.alert('Action impossible', 'Le like n’a pas pu être enregistré.');
+      Alert.alert(translate('adventure.actionFailedTitle'), translate('posts.couldntSaveYourLike'));
     }
   };
 
@@ -219,7 +221,7 @@ export default function PostDetailScreen() {
       setFeedPostSavedState(queryClient, id, !previous);
     } catch {
       setInteractionState({ postId: id, isLiked, isSaved: previous, likesCount });
-      Alert.alert('Action impossible', 'La sauvegarde n’a pas pu être enregistrée.');
+      Alert.alert(translate('adventure.actionFailedTitle'), translate('posts.couldntSaveThisItem'));
     }
   };
 
@@ -234,7 +236,7 @@ export default function PostDetailScreen() {
       await refetch();
       traceInteractionRuntime('COMMENT_REFETCH', { flow: 'post-detail', postId: id, viewerUserId });
     } catch {
-      Alert.alert('Envoi impossible', 'Le commentaire n’a pas pu être publié.');
+      Alert.alert(translate('comments.sendErrorTitle'), translate('comments.sendError'));
     }
   };
 
@@ -287,8 +289,8 @@ export default function PostDetailScreen() {
                 {formatPostDate(post.created_at)}
                 {/* C6c X3. « Modifié » vient de editedAt, jamais d'une comparaison
                     avec updatedAt, qui bouge aussi pour un archivage. */}
-                {post.edited_at ? ' · Modifié' : ''}
-                {post.status === 'ARCHIVED' ? ' · Archivée' : ''}
+                {post.edited_at ? ' ' + translate('posts.edited') : ''}
+                {post.status === 'ARCHIVED' ? ' ' + translate('posts.archived') : ''}
               </Text>
             </View>
           </View>
@@ -297,7 +299,7 @@ export default function PostDetailScreen() {
               onPress={() => setMenuOpen(true)}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Actions sur ma publication"
+              accessibilityLabel={translate('posts.postActions')}
             >
               <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
             </TouchableOpacity>
@@ -354,7 +356,7 @@ export default function PostDetailScreen() {
               <Ionicons name="chatbubble-outline" size={24} color={colors.text} />
               <Text className="font-semibold" style={{ color: colors.text }}>{post.comments_count}</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => void handleShare()} accessibilityLabel="Partager la publication">
+            <TouchableOpacity onPress={() => void handleShare()} accessibilityLabel={translate('posts.sharePost')}>
               <Ionicons name="paper-plane-outline" size={24} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -383,7 +385,7 @@ export default function PostDetailScreen() {
               // changer au dessin.
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               accessibilityRole="button"
-              accessibilityLabel={`Voir le lieu ${post.place_tag.name}`}
+              accessibilityLabel={translate('posts.viewPlaceV0', { v0: String(post.place_tag.name) })}
             >
               <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
               <Text className="text-xs" style={{ color: colors.textSecondary }}>{post.place_tag.name}</Text>
@@ -394,7 +396,7 @@ export default function PostDetailScreen() {
         {/* Comments Section */}
         <View className="px-4 pb-4">
           <Text className="font-semibold text-base mb-4" style={{ color: colors.text }}>
-            Commentaires ({post.comments_count})
+            {translate('posts.comments')}{post.comments_count})
           </Text>
 
           {post.comments?.map((commentItem) => {
@@ -405,7 +407,7 @@ export default function PostDetailScreen() {
             <View key={commentItem.id} className="flex-row items-start gap-3 mb-4">
               <Pressable onPress={openAuthor} disabled={!openAuthor} hitSlop={6}
                 accessibilityRole={openAuthor ? 'button' : undefined}
-                accessibilityLabel={openAuthor ? `Ouvrir le profil de ${commentItem.author.display_name}` : undefined}>
+                accessibilityLabel={openAuthor ? translate('posts.openV0SProfile', { v0: String(commentItem.author.display_name) }) : undefined}>
                 <Avatar uri={commentItem.author.avatar_url} displayName={commentItem.author.display_name} size="sm" />
               </Pressable>
               <View className="flex-1">
@@ -456,7 +458,7 @@ export default function PostDetailScreen() {
               <TextInput
                 value={comment}
                 onChangeText={setComment}
-                placeholder="Ajouter un commentaire..."
+                placeholder={translate('explore.detail.addComment')}
                 placeholderTextColor={colors.textMuted}
                 className="flex-1 text-sm"
                 style={{ color: colors.text }}
@@ -471,7 +473,7 @@ export default function PostDetailScreen() {
         ) : (
           <View className="min-h-12 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
             <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
-              Les commentaires sont désactivés
+              {translate('posts.commentsAreDisabled')}
             </Text>
           </View>
         )}

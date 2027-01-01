@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -14,19 +15,23 @@ import type { PartnerEventStatus, PartnerEventSummary } from '@/features/partner
  * Les états que le partenaire ne provoque jamais (`PENDING`, `SUSPENDED`…) gardent une
  * formulation compréhensible plutôt qu'un code.</p>
  */
-const STATUS_LABEL: Record<PartnerEventStatus, string> = {
-  DRAFT: 'Brouillon',
-  PENDING: 'En attente',
-  PENDING_REVIEW: 'En vérification',
-  PUBLISHED: 'Publié',
-  SUSPENDED: 'Suspendu',
-  REJECTED: 'Refusé',
-  ARCHIVED: 'Archivé',
-  CANCELLED: 'Annulé',
-  COMPLETED: 'Terminé',
+function getStatusLabel(translate: ReturnType<typeof useTypedT>): Record<PartnerEventStatus, string> {
+  return {
+  DRAFT: translate('partner.draft'),
+  PENDING: translate('profile.pending'),
+  PENDING_REVIEW: translate('partnerEvents.underReview'),
+  PUBLISHED: translate('partner.published'),
+  SUSPENDED: translate('partnerEvents.suspended'),
+  REJECTED: translate('partnerEvents.rejected'),
+  ARCHIVED: translate('partnerEvents.archived'),
+  CANCELLED: translate('partner.canceled'),
+  COMPLETED: translate('explore.recipe.finished'),
 };
+}
 
 export function PartnerEventCard({ event, onPress }: { event: PartnerEventSummary; onPress: () => void }) {
+  const translate = useTypedT();
+  const STATUS_LABEL = getStatusLabel(translate);
   const colors = useThemeStore((state) => state.colors);
   const status = STATUS_LABEL[event.presentedStatus] ?? STATUS_LABEL[event.status];
   const published = event.presentedStatus === 'PUBLISHED';
@@ -80,14 +85,14 @@ export function PartnerEventCard({ event, onPress }: { event: PartnerEventSummar
         <View className="mt-1 flex-row items-center">
           <Icon library="feather" name="map-pin" size={13} color={colors.textSecondary} />
           <Text className="ml-2 flex-1 text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>
-            {event.locationName ?? 'Lieu à confirmer'}
+            {event.locationName ?? translate('booking.placeToBeConfirmed')}
           </Text>
         </View>
         {/* `soldCount` a null : la billetterie n'a pas repondu. Mieux vaut ne rien
             annoncer qu'un zero qui ferait croire a une absence de vente. */}
         {event.soldCount !== null ? (
           <Text className="mt-2 text-xs font-semibold" style={{ color: colors.text }}>
-            {event.capacity ? `${event.soldCount} / ${event.capacity} vendus` : `${event.soldCount} vendus`}
+            {event.capacity ? translate('partner.v0V1Sold', { v0: String(event.soldCount), v1: String(event.capacity) }) : translate('partner.v0Sold', { v0: String(event.soldCount) })}
           </Text>
         ) : null}
       </View>

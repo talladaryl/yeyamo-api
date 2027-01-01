@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -25,6 +26,7 @@ export function PartnerIndicators({
   summary: PartnerDashboardSummary | undefined;
   isLoading: boolean;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
 
   return (
@@ -34,14 +36,14 @@ export function PartnerIndicators({
     >
       <View className="mb-1 flex-row items-center justify-between">
         <Text className="text-base font-extrabold" style={{ color: colors.text }}>
-          Vos chiffres
+          {translate('partner.yourNumbers')}
         </Text>
         <Text className="text-[11px]" style={{ color: colors.textSecondary }}>
-          {summary ? `${summary.periodDays} derniers jours` : '30 derniers jours'}
+          {summary ? translate('partner.lastV0Days', { v0: String(summary.periodDays) }) : translate('partner.last30Days')}
         </Text>
       </View>
       <Text className="mb-4 text-[11px]" style={{ color: colors.textMuted }}>
-        Heure de Douala
+        {translate('partner.doualaTime')}
       </Text>
 
       {/*
@@ -53,19 +55,19 @@ export function PartnerIndicators({
         */}
       <Indicator
         icon="eye-outline"
-        label="Vues de vos publications"
-        detail="Spectateurs uniques"
+        label={translate('partner.postViews')}
+        detail={translate('partner.uniqueViewers')}
         value={formatCount(summary?.postViews)}
         isLoading={isLoading}
       />
 
       <Indicator
         icon="calendar-outline"
-        label="Réservations confirmées"
+        label={translate('partner.confirmedBookings')}
         value={formatCount(summary?.confirmedBookings)}
         detail={
           summary
-            ? `${formatCount(summary.bookedGuests)} personne${summary.bookedGuests > 1 ? 's' : ''} · ${formatAmount(summary.amountDueOnSite)} à régler sur place`
+            ? translate('partner.v0GuestV1V2DueOnSite', { v0: String(formatCount(summary.bookedGuests)), v1: String(summary.bookedGuests > 1 ? 's' : ''), v2: String(formatAmount(summary.amountDueOnSite)) })
             : undefined
         }
         isLoading={isLoading}
@@ -73,15 +75,15 @@ export function PartnerIndicators({
 
       <Indicator
         icon="ticket-outline"
-        label="Billets émis"
+        label={translate('partner.ticketsIssued')}
         value={formatCount(summary?.ticketsIssued)}
         isLoading={isLoading}
       />
 
       <Indicator
         icon="checkmark-done-outline"
-        label="Entrées scannées"
-        detail="Réservations et billets"
+        label={translate('partner.scannedEntries')}
+        detail={translate('partner.bookingsAndTickets')}
         value={formatCount(summary?.scannedEntries)}
         isLoading={isLoading}
         last

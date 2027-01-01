@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { YeyamoFormFooter } from '@/components/forms/YeyamoFormFooter';
@@ -27,6 +28,7 @@ import { useCountryStore } from '@/features/country/country.store';
  * laisser remplir six étapes pour échouer à la septième.</p>
  */
 export default function ArtworkBasicInformation() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const draft = useCreateStore((state) => state.artworkDraft);
@@ -39,15 +41,15 @@ export default function ArtworkBasicInformation() {
 
   const next = () => {
     if (!countryCode) {
-      Alert.alert('Pays requis', 'Choisissez votre pays dans les préférences avant de publier une œuvre.');
+      Alert.alert(translate('create.countryRequired'), translate('create.chooseACountryInPreferencesBeforePublishing'));
       return;
     }
     if (!hasArtisan) {
-      Alert.alert('Profil artisan requis', 'Créez votre profil artisan avant de publier une œuvre.');
+      Alert.alert(translate('create.artisanProfileRequired'), translate('create.createAnArtisanProfileBeforePublishingArtwork'));
       return;
     }
     if (!valid) {
-      Alert.alert('Informations à compléter', 'Donnez un titre et une description courte à l’œuvre.');
+      Alert.alert(translate('create.completeTheDetails'), translate('create.enterATitleAndAShortDescription'));
       return;
     }
     // L'identifiant vient du profil, et la localisation de l'atelier avec lui :
@@ -62,40 +64,40 @@ export default function ArtworkBasicInformation() {
   };
 
   return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={next} disabled={!valid} />}>
-    <View className="px-4 pt-5"><YeyamoFormProgress currentStep={1} totalSteps={7} label="Créer une œuvre" /></View>
-    <YeyamoFormStep title="Présenter l’œuvre" description="Décrivez la création et l’atelier qui la porte.">
+    <View className="px-4 pt-5"><YeyamoFormProgress currentStep={1} totalSteps={7} label={translate('create.createArtwork')} /></View>
+    <YeyamoFormStep title={translate('create.introduceTheArtwork')} description={translate('create.describeThePieceAndTheWorkshopBehind')}>
       <View className="gap-4">
-        <Input label="Titre" value={draft.title ?? ''} onChangeText={(value) => setDraft({ title: value })} placeholder="Ex. Masque de transmission" returnKeyType="next" />
-        <Input label="Description courte" value={draft.shortDescription ?? ''} onChangeText={(value) => setDraft({ shortDescription: value })} placeholder="Une phrase pour la découvrir" returnKeyType="done" />
+        <Input label={translate('create.title2')} value={draft.title ?? ''} onChangeText={(value) => setDraft({ title: value })} placeholder={translate('create.eGHeritageMask')} returnKeyType="next" />
+        <Input label={translate('create.shortDescription')} value={draft.shortDescription ?? ''} onChangeText={(value) => setDraft({ shortDescription: value })} placeholder={translate('create.introduceItInOneSentence')} returnKeyType="done" />
       </View>
 
       {artisan.isLoading ? (
         <View className="mt-4 flex-row items-center gap-3 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
           <ActivityIndicator color={colors.primary} />
-          <Text className="text-sm" style={{ color: colors.textSecondary }}>Lecture de votre profil artisan…</Text>
+          <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('create.loadingYourArtisanProfile')}</Text>
         </View>
       ) : hasArtisan ? (
         <View className="mt-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
-          <Text className="text-xs" style={{ color: colors.textSecondary }}>Atelier</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('create.workshop')}</Text>
           <Text className="mt-0.5 text-sm font-bold" style={{ color: colors.text }}>{artisan.data?.displayName}</Text>
           <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
-            L’œuvre sera publiée sous ce profil artisan.
+            {translate('create.thisArtworkWillAppearUnderThisArtisan')}
           </Text>
         </View>
       ) : (
         <View className="mt-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
-          <Text className="text-sm font-bold" style={{ color: colors.text }}>Profil artisan requis</Text>
+          <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('create.artisanProfileRequired')}</Text>
           <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>
-            Une œuvre est publiée sous un profil artisan. Créez le vôtre : cela ne prend qu’une fois.
+            {translate('create.youNeedAnArtisanProfileToPublish')}
           </Text>
           <TouchableOpacity
             onPress={() => router.push('/(profile)/become-artisan')}
             className="mt-2 self-start px-3 py-2"
             style={{ borderRadius: 12, backgroundColor: colors.primary }}
             accessibilityRole="button"
-            accessibilityLabel="Créer mon profil artisan"
+            accessibilityLabel={translate('create.createMyArtisanProfile')}
           >
-            <Text className="text-xs font-bold text-white">Créer mon profil artisan</Text>
+            <Text className="text-xs font-bold text-white">{translate('create.createMyArtisanProfile')}</Text>
           </TouchableOpacity>
         </View>
       )}

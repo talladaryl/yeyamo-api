@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Alert, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -67,6 +68,7 @@ function SettingRow({ icon, iconColor, title, subtitle, destructive, onPress }: 
 }
 
 export default function ChatInfoScreen() {
+  const translate = useTypedT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
@@ -123,7 +125,7 @@ export default function ChatInfoScreen() {
     return (
       <SafeScreen style={{ backgroundColor: colors.background }}>
         <View className="flex-1 items-center justify-center">
-          <Text style={{ color: colors.textSecondary }}>{isLoading ? 'Chargement...' : 'Conversation introuvable'}</Text>
+          <Text style={{ color: colors.textSecondary }}>{isLoading ? 'Chargement...' : translate('chat.conversationNotFound')}</Text>
         </View>
       </SafeScreen>
     );
@@ -140,20 +142,20 @@ export default function ChatInfoScreen() {
     ?? (conversation.members?.length ?? conversation.participants.length + (conversation.type === 'group' ? 1 : 0));
   const displayName = isGroup ? conversation.group_name : conversation.participant?.display_name;
   const subtitle = isGroup
-    ? `Groupe · ${memberTotal} ${memberTotal > 1 ? 'membres' : 'membre'}`
+    ? translate('chat.groupV0V1', { v0: String(memberTotal), v1: String(memberTotal > 1 ? 'membres' : 'membre') })
     : isPartner
-      ? 'Partenaire · En ligne'
-      : 'En ligne';
+      ? translate('chat.partnerOnline')
+      : translate('chat.online');
 
   const openTool = (section: string) => router.push({ pathname: '/(chat)/tools/[section]', params: { section, id: String(conversationId) } });
 
   return (
     <SafeScreen style={{ backgroundColor: colors.background }}>
       <View className="h-16 flex-row items-center border-b px-3" style={{ borderColor: colors.border }}>
-        <TouchableOpacity onPress={goBack} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour">
+        <TouchableOpacity onPress={goBack} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('common.back')}>
           <Icon name="chevron-back" size={26} color={colors.text} />
         </TouchableOpacity>
-        <Text className="flex-1 text-center text-base font-bold" style={{ color: colors.text }}>Infos conversation</Text>
+        <Text className="flex-1 text-center text-base font-bold" style={{ color: colors.text }}>{translate('chat.conversationDetails')}</Text>
         <View className="w-11" />
       </View>
 
@@ -165,20 +167,20 @@ export default function ChatInfoScreen() {
         </View>
 
         <View className="mb-6 flex-row px-3">
-          <ActionButton icon="call-outline" label="Audio" onPress={() => openTool('audio')} />
-          <ActionButton icon="videocam-outline" label="Vidéo" onPress={() => openTool('video')} />
-          <ActionButton icon="search-outline" label="Rechercher" onPress={() => openTool('search')} />
-          <ActionButton icon="ellipsis-horizontal" label="Plus" onPress={() => setMoreOpen(true)} />
+          <ActionButton icon="call-outline" label={translate('chat.voiceCall')} onPress={() => openTool('audio')} />
+          <ActionButton icon="videocam-outline" label={translate('media.video')} onPress={() => openTool('video')} />
+          <ActionButton icon="search-outline" label={translate('common.search')} onPress={() => openTool('search')} />
+          <ActionButton icon="ellipsis-horizontal" label={translate('chat.more')} onPress={() => setMoreOpen(true)} />
         </View>
 
         <View className="mx-4 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-          <SettingRow icon="images-outline" iconColor="#38BDF8" title="Médias, liens et documents" subtitle="Photos, vidéos et fichiers" onPress={() => openTool('media')} />
+          <SettingRow icon="images-outline" iconColor="#38BDF8" title={translate('chat.mediaLinksAndDocuments')} subtitle={translate('chat.photosVideosAndFiles')} onPress={() => openTool('media')} />
           <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} />
-          <SettingRow icon="pin-outline" iconColor="#F59E0B" title="Messages épinglés" subtitle="Retrouvez les messages importants" onPress={() => openTool('pinned')} />
+          <SettingRow icon="pin-outline" iconColor="#F59E0B" title={translate('chat.pinnedMessages')} subtitle={translate('chat.findImportantMessages')} onPress={() => openTool('pinned')} />
           <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} />
-          <SettingRow icon="notifications-outline" iconColor="#F59E0B" title="Notifications" subtitle={(preferences?.notificationsEnabled ?? true) ? 'Activées' : 'En sourdine'} onPress={() => openTool('notifications')} />
+          <SettingRow icon="notifications-outline" iconColor="#F59E0B" title={translate('profile.notifications')} subtitle={(preferences?.notificationsEnabled ?? true) ? translate('chat.enabled') : translate('chat.muted')} onPress={() => openTool('notifications')} />
           <View className="ml-16 h-px" style={{ backgroundColor: colors.border }} />
-          <SettingRow icon="color-palette-outline" iconColor="#A78BFA" title="Fond d’écran" subtitle="Fonds système Yeyamo" onPress={() => openTool('wallpaper')} />
+          <SettingRow icon="color-palette-outline" iconColor="#A78BFA" title={translate('chat.wallpaper')} subtitle={translate('chat.yeyamoWallpapers')} onPress={() => openTool('wallpaper')} />
         </View>
 
         {/* C6c G3. Qui peut écrire : modifiable par le créateur et les
@@ -189,18 +191,18 @@ export default function ChatInfoScreen() {
             <SettingRow
               icon="chatbubble-ellipses-outline"
               iconColor="#38BDF8"
-              title="Qui peut envoyer des messages"
+              title={translate('chat.whoCanSendMessages')}
               subtitle={savingPolicy
                 ? 'Enregistrement…'
-                : conversation.send_policy === 'ADMINS_ONLY' ? 'Administrateurs uniquement' : 'Tous les membres'}
-              onPress={() => Alert.alert('Qui peut envoyer des messages', undefined, [
-                { text: 'Tous les membres', onPress: () => setSendPolicy('ALL_MEMBERS', {
-                  onError: (error: unknown) => Alert.alert('Modification impossible', getUserMessage(error)),
+                : conversation.send_policy === 'ADMINS_ONLY' ? translate('chat.adminsOnly') : translate('chat.allMembers')}
+              onPress={() => Alert.alert(translate('chat.whoCanSendMessages'), undefined, [
+                { text: translate('chat.allMembers'), onPress: () => setSendPolicy('ALL_MEMBERS', {
+                  onError: (error: unknown) => Alert.alert(translate('chat.couldntUpdate'), getUserMessage(error)),
                 }) },
-                { text: 'Administrateurs uniquement', onPress: () => setSendPolicy('ADMINS_ONLY', {
-                  onError: (error: unknown) => Alert.alert('Modification impossible', getUserMessage(error)),
+                { text: translate('chat.adminsOnly'), onPress: () => setSendPolicy('ADMINS_ONLY', {
+                  onError: (error: unknown) => Alert.alert(translate('chat.couldntUpdate'), getUserMessage(error)),
                 }) },
-                { text: 'Annuler', style: 'cancel' },
+                { text: translate('common.cancel'), style: 'cancel' },
               ])}
             />
           </View>
@@ -209,7 +211,7 @@ export default function ChatInfoScreen() {
         {isGroup ? (
           <View className="mx-4 mt-5 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
             <View className="flex-row items-center justify-between px-4 py-4">
-              <Text className="text-sm font-bold" style={{ color: colors.text }}>Membres</Text>
+              <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('chat.members')}</Text>
               <Text className="text-xs" style={{ color: colors.textSecondary }}>{memberTotal}</Text>
             </View>
             {/* members, not participants: participants excludes the viewer, so
@@ -239,9 +241,9 @@ export default function ChatInfoScreen() {
                     className="min-h-14 flex-row items-center px-4 py-3"
                     accessibilityRole="button"
                     accessibilityLabel={reachable
-                      ? `Ouvrir le profil de ${participant.display_name}`
-                      : `${participant.display_name}, profil indisponible`}
-                    accessibilityHint="Appui long pour les actions sur ce membre"
+                      ? translate('posts.openV0SProfile', { v0: String(participant.display_name) })
+                      : translate('chat.v0ProfileUnavailable', { v0: String(participant.display_name) })}
+                    accessibilityHint={translate('chat.longPressForMemberActions')}
                   >
                     <Avatar uri={participant.avatar_url} displayName={participant.display_name} size={38} />
                     <View className="ml-3 flex-1">
@@ -249,7 +251,7 @@ export default function ChatInfoScreen() {
                     </View>
                     {role === 'OWNER' ? (
                       <View className="rounded-xl px-2 py-1" style={{ backgroundColor: '#E0E7FF' }}>
-                        <Text className="text-xs font-bold" style={{ color: '#3730A3' }}>Administrateur</Text>
+                        <Text className="text-xs font-bold" style={{ color: '#3730A3' }}>{translate('chat.admin')}</Text>
                       </View>
                     ) : null}
                   </TouchableOpacity>
@@ -266,7 +268,7 @@ export default function ChatInfoScreen() {
         {canAdminister && blockedMembers.data?.length ? (
           <View className="mx-4 mt-5 overflow-hidden rounded-2xl border" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
             <View className="flex-row items-center justify-between px-4 py-4">
-              <Text className="text-sm font-bold" style={{ color: colors.text }}>Membres bloqués</Text>
+              <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('chat.blockedMembers')}</Text>
               <Text className="text-xs" style={{ color: colors.textSecondary }}>{blockedMembers.data.length}</Text>
             </View>
             {blockedMembers.data.map((blocked, index) => (
@@ -276,19 +278,19 @@ export default function ChatInfoScreen() {
                   <Avatar uri={blocked.user.avatar_url} displayName={blocked.user.display_name} size={38} />
                   <View className="ml-3 flex-1">
                     <Text className="text-sm font-semibold" style={{ color: colors.text }}>{blocked.user.display_name}</Text>
-                    <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>Ne peut pas revenir dans ce groupe</Text>
+                    <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{translate('chat.cantRejoinThisGroup')}</Text>
                   </View>
                   <TouchableOpacity
                     onPress={() => unblock.mutate(blocked.auth_user_id, {
-                      onError: (error: unknown) => Alert.alert('Déblocage impossible', getUserMessage(error)),
+                      onError: (error: unknown) => Alert.alert(translate('chat.couldntUnblock'), getUserMessage(error)),
                     })}
                     disabled={unblock.isPending}
                     className="min-h-12 justify-center rounded-xl px-3 py-2"
                     style={{ backgroundColor: colors.elevated, opacity: unblock.isPending ? 0.5 : 1 }}
                     accessibilityRole="button"
-                    accessibilityLabel={`Débloquer ${blocked.user.display_name}`}
+                    accessibilityLabel={translate('chat.unblockV0', { v0: String(blocked.user.display_name) })}
                   >
-                    <Text className="text-sm font-semibold" style={{ color: colors.text }}>Débloquer</Text>
+                    <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('profile.unblock')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -298,14 +300,14 @@ export default function ChatInfoScreen() {
 
         {isPartner ? (
           <View className="mx-4 mt-5 rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
-            <Text className="mb-4 text-sm font-bold" style={{ color: colors.text }}>Informations du partenaire</Text>
+            <Text className="mb-4 text-sm font-bold" style={{ color: colors.text }}>{translate('chat.partnerDetails')}</Text>
             <View className="flex-row justify-between gap-4">
-              <Text className="text-xs" style={{ color: colors.textSecondary }}>Catégorie</Text>
-              <Text className="flex-1 text-right text-xs font-medium" style={{ color: colors.text }}>Hôtel & Resort</Text>
+              <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('explore.filterSheet.category')}</Text>
+              <Text className="flex-1 text-right text-xs font-medium" style={{ color: colors.text }}>{translate('chat.hotelResort')}</Text>
             </View>
             <View className="my-3 h-px" style={{ backgroundColor: colors.border }} />
             <View className="flex-row justify-between gap-4">
-              <Text className="text-xs" style={{ color: colors.textSecondary }}>Adresse</Text>
+              <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('create.address2')}</Text>
               <Text className="flex-1 text-right text-xs font-medium" style={{ color: colors.text }}>Bonapriso, Douala</Text>
             </View>
           </View>
@@ -319,8 +321,8 @@ export default function ChatInfoScreen() {
           <SettingRow
             icon={isGroup ? 'exit-outline' : 'ban-outline'}
             iconColor={colors.primary}
-            title={isGroup ? 'Quitter le groupe' : isPartner ? 'Bloquer le partenaire' : 'Bloquer ce contact'}
-            subtitle={isGroup && leaving ? 'Sortie en cours…' : undefined}
+            title={isGroup ? translate('chat.leaveGroup') : isPartner ? translate('chat.blockPartner') : translate('chat.blockContact')}
+            subtitle={isGroup && leaving ? translate('chat.leaving') : undefined}
             destructive
             onPress={() => {
               if (!isGroup) {
@@ -328,36 +330,36 @@ export default function ChatInfoScreen() {
                 // travaille sur l'identifiant de PROFIL, pas sur celui de connexion.
                 const target = conversation.participant?.profile_id;
                 if (!target) {
-                  Alert.alert('Blocage impossible', 'Ce compte n’est plus disponible.');
+                  Alert.alert(translate('chat.couldntBlock'), translate('chat.thisAccountIsNoLongerAvailable'));
                   return;
                 }
                 Alert.alert(
-                  isPartner ? 'Bloquer ce partenaire ?' : 'Bloquer ce contact ?',
-                  'Vous ne recevrez plus ses messages ni ses publications. Vous pourrez le débloquer depuis les paramètres du réseau social.',
+                  isPartner ? translate('chat.blockThisPartner') : translate('chat.blockThisContact'),
+                  translate('chat.youllStopReceivingTheirMessagesAndPosts'),
                   [
-                    { text: 'Annuler', style: 'cancel' },
+                    { text: translate('common.cancel'), style: 'cancel' },
                     {
-                      text: 'Bloquer',
+                      text: translate('chat.block'),
                       style: 'destructive',
                       onPress: () => blockAccount.mutate(target, {
                         onSuccess: () => router.replace('/(tabs)/chats'),
-                        onError: (error: unknown) => Alert.alert('Blocage impossible', getUserMessage(error)),
+                        onError: (error: unknown) => Alert.alert(translate('chat.couldntBlock'), getUserMessage(error)),
                       }),
                     },
                   ],
                 );
                 return;
               }
-              Alert.alert('Quitter le groupe ?', 'Vous ne recevrez plus ses messages. Un membre pourra vous réinviter.', [
-                { text: 'Annuler', style: 'cancel' },
+              Alert.alert(translate('chat.leaveGroup2'), translate('chat.youllStopReceivingGroupMessagesAMember'), [
+                { text: translate('common.cancel'), style: 'cancel' },
                 {
-                  text: 'Quitter',
+                  text: translate('create.leave'),
                   style: 'destructive',
                   onPress: () => leaveConversation(conversationId, {
                     // La conversation est retirée de la liste par la mutation :
                     // le serveur ne la sert plus, l'appartenance n'étant plus active.
                     onSuccess: () => router.replace('/(tabs)/chats'),
-                    onError: (error: unknown) => Alert.alert('Sortie impossible', getUserMessage(error)),
+                    onError: (error: unknown) => Alert.alert(translate('chat.couldntLeave'), getUserMessage(error)),
                   }),
                 },
               ]);
@@ -371,7 +373,7 @@ export default function ChatInfoScreen() {
             <SettingRow
               icon="flag-outline"
               iconColor={colors.primary}
-              title="Signaler le groupe"
+              title={translate('chat.reportGroup')}
               destructive
               onPress={() => setReportOpen(true)}
             />
@@ -384,30 +386,30 @@ export default function ChatInfoScreen() {
           <SettingRow
             icon="trash-outline"
             iconColor={colors.primary}
-            title={isGroup ? 'Quitter et supprimer' : 'Supprimer la conversation'}
-            subtitle={clearing || leaving ? 'Suppression en cours…' : undefined}
+            title={isGroup ? translate('chat.leaveAndDelete') : translate('chat.deleteConversation')}
+            subtitle={clearing || leaving ? translate('chat.deleting') : undefined}
             destructive
             onPress={() => Alert.alert(
-              isGroup ? 'Quitter et supprimer ?' : 'Supprimer la conversation ?',
+              isGroup ? translate('chat.leaveAndDelete2') : translate('chat.deleteConversation2'),
               isGroup
-                ? 'Vous quitterez le groupe et il disparaîtra de votre liste. Les autres membres le gardent.'
-                : 'Elle disparaîtra de votre liste. Elle réapparaîtra si un nouveau message arrive, et votre correspondant n’est pas affecté.',
+                ? translate('chat.youllLeaveTheGroupAndItWill')
+                : translate('chat.itWillDisappearFromYourListUntil'),
               [
-                { text: 'Annuler', style: 'cancel' },
+                { text: translate('common.cancel'), style: 'cancel' },
                 {
-                  text: 'Supprimer',
+                  text: translate('common.delete'),
                   style: 'destructive',
                   onPress: () => {
                     const clearThenLeaveList = () => clearConversation(conversationId, {
                       onSuccess: () => router.replace('/(tabs)/chats'),
-                      onError: (error: unknown) => Alert.alert('Suppression impossible', getUserMessage(error)),
+                      onError: (error: unknown) => Alert.alert(translate('chat.couldntDelete'), getUserMessage(error)),
                     });
                     if (!isGroup) { clearThenLeaveList(); return; }
                     leaveConversation(conversationId, {
                       // Le retrait de la liste suit le départ : les deux sont
                       // distincts côté serveur, et c'est voulu.
                       onSuccess: clearThenLeaveList,
-                      onError: (error: unknown) => Alert.alert('Sortie impossible', getUserMessage(error)),
+                      onError: (error: unknown) => Alert.alert(translate('chat.couldntLeave'), getUserMessage(error)),
                     });
                   },
                 },
@@ -419,7 +421,7 @@ export default function ChatInfoScreen() {
         <FeedReportSheet
           visible={reportOpen}
           post={null}
-          target={{ type: 'CONVERSATION', id: conversationId, heading: 'Signaler ce groupe' }}
+          target={{ type: 'CONVERSATION', id: conversationId, heading: translate('chat.reportThisGroup') }}
           onClose={() => setReportOpen(false)}
         />
 
@@ -442,13 +444,13 @@ export default function ChatInfoScreen() {
             const target = memberUnderAction;
             if (!target) return;
             setMemberUnderAction(null);
-            Alert.alert('Retirer du groupe ?', `${target.display_name} ne recevra plus les messages. Vous pourrez le réinviter.`, [
-              { text: 'Annuler', style: 'cancel' },
+            Alert.alert(translate('chat.removeFromGroup'), translate('chat.v0WillStopReceivingMessagesYouCan', { v0: String(target.display_name) }), [
+              { text: translate('common.cancel'), style: 'cancel' },
               {
-                text: 'Retirer',
+                text: translate('places.remove'),
                 style: 'destructive',
                 onPress: () => remove.mutate(String(target.id), {
-                  onError: (error: unknown) => Alert.alert('Retrait impossible', getUserMessage(error)),
+                  onError: (error: unknown) => Alert.alert(translate('chat.couldntRemoveMember'), getUserMessage(error)),
                 }),
               },
             ]);
@@ -457,13 +459,13 @@ export default function ChatInfoScreen() {
             const target = memberUnderAction;
             if (!target) return;
             setMemberUnderAction(null);
-            Alert.alert('Bloquer dans ce groupe ?', `${target.display_name} en sortira et ne pourra plus y revenir, même invité. Ce blocage ne concerne que ce groupe.`, [
-              { text: 'Annuler', style: 'cancel' },
+            Alert.alert(translate('chat.blockInThisGroup'), translate('chat.v0WillLeaveAndCannotRejoinEven', { v0: String(target.display_name) }), [
+              { text: translate('common.cancel'), style: 'cancel' },
               {
-                text: 'Bloquer',
+                text: translate('chat.block'),
                 style: 'destructive',
                 onPress: () => block.mutate(String(target.id), {
-                  onError: (error: unknown) => Alert.alert('Blocage impossible', getUserMessage(error)),
+                  onError: (error: unknown) => Alert.alert(translate('chat.couldntBlock'), getUserMessage(error)),
                 }),
               },
             ]);
@@ -474,11 +476,11 @@ export default function ChatInfoScreen() {
           <Pressable className="flex-1 justify-end bg-black/45" onPress={() => setMoreOpen(false)}>
             <Pressable className="rounded-t-[28px] px-4 pb-8 pt-3" style={{ backgroundColor: colors.card }} onPress={(event) => event.stopPropagation()}>
               <View className="mb-4 h-1 w-10 self-center rounded-full" style={{ backgroundColor: colors.border }} />
-              <Text className="mb-4 text-lg font-extrabold" style={{ color: colors.text }}>Plus d’actions</Text>
-              {profileParticipant ? <SettingRow icon="person-outline" iconColor="#38BDF8" title="Voir le profil" onPress={() => { setMoreOpen(false); router.push(profileHref({ id: profileParticipant.profile_id, username: profileParticipant.username })); }} /> : null}
-              <SettingRow icon="search-outline" iconColor="#A78BFA" title="Rechercher dans la conversation" onPress={() => { setMoreOpen(false); openTool('search'); }} />
-              <SettingRow icon="notifications-off-outline" iconColor="#F59E0B" title="Gérer les notifications" onPress={() => { setMoreOpen(false); openTool('notifications'); }} />
-              <SettingRow icon="share-outline" iconColor="#10B981" title="Exporter la conversation" onPress={() => Alert.alert('Export', 'La préparation de l’export de cette conversation a commencé.')} />
+              <Text className="mb-4 text-lg font-extrabold" style={{ color: colors.text }}>{translate('chat.moreActions')}</Text>
+              {profileParticipant ? <SettingRow icon="person-outline" iconColor="#38BDF8" title={translate('navigation.viewProfile')} onPress={() => { setMoreOpen(false); router.push(profileHref({ id: profileParticipant.profile_id, username: profileParticipant.username })); }} /> : null}
+              <SettingRow icon="search-outline" iconColor="#A78BFA" title={translate('chat.searchConversation')} onPress={() => { setMoreOpen(false); openTool('search'); }} />
+              <SettingRow icon="notifications-off-outline" iconColor="#F59E0B" title={translate('chat.manageNotifications')} onPress={() => { setMoreOpen(false); openTool('notifications'); }} />
+              <SettingRow icon="share-outline" iconColor="#10B981" title={translate('chat.exportConversation')} onPress={() => Alert.alert(translate('chat.conversationExport'), translate('chat.weveStartedPreparingYourConversationExport'))} />
             </Pressable>
           </Pressable>
         </Modal>

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Alert, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { YeyamoFormFooter } from '@/components/forms/YeyamoFormFooter';
@@ -31,6 +32,7 @@ import { useThemeStore } from '@/features/theme/theme.store';
  * dans la fiche publique.</p>
  */
 export default function ArtworkCulture() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const draft = useCreateStore((state) => state.artworkDraft);
@@ -41,7 +43,7 @@ export default function ArtworkCulture() {
 
   const next = () => {
     if (!countryCode) {
-      Alert.alert('Pays requis', 'Choisissez d’abord un pays dans vos préférences.');
+      Alert.alert(translate('create.countryRequired'), translate('create.chooseACountryInPreferencesFirst'));
       return;
     }
     setDraft({
@@ -54,17 +56,16 @@ export default function ArtworkCulture() {
   };
 
   return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={next} />}>
-    <View className="px-4 pt-5"><YeyamoFormProgress currentStep={3} totalSteps={7} label="Créer une œuvre" /></View>
-    <YeyamoFormStep title="Ancrage culturel" description="Reliez l’œuvre à un territoire et à une communauté.">
+    <View className="px-4 pt-5"><YeyamoFormProgress currentStep={3} totalSteps={7} label={translate('create.createArtwork')} /></View>
+    <YeyamoFormStep title={translate('create.culturalRoots')} description={translate('create.connectTheArtworkToAPlaceAnd')}>
       <View className="gap-4">
-        <Input label="Pays" value={countryCode} editable={false} placeholder="Sélectionnez un pays dans vos préférences" />
-        <Input label="Communauté / culture" value={draft.culturalCommunity ?? ''} onChangeText={(value) => setDraft({ culturalCommunity: value })} placeholder="Ex. Bamiléké" returnKeyType="done" />
+        <Input label={translate('adventure.country')} value={countryCode} editable={false} placeholder={translate('create.selectACountryInPreferences')} />
+        <Input label={translate('create.communityOrCulture')} value={draft.culturalCommunity ?? ''} onChangeText={(value) => setDraft({ culturalCommunity: value })} placeholder={translate('create.eGBamilK')} returnKeyType="done" />
       </View>
       {/* CP 6.2. La provenance ne se saisit plus : elle vient de l'atelier. */}
       <View className="mt-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
         <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>
-          La région et la ville de l’œuvre reprennent celles de votre profil artisan. Modifiez-les
-          dans ce profil si votre atelier a changé d’adresse.
+          {translate('create.theArtworkUsesTheRegionAndCity')}
         </Text>
       </View>
     </YeyamoFormStep>

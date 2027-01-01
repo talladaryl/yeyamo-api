@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
@@ -24,6 +25,7 @@ interface MessageBubbleProps {
 }
 
 export function MessageBubble({ message, isOwnMessage, showSender = false, onReply, onLongPress }: MessageBubbleProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const secondary = isOwnMessage ? 'rgba(255,255,255,0.75)' : colors.textSecondary;
 
@@ -71,7 +73,7 @@ export function MessageBubble({ message, isOwnMessage, showSender = false, onRep
                 {message.reply_to.sender.display_name}
               </Text>
               <Text className="mt-0.5 text-[11px]" style={{ color: isOwnMessage ? '#FFFFFF' : colors.textSecondary }} numberOfLines={1}>
-                {message.reply_to.body || 'Pièce jointe'}
+                {message.reply_to.body || translate('chat.attachment2')}
               </Text>
             </View>
           ) : null}
@@ -80,12 +82,12 @@ export function MessageBubble({ message, isOwnMessage, showSender = false, onRep
           {message.forwarded_from_message_id ? (
             <View className="mb-1 flex-row items-center gap-1">
               <Icon library="feather" name="corner-up-right" size={11} color={secondary} />
-              <Text className="text-[11px] font-semibold" style={{ color: secondary }}>Transféré</Text>
+              <Text className="text-[11px] font-semibold" style={{ color: secondary }}>{translate('chat.forwarded')}</Text>
             </View>
           ) : null}
           {message.deleted ? (
             <Text className="text-sm italic leading-5" style={{ color: secondary }}>
-              Ce message a été supprimé
+              {translate('chat.thisMessageWasDeleted')}
             </Text>
           ) : message.body ? (
             <Text className="text-sm leading-5" style={{ color: isOwnMessage ? '#FFFFFF' : colors.text }}>
@@ -104,7 +106,7 @@ export function MessageBubble({ message, isOwnMessage, showSender = false, onRep
           <Text className="text-[10px]" style={{ color: colors.textMuted }}>{timeAgo(message.created_at)}</Text>
           {/* C6c G4. « modifié » vient de editedAt, jamais d'une comparaison de dates. */}
           {message.edited_at && !message.deleted ? (
-            <Text className="text-[10px]" style={{ color: colors.textMuted }}>· modifié</Text>
+            <Text className="text-[10px]" style={{ color: colors.textMuted }}>{translate('chat.edited')}</Text>
           ) : null}
           {message.pinned_at ? (
             <Icon library="feather" name="paperclip" size={11} color={colors.textMuted} />

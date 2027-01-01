@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useMemo, useState } from 'react';
 import { Dimensions, Share, TouchableOpacity, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -18,6 +19,7 @@ interface VideoCardProps {
 }
 
 export function VideoCard({ post, isActive }: VideoCardProps) {
+  const translate = useTypedT();
   const router = useRouter();
   const carouselItems = useMemo<CarouselMediaItem[]>(
     () => post.media.map((media) => ({
@@ -44,10 +46,10 @@ export function VideoCard({ post, isActive }: VideoCardProps) {
   const handleShare = useCallback(() => {
     void Share.share({
       title: 'Yeyamo',
-      message: `Découvre cette publication sur Yeyamo\n${postShareUrl(post.id)}`,
+      message: translate('feed.discoverThisPostOnYeyamoV0', { v0: String(postShareUrl(post.id)) }),
       url: postShareUrl(post.id),
     }).catch(() => undefined);
-  }, [post.id]);
+  }, [translate, post.id]);
 
   return (
     <View style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}>

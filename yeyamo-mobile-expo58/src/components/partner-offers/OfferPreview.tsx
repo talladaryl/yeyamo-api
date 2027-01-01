@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -46,6 +47,7 @@ export function OfferPreview({
   coverMediaId: string | null;
   slots: readonly OfferSlot[];
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const table = kind === 'TABLE';
   const upcoming = slots
@@ -69,18 +71,18 @@ export function OfferPreview({
         </View>
         <View className="p-4">
           <Text className="text-xs font-bold uppercase" style={{ color: colors.textSecondary }}>
-            {table ? 'Table' : 'Activité'}
+            {table ? translate('offers.table') : translate('auth.partnerScreen.activity')}
           </Text>
-          <Text className="mt-1 text-lg font-extrabold" style={{ color: colors.text }}>{title || 'Sans titre'}</Text>
+          <Text className="mt-1 text-lg font-extrabold" style={{ color: colors.text }}>{title || translate('partnerEvents.untitled')}</Text>
           <View className="mt-2 flex-row items-center">
             <Icon library="feather" name="map-pin" size={14} color={colors.textSecondary} />
             <Text className="ml-2 flex-1 text-xs" style={{ color: colors.textSecondary }}>
-              {placeName ?? 'Lieu à confirmer'}{placeAddress ? ` · ${placeAddress}` : ''}
+              {placeName ?? translate('booking.placeToBeConfirmed')}{placeAddress ? ` · ${placeAddress}` : ''}
             </Text>
           </View>
           {pendingPlace ? (
             <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>
-              Lieu en cours de vérification par YeYamo. Votre offre reste visible.
+              {translate('partnerOffers.yeyamoIsVerifyingThePlaceYourOffer')}
             </Text>
           ) : null}
           {description ? (
@@ -94,37 +96,36 @@ export function OfferPreview({
         className="mt-4 p-4"
         style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
       >
-        <Text className="text-sm font-bold" style={{ color: colors.text }}>Conditions</Text>
+        <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('partner.terms')}</Text>
         <Text className="mt-2 text-xs" style={{ color: colors.text }}>
           {unitPrice === 0
-            ? 'Gratuit.'
+            ? translate('partnerOffers.free')
             : table
-              ? `Acompte de ${depositRate} % du prix moyen (${formatPrice(unitPrice)} par personne), déduit de votre addition sur place.`
-              : `${formatPrice(unitPrice)} par personne.`}
+              ? translate('partnerOffers.depositOfV0OfTheAveragePrice', { v0: String(depositRate), v1: String(formatPrice(unitPrice)) })
+              : translate('partnerOffers.v0PerPerson', { v0: String(formatPrice(unitPrice)) })}
         </Text>
         {unitPrice > 0 && table && depositRate != null ? (
           <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-            Pour 2 personnes : {formatPrice(depositAmount(unitPrice, 2, depositRate))} d’acompte.
+            {translate('partner.for2People')} {formatPrice(depositAmount(unitPrice, 2, depositRate))} {translate('partnerOffers.deposit')}
           </Text>
         ) : null}
         <Text className="mt-2 text-xs" style={{ color: colors.text }}>
           {table
-            ? `Annulation remboursée jusqu’à ${CANCELLATION_WINDOW_LABEL[cancellationWindow]} avant. Au-delà, l’acompte est conservé.`
-            : `Annulation gratuite jusqu’à ${CANCELLATION_WINDOW_LABEL[cancellationWindow]} avant. Au-delà, la réservation n’est plus annulable.`}
+            ? translate('partnerOffers.cancelAtLeastV0InAdvanceFor', { v0: String(CANCELLATION_WINDOW_LABEL[cancellationWindow]) })
+            : translate('partnerOffers.freeCancellationUpToV0BeforehandAfter', { v0: String(CANCELLATION_WINDOW_LABEL[cancellationWindow]) })}
         </Text>
         {table && lateToleranceMinutes != null ? (
           <Text className="mt-2 text-xs" style={{ color: colors.text }}>
-            Retard toléré : {lateToleranceMinutes} minutes. Au-delà, la table peut être libérée et l’acompte
-            conservé.
+            {translate('partnerOffers.gracePeriod')} {lateToleranceMinutes} {translate('partnerOffers.minutesAfterThatTheTableMayBe')}
           </Text>
         ) : null}
       </View>
 
       <Text className="mb-2 mt-5 text-sm font-semibold" style={{ color: colors.text }}>
-        Prochains créneaux
+        {translate('partner.upcomingTimeSlots')}
       </Text>
       {upcoming.length === 0 ? (
-        <Text className="text-xs" style={{ color: colors.textSecondary }}>Aucun créneau à venir.</Text>
+        <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('partnerOffers.noUpcomingTimeSlots')}</Text>
       ) : null}
       {upcoming.map((slot) => (
         <View
@@ -137,7 +138,7 @@ export function OfferPreview({
             {formatDoualaDateTime(slot.startsAt)}
           </Text>
           <Text className="text-xs" style={{ color: colors.textSecondary }}>
-            {slot.available} {table ? 'couverts' : 'places'}
+            {slot.available} {table ? translate('partner.guests') : translate('partner.spots')}
           </Text>
         </View>
       ))}

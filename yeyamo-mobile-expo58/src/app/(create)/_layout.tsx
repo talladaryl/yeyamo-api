@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useRef } from 'react';
 import { Stack, router } from 'expo-router';
 import { TouchableOpacity } from 'react-native';
@@ -34,20 +35,24 @@ export const unstable_settings = {
   anchor: 'choice',
 };
 
-const titles: Record<string, string> = {
-  event: 'Créer une sortie',
-  'event-location': 'Lieu de la sortie',
-  'event-organization': 'Organisation de la sortie',
-  'event-settings': 'Visibilité de la sortie',
-  'event-review': 'Vérifier la sortie',
-  'suggest-place-step1': 'Suggérer un lieu',
-  'suggest-place-step2': 'Localisation du lieu',
-  'suggest-place-details': 'Détails du lieu',
-  'suggest-place-review': 'Vérifier la suggestion',
-  'culture-contribution': 'Transmettre un savoir',
+function getTitles(translate: ReturnType<typeof useTypedT>): Record<string, string> {
+  return {
+  event: translate('create.createAnOuting'),
+  'event-location': translate('events.location'),
+  'event-organization': translate('create.organizeOuting'),
+  'event-settings': translate('create.outingVisibility'),
+  'event-review': translate('create.reviewOuting'),
+  'suggest-place-step1': translate('create.suggestPlace'),
+  'suggest-place-step2': translate('create.placeLocation'),
+  'suggest-place-details': translate('partner.placeDetails'),
+  'suggest-place-review': translate('create.reviewSuggestion'),
+  'culture-contribution': translate('create.shareKnowledge'),
 };
+}
 
 export default function CreateLayout() {
+  const translate = useTypedT();
+  const titles = getTitles(translate);
   const colors = useThemeStore((state) => state.colors);
   /**
    * C5 K1.2. Le garde vit DANS le layout du groupe, et non dans chaque entree.
@@ -77,14 +82,14 @@ export default function CreateLayout() {
    */
   const everAllowed = useRef(false);
   if (creation.canCreate) everAllowed.current = true;
-  if (creation.isLoading && !everAllowed.current) return <LoadingState label="Vérification de votre compte…" />;
+  if (creation.isLoading && !everAllowed.current) return <LoadingState label={translate('create.checkingYourAccount')} />;
   if (!creation.canCreate && !creation.isLoading) return <PartnerStatusScreen />;
   const headerOptions = {
     headerShown: true,
     headerStyle: { backgroundColor: colors.background },
     headerTintColor: colors.text,
     headerTitleStyle: { fontSize: 18, fontWeight: '600' as const },
-    headerBackTitle: 'Retour',
+    headerBackTitle: translate('common.back'),
     headerBackTitleVisible: false,
     contentStyle: { backgroundColor: colors.background },
   };
@@ -139,7 +144,7 @@ export default function CreateLayout() {
       name="publication"
       options={{
         ...headerOptions,
-        title: 'Nouvelle publication',
+        title: translate('create.newPost'),
         presentation: 'modal',
         // Le bouton de fermeture que l'écran rendait lui-même. Il ne dépend que
         // du routeur, donc il appartient au layout.
@@ -148,7 +153,7 @@ export default function CreateLayout() {
             onPress={() => router.back()}
             className="ml-3 h-11 w-11 items-center justify-center"
             accessibilityRole="button"
-            accessibilityLabel="Fermer"
+            accessibilityLabel={translate('common.close')}
           >
             <Icon name="close" size={24} color={colors.text} />
           </TouchableOpacity>

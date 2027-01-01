@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -12,6 +13,7 @@ import { useCreateStore } from '@/features/create/create.store';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function EventOrganizationScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const initialForm = useRef(useCreateStore.getState().eventForm).current;
@@ -29,7 +31,7 @@ export default function EventOrganizationScreen() {
   const continueToVisibility = () => {
     const parsedCapacity = Number(capacity);
     if (!Number.isInteger(parsedCapacity) || parsedCapacity < 1 || parsedCapacity > 999) {
-      Alert.alert('Capacité invalide', 'Choisissez un nombre de participants compris entre 1 et 999.');
+      Alert.alert(translate('create.invalidCapacity'), translate('create.chooseBetween1And999Participants'));
       return;
     }
     setEventForm({ max_participants: parsedCapacity });
@@ -38,24 +40,24 @@ export default function EventOrganizationScreen() {
   };
 
   return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueToVisibility} />}>
-    <YeyamoFormProgress currentStep={3} totalSteps={5} label="Créer une sortie" />
-    <YeyamoFormStep title="Organisez votre sortie" description="Définissez simplement combien de personnes peuvent participer.">
+    <YeyamoFormProgress currentStep={3} totalSteps={5} label={translate('create.createAnOuting')} />
+    <YeyamoFormStep title={translate('create.organizeYourOuting')} description={translate('create.setHowManyPeopleCanJoin')}>
       <View className="gap-5">
         <View className="rounded-2xl border p-5" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
-          <Text className="text-base font-bold" style={{ color: colors.text }}>Nombre maximum de participants</Text>
-          <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>Lorsque cette limite est atteinte, les nouvelles inscriptions ne sont plus acceptées.</Text>
+          <Text className="text-base font-bold" style={{ color: colors.text }}>{translate('create.maximumParticipants')}</Text>
+          <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>{translate('create.registrationClosesWhenThisLimitIsReached')}</Text>
           <View className="mt-5 flex-row items-center justify-between gap-3">
-            <Button label="−" variant="secondary" size="lg" fullWidth={false} onPress={() => adjustCapacity(-1)} accessibilityHint="Réduire la capacité" />
-            <View className="w-28"><Input label="Capacité" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" textAlign="center" maxLength={3} /></View>
-            <Button label="+" variant="secondary" size="lg" fullWidth={false} onPress={() => adjustCapacity(1)} accessibilityHint="Augmenter la capacité" />
+            <Button label="−" variant="secondary" size="lg" fullWidth={false} onPress={() => adjustCapacity(-1)} accessibilityHint={translate('create.decreaseCapacity')} />
+            <View className="w-28"><Input label={translate('create.capacity')} value={capacity} onChangeText={setCapacity} keyboardType="number-pad" textAlign="center" maxLength={3} /></View>
+            <Button label="+" variant="secondary" size="lg" fullWidth={false} onPress={() => adjustCapacity(1)} accessibilityHint={translate('create.increaseCapacity')} />
           </View>
         </View>
         <View className="rounded-2xl border px-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
-          <Toggle label="Autoriser les personnes non invitées à rejoindre" value={allowStrangers} onValueChange={setAllowStrangers} />
-          <Text className="pb-4 text-xs leading-5" style={{ color: colors.textSecondary }}>{allowStrangers ? 'Les personnes qui découvrent la sortie pourront demander à participer.' : 'Seules les personnes que vous inviterez pourront rejoindre la sortie.'}</Text>
+          <Toggle label={translate('create.letPeopleJoinWithoutAnInvitation')} value={allowStrangers} onValueChange={setAllowStrangers} />
+          <Text className="pb-4 text-xs leading-5" style={{ color: colors.textSecondary }}>{allowStrangers ? translate('create.peopleWhoDiscoverYourOutingCanAsk') : translate('create.onlyPeopleYouInviteCanJoin')}</Text>
         </View>
         <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.accentSoft }}>
-          <Text className="text-sm font-semibold" style={{ color: colors.text }}>Les critères d’âge, les groupes automatiques et les tickets ne sont pas configurés ici car le contrat de création de sortie ne les prend pas encore en charge.</Text>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('create.outingsDontSupportAgeRestrictionsAutomaticGroups')}</Text>
         </View>
       </View>
     </YeyamoFormStep>

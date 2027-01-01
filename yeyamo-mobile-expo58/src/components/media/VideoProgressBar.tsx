@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -68,6 +69,7 @@ export function VideoProgressBar({
   insetLeft = 0,
   insetRight = 0,
 }: VideoProgressBarProps) {
+  const translate = useTypedT();
   const progress = useSharedValue(0);
   const [hasDuration, setHasDuration] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -185,7 +187,7 @@ export function VideoProgressBar({
             <Text
               className="text-xs font-semibold text-white"
               style={{ fontVariant: ['tabular-nums'] }}
-              accessibilityLabel={`Position ${dragLabel}`}
+              accessibilityLabel={translate('media.playbackPosition', { time: dragLabel })}
             >{dragLabel}</Text>
           </View>
         </View>

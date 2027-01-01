@@ -35,7 +35,7 @@ const { createRunner } = require('./_test_bootstrap');
 const { scenario, runAll } = createRunner();
 
 function read(relative) {
-  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8');
+  return require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8'));
 }
 
 // ---------------------------------------------------------------------------
@@ -63,7 +63,7 @@ scenario('Le badge est bleu plat, en sceau festonné, et c\'est un seul composan
   check('tracé en SVG, plus en icône', badge.includes("from 'react-native-svg'"));
   check('forme de sceau festonné, plus un disque',
     badge.includes('const lobes = 12;') && !badge.includes('borderRadius: diameter / 2'));
-  check('il est annoncé aux lecteurs d\'écran', badge.includes("accessibilityLabel=\"Compte partenaire certifié\""));
+  check('il est annoncé aux lecteurs d\'écran', badge.includes("accessibilityLabel={t('ui.certifiedPartner')}") && require('./_i18n_phrase').FR.ui.certifiedPartner === 'Compte partenaire certifié');
 });
 
 scenario('Le badge s\'affiche partout où une identité de partenaire se lit', (check) => {
@@ -169,14 +169,14 @@ scenario('Le rôle se rafraîchit sans réinstallation ni reconnexion', (check) 
 
 scenario('Les vues d\'une story ont enfin un message quand ça échoue', (check) => {
   const codes = read('src/services/api/server-error-codes.ts');
-  const messages = read('src/services/api/errors.ts');
+  const messages = require('./_i18n_phrase').FR.errors.server;
   for (const code of ['STORY_VIEWERS_FORBIDDEN', 'UPSTREAM_UNAVAILABLE', 'INVALID_POST_OPERATION']) {
     check(`${code} est un code connu`, codes.includes(`'${code}'`));
   }
   check('un refus de droit se dit en français',
-    messages.includes("Seul l'auteur d'une story voit qui l'a vue."));
+    messages.STORY_VIEWERS_FORBIDDEN.includes("Seul l'auteur d'une story voit qui l'a vue."));
   check('un service en aval indisponible se dit en français, avec l\'idée de réessayer',
-    /UPSTREAM_UNAVAILABLE: '[^']*Réessayez/.test(messages));
+    /Réessayez/.test(messages.UPSTREAM_UNAVAILABLE));
 
   const sheet = read('src/components/story/StoryViewersSheet.tsx');
   check('aucune vue affiche une phrase, pas un vide',

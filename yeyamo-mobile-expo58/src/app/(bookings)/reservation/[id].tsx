@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
@@ -24,17 +25,21 @@ import {
 } from '@/features/offers/offers.types';
 
 /** Comment chaque état se dit au titulaire de la réservation. */
-const STATUS_LABEL: Record<BookingStatus, string> = {
-  PENDING: 'Paiement en attente',
-  CONFIRMED: 'Confirmée',
-  CHECKED_IN: 'Vous êtes arrivé',
-  NO_SHOW: 'Absence constatée',
-  COMPLETED: 'Terminée',
-  CANCELLED: 'Annulée',
-  CANCELLED_LATE: 'Annulée hors délai',
+function getStatusLabel(translate: ReturnType<typeof useTypedT>): Record<BookingStatus, string> {
+  return {
+  PENDING: translate('events.paymentPendingTitle'),
+  CONFIRMED: translate('profile.confirmed2'),
+  CHECKED_IN: translate('booking.checkedIn'),
+  NO_SHOW: translate('booking.noShow'),
+  COMPLETED: translate('booking.ended'),
+  CANCELLED: translate('adventure.cancelled'),
+  CANCELLED_LATE: translate('booking.lateCancellation'),
 };
+}
 
 export default function ReservationDetailScreen() {
+  const translate = useTypedT();
+  const STATUS_LABEL = getStatusLabel(translate);
   const params = useLocalSearchParams<{ id?: string }>();
   const bookingId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
@@ -59,8 +64,8 @@ export default function ReservationDetailScreen() {
     return (
       <SafeScreen>
         <ErrorState
-          title="Réservation introuvable"
-          message="Cette réservation n’a pas pu être chargée. Réessayez dans un instant."
+          title={translate('booking.bookingNotFound')}
+          message={translate('booking.couldntLoadThisBookingTryAgainShortly')}
           retry={() => void query.refetch()}
         />
       </SafeScreen>
@@ -97,16 +102,14 @@ export default function ReservationDetailScreen() {
     // La question posée vient de la prévision, calculée sur la copie des conditions
     // portée par la réservation. La réponse du serveur, elle, vient après.
     const message = forecast.kind === 'IN_TIME'
-      ? `Vous êtes dans le délai : ${formatPrice(forecast.refundAmount)} vous seront remboursés. `
-        + 'Le remboursement est traité à la main par notre équipe.'
+      ? translate('booking.refundInTime', { amount: formatPrice(forecast.refundAmount) })
       : forecast.kind === 'LATE_RETAINED'
-        ? `Le délai est passé : l’acompte de ${formatPrice(forecast.amountRetained)} reste acquis à `
-          + 'l’établissement.'
-        : 'Cette réservation est gratuite : elle sera simplement annulée.';
+        ? translate('booking.retainedDeposit', { amount: formatPrice(forecast.amountRetained) })
+        : translate('booking.thisBookingIsFreeItWillSimply');
 
-    Alert.alert('Annuler cette réservation ?', message, [
-      { text: 'Garder ma réservation', style: 'cancel' },
-      { text: 'Annuler la réservation', style: 'destructive', onPress: () => setAsking(true) },
+    Alert.alert(translate('booking.cancelThisBooking'), message, [
+      { text: translate('booking.keepMyBooking'), style: 'cancel' },
+      { text: translate('booking.cancelBooking'), style: 'destructive', onPress: () => setAsking(true) },
     ]);
   };
 
@@ -116,7 +119,7 @@ export default function ReservationDetailScreen() {
         <TouchableOpacity
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/(profile)/reservations'))}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
@@ -124,7 +127,7 @@ export default function ReservationDetailScreen() {
         </TouchableOpacity>
         <View className="flex-1">
           <Text className="text-lg font-extrabold" numberOfLines={1} style={{ color: colors.text }}>
-            {offer.data?.title ?? 'Ma réservation'}
+            {offer.data?.title ?? translate('booking.myBooking')}
           </Text>
           <Text className="text-xs" style={{ color: colors.textSecondary }}>
             {STATUS_LABEL[booking.status]}
@@ -140,8 +143,8 @@ export default function ReservationDetailScreen() {
               <Icon name="qr-code-outline" size={80} color={colors.textMuted} />
               <Text className="mt-3 text-center text-xs" style={{ color: colors.textSecondary }}>
                 {booking.status === 'PENDING'
-                  ? 'Votre QR apparaîtra dès le paiement confirmé.'
-                  : 'Aucun QR pour cette réservation.'}
+                  ? translate('booking.yourQrCodeWillAppearOncePayment')
+                  : translate('booking.noQrCodeForThisBooking')}
               </Text>
             </>
           ) : qr.isPending ? (
@@ -157,7 +160,7 @@ export default function ReservationDetailScreen() {
             <>
               <Icon name="alert-circle-outline" size={54} color="#EF4444" />
               <Text className="mt-3 text-center text-xs" style={{ color: colors.textSecondary }}>
-                Le QR n’a pas pu être chargé.
+                {translate('booking.couldntLoadTheQrCode')}
               </Text>
               <TouchableOpacity
                 onPress={() => void qr.refetch()}
@@ -165,7 +168,7 @@ export default function ReservationDetailScreen() {
                 className="mt-3 px-4"
                 style={{ minHeight: 44, justifyContent: 'center', borderRadius: 12, backgroundColor: '#EF4444' }}
               >
-                <Text className="font-bold text-white">Réessayer</Text>
+                <Text className="font-bold text-white">{translate('common.retry')}</Text>
               </TouchableOpacity>
             </>
           )}
@@ -175,18 +178,18 @@ export default function ReservationDetailScreen() {
           className="mt-4 p-4"
           style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
         >
-          <Line label="Référence" value={booking.reference} />
+          <Line label={translate('offers.reference')} value={booking.reference} />
           <Line
-            label="Créneau"
-            value={booking.slotStartsAt ? formatDoualaDateTime(booking.slotStartsAt) : 'Non renseigné'}
+            label={translate('offers.slot')}
+            value={booking.slotStartsAt ? formatDoualaDateTime(booking.slotStartsAt) : translate('explore.detail.notProvided')}
           />
-          <Line label={table ? 'Couverts' : 'Personnes'} value={String(booking.quantity)} />
-          <Line label={table ? 'Acompte payé' : 'Payé'} value={paid > 0 ? formatPrice(paid) : 'Gratuit'} />
+          <Line label={table ? translate('offers.covers') : translate('offers.people')} value={String(booking.quantity)} />
+          <Line label={table ? translate('booking.depositPaid') : translate('booking.paid')} value={paid > 0 ? formatPrice(paid) : translate('common.free')} />
           {booking.amountRetained > 0 ? (
-            <Line label="Montant conservé" value={formatPrice(booking.amountRetained)} />
+            <Line label={translate('booking.amountRetained')} value={formatPrice(booking.amountRetained)} />
           ) : null}
           {booking.checkedInAt ? (
-            <Line label="Arrivée" value={formatDoualaDateTime(booking.checkedInAt)} />
+            <Line label={translate('booking.checkIn')} value={formatDoualaDateTime(booking.checkedInAt)} />
           ) : null}
         </View>
 
@@ -214,7 +217,7 @@ export default function ReservationDetailScreen() {
             className="mt-3 p-4"
             style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
           >
-            <Text className="text-sm font-bold" style={{ color: colors.text }}>Conditions d’annulation</Text>
+            <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('offers.cancellationTerms')}</Text>
             <Text className="mt-1.5 text-xs leading-5" style={{ color: colors.textSecondary }}>
               {conditionsSentence({
                 kind: booking.offerKind ?? 'ACTIVITY',
@@ -225,12 +228,12 @@ export default function ReservationDetailScreen() {
             </Text>
             {forecast.kind === 'IN_TIME' ? (
               <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>
-                Annulation sans frais jusqu’au {formatDoualaDateTime(forecast.deadline)}.
+                {translate('booking.freeCancellationUntil')} {formatDoualaDateTime(forecast.deadline)}.
               </Text>
             ) : null}
             {forecast.kind === 'REFUSED' ? (
               <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>
-                Le délai de {forecast.windowLabel} est passé : la réservation n’est plus annulable.
+                {translate('booking.theTimeLimitOf')} {forecast.windowLabel} {translate('booking.hasPassedYouCanNoLongerCancel')}
               </Text>
             ) : null}
           </View>
@@ -241,16 +244,14 @@ export default function ReservationDetailScreen() {
         {outcome ? (
           <View className="mt-4 p-4" style={{ borderRadius: 12, backgroundColor: colors.accentSoft }}>
             <Text className="text-sm font-bold" style={{ color: colors.text }}>
-              {outcome.status === 'CANCELLED_LATE' ? 'Réservation annulée hors délai' : 'Réservation annulée'}
+              {outcome.status === 'CANCELLED_LATE' ? translate('booking.bookingCanceledAfterTheDeadline') : translate('notifications.templates.BOOKING_CANCELLED.title')}
             </Text>
             <Text className="mt-1.5 text-xs leading-5" style={{ color: colors.textSecondary }}>
               {outcome.refundDue
-                ? `Un remboursement de ${formatPrice(outcome.refundAmount)} a été demandé. Notre équipe le `
-                  + 'traite à la main et vous recontacte.'
+                ? translate('booking.refundRequested', { amount: formatPrice(outcome.refundAmount) })
                 : outcome.amountRetained > 0
-                  ? `${formatPrice(outcome.amountRetained)} restent acquis à l’établissement, conformément aux `
-                    + 'conditions acceptées.'
-                  : 'Aucun montant n’était en jeu : rien ne vous sera prélevé.'}
+                  ? translate('booking.retainedAmount', { amount: formatPrice(outcome.amountRetained) })
+                  : translate('booking.noPaymentWasRequiredYouWontBe')}
             </Text>
           </View>
         ) : null}
@@ -266,18 +267,18 @@ export default function ReservationDetailScreen() {
             className="mt-4 p-4"
             style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
           >
-            <Text className="text-sm font-bold" style={{ color: colors.text }}>Motif (facultatif)</Text>
+            <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('booking.reasonOptional')}</Text>
             <Input
               value={reason}
               onChangeText={setReason}
-              placeholder="Ce qui vous empêche de venir"
+              placeholder={translate('booking.whyYouCantMakeIt')}
               multiline
               containerClassName="mt-3"
             />
             <View className="mt-3 flex-row justify-end gap-2">
-              <Button label="Fermer" variant="secondary" onPress={() => setAsking(false)} />
+              <Button label={translate('common.close')} variant="secondary" onPress={() => setAsking(false)} />
               <Button
-                label="Confirmer l’annulation"
+                label={translate('booking.confirmCancellation')}
                 isLoading={cancel.isPending}
                 onPress={() => void confirmCancellation()}
               />
@@ -285,12 +286,12 @@ export default function ReservationDetailScreen() {
           </View>
         ) : cancellable && !outcome ? (
           <View className="mt-4">
-            <Button label="Annuler ma réservation" variant="outline" onPress={ask} />
+            <Button label={translate('booking.cancelMyBooking')} variant="outline" onPress={ask} />
             {forecast.kind === 'LATE_RETAINED' ? (
               <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>
-                Le délai de {booking.cancellationWindow
+                {translate('booking.theTimeLimitOf')} {booking.cancellationWindow
                   ? CANCELLATION_WINDOW_LABEL[booking.cancellationWindow]
-                  : 'l’offre'} est passé : l’acompte restera acquis à l’établissement.
+                  : translate('booking.theOffer')} {translate('booking.hasPassedTheVenueWillKeepThe')}
               </Text>
             ) : null}
           </View>

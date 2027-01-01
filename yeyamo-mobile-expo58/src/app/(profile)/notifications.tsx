@@ -1,3 +1,4 @@
+import { useTypedT as useT } from '@/features/language/useT';
 // ÉCRAN 7 - Notifications
 import { Alert, View, Text, TouchableOpacity, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +12,7 @@ import { resolveResourceRoute } from '@/utils/resource-route';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ViewStates';
 
 export default function NotificationsScreen() {
+  const t = useT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const [activeTab, setActiveTab] = useState<'all' | 'unread'>('all');
@@ -32,12 +34,12 @@ export default function NotificationsScreen() {
       {/* Header */}
       <View className="px-4 py-3 border-b" style={{ borderColor: colors.border }}>
         <View className="flex-row items-center justify-between">
-          <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
+          <TouchableOpacity accessibilityLabel={t('common.back')} onPress={() => router.back()} className="p-2 -ml-2">
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </TouchableOpacity>
-          <Text className="text-xl font-bold" style={{ color: colors.text }}>Notifications</Text>
+          <Text className="text-xl font-bold" style={{ color: colors.text }}>{t('profile.notifications')}</Text>
           <TouchableOpacity onPress={handleMarkAllAsRead} className="p-2">
-            <Text className="text-[#EF4444] text-sm font-semibold">Tout lire</Text>
+            <Text className="text-[#EF4444] text-sm font-semibold">{t('notifications.readAll')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -54,7 +56,7 @@ export default function NotificationsScreen() {
             className="text-center font-semibold"
             style={{ color: activeTab === 'all' ? colors.primary : colors.textSecondary }}
           >
-            Toutes
+            {t('notifications.all')}
           </Text>
         </TouchableOpacity>
 
@@ -68,7 +70,7 @@ export default function NotificationsScreen() {
             className="text-center font-semibold"
             style={{ color: activeTab === 'unread' ? colors.primary : colors.textSecondary }}
           >
-            Non lues
+            {t('notifications.unread')}
             {unreadQuery.data && unreadQuery.data.length > 0 && (
               <Text style={{ color: colors.primary }}> ({unreadQuery.data.length})</Text>
             )}
@@ -77,7 +79,7 @@ export default function NotificationsScreen() {
       </View>
 
       {/* Liste des notifications */}
-      {activeQuery.isLoading ? <LoadingState label="Chargement des notifications…" /> : activeQuery.isError ? <ErrorState title="Impossible de charger les notifications" message="Vérifiez votre connexion puis réessayez." retry={() => void activeQuery.refetch()} /> : displayedNotifications && displayedNotifications.length > 0 ? (
+      {activeQuery.isLoading ? <LoadingState label={t('notifications.loading')} /> : activeQuery.isError ? <ErrorState title={t('notifications.failed')} message={t('notifications.retry')} retry={() => void activeQuery.refetch()} /> : displayedNotifications && displayedNotifications.length > 0 ? (
         <FlatList
           data={displayedNotifications}
           keyExtractor={(item) => item.id.toString()}
@@ -98,13 +100,13 @@ export default function NotificationsScreen() {
                   router.push(resolution.href as never);
                   return;
                 }
-                Alert.alert('Contenu indisponible', "Ce contenu n'est plus disponible ou ne peut pas être ouvert depuis cette notification.");
+                Alert.alert(t('notifications.unavailable'), t('notifications.gone'));
               }}
             />
           )}
         />
       ) : (
-        <EmptyState title={activeTab === 'all' ? 'Aucune notification' : 'Aucune notification non lue'} message="Vos nouvelles activités apparaîtront ici." icon={<Ionicons name="notifications-outline" size={64} color={colors.textSecondary} />} />
+        <EmptyState title={activeTab === 'all' ? t('notifications.empty') : t('notifications.caughtUp')} message={t('notifications.emptyHint')} icon={<Ionicons name="notifications-outline" size={64} color={colors.textSecondary} />} />
       )}
     </SafeAreaView>
   );

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
@@ -28,6 +29,7 @@ function isToday(event: StaffEvent): boolean {
  * n'en renvoie pas. Un scanneur a besoin de savoir où se présenter, et de scanner.</p>
  */
 export default function StaffEventsScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const events = useMyStaffEvents();
@@ -41,15 +43,15 @@ export default function StaffEventsScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Contrôle des billets</Text>
-          <Text className="text-xs" style={{ color: colors.textSecondary }}>Les événements que vous contrôlez</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('profile.ticketChecks')}</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('profile.eventsYouCheckTicketsFor')}</Text>
         </View>
       </View>
 
@@ -61,26 +63,26 @@ export default function StaffEventsScreen() {
               {getUserMessage(events.error)}
             </Text>
             <View className="mt-4 w-48">
-              <Button label="Réessayer" variant="outline" onPress={() => void events.refetch()} />
+              <Button label={translate('common.retry')} variant="outline" onPress={() => void events.refetch()} />
             </View>
           </View>
         ) : null}
         {!events.isPending && !events.isError && all.length === 0 ? (
           <Text className="text-sm" style={{ color: colors.textSecondary }}>
-            Vous n’êtes affecté à aucun événement pour le moment.
+            {translate('profile.youreNotAssignedToAnyEventsYet')}
           </Text>
         ) : null}
 
         {today.length > 0 ? (
           <>
-            <Text className="mb-2 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>Aujourd’hui</Text>
+            <Text className="mb-2 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>{translate('profile.today')}</Text>
             {today.map((event) => <StaffEventRow key={event.eventId} event={event} />)}
           </>
         ) : null}
 
         {upcoming.length > 0 ? (
           <>
-            <Text className="mb-2 mt-4 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>À venir</Text>
+            <Text className="mb-2 mt-4 text-xs font-bold uppercase" style={{ color: colors.textMuted }}>{translate('profile.upcoming')}</Text>
             {upcoming.map((event) => <StaffEventRow key={event.eventId} event={event} />)}
           </>
         ) : null}
@@ -90,6 +92,7 @@ export default function StaffEventsScreen() {
 }
 
 function StaffEventRow({ event }: { event: StaffEvent }) {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const windowState = staffWindowState(event);
@@ -134,7 +137,7 @@ function StaffEventRow({ event }: { event: StaffEvent }) {
           style={{ minHeight: 48, borderRadius: 12, backgroundColor: colors.primary }}
         >
           <Icon library="feather" name="maximize" size={17} color="#FFFFFF" />
-          <Text className="text-sm font-bold text-white">Scanner</Text>
+          <Text className="text-sm font-bold text-white">{translate('profile.scan')}</Text>
         </TouchableOpacity>
       ) : (
         /*
@@ -150,8 +153,8 @@ function StaffEventRow({ event }: { event: StaffEvent }) {
           <Icon library="feather" name="clock" size={15} color={colors.textMuted} />
           <Text className="ml-2 flex-1 text-xs" style={{ color: colors.textSecondary }}>
             {windowState === 'before'
-              ? `Le contrôle sera possible à partir du ${formatDoualaDateTime(staffWindowOpensAt(event))}`
-              : 'Le contrôle de cet événement est terminé'}
+              ? translate('profile.checkInWillBeAvailableFromV0', { v0: String(formatDoualaDateTime(staffWindowOpensAt(event))) })
+              : translate('profile.ticketChecksHaveEndedForThisEvent')}
           </Text>
         </View>
       )}

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -49,6 +50,7 @@ function useDanger(): string {
 type Step = 'explain' | 'code' | 'done';
 
 export default function DeleteAccountScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const isDemo = useAuthStore((state) => state.sessionMode?.startsWith('demo-') ?? false);
@@ -135,21 +137,21 @@ export default function DeleteAccountScreen() {
             onPress={() => router.back()}
             className="-ml-2 p-2"
             accessibilityRole="button"
-            accessibilityLabel="Retour"
+            accessibilityLabel={translate('common.back')}
           >
             <Icon library="feather" name="chevron-left" size={24} color={colors.text} />
           </TouchableOpacity>
         )}
-        <Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>Supprimer le compte</Text>
+        <Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>{translate('settings.deleteAccount')}</Text>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {isDemo ? (
           <Panel>
             <Icon library="feather" name="info" size={26} color={colors.primary} />
-            <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>Indisponible en mode demonstration</Text>
+            <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{translate('profile.unavailableInDemoMode')}</Text>
             <Text className="mt-2 leading-6" style={{ color: colors.textSecondary }}>
-              Une session de demonstration n{"’"}a pas de compte serveur a supprimer. Connectez-vous avec vos identifiants pour utiliser cet ecran.
+              {translate('profile.demoDelete')}
             </Text>
           </Panel>
         ) : step === 'explain' ? (
@@ -182,38 +184,39 @@ function Explain({ reason, onReason, onSend, busy, failure }: {
   busy: boolean;
   failure: string | null;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const danger = useDanger();
   return (
     <View>
       <Panel borderColor={danger}>
         <Icon library="feather" name="alert-triangle" size={26} color={danger} />
-        <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>Votre compte sera desactive immediatement</Text>
+        <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{translate('profile.yourAccountWillBeDeactivatedImmediately')}</Text>
         <Text className="mt-2 leading-6" style={{ color: colors.textSecondary }}>
-          Des la confirmation, votre profil, vos publications, vos commentaires et vos avis disparaissent pour les autres. Vous n{"’"}apparaissez plus dans les recherches ni dans les classements.
+          {translate('profile.hiddenOnDelete')}
         </Text>
       </Panel>
 
       <Panel className="mt-4">
-        <Text className="font-bold" style={{ color: colors.text }}>Vous avez trente jours pour revenir</Text>
+        <Text className="font-bold" style={{ color: colors.text }}>{translate('profile.youHave30DaysToReturn')}</Text>
         <Text className="mt-2 leading-6" style={{ color: colors.textSecondary }}>
-          Pendant ce delai, rien n{"’"}est detruit. Il suffit de vous reconnecter avec vos identifiants habituels : tout revient exactement comme avant, y compris vos abonnes, vos points et vos badges.
+          {translate('profile.restoreAccount')}
         </Text>
         <Text className="mt-3 leading-6" style={{ color: colors.textSecondary }}>
-          Passe ce delai, l{"’"}effacement est definitif et ne peut plus etre annule.
+          {translate('profile.permanentDelete')}
         </Text>
       </Panel>
 
       <Panel className="mt-4">
-        <Text className="font-bold" style={{ color: colors.text }}>Ce qui est conserve</Text>
-        <Row icon="file-text" label="Vos factures et vos commandes" detail="La loi impose de les garder, mais elles ne portent plus votre nom." />
-        <Row icon="message-square" label="Vos messages dans les conversations" detail="Ils restent lisibles par vos interlocuteurs, sous « Compte supprime »." />
-        <Row icon="award" label="Vos certificats d'authenticite" detail="Ils prouvent l'origine d'une oeuvre a son acheteur." />
+        <Text className="font-bold" style={{ color: colors.text }}>{translate('profile.whatWeKeep')}</Text>
+        <Row icon="file-text" label={translate('profile.yourInvoicesAndOrders')} detail={translate('profile.wereRequiredToKeepThemButYour')} />
+        <Row icon="message-square" label={translate('profile.yourMessagesInConversations')} detail={translate('profile.otherParticipantsCanStillReadThemUnder')} />
+        <Row icon="award" label={translate('profile.yourCertificatesOfAuthenticity')} detail={translate('profile.theyProveAnArtworksOriginToIts')} />
       </Panel>
 
       <Panel className="mt-4">
-        <Text className="font-bold" style={{ color: colors.text }}>Pourquoi partez-vous ?</Text>
-        <Text className="mt-1 text-sm" style={{ color: colors.textMuted }}>Facultatif. Cela ne change rien a la suppression.</Text>
+        <Text className="font-bold" style={{ color: colors.text }}>{translate('profile.whyAreYouLeaving')}</Text>
+        <Text className="mt-1 text-sm" style={{ color: colors.textMuted }}>{translate('profile.optionalThisWontAffectDeletion')}</Text>
         <View className="mt-3">
           {DELETION_REASONS.map((choice) => {
             const picked = reason === choice.value;
@@ -245,16 +248,16 @@ function Explain({ reason, onReason, onSend, busy, failure }: {
       {failure ? <Failure message={failure} /> : null}
 
       <Button
-        label="Recevoir le code par e-mail"
+        label={translate('profile.emailMeTheCode')}
         onPress={onSend}
         isLoading={busy}
         fullWidth
         className="mt-5"
         style={{ backgroundColor: danger }}
-        accessibilityHint="Un code a six chiffres sera envoye a l'adresse de votre compte."
+        accessibilityHint={translate('profile.wellSendASixDigitCodeTo')}
       />
       <Text className="mt-3 text-center text-xs leading-5" style={{ color: colors.textMuted }}>
-        Un code a six chiffres sera envoye a l{"’"}adresse e-mail de votre compte. Rien n{"’"}est supprime avant que vous ne l{"’"}ayez saisi.
+        {translate('profile.deleteCode')}
       </Text>
     </View>
   );
@@ -272,6 +275,7 @@ function CodeStep({ code, onCode, onConfirm, onResend, secondsLeft, attemptsLeft
   busy: boolean;
   failure: string | null;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const danger = useDanger();
   const plural = attemptsLeft !== null && attemptsLeft > 1 ? 's' : '';
@@ -279,9 +283,9 @@ function CodeStep({ code, onCode, onConfirm, onResend, secondsLeft, attemptsLeft
     <View>
       <Panel>
         <Icon library="feather" name="mail" size={26} color={colors.primary} />
-        <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>Saisissez le code recu</Text>
+        <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{translate('profile.enterTheCodeYouReceived')}</Text>
         <Text className="mt-2 leading-6" style={{ color: colors.textSecondary }}>
-          Nous avons envoye un code a six chiffres a l{"’"}adresse e-mail de votre compte.
+          {translate('profile.deleteCodeSent')}
         </Text>
         <View className="mt-5">
           <CodeInput value={code} onChangeText={onCode} disabled={busy} />
@@ -290,7 +294,7 @@ function CodeStep({ code, onCode, onConfirm, onResend, secondsLeft, attemptsLeft
           <Text className="mt-3 text-center text-sm font-semibold" style={{ color: danger }}>
             {attemptsLeft > 0
               ? `${attemptsLeft} essai${plural} restant${plural}.`
-              : 'Plus aucun essai. Demandez un nouveau code.'}
+              : translate('profile.noAttemptsLeftRequestANewCode')}
           </Text>
         ) : null}
       </Panel>
@@ -298,7 +302,7 @@ function CodeStep({ code, onCode, onConfirm, onResend, secondsLeft, attemptsLeft
       {failure ? <Failure message={failure} /> : null}
 
       <Button
-        label="Confirmer la suppression"
+        label={translate('profile.confirmDeletion')}
         onPress={onConfirm}
         isLoading={busy}
         disabled={code.length !== 6}
@@ -307,7 +311,7 @@ function CodeStep({ code, onCode, onConfirm, onResend, secondsLeft, attemptsLeft
         style={{ backgroundColor: danger }}
       />
       <Button
-        label={secondsLeft > 0 ? `Nouveau code dans ${secondsLeft} s` : 'Envoyer un nouveau code'}
+        label={secondsLeft > 0 ? translate('profile.newCodeInV0S', { v0: String(secondsLeft) }) : translate('profile.sendAnotherCode')}
         variant="outline"
         onPress={onResend}
         disabled={busy || secondsLeft > 0}
@@ -325,31 +329,32 @@ function Done({ scheduledAt, onFinish, busy }: {
   onFinish: () => void;
   busy: boolean;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const deadline = scheduledAt ? formatDate(scheduledAt) : null;
   return (
     <View>
       <Panel>
         <Icon library="feather" name="check-circle" size={26} color={colors.primary} />
-        <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>Votre compte est desactive</Text>
+        <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{translate('profile.yourAccountIsDeactivated')}</Text>
         <Text className="mt-2 leading-6" style={{ color: colors.textSecondary }}>
-          Vous n{"’"}apparaissez plus pour les autres. Vos donnees ne sont pas encore effacees.
+          {translate('profile.deleteHidden')}
         </Text>
       </Panel>
 
       <Panel className="mt-4" borderColor={colors.primary}>
         <Text className="font-bold" style={{ color: colors.text }}>
-          {deadline ? `Vous pouvez revenir jusqu'au ${deadline}` : 'Vous pouvez revenir pendant trente jours'}
+          {deadline ? translate('profile.youCanReturnUntilV0', { v0: String(deadline) }) : translate('profile.youCanReturnWithin30Days')}
         </Text>
         <Text className="mt-2 leading-6" style={{ color: colors.textSecondary }}>
-          Reconnectez-vous avec vos identifiants habituels et votre compte reprend sa place, intact. Nous vous proposerons d{"’"}annuler la suppression des l{"’"}ecran de connexion.
+          {translate('profile.cancelDelete')}
         </Text>
         <Text className="mt-3 leading-6" style={{ color: colors.textSecondary }}>
-          {deadline ? `Apres le ${deadline}, l'effacement est definitif.` : 'Passe ce delai, l’effacement est definitif.'}
+          {deadline ? translate('profile.afterV0DeletionIsPermanent', { v0: String(deadline) }) : translate('profile.afterThatDeletionIsPermanent')}
         </Text>
       </Panel>
 
-      <Button label="Fermer la session" onPress={onFinish} isLoading={busy} fullWidth className="mt-5" />
+      <Button label={translate('profile.signOut2')} onPress={onFinish} isLoading={busy} fullWidth className="mt-5" />
     </View>
   );
 }

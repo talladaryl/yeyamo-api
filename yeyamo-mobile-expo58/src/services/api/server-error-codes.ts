@@ -1,18 +1,4 @@
-/**
- * Tous les codes d'erreur que les services peuvent renvoyer.
- *
- * <p>Liste **derivee des services Java** : chaque chaine passee en premier
- * argument a une exception, a un `Problem`, a un `ErrorResponse` ou a une
- * `ResponseStatusException`. Elle sert de contrat de compilation :
- * `serverMessages` dans `errors.ts` est un `Record<ServerErrorCode, string>`,
- * donc **un code sans traduction francaise fait echouer `tsc`**. C'est ce qui
- * remplace le test unitaire demande par X6 : ce depot mobile n'a ni Jest, ni
- * `tsx`, ni `ts-node`, et X6 n'autorise qu'une seule dependance nouvelle
- * (`expo-updates`).</p>
- *
- * <p>Pour la regenerer apres une evolution du backend, relancer le script de
- * l'etape 0 de X6 (voir RAPPORT_X6_HYGIENE_PRODUCTION.md).</p>
- */
+/** Contrat mobile vérifié par _test_server_error_codes_translated.js. */
 export const SERVER_ERROR_CODES = [
   // ---- admin-service
   'ADMIN_USER_NOT_FOUND',
@@ -455,6 +441,46 @@ export const SERVER_ERROR_CODES = [
   'PAID_TICKETS_DISABLED',
   // CP 4.1. Le refus a la CREATION d'un type payant, distinct du refus a l'achat.
   'PAID_TICKETS_UNAVAILABLE',
+  'MALFORMED_REQUEST',
+  'NOT_FOUND',
+  'METHOD_NOT_ALLOWED',
+  'INVALID_ANALYTICS_QUERY',
+  'INVALID_OFFER_TRANSITION',
+  'CATALOG_ASSET_FORBIDDEN',
+  'MEDIA_SERVICE_UNAVAILABLE',
+  'INVALID_CATALOG_OPERATION',
+  'INVALID_CURSOR',
+  'SHARED_POST_UNAVAILABLE',
+  'SHARED_POST_MEDIA_MISMATCH',
+  'INVALID_REQUEST_BODY',
+  'USE_TICKETS',
+  'INVALID_OPERATION',
+  'RESOURCE_NOT_FOUND',
+  'INVALID_IMPORT',
+  'INTERACTION_BLOCKED',
+  'COMMENTS_STATE_UNAVAILABLE',
+  'INVALID_INTERACTION_OPERATION',
+  'SERVICE_AUTHENTICATION_FAILED',
+  'THUMBNAIL_NOT_READY',
+  'BLOCKS_UNAVAILABLE',
+  'HIDE_UNAVAILABLE',
+  'INVALID_TARGETS',
+  'GROUP_UNAVAILABLE',
+  'INVALID_MODERATION_OPERATION',
+  'PARTNER_ALREADY_EXISTS',
+  'PARTNER_NOT_ACCESSIBLE',
+  'INVALID_PARTNER_STATE',
+  'AGGREGATOR_ERROR',
+  'PLACE_COVER_REQUIRED',
+  'PLACE_MEDIA_LIMIT',
+  'PLACE_MEDIA_INVALID',
+  'RECOMMENDATIONS_UNAVAILABLE',
+  'INVALID',
+  'WRONG_EVENT',
+  'REVOKED',
+  'EXPIRED',
+  'CONCURRENT_UPDATE',
+  'RESOURCE_CONFLICT',
 ] as const;
 
 /** Un code que l'un des services peut renvoyer. */

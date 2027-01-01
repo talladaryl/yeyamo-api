@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -29,6 +30,7 @@ export function ExperienceCard({
   onPress,
   onSavePress,
 }: ExperienceCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
 
   return (
@@ -73,11 +75,11 @@ export function ExperienceCard({
           <View className="flex-row items-center gap-1">
             <Icon library="ionicons" name="star" size={14} color="#F59E0B" />
             <Text className="text-sm font-medium" style={{ color: colors.text }}>{rating.toFixed(1)}</Text>
-            <Text className="text-xs" style={{ color: colors.textSecondary }}>({reviewsCount} avis)</Text>
+            <Text className="text-xs" style={{ color: colors.textSecondary }}>({reviewsCount} {translate('experiences.reviews')}</Text>
           </View>
           
           <View>
-            <Text className="text-xs" style={{ color: colors.textSecondary }}>à partir de</Text>
+            <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('experiences.from')}</Text>
             <Text className="text-sm font-bold" style={{ color: colors.text }}>
               {priceFrom.toLocaleString()} {currency}
             </Text>

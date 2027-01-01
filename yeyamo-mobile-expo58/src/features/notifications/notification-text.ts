@@ -1,3 +1,6 @@
+import fr from '@/i18n/locales/fr.json';
+import en from '@/i18n/locales/en.json';
+import type { AppLanguage } from '@/features/language/language.mapping';
 /**
  * AP 3.1 — plus aucun code brut à l'écran, même pour les notifications déjà
  * enregistrées.
@@ -25,97 +28,7 @@
  */
 
 /** Ce qu'on affiche quand le type lui-même est inconnu. */
-export const UNKNOWN_NOTIFICATION = {
-  title: 'Nouvelle activité',
-  body: 'Vous avez une nouvelle activité sur YeYamo.',
-} as const;
-
-/**
- * Les textes de repli, par type — les mêmes que `V16__human_notification_templates.sql`.
- *
- * <p>Seuls les dix-neuf types qui n'avaient pas de modèle figurent ici : ce sont
- * les seuls dont une notification stockée peut porter un code brut. Pour tout le
- * reste, le serveur a toujours envoyé une phrase, et un type absent de cette
- * table retombe sur {@link UNKNOWN_NOTIFICATION}.</p>
- */
-const LABELS: Readonly<Record<string, { title: string; body: string }>> = {
-  BOOKING_CONFIRMED: {
-    title: 'Réservation confirmée',
-    body: 'C’est confirmé. Votre réservation est bien enregistrée, bon séjour !',
-  },
-  BOOKING_CANCELLED: {
-    title: 'Réservation annulée',
-    body: 'Votre réservation a été annulée. Vous pouvez en choisir une autre quand vous voulez.',
-  },
-  BOOKING_COMPLETED: {
-    title: 'Séjour terminé',
-    body: 'Merci d’avoir réservé avec YeYamo. Racontez-nous comment c’était.',
-  },
-  EVENT_REGISTRATION_RECEIVED: {
-    title: 'Nouvelle inscription',
-    body: 'Une nouvelle inscription vient d’arriver sur votre événement.',
-  },
-  EVENT_REGISTRATION_CANCELLED: {
-    title: 'Inscription annulée',
-    body: 'Une inscription à votre événement a été annulée.',
-  },
-  EVENT_INVITATION: {
-    title: 'Invitation à un événement',
-    body: 'Une invitation vous attend. Jetez-y un œil.',
-  },
-  EVENT_CANCELLED: {
-    title: 'Événement annulé',
-    body: 'L’organisateur a annulé cet événement. Désolé pour le changement.',
-  },
-  EVENT_COMPLETED: {
-    title: 'Événement terminé',
-    body: 'Merci d’y avoir participé. À bientôt pour le prochain.',
-  },
-  CULTURE_CONTRIBUTION_APPROVED: {
-    title: 'Contribution publiée',
-    body: 'Votre contribution est en ligne. Merci de faire vivre la culture camerounaise.',
-  },
-  CULTURE_CONTRIBUTION_REJECTED: {
-    title: 'Contribution non retenue',
-    body: 'Votre contribution n’a pas été retenue cette fois. N’hésitez pas à en proposer une autre.',
-  },
-  TRANSLATION_VERIFIED: {
-    title: 'Traduction validée',
-    body: 'Votre traduction a été vérifiée et publiée. Merci !',
-  },
-  CHALLENGE_STARTED: {
-    title: 'Défi commencé',
-    body: 'Votre défi est lancé. Bonne chance !',
-  },
-  CHALLENGE_RESULT: {
-    title: 'Résultat du défi',
-    body: 'Votre résultat est disponible. Venez le découvrir.',
-  },
-  ARTWORK_LIKED: {
-    title: 'Une œuvre a plu',
-    body: 'Une de vos œuvres vient de recevoir un j’aime.',
-  },
-  ARTWORK_SOLD: {
-    title: 'Œuvre vendue',
-    body: 'Félicitations, une de vos œuvres a trouvé preneur.',
-  },
-  ARTWORK_ORDER_CREATED: {
-    title: 'Nouvelle commande',
-    body: 'Vous avez reçu une commande. Préparez-la quand vous voulez.',
-  },
-  ARTWORK_ORDER_UPDATED: {
-    title: 'Commande mise à jour',
-    body: 'Le suivi de votre commande a changé.',
-  },
-  ARTISAN_FOLLOWED: {
-    title: 'Nouvel abonné',
-    body: 'Votre travail a un nouvel abonné.',
-  },
-  AUTHENTICITY_VERIFIED: {
-    title: 'Authenticité vérifiée',
-    body: 'Votre authenticité a été vérifiée. Le badge est visible sur votre profil.',
-  },
-};
+export const UNKNOWN_NOTIFICATION = fr.notifications.templates.unknown;
 
 /**
  * Vrai si ce texte est une chaîne de machine, pas une phrase.
@@ -161,8 +74,11 @@ export function notificationText(
   type: string | null | undefined,
   title: string | null | undefined,
   body: string | null | undefined,
+  language: AppLanguage = 'fr',
 ): { title: string; body: string } {
-  const label = (type && LABELS[type]) || UNKNOWN_NOTIFICATION;
+  const templates = (language === 'en' ? en : fr).notifications.templates;
+  const label = type && Object.prototype.hasOwnProperty.call(templates, type)
+    ? templates[type as keyof typeof templates] : templates.unknown;
   const bodyIsTechnical = looksTechnical(body);
   return {
     title: bodyIsTechnical || looksTechnical(title) ? label.title : (title as string).trim(),

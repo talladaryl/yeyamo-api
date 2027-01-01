@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -33,6 +34,7 @@ function asChosenAddress(form: { location_address?: string; latitude?: string; l
 }
 
 export default function EventLocationScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const initial = useRef(useCreateStore.getState().eventForm).current;
@@ -77,24 +79,24 @@ export default function EventLocationScreen() {
    * bouton n'apparait que si une position est connue -- aucun bouton mort.
    */
   const draftRouteHref = routeScreenHref(mode === 'YEYAMO_PLACE'
-    ? { latitude: selectedPlacePoint?.latitude ?? null, longitude: selectedPlacePoint?.longitude ?? null, label: selectedPlaceLabel || 'Lieu de la sortie' }
-    : { latitude: chosenAddress?.latitude ?? null, longitude: chosenAddress?.longitude ?? null, label: locationName.trim() || chosenAddress?.formattedAddress || 'Point de rendez-vous' });
+    ? { latitude: selectedPlacePoint?.latitude ?? null, longitude: selectedPlacePoint?.longitude ?? null, label: selectedPlaceLabel || translate('events.location') }
+    : { latitude: chosenAddress?.latitude ?? null, longitude: chosenAddress?.longitude ?? null, label: locationName.trim() || chosenAddress?.formattedAddress || translate('create.meetingPoint') });
 
   const continueToOrganisation = () => {
     if (mode === 'YEYAMO_PLACE' && !selectedPlaceId) {
-      Alert.alert('Lieu requis', 'Recherchez puis choisissez un lieu Yeyamo, ou ajoutez un lieu personnalisé.');
+      Alert.alert(translate('create.placeRequired'), translate('create.findAndSelectAYeyamoPlaceOr'));
       return;
     }
     if (mode === 'CUSTOM_LOCATION' && (!locationName.trim() || !chosenAddress)) {
-      Alert.alert('Localisation incomplète', 'Indiquez le point de rendez-vous, puis cherchez son adresse ou utilisez votre position actuelle.');
+      Alert.alert(translate('create.incompleteLocation'), translate('create.enterTheMeetingPointThenFindIts'));
       return;
     }
     if (!date || !time || !endTime) {
-      Alert.alert('Horaire requis', 'Choisissez la date, l’heure de début et l’heure de fin.');
+      Alert.alert(translate('create.scheduleRequired'), translate('create.chooseADateStartTimeAndEnd'));
       return;
     }
     if (new Date(`${date}T${endTime}:00`) <= new Date(`${date}T${time}:00`)) {
-      Alert.alert('Horaire invalide', 'L’heure de fin doit être postérieure à l’heure de début.');
+      Alert.alert(translate('create.invalidSchedule'), translate('create.endTimeMustBeAfterStartTime'));
       return;
     }
 
@@ -105,36 +107,36 @@ export default function EventLocationScreen() {
   };
 
   return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueToOrganisation} />}>
-    <YeyamoFormProgress currentStep={2} totalSteps={5} label="Créer une sortie" />
-    <YeyamoFormStep title="Où et quand ?" description="Choisissez un lieu déjà présent sur Yeyamo ou ajoutez une localisation qui sera utilisée seulement pour cette sortie.">
+    <YeyamoFormProgress currentStep={2} totalSteps={5} label={translate('create.createAnOuting')} />
+    <YeyamoFormStep title={translate('create.whereAndWhen')} description={translate('create.chooseAnExistingPlaceOnYeyamoOr')}>
       <View className="gap-5">
         <View className="flex-row gap-3">
-          <LocationModeCard active={mode === 'YEYAMO_PLACE'} title="Lieu Yeyamo" description="Rechercher un lieu existant" onPress={() => setMode('YEYAMO_PLACE')} />
-          <LocationModeCard active={mode === 'CUSTOM_LOCATION'} title="Lieu personnalisé" description="Pour cette sortie uniquement" onPress={() => setMode('CUSTOM_LOCATION')} />
+          <LocationModeCard active={mode === 'YEYAMO_PLACE'} title={translate('create.yeyamoPlace')} description={translate('create.searchExistingPlaces')} onPress={() => setMode('YEYAMO_PLACE')} />
+          <LocationModeCard active={mode === 'CUSTOM_LOCATION'} title={translate('create.customLocation')} description={translate('create.forThisOutingOnly')} onPress={() => setMode('CUSTOM_LOCATION')} />
         </View>
 
         {mode === 'YEYAMO_PLACE' ? <View className="gap-3">
           {selectedPlaceId ? <View className="rounded-2xl border p-4" style={{ borderColor: colors.primary, backgroundColor: colors.accentSoft }}>
             <Text className="text-sm font-bold" style={{ color: colors.text }}>{selectedPlaceLabel}</Text>
             {selectedPlaceAddress ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{selectedPlaceAddress}</Text> : null}
-            <Button label="Changer de lieu" variant="ghost" size="sm" fullWidth={false} onPress={() => { setSelectedPlaceId(''); setSelectedPlaceLabel(''); setSelectedPlaceAddress(''); }} />
-          </View> : <SearchSelect label="Rechercher un lieu" query={query} onQueryChange={setQuery} items={placeItems} onSelect={selectPlace} placeholder="Nom du parc, restaurant, musée…" helperText="Saisissez au moins deux caractères." isLoading={places.isFetching} error={places.isError ? 'La recherche de lieux est indisponible.' : undefined} emptyMessage="Aucun lieu trouvé. Vous pouvez ajouter un lieu personnalisé." />}
+            <Button label={translate('create.changePlace')} variant="ghost" size="sm" fullWidth={false} onPress={() => { setSelectedPlaceId(''); setSelectedPlaceLabel(''); setSelectedPlaceAddress(''); }} />
+          </View> : <SearchSelect label={translate('create.searchForAPlace')} query={query} onQueryChange={setQuery} items={placeItems} onSelect={selectPlace} placeholder={translate('create.parkRestaurantOrMuseumName')} helperText={translate('create.enterAtLeastTwoCharacters')} isLoading={places.isFetching} error={places.isError ? translate('create.placeSearchIsUnavailable') : undefined} emptyMessage={translate('create.noPlacesFoundYouCanAddA')} />}
         </View> : <View className="gap-4">
           {/* C7 3.5. Renomme : quand l'adresse inverse echoue, le selecteur d'adresse
           demande lui aussi un « Nom du lieu ». Deux champs du meme nom sur un
           meme ecran ne se distinguent pas ; celui-ci designe le point de
           rencontre, l'autre l'adresse. La valeur envoyee ne change pas. */}
-          <Input label="Point de rendez-vous *" value={locationName} onChangeText={setLocationName} placeholder="Ex. Entrée principale, Bonanjo" autoCapitalize="words" returnKeyType="next" />
-          <AddressPicker label="Adresse *" address={chosenAddress} onChange={setChosenAddress} />
-          <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>Cette localisation ne crée pas un lieu public Yeyamo. Pour proposer un lieu à la communauté, utilisez « Suggérer un lieu ».</Text>
+          <Input label={translate('create.meetingPoint2')} value={locationName} onChangeText={setLocationName} placeholder={translate('create.eGMainEntranceBonanjo')} autoCapitalize="words" returnKeyType="next" />
+          <AddressPicker label={translate('create.address')} address={chosenAddress} onChange={setChosenAddress} />
+          <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>{translate('create.thisLocationWontBecomeAPublicYeyamo')}</Text>
         </View>}
 
-        {draftRouteHref ? <TouchableOpacity onPress={() => router.push(draftRouteHref)} className="min-h-12 flex-row items-center justify-center rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Voir le trajet vers ce lieu"><Text className="text-sm font-extrabold" style={{ color: colors.text }}>Voir le trajet</Text></TouchableOpacity> : null}
+        {draftRouteHref ? <TouchableOpacity onPress={() => router.push(draftRouteHref)} className="min-h-12 flex-row items-center justify-center rounded-xl border px-4 py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={translate('create.getDirectionsToThisPlace')}><Text className="text-sm font-extrabold" style={{ color: colors.text }}>{translate('explore.mapScreen.seeRoute')}</Text></TouchableOpacity> : null}
 
         <View className="border-t pt-5" style={{ borderColor: colors.border }}>
-          <Text className="mb-4 text-base font-bold" style={{ color: colors.text }}>Horaire de la sortie</Text>
-          <DateTimeField label="Date" value={date} onChange={setDate} mode="date" required minimumDate={new Date()} />
-          <View className="flex-row gap-3"><View className="flex-1"><DateTimeField label="Début" value={time} onChange={setTime} mode="time" required /></View><View className="flex-1"><DateTimeField label="Fin" value={endTime} onChange={setEndTime} mode="time" required /></View></View>
+          <Text className="mb-4 text-base font-bold" style={{ color: colors.text }}>{translate('create.outingSchedule')}</Text>
+          <DateTimeField label={translate('events.date')} value={date} onChange={setDate} mode="date" required minimumDate={new Date()} />
+          <View className="flex-row gap-3"><View className="flex-1"><DateTimeField label={translate('adventure.start')} value={time} onChange={setTime} mode="time" required /></View><View className="flex-1"><DateTimeField label={translate('adventure.end')} value={endTime} onChange={setEndTime} mode="time" required /></View></View>
         </View>
       </View>
     </YeyamoFormStep>

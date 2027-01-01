@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +26,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export default function EditProfileScreen() {
+  const translate = useTypedT();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
@@ -61,7 +63,7 @@ export default function EditProfileScreen() {
         setUploadedAvatar(null);
       }
     } catch (error) {
-      setFailure(errorMessage(error, 'La sélection de la photo a échoué.'));
+      setFailure(errorMessage(error, translate('profile.couldntSelectPhoto')));
     }
   };
 
@@ -79,7 +81,7 @@ export default function EditProfileScreen() {
           setUploadedAvatar({ sourceUri: avatarAsset.uri, url: avatarUrl });
         }
       } catch (error) {
-        setFailure(errorMessage(error, 'La photo n’a pas été envoyée. Le profil est inchangé.'));
+        setFailure(errorMessage(error, translate('profile.thePhotoWasntUploadedYourProfileHasnt')));
         return;
       }
     }
@@ -89,14 +91,14 @@ export default function EditProfileScreen() {
       setAvatarAsset(null);
       setUploadedAvatar(null);
     } catch (error) {
-      setFailure(errorMessage(error, 'Les informations du profil n’ont pas été enregistrées.'));
+      setFailure(errorMessage(error, translate('profile.yourProfileDetailsWerentSaved')));
       return;
     }
     if (settings.country_code && (settings.country_code !== profileQuery.data?.country_code || settings.city_id !== profileQuery.data?.city_id)) {
       try {
         await updateLocation.mutateAsync({ countryCode: settings.country_code, cityId: settings.city_id, timezone: configurationQuery.data?.defaultTimezone ?? settings.timezone });
       } catch (error) {
-        setFailure(errorMessage(error, 'Le profil est enregistré, mais la localisation n’a pas pu être mise à jour.'));
+        setFailure(errorMessage(error, translate('profile.profileSavedButYourLocationCouldntBe')));
         return;
       }
     }
@@ -104,28 +106,28 @@ export default function EditProfileScreen() {
       setSelectedInterests(settings.interests);
       await saveInterests();
     } catch (error) {
-      setFailure(errorMessage(error, 'Le profil est enregistré, mais les préférences Explorer n’ont pas été conservées sur cet appareil.'));
+      setFailure(errorMessage(error, translate('profile.profileSavedButYourExplorePreferencesCouldnt')));
       return;
     }
     router.back();
   };
   
 
-  if (profileQuery.isLoading || !settings) return <LoadingState label="Chargement du profil…" />;
-  if (profileQuery.isError) return <ErrorState title="Profil indisponible" message="Vos informations ne peuvent pas être chargées pour le moment." retry={() => void profileQuery.refetch()} />;
+  if (profileQuery.isLoading || !settings) return <LoadingState label={translate('profile.loadingProfile')} />;
+  if (profileQuery.isError) return <ErrorState title={translate('profile.profileUnavailable')} message={translate('profile.weCantLoadYourDetailsRightNow')} retry={() => void profileQuery.refetch()} />;
 
   const avatarUri = avatarAsset?.uri ?? settings.avatar_url;
   return <View className="flex-1" style={{ backgroundColor: colors.background }}>
-    <View className="flex-row items-center border-b px-4 py-3" style={[{ borderColor: colors.border }, Platform.OS === 'android' && { paddingTop: insets.top + 12 }]}><TouchableOpacity onPress={() => router.back()} className="-ml-2 p-2" accessibilityRole="button" accessibilityLabel="Retour"><Ionicons name="chevron-back" size={24} color={colors.text} /></TouchableOpacity><Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>Modifier le profil</Text></View>
-    <YeyamoFormScreen footer={<View className="p-4"><Button label="Enregistrer" onPress={() => void handleSave()} isLoading={busy} /></View>}>
-      <View className="items-center border-b py-6" style={{ borderColor: colors.border }}><View className="relative">{avatarUri ? <Image source={{ uri: avatarUri }} className="h-24 w-24 rounded-full" /> : <View className="h-24 w-24 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Ionicons name="person" size={40} color={colors.textMuted} /></View>}<TouchableOpacity className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: colors.primary }} onPress={() => void handlePickAvatar()} accessibilityRole="button" accessibilityLabel="Modifier la photo"><Ionicons name="camera" size={16} color="#FFFFFF" /></TouchableOpacity></View><Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>Photo de profil</Text></View>
+    <View className="flex-row items-center border-b px-4 py-3" style={[{ borderColor: colors.border }, Platform.OS === 'android' && { paddingTop: insets.top + 12 }]}><TouchableOpacity onPress={() => router.back()} className="-ml-2 p-2" accessibilityRole="button" accessibilityLabel={translate('common.back')}><Ionicons name="chevron-back" size={24} color={colors.text} /></TouchableOpacity><Text className="ml-2 text-xl font-bold" style={{ color: colors.text }}>{translate('profile.editProfile')}</Text></View>
+    <YeyamoFormScreen footer={<View className="p-4"><Button label={translate('common.save')} onPress={() => void handleSave()} isLoading={busy} /></View>}>
+      <View className="items-center border-b py-6" style={{ borderColor: colors.border }}><View className="relative">{avatarUri ? <Image source={{ uri: avatarUri }} className="h-24 w-24 rounded-full" /> : <View className="h-24 w-24 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Ionicons name="person" size={40} color={colors.textMuted} /></View>}<TouchableOpacity className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: colors.primary }} onPress={() => void handlePickAvatar()} accessibilityRole="button" accessibilityLabel={translate('profile.editPhoto')}><Ionicons name="camera" size={16} color="#FFFFFF" /></TouchableOpacity></View><Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>{translate('profile.profilePhoto')}</Text></View>
       <View className="gap-4 px-4 py-6">
         {failure ? <View className="rounded-xl border p-3" style={{ borderColor: colors.primary, backgroundColor: colors.surface }}><Text style={{ color: colors.textSecondary }}>{failure}</Text></View> : null}
-        <Input label="Nom affiché" value={settings.display_name} onChangeText={(display_name) => setSettings({ ...settings, display_name })} placeholder="Votre nom" maxLength={100} />
-        <Input label="Identifiant" value={settings.username} editable={false} helperText="Le changement d’identifiant n’est pas pris en charge par le contrat de profil actuel." autoCapitalize="none" />
-        <Input label="Bio" value={settings.bio ?? ''} onChangeText={(bio) => setSettings({ ...settings, bio })} placeholder="Parlez de vous…" multiline numberOfLines={4} maxLength={500} />
-        <FormSelect label="Pays" value={settings.country_code ?? undefined} options={countryOptions} placeholder={countriesQuery.isLoading ? 'Chargement…' : 'Sélectionner un pays'} onChange={(country_code) => { setArea({}); setSettings({ ...settings, country_code, city_id: null }); }} />
-        {countriesQuery.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.primary }}>Impossible de charger les pays. Réessayez plus tard.</Text> : null}
+        <Input label={translate('auth.registerScreen.displayName')} value={settings.display_name} onChangeText={(display_name) => setSettings({ ...settings, display_name })} placeholder={translate('profile.yourName')} maxLength={100} />
+        <Input label={translate('profile.username')} value={settings.username} editable={false} helperText={translate('profile.youCantChangeYourUsernameYet')} autoCapitalize="none" />
+        <Input label={translate('profile.aboutMe')} value={settings.bio ?? ''} onChangeText={(bio) => setSettings({ ...settings, bio })} placeholder={translate('profile.tellUsAboutYourself')} multiline numberOfLines={4} maxLength={500} />
+        <FormSelect label={translate('adventure.country')} value={settings.country_code ?? undefined} options={countryOptions} placeholder={countriesQuery.isLoading ? translate('auth.partnerScreen.loadingShort') : translate('auth.registerScreen.selectCountry')} onChange={(country_code) => { setArea({}); setSettings({ ...settings, country_code, city_id: null }); }} />
+        {countriesQuery.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.primary }}>{translate('auth.registerScreen.countryFailed')}</Text> : null}
         {/*
           F4 b. La ville n'est plus proposee seule : region, puis arrondissement,
           puis ville, par le MEME composant que la suggestion de lieu et les
@@ -141,8 +143,8 @@ export default function EditProfileScreen() {
           onChange={(next) => { setArea(next); setSettings({ ...settings, city_id: next.cityId ?? null }); }}
           includeLocality={false}
         />
-        <MultiSelect label="Centres d’intérêt" values={settings.interests} options={AVAILABLE_INTERESTS.map((interest) => ({ label: interest.label, value: interest.id }))} onChange={(interests) => setSettings({ ...settings, interests })} />
-        <Text className="-mt-2 text-xs leading-5" style={{ color: colors.textSecondary }}>Ces centres d’intérêt sont des préférences Explorer enregistrées sur cet appareil. Le profil backend ne fournit pas encore ce champ.</Text>
+        <MultiSelect label={translate('profile.interests')} values={settings.interests} options={AVAILABLE_INTERESTS.map((interest) => ({ label: interest.label, value: interest.id }))} onChange={(interests) => setSettings({ ...settings, interests })} />
+        <Text className="-mt-2 text-xs leading-5" style={{ color: colors.textSecondary }}>{translate('profile.theseInterestsAreSavedOnThisDevice')}</Text>
       </View>
       {editingAvatar ? <YeyamoImageFilterEditor asset={editingAvatar} onCancel={() => setEditingAvatar(null)} onConfirm={(filtered) => { setAvatarAsset(filtered); setUploadedAvatar(null); setEditingAvatar(null); }} /> : null}
     </YeyamoFormScreen>

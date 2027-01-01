@@ -86,7 +86,7 @@ export function OnboardingLayout({
                 onPress={onNext}
                 className="h-14 min-w-14 flex-row items-center justify-center rounded-full bg-[#EF4444] px-5"
                 activeOpacity={0.85}
-                accessibilityLabel={nextButtonText ?? 'Continuer'}
+                accessibilityLabel={nextButtonText ?? t('common.continue')}
               >
                 {nextButtonText ? <Text className="mr-2 font-bold text-white">{nextButtonText}</Text> : null}
                 <Icon name="arrow-forward" size={22} color="#FFFFFF" />

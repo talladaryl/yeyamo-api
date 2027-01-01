@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
@@ -18,24 +20,28 @@ import {
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { AnalyticsPeriod, Campaign, CampaignStatus } from '@/features/campaigns/types';
 
-const PERIODS = ['7 jours', '30 jours', 'Toute période'] as const;
+const PERIODS = ['partner.filters.period7days', 'partner.filters.period30days', 'partner.filters.alltime'] as const;
 const PERIOD_VALUES: Record<(typeof PERIODS)[number], AnalyticsPeriod> = {
-  '7 jours': '7D',
-  '30 jours': '30D',
-  'Toute période': 'ALL',
+  'partner.filters.period7days': '7D',
+  'partner.filters.period30days': '30D',
+  'partner.filters.alltime': 'ALL',
 };
-const STATUS_LABELS: Record<CampaignStatus, string> = {
-  DRAFT: 'Brouillon', PENDING_REVIEW: 'En attente', APPROVED: 'Approuvée', ACTIVE: 'Active',
-  PAUSED: 'En pause', COMPLETED: 'Terminée', REJECTED: 'Rejetée', BUDGET_EXHAUSTED: 'Budget épuisé',
+function getStatusLabels(translate: ReturnType<typeof useTypedT>): Record<CampaignStatus, string> {
+  return {
+  DRAFT: translate('partner.draft'), PENDING_REVIEW: translate('profile.pending'), APPROVED: translate('profile.approved'), ACTIVE: translate('profile.activeNow'),
+  PAUSED: translate('partner.paused'), COMPLETED: translate('booking.ended'), REJECTED: translate('partner.rejected'), BUDGET_EXHAUSTED: translate('partner.budgetSpent'),
 };
-const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
-const money = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+}
+const compact = { format: localized.formatCompact };
+const money = { format: localized.formatNumber };
 
 export default function CampaignDetailScreen() {
+  const translate = useTypedT();
+  const STATUS_LABELS = getStatusLabels(translate);
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]>('7 jours');
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>('partner.filters.period7days');
   const campaignQuery = useCampaign(id);
   const analyticsQuery = useCampaignAnalytics(id, PERIOD_VALUES[period]);
   const pause = usePauseCampaign();
@@ -50,13 +56,13 @@ export default function CampaignDetailScreen() {
   if (campaignQuery.isLoading) return <SafeScreen><CampaignListSkeleton /></SafeScreen>;
 
   if (!campaign) {
-    return <SafeScreen><Header title="Campagne" subtitle="Introuvable" onBack={goBack} /><View className="items-center px-6 py-20"><Icon name="alert-circle-outline" size={38} color={colors.primary} /><Text className="mt-3" style={{ color: colors.text }}>Impossible de charger cette campagne.</Text></View></SafeScreen>;
+    return <SafeScreen><Header title={translate('partner.campaign')} subtitle={translate('partner.notFound')} onBack={goBack} /><View className="items-center px-6 py-20"><Icon name="alert-circle-outline" size={38} color={colors.primary} /><Text className="mt-3" style={{ color: colors.text }}>{translate('partner.couldntLoadThisCampaign')}</Text></View></SafeScreen>;
   }
 
   const remaining = Math.max(0, campaign.totalBudget - campaign.amountSpent);
   const progress = campaign.totalBudget ? Math.min(100, campaign.amountSpent / campaign.totalBudget * 100) : 0;
   const success = (message: string) => {
-    Alert.alert('Campagne mise à jour', message);
+    Alert.alert(translate('partner.campaignUpdated'), message);
     void campaignQuery.refetch();
     void analyticsQuery.refetch();
   };
@@ -64,25 +70,25 @@ export default function CampaignDetailScreen() {
     const body = isAxiosError(error)
       ? error.response?.data as { detail?: string; message?: string } | undefined
       : undefined;
-    Alert.alert('Action impossible', body?.detail ?? body?.message
-      ?? (error instanceof Error ? error.message : 'Une erreur est survenue.'));
+    Alert.alert(translate('adventure.actionFailedTitle'), body?.detail ?? body?.message
+      ?? (error instanceof Error ? error.message : translate('partner.somethingWentWrong')));
   };
   const run = (mutation: typeof pause, message: string) =>
     mutation.mutate(id, { onSuccess: () => success(message), onError: failure });
   const confirmPause = () => Alert.alert(
-    'Mettre en pause',
-    'Confirmer la mise en pause de cette campagne ?',
+    translate('partner.pause'),
+    translate('partner.pauseThisCampaign'),
     [
-      { text: 'Retour', style: 'cancel' },
-      { text: 'Mettre en pause', onPress: () => run(pause, 'La campagne est maintenant en pause.') },
+      { text: translate('common.back'), style: 'cancel' },
+      { text: translate('partner.pause'), onPress: () => run(pause, translate('partner.campaignPaused')) },
     ],
   );
   const confirmCancel = () => Alert.alert(
-    'Annuler la campagne',
-    'Cette action applique les règles métier du backend et peut être définitive.',
+    translate('partner.cancelCampaign'),
+    translate('partner.thisActionFollowsTheServiceRulesAnd'),
     [
-      { text: 'Retour', style: 'cancel' },
-      { text: 'Annuler la campagne', style: 'destructive', onPress: () => run(cancel, 'La campagne a été annulée.') },
+      { text: translate('common.back'), style: 'cancel' },
+      { text: translate('partner.cancelCampaign'), style: 'destructive', onPress: () => run(cancel, translate('partner.campaignCanceled')) },
     ],
   );
 
@@ -94,44 +100,44 @@ export default function CampaignDetailScreen() {
           campaign={campaign}
           pending={pending}
           onPause={confirmPause}
-          onResume={() => run(resume, 'La diffusion a repris.')}
-          onSubmit={() => run(submit, 'La campagne a été soumise pour validation.')}
+          onResume={() => run(resume, translate('partner.deliveryResumed'))}
+          onSubmit={() => run(submit, translate('partner.campaignSubmittedForApproval'))}
           onCancel={confirmCancel}
           onEdit={() => router.push('/(partner-dashboard)/campaign-create' as Href)}
         />
 
-        <SectionTitle title="Budget" />
+        <SectionTitle title={translate('partner.spendingLimit')} />
         <View className="rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
           <View className="flex-row justify-between">
-            <BudgetMetric label="Total" value={campaign.totalBudget} />
-            <BudgetMetric label="Dépensé" value={campaign.amountSpent} />
-            <BudgetMetric label="Restant" value={remaining} />
+            <BudgetMetric label={translate('tickets.total')} value={campaign.totalBudget} />
+            <BudgetMetric label={translate('partner.spent')} value={campaign.amountSpent} />
+            <BudgetMetric label={translate('partner.remaining')} value={remaining} />
           </View>
           <View className="mt-4 h-2.5 overflow-hidden rounded-full" style={{ backgroundColor: colors.elevated }}><View className="h-full rounded-full bg-[#EF4444]" style={{ width: `${progress}%` }} /></View>
-          <Text className="mt-2 text-right text-xs" style={{ color: colors.textSecondary }}>{progress.toFixed(0)} % utilisé</Text>
+          <Text className="mt-2 text-right text-xs" style={{ color: colors.textSecondary }}>{progress.toFixed(0)} {translate('partner.used')}</Text>
         </View>
 
-        <SectionTitle title="Performances" />
+        <SectionTitle title={translate('partner.performance')} />
         <View className="flex-row flex-wrap gap-3">
           {[
-            ['Impressions', compact.format(analytics?.impressions ?? 0)], ['Portée', compact.format(analytics?.reach ?? 0)],
-            ['Clics', compact.format(analytics?.clicks ?? 0)], ['CTR', `${(analytics?.ctr ?? 0).toFixed(2)} %`],
-            ['Conversions', compact.format(analytics?.conversions ?? 0)], ['CPC', `${money.format(analytics?.cpc ?? 0)} F`],
+            [translate('partner.impressionCount'), compact.format(analytics?.impressions ?? 0)], [translate('partner.reach'), compact.format(analytics?.reach ?? 0)],
+            [translate('partner.clicks'), compact.format(analytics?.clicks ?? 0)], ['CTR', `${(analytics?.ctr ?? 0).toFixed(2)} %`],
+            [translate('partner.conversionCount'), compact.format(analytics?.conversions ?? 0)], ['CPC', `${money.format(analytics?.cpc ?? 0)} F`],
             ['CPM', `${money.format(analytics?.cpm ?? 0)} F`], ['CPA', `${money.format(analytics?.cpa ?? 0)} F`],
           ].map(([label, value]) => <PerformanceCard key={label} label={label} value={value} />)}
         </View>
 
-        <SectionTitle title="Évolution" />
+        <SectionTitle title={translate('partner.trends')} />
         <FilterChips values={PERIODS} selected={period} onSelect={(value) => setPeriod(value as (typeof PERIODS)[number])} />
         <View className="rounded-2xl border p-4" style={{ backgroundColor: colors.card, borderColor: colors.border }}>
           {analyticsQuery.isFetching ? <ActivityIndicator color={colors.primary} /> : <PerformanceChart points={analytics?.points ?? []} />}
-          <View className="mt-4 flex-row justify-center gap-4"><Legend color={colors.primary} label="Impressions" /><Legend color="#7C3AED" label="Clics" /><Legend color="#22C55E" label="Conversions" /></View>
+          <View className="mt-4 flex-row justify-center gap-4"><Legend color={colors.primary} label={translate('partner.impressionCount')} /><Legend color="#7C3AED" label={translate('partner.clicks')} /><Legend color="#22C55E" label={translate('partner.conversionCount')} /></View>
         </View>
 
-        <SectionTitle title="Audience agrégée" />
-        <AudienceBlock title="Villes" values={analytics?.cities ?? []} />
-        <AudienceBlock title="Placements" values={analytics?.placements ?? []} />
-        <AudienceBlock title="Appareils" values={analytics?.devices ?? []} />
+        <SectionTitle title={translate('partner.audienceOverview')} />
+        <AudienceBlock title={translate('partner.cities')} values={analytics?.cities ?? []} />
+        <AudienceBlock title={translate('partner.adPlacements')} values={analytics?.placements ?? []} />
+        <AudienceBlock title={translate('partner.devices')} values={analytics?.devices ?? []} />
       </ScrollView>
     </SafeScreen>
   );
@@ -143,12 +149,13 @@ function Header({ title, subtitle, onBack }: { title: string; subtitle: string; 
 }
 
 function ActionRow({ campaign, pending, onEdit, onSubmit, onPause, onResume, onCancel }: { campaign: Campaign; pending: boolean; onEdit: () => void; onSubmit: () => void; onPause: () => void; onResume: () => void; onCancel: () => void }) {
+  const translate = useTypedT();
   if (campaign.status === 'COMPLETED') return null;
   return <View className="mt-2 flex-row gap-3">
-    {(campaign.status === 'DRAFT' || campaign.status === 'REJECTED') ? <><View className="flex-1"><Button label="Modifier" variant="outline" onPress={onEdit} disabled={pending} /></View><View className="flex-1"><Button label={campaign.status === 'REJECTED' ? 'Soumettre à nouveau' : 'Soumettre'} onPress={onSubmit} isLoading={pending} /></View></> : null}
-    {campaign.status === 'ACTIVE' ? <View className="flex-1"><Button label="Mettre en pause" variant="outline" onPress={onPause} isLoading={pending} /></View> : null}
-    {campaign.status === 'PAUSED' ? <View className="flex-1"><Button label="Reprendre" onPress={onResume} isLoading={pending} /></View> : null}
-    <View className="flex-1"><Button label="Annuler" variant="outline" onPress={onCancel} disabled={pending} /></View>
+    {(campaign.status === 'DRAFT' || campaign.status === 'REJECTED') ? <><View className="flex-1"><Button label={translate('common.edit')} variant="outline" onPress={onEdit} disabled={pending} /></View><View className="flex-1"><Button label={campaign.status === 'REJECTED' ? translate('partner.resubmit') : translate('partner.submit')} onPress={onSubmit} isLoading={pending} /></View></> : null}
+    {campaign.status === 'ACTIVE' ? <View className="flex-1"><Button label={translate('partner.pause')} variant="outline" onPress={onPause} isLoading={pending} /></View> : null}
+    {campaign.status === 'PAUSED' ? <View className="flex-1"><Button label={translate('partner.resume')} onPress={onResume} isLoading={pending} /></View> : null}
+    <View className="flex-1"><Button label={translate('common.cancel')} variant="outline" onPress={onCancel} disabled={pending} /></View>
   </View>;
 }
 

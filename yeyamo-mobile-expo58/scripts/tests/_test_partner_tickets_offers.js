@@ -36,7 +36,7 @@ const { buyerAmountDue, paidTicketsAllowed, PAID_TICKETS_DISABLED_CODE } =
 const { scenario, runAll } = createRunner();
 
 function read(relative) {
-  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8');
+  return require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8'));
 }
 
 // ---------------------------------------------------------------------------
@@ -77,12 +77,12 @@ scenario('L\'écran ne devine rien : c\'est le serveur qui dit s\'il vend', (che
 
 scenario('Le refus du serveur a enfin une phrase française', (check) => {
   const codes = read('src/services/api/server-error-codes.ts');
-  const messages = read('src/services/api/errors.ts');
+  const messages = require('./_i18n_phrase').FR.errors.server;
   check('PAID_TICKETS_UNAVAILABLE est un code connu', codes.includes("'PAID_TICKETS_UNAVAILABLE'"));
   check('il est traduit, et dit quoi faire',
-    /PAID_TICKETS_UNAVAILABLE:\s*\n?\s*'Billets payants bientôt disponibles[^']*prix 0/.test(messages));
+    /Billets payants bientôt disponibles.*prix 0/.test(messages.PAID_TICKETS_UNAVAILABLE));
   check('il reste distinct du refus à l\'ACHAT',
-    messages.includes('PAID_TICKETS_DISABLED') && codes.includes("'PAID_TICKETS_DISABLED'"));
+    Boolean(messages.PAID_TICKETS_DISABLED) && codes.includes("'PAID_TICKETS_DISABLED'"));
 });
 
 scenario('Le barème n\'a pas bougé : la part du partenaire est inchangée', (check) => {

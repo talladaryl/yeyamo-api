@@ -1,3 +1,4 @@
+import { useT, useTypedT } from '@/features/language/useT';
 import type { ReactNode } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { usePathname, useRouter, type Href } from 'expo-router';
@@ -18,6 +19,7 @@ type PartnerPageProps = {
 };
 
 export function PartnerPage({ title, subtitle, children, actionIcon, onAction }: PartnerPageProps) {
+  const translate = useTypedT();
   const router = useRouter();
   const { colors } = useThemeStore();
 
@@ -29,9 +31,9 @@ export function PartnerPage({ title, subtitle, children, actionIcon, onAction }:
   return (
     <SafeScreen>
       <View className="flex-row items-center px-4 pb-3 pt-2">
-        <TouchableOpacity onPress={goBack} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityLabel="Retour"><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
+        <TouchableOpacity onPress={goBack} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }} accessibilityLabel={translate('common.back')}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
         <View className="min-w-0 flex-1"><Text className="text-xl font-extrabold" style={{ color: colors.text }}>{title}</Text><Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>{subtitle}</Text></View>
-        {actionIcon && onAction ? <TouchableOpacity onPress={onAction} className="ml-2 h-11 w-11 items-center justify-center rounded-full bg-[#EF4444]" accessibilityLabel="Ajouter"><Icon name={actionIcon} size={24} color="#FFFFFF" /></TouchableOpacity> : null}
+        {actionIcon && onAction ? <TouchableOpacity onPress={onAction} className="ml-2 h-11 w-11 items-center justify-center rounded-full bg-[#EF4444]" accessibilityLabel={translate('partner.add')}><Icon name={actionIcon} size={24} color="#FFFFFF" /></TouchableOpacity> : null}
       </View>
       <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 28 }} showsVerticalScrollIndicator={false}>{children}</ScrollView>
       <PartnerBottomNav />
@@ -40,14 +42,16 @@ export function PartnerPage({ title, subtitle, children, actionIcon, onAction }:
 }
 
 export function FilterChips({ values, selected, onSelect }: { values: readonly string[]; selected: string; onSelect: (value: string) => void }) {
+  const t = useT();
   const colors = useThemeStore((state) => state.colors);
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}>{values.map((value) => {
     const active = selected === value;
-    return <TouchableOpacity key={value} onPress={() => onSelect(value)} className="rounded-full border px-4 py-2" style={{ backgroundColor: active ? '#EF4444' : colors.card, borderColor: active ? '#EF4444' : colors.border }}><Text className="text-xs font-semibold" style={{ color: active ? '#FFFFFF' : colors.textSecondary }}>{value}</Text></TouchableOpacity>;
+    return <TouchableOpacity key={value} onPress={() => onSelect(value)} className="rounded-full border px-4 py-2" style={{ backgroundColor: active ? '#EF4444' : colors.card, borderColor: active ? '#EF4444' : colors.border }}><Text className="text-xs font-semibold" style={{ color: active ? '#FFFFFF' : colors.textSecondary }}>{value.startsWith('partner.filters.') ? t(value) : value}</Text></TouchableOpacity>;
   })}</ScrollView>;
 }
 
 function PartnerBottomNav() {
+  const translate = useTypedT();
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -57,11 +61,11 @@ function PartnerBottomNav() {
   const { data: unreadNotifications = 0 } = useUnreadCount();
   const unreadMessages = conversations.reduce((total, conversation) => total + conversation.unread_count, 0);
   const items: { label: string; icon: string; route: Href; key: 'feed' | 'explore' | 'create' | 'chats' | 'profile' }[] = [
-    { label: 'Accueil', icon: 'home-outline', route: '/(tabs)', key: 'feed' },
-    { label: 'Explorer', icon: 'earth-outline', route: '/(tabs)/explore', key: 'explore' },
-    { label: 'Créer', icon: 'add', route: '/(tabs)/create', key: 'create' },
-    { label: 'Messages', icon: 'chatbubble-outline', route: '/(tabs)/chats', key: 'chats' },
-    { label: 'Profil', icon: 'person-outline', route: '/(tabs)/profile', key: 'profile' },
+    { label: translate('tabs.home'), icon: 'home-outline', route: '/(tabs)', key: 'feed' },
+    { label: translate('explore.home.title'), icon: 'earth-outline', route: '/(tabs)/explore', key: 'explore' },
+    { label: translate('tabs.create'), icon: 'add', route: '/(tabs)/create', key: 'create' },
+    { label: translate('tabs.chats'), icon: 'chatbubble-outline', route: '/(tabs)/chats', key: 'chats' },
+    { label: translate('tabs.profile'), icon: 'person-outline', route: '/(tabs)/profile', key: 'profile' },
   ];
   const activeKey = pathname.includes('/explore') ? 'explore' : pathname.includes('/chats') || pathname.includes('/chat') ? 'chats' : pathname.includes('/profile') || pathname.includes('/partner-dashboard') ? 'profile' : pathname.includes('/create') || pathname.includes('/partner') ? 'create' : 'feed';
 
@@ -71,7 +75,7 @@ function PartnerBottomNav() {
         {items.map((item) => {
           const active = item.key === activeKey;
           if (item.key === 'create') {
-            return <TouchableOpacity key={item.key} onPress={() => router.push(user?.user_type === 'partner' ? '/(partner)/choice' : '/(create)/choice')} className="flex-1 items-center justify-center" activeOpacity={0.82} accessibilityLabel="Créer"><CreateButton /></TouchableOpacity>;
+            return <TouchableOpacity key={item.key} onPress={() => router.push(user?.user_type === 'partner' ? '/(partner)/choice' : '/(create)/choice')} className="flex-1 items-center justify-center" activeOpacity={0.82} accessibilityLabel={translate('tabs.create')}><CreateButton /></TouchableOpacity>;
           }
           const activeIcon = item.key === 'feed' ? 'home' : item.key === 'chats' ? 'chatbubble' : 'person';
           return (

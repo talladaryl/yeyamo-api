@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -11,12 +13,14 @@ import { cashInOperatorLabel, cashInOperatorsForCountry, type CashInOperator } f
 import { Icon } from '@/components/ui/Icon';
 import { useThemeStore } from '@/features/theme/theme.store';
 
-const mobileMoneySchema = z.object({
-  operator: z.string().min(1, 'Choisissez un opérateur Mobile Money.'),
-  phoneNumber: z.string().regex(/^\d{6,15}$/, 'Saisissez le numéro Mobile Money sans indicatif pays.'),
+function getMobileMoneySchema(translate: ReturnType<typeof useTypedT>) {
+  return z.object({
+  operator: z.string().min(1, translate('payment.chooseAMobileMoneyProvider')),
+  phoneNumber: z.string().regex(/^\d{6,15}$/, translate('payment.enterYourMobileMoneyNumberWithoutThe')),
 });
+}
 
-type MobileMoneyFormValues = z.infer<typeof mobileMoneySchema>;
+type MobileMoneyFormValues = z.infer<ReturnType<typeof getMobileMoneySchema>>;
 
 export interface MobileMoneyPaymentValues {
   operator: CashInOperator;
@@ -64,10 +68,14 @@ function groupNationalNumber(digits: string, countryCode?: string | null): strin
 }
 
 function formatAmount(amount: number, currency: string) {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount);
+  return currency === 'XAF' || currency === 'FCFA'
+    ? localized.formatAmount(amount)
+    : `${localized.formatNumber(Math.round(amount))} ${currency}`;
 }
 
 export function MobileMoneyForm({ amount, currency, itemLabel, submitLabel, isSubmitting = false, disabled = false, onSubmit }: MobileMoneyFormProps) {
+  const translate = useTypedT();
+  const mobileMoneySchema = getMobileMoneySchema(translate);
   const colors = useThemeStore((state) => state.colors);
   const country = useCountryStore((state) => state.countryConfiguration);
   const callingCode = country?.callingCode?.trim() || null;
@@ -110,14 +118,14 @@ export function MobileMoneyForm({ amount, currency, itemLabel, submitLabel, isSu
     && typedNumber.replace(/\D/g, '').length === digitLimit(country?.code);
   return <View className="gap-4 rounded-2xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
     <View className="gap-1">
-      <Text className="text-base font-semibold" style={{ color: colors.text }}>Paiement Mobile Money</Text>
-      {amount != null && currency ? <Text className="text-sm" style={{ color: colors.textSecondary }}>Montant à payer : {formatAmount(amount, currency)}</Text> : <Text className="text-sm" style={{ color: colors.textSecondary }}>Le montant final est confirmé par le serveur.</Text>}
-      <Text className="text-xs" style={{ color: colors.textSecondary }}>{country && callingCode ? `Pays de paiement : ${country.name} (${callingCode})` : 'Choisissez un pays actif dans vos préférences avant de payer.'}</Text>
-      {callingCode && operators.length === 0 ? <Text className="text-xs text-[#B91C1C]">Le cash-in n’est pas encore disponible pour ce pays.</Text> : null}
+      <Text className="text-base font-semibold" style={{ color: colors.text }}>{translate('payment.mobileMoneyPayment')}</Text>
+      {amount != null && currency ? <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('payment.amountDue')} {formatAmount(amount, currency)}</Text> : <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('payment.theServerConfirmsTheFinalAmount')}</Text>}
+      <Text className="text-xs" style={{ color: colors.textSecondary }}>{country && callingCode ? translate('payment.paymentCountryV0V1', { v0: String(country.name), v1: String(callingCode) }) : translate('payment.chooseAnActiveCountryInPreferencesBefore')}</Text>
+      {callingCode && operators.length === 0 ? <Text className="text-xs text-[#B91C1C]">{translate('payment.cashInIsntAvailableInThisCountry')}</Text> : null}
     </View>
     <Controller control={control} name="operator" render={({ field: { onChange, value } }) => (
       <View className="gap-2">
-        <Text className="text-sm font-medium" style={{ color: colors.textSecondary }}>Opérateur</Text>
+        <Text className="text-sm font-medium" style={{ color: colors.textSecondary }}>{translate('payment.provider')}</Text>
         <View className="flex-row flex-wrap gap-3">
           {operators.map((operator) => {
             const selected = value === operator;
@@ -152,8 +160,8 @@ export function MobileMoneyForm({ amount, currency, itemLabel, submitLabel, isSu
         {errors.operator?.message ? <Text className="text-xs" style={{ color: colors.danger }}>{errors.operator.message}</Text> : null}
       </View>
     )} />
-    <Controller control={control} name="phoneNumber" render={({ field: { onChange, onBlur, value } }) => <View className="gap-1"><Text className="text-sm font-medium" style={{ color: colors.textSecondary }}>Numéro Mobile Money</Text><View className="flex-row items-center gap-2"><View className="rounded-xl border px-3 py-3" style={{ borderColor: colors.borderSoft, backgroundColor: colors.surface }}><Text style={{ color: colors.textSecondary }}>{callingCode ?? '—'}</Text></View><Input containerClassName="flex-1" value={groupNationalNumber(value, country?.code)} onBlur={onBlur} onChangeText={(nextValue) => onChange(nextValue.replace(/\D/g, '').slice(0, digitLimit(country?.code)))} keyboardType="phone-pad" placeholder={country?.code?.toUpperCase() === CAMEROON ? '6XX XX XX XX' : 'Numéro sans indicatif'} error={errors.phoneNumber?.message} editable={!unavailable && !disabled && !isSubmitting} /></View></View>} />
-    <Text className="text-xs" style={{ color: colors.textSecondary }}>Saisissez le numéro sans l’indicatif pays.</Text>
+    <Controller control={control} name="phoneNumber" render={({ field: { onChange, onBlur, value } }) => <View className="gap-1"><Text className="text-sm font-medium" style={{ color: colors.textSecondary }}>{translate('payment.mobileMoneyNumber')}</Text><View className="flex-row items-center gap-2"><View className="rounded-xl border px-3 py-3" style={{ borderColor: colors.borderSoft, backgroundColor: colors.surface }}><Text style={{ color: colors.textSecondary }}>{callingCode ?? '—'}</Text></View><Input containerClassName="flex-1" value={groupNationalNumber(value, country?.code)} onBlur={onBlur} onChangeText={(nextValue) => onChange(nextValue.replace(/\D/g, '').slice(0, digitLimit(country?.code)))} keyboardType="phone-pad" placeholder={country?.code?.toUpperCase() === CAMEROON ? '6XX XX XX XX' : translate('payment.numberWithoutCountryCode')} error={errors.phoneNumber?.message} editable={!unavailable && !disabled && !isSubmitting} /></View></View>} />
+    <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('payment.enterTheNumberWithoutTheCountryCode')}</Text>
 
     {/*
       Le recapitulatif, juste avant de payer. Un paiement Mobile Money debite
@@ -162,19 +170,19 @@ export function MobileMoneyForm({ amount, currency, itemLabel, submitLabel, isSu
     */}
     {ready && amount != null && currency ? <View className="gap-2 rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
       {itemLabel ? <View className="flex-row items-start justify-between gap-3">
-        <Text className="text-sm" style={{ color: colors.textSecondary }}>Vous achetez</Text>
+        <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('payment.youreBuying')}</Text>
         <Text className="flex-1 text-right text-sm font-semibold" style={{ color: colors.text }}>{itemLabel}</Text>
       </View> : null}
       <View className="flex-row items-center justify-between">
-        <Text className="text-sm" style={{ color: colors.textSecondary }}>Montant</Text>
+        <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('payment.amount')}</Text>
         <Text className="text-base font-extrabold" style={{ color: colors.text }}>{formatAmount(amount, currency)}</Text>
       </View>
       <View className="flex-row items-center justify-between">
-        <Text className="text-sm" style={{ color: colors.textSecondary }}>Opérateur</Text>
+        <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('payment.provider')}</Text>
         <Text className="text-sm font-semibold" style={{ color: colors.text }}>{cashInOperatorLabel(selectedOperator)}</Text>
       </View>
       <View className="flex-row items-center justify-between">
-        <Text className="text-sm" style={{ color: colors.textSecondary }}>Numéro</Text>
+        <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('payment.number')}</Text>
         <Text className="text-sm font-semibold" style={{ color: colors.text }}>{callingCode} {groupNationalNumber(typedNumber, country?.code)}</Text>
       </View>
     </View> : null}

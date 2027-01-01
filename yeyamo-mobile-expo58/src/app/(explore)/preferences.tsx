@@ -79,7 +79,7 @@ export default function ExploreLocationScreen() {
       await selectCountry.mutateAsync(countryCode);
       setSelectedRegionId(undefined);
     } catch {
-      Alert.alert('Pays indisponible', t('explore.preferences.countryRefused'));
+      Alert.alert(t('auth.registerScreen.countryUnavailableTitle'), t('explore.preferences.countryRefused'));
     }
   };
 
@@ -92,7 +92,7 @@ export default function ExploreLocationScreen() {
         timezone: countryConfiguration.defaultTimezone,
       });
     } catch {
-      Alert.alert('Ville indisponible', t('explore.preferences.citySaveFailed'));
+      Alert.alert(t('explore.cityUnavailable'), t('explore.preferences.citySaveFailed'));
     }
   };
 

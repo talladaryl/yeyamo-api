@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useThemeStore } from '@/features/theme/theme.store';
 import type { ChatTab } from '@/features/chat/types';
@@ -8,14 +9,18 @@ interface ChatTabsProps {
   counts?: Record<ChatTab, number>;
 }
 
-const tabs: { id: ChatTab; label: string }[] = [
-  { id: 'recent', label: 'Toutes' },
-  { id: 'main', label: 'Principales' },
-  { id: 'unread', label: 'Non lues' },
-  { id: 'groups', label: 'Groupes' },
+function getTabs(translate: ReturnType<typeof useTypedT>): { id: ChatTab; label: string }[] {
+  return [
+  { id: 'recent', label: translate('explore.advanced.allRegions') },
+  { id: 'main', label: translate('chat.primary') },
+  { id: 'unread', label: translate('notifications.unread') },
+  { id: 'groups', label: translate('chat.groups') },
 ];
+}
 
 export function ChatTabs({ activeTab, onTabChange, counts }: ChatTabsProps) {
+  const translate = useTypedT();
+  const tabs = getTabs(translate);
   const colors = useThemeStore((state) => state.colors);
 
   return (

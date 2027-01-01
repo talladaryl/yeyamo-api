@@ -35,17 +35,17 @@ export default function SuggestPlaceStep1Screen() {
   };
 
   return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueToLocation} disabled={!name.trim()} />}>
-    <YeyamoFormProgress currentStep={1} totalSteps={4} label="Suggérer un lieu" />
-    <YeyamoFormStep title="Quel lieu souhaitez-vous proposer ?" description="Cette suggestion sera examinée avant d’être publiée sur Yeyamo.">
+    <YeyamoFormProgress currentStep={1} totalSteps={4} label={t('create.suggestPlace')} />
+    <YeyamoFormStep title={t('create.whichPlaceWouldYouLikeToSuggest')} description={t('create.wellReviewThisSuggestionBeforePublishingIt')}>
       <View className="gap-5">
-        <Input label="Nom du lieu *" value={name} onChangeText={setName} placeholder="Ex. Jardin botanique de Limbé" maxLength={120} autoCapitalize="words" returnKeyType="next" />
+        <Input label={t('create.placeName')} value={name} onChangeText={setName} placeholder={t('create.eGLimbeBotanicGarden')} maxLength={120} autoCapitalize="words" returnKeyType="next" />
         <FormSelect label={t('explore.filterSheet.category')} value={category} options={toActivePlaceCategoryOptions(categories.data ?? [], language).map((item) => ({ ...item, value: item.name }))} onChange={setCategory} placeholder={categories.isLoading ? t('places.loadingCategories') : t('places.chooseCategory')} />
-        {categories.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.textSecondary }}>Les catégories sont momentanément indisponibles. Elles sont facultatives pour l’envoi de la suggestion.</Text> : null}
+        {categories.isError ? <Text className="-mt-3 text-xs" style={{ color: colors.textSecondary }}>{t('create.categoriesAreTemporarilyUnavailableYouCanSubmit')}</Text> : null}
         {/* T2-B 2.1. Retiré : c'est la même information que la catégorie, et le
             serveur la déduit désormais (`PlaceTypes`, place-service). */}
         <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.accentSoft }}>
-          <Text className="text-sm font-semibold" style={{ color: colors.text }}>Pays : {countryCode ?? 'non défini dans votre profil'}</Text>
-          <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>Vous préciserez ensuite la région, la ville et l’adresse. Une suggestion publique est distincte d’un lieu personnalisé créé pour une sortie.</Text>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>{t('create.country')} {countryCode ?? t('create.notSetInYourProfile')}</Text>
+          <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>{t('create.nextEnterTheRegionCityAndAddress')}</Text>
         </View>
       </View>
     </YeyamoFormStep>

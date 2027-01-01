@@ -1,3 +1,4 @@
+import { getUserMessage } from '@/services/api/errors';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,11 +11,7 @@ import { placesApi } from '@/features/places/places.api';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useT } from '@/features/language/useT';
 
-function messageFor(error: unknown) {
-  return typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
-    ? error.message
-    : 'Les photos n’ont pas pu être enregistrées. Réessayez plus tard.';
-}
+
 
 /**
  * Modifier les photos d'un lieu déjà publié (P2 e).
@@ -62,11 +59,11 @@ export default function EditPlacePhotosScreen() {
       })));
       await queryClient.invalidateQueries({ queryKey: ['place'] });
       await queryClient.invalidateQueries({ queryKey: ['explore'] });
-      Alert.alert('Photos enregistrées', 'La couverture apparaîtra dans Explorer dès la prochaine synchronisation.', [
-        { text: 'Continuer', onPress: () => router.back() },
+      Alert.alert(t('partner.photosSaved'), t('partner.theCoverWillAppearInExploreAfter'), [
+        { text: t('common.continue'), onPress: () => router.back() },
       ]);
     } catch (error) {
-      Alert.alert('Enregistrement impossible', messageFor(error));
+      Alert.alert(t('adventure.saveFailedTitle'), getUserMessage(error));
     } finally {
       setIsSaving(false);
     }
@@ -85,10 +82,10 @@ export default function EditPlacePhotosScreen() {
           ) : null}
           <View className="flex-row gap-3">
             <View className="flex-1">
-              <CTAButton title="Retour" variant="secondary" onPress={() => router.back()} disabled={isSaving} />
+              <CTAButton title={t('common.back')} variant="secondary" onPress={() => router.back()} disabled={isSaving} />
             </View>
             <View className="flex-1">
-              <CTAButton title="Enregistrer" onPress={() => void save()} loading={isSaving} disabled={!hasCover} />
+              <CTAButton title={t('common.save')} onPress={() => void save()} loading={isSaving} disabled={!hasCover} />
             </View>
           </View>
         </View>
@@ -96,13 +93,13 @@ export default function EditPlacePhotosScreen() {
     >
       <View className="px-4 py-6">
         <Text className="mb-2 text-xl font-extrabold" style={{ color: colors.text }}>
-          {place.data?.name ?? 'Photos du lieu'}
+          {place.data?.name ?? t('partner.placePhotos')}
         </Text>
         {place.isLoading && mediaIds == null ? (
           <ActivityIndicator color={colors.primary} />
         ) : place.isError ? (
           <Text className="text-sm" style={{ color: colors.textSecondary }}>
-            Ce lieu n’a pas pu être chargé. Revenez en arrière et réessayez.
+            {t('partner.couldntLoadThisPlaceGoBackAnd')}
           </Text>
         ) : (
           <PlacePhotosEditor

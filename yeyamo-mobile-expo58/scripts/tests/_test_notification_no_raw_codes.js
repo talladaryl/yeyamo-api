@@ -56,7 +56,7 @@ scenario('Un code brut devient une phrase, type par type', (check) => {
 });
 
 scenario('Les dix-neuf types ont tous un texte, et aucun ne reste un code', (check) => {
-  const source = read('features/notifications/notification-text.ts');
+  const { FR, EN } = require('./_i18n_phrase');
   const expected = [
     'BOOKING_CONFIRMED', 'BOOKING_CANCELLED', 'BOOKING_COMPLETED',
     'EVENT_REGISTRATION_RECEIVED', 'EVENT_REGISTRATION_CANCELLED', 'EVENT_INVITATION',
@@ -66,7 +66,7 @@ scenario('Les dix-neuf types ont tous un texte, et aucun ne reste un code', (che
     'ARTWORK_LIKED', 'ARTWORK_SOLD', 'ARTWORK_ORDER_CREATED', 'ARTWORK_ORDER_UPDATED',
     'ARTISAN_FOLLOWED', 'AUTHENTICITY_VERIFIED',
   ];
-  check('les dix-neuf sont déclarés', expected.every((type) => source.includes(`  ${type}: {`)));
+  check('les dix-neuf sont déclarés', expected.every((type) => FR.notifications.templates[type] && EN.notifications.templates[type]));
 
   const bad = expected.filter((type) => {
     const text = notificationText(type, type, type);
@@ -127,15 +127,15 @@ scenario('L\'écran passe bien par le rattrapage', (check) => {
     /const text = notificationText\(item\.eventType, item\.title, item\.body\);/.test(api));
   check('le titre vient du rattrapage', /title: text\.title,/.test(api));
   check('le corps aussi', /content: text\.body,/.test(api));
-  check('plus aucun passage direct du titre du serveur', !/title: item\.title,/.test(api));
+  check('plus aucun passage direct du titre du serveur', !/^\s*title: item\.title,/m.test(api));
   check('ni du corps', !/content: item\.body,/.test(api));
 });
 
 scenario('Règle du harnais : aucun titre affiché n\'est en majuscules avec un tiret bas', (check) => {
   // La règle demandée par 3.1, appliquée aux textes que le mobile peut produire.
-  const source = read('features/notifications/notification-text.ts');
-  const titles = [...source.matchAll(/^\s*title: '([^']*)',$/gm)].map((match) => match[1]);
-  check('des titres ont bien été lus', titles.length >= 20, `${titles.length} titres`);
+  const { FR, EN } = require('./_i18n_phrase');
+  const titles = [FR, EN].flatMap(d => Object.values(d.notifications.templates).map(item => item.title));
+  check('des titres ont bien été lus', titles.length >= 40, `${titles.length} titres`);
   const offending = titles.filter((title) => SCREAMING_SNAKE.test(title.trim()));
   check('aucun titre n\'est un code', offending.length === 0, offending.join(', '));
 
@@ -177,6 +177,14 @@ scenario('Le repli du serveur dit la même chose que celui du mobile', (check) =
   const policy = readServer('notification-service/src/main/java/com/yeyamo_mobile/api/notification_service/infrastructure/messaging/EventNotificationPolicy.java');
   check('la politique ne repose plus le code dans {{message}}',
     !/variables\.putIfAbsent\("message", notificationType\);/.test(policy));
+});
+
+scenario('Le repli suit la langue et préserve le contenu personnalisé', check => {
+  const type = 'BOOKING_CONFIRMED';
+  check('anglais', notificationText(type, type, type, 'en').title === 'Booking confirmed');
+  check('français', notificationText(type, type, type, 'fr').title === 'Réservation confirmée');
+  check('contenu intact', notificationText(type, type, 'Kribi', 'en').body === 'Kribi');
+  check('type inconnu', notificationText('NEW_TYPE', '', '', 'en').title === 'New activity');
 });
 
 runAll();

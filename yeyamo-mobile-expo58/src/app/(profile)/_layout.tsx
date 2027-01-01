@@ -1,26 +1,31 @@
+import { useTypedT } from '@/features/language/useT';
 import { Stack } from 'expo-router';
 import { useThemeStore } from '@/features/theme/theme.store';
 
-const titles: Record<string, string> = {
-  search: 'Recherche utilisateur',
-  suggestions: 'Suggestions',
-  'find-friends': 'Trouver des amis',
-  activity: 'Activité',
-  'social-settings': 'Paramètres réseau',
-  followers: 'Abonnés',
-  following: 'Abonnements',
-  'place-suggestions': 'Mes suggestions de lieux',
-  'notification-settings': 'Préférences de notification',
+function getTitles(translate: ReturnType<typeof useTypedT>): Record<string, string> {
+  return {
+  search: translate('profile.findUsers'),
+  suggestions: translate('chat.suggested'),
+  'find-friends': translate('profile.findFriends'),
+  activity: translate('auth.partnerScreen.activity'),
+  'social-settings': translate('profile.networkSettings'),
+  followers: translate('profile.followers'),
+  following: translate('profile.following'),
+  'place-suggestions': translate('profile.myPlaceSuggestions'),
+  'notification-settings': translate('profile.notificationPreferences'),
 };
+}
 
 export default function ProfileLayout() {
+  const translate = useTypedT();
+  const titles = getTitles(translate);
   const colors = useThemeStore((state) => state.colors);
   const headerOptions = {
     headerShown: true,
     headerStyle: { backgroundColor: colors.background },
     headerTintColor: colors.text,
     headerTitleStyle: { fontSize: 18, fontWeight: '600' as const },
-    headerBackTitle: 'Retour',
+    headerBackTitle: translate('common.back'),
     headerBackTitleVisible: false,
     contentStyle: { backgroundColor: colors.background },
   };

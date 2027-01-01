@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -11,6 +12,7 @@ type MediaGridProps = {
 };
 
 export function MediaGrid({ posts, onPostPress }: MediaGridProps) {
+  const translate = useTypedT();
   const { width } = useWindowDimensions();
   const itemSize = (width - 4) / 3;
   return (
@@ -24,7 +26,7 @@ export function MediaGrid({ posts, onPostPress }: MediaGridProps) {
         >
           {item.type === 'text' ? (
             <View className="h-full w-full items-center justify-center bg-[#171717] p-3">
-              <Text className="text-center text-xs font-semibold leading-4 text-white" numberOfLines={5}>{item.caption || 'Publication texte'}</Text>
+              <Text className="text-center text-xs font-semibold leading-4 text-white" numberOfLines={5}>{item.caption || translate('profile.textPost')}</Text>
             </View>
           ) : (
             <Image

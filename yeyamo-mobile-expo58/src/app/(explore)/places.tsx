@@ -30,8 +30,8 @@ export default function PlacesListScreen() {
   const category = typeof params.category === 'string' ? params.category : null;
 
   const filters: { id: FilterTab; label: string }[] = [
-    { id: 'all', label: 'Tous' },
-    { id: 'popular', label: 'Populaire' },
+    { id: 'all', label: t('explore.catalog.allCategories') },
+    { id: 'popular', label: t('explore.popular') },
     { id: 'nearby', label: t('explore.lists.nearMe') },
   ];
 

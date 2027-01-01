@@ -144,20 +144,20 @@ scenario('Le même défaut est corrigé partout ailleurs', (check) => {
 });
 
 scenario('Plus aucun message de remplissage sur ce parcours', (check) => {
-  const errors = read('services/api/errors.ts');
+  const errors = require('./_i18n_phrase').FR.errors.server;
 
   // errors.ts:518 rendait « Cette action n'est pas disponible » pour
   // PLACE_SLUG_EXISTS : le code ÉTAIT connu, sa traduction était un bouche-trou.
   check('PLACE_SLUG_EXISTS dit quelque chose d\'utile',
-    /Un lieu porte déjà cette adresse web/.test(errors));
+    /Un lieu porte déjà cette adresse web/.test(errors.PLACE_SLUG_EXISTS));
   check('le nouveau code de conflit est traduit',
-    /PLACE_ALREADY_EXISTS/.test(errors) && /Ouvrez « Mes lieux »/.test(errors));
+    /Ouvrez « Mes lieux »/.test(errors.PLACE_ALREADY_EXISTS));
   for (const [codeName, fragment] of [
     ['CITY_REGION_MISMATCH', 'n’appartient pas à la région'],
     ['COUNTRY_REGION_MISMATCH', 'ne correspond pas à la région'],
     ['DISTRICT_CITY_MISMATCH', 'n’appartient pas à la ville'],
   ]) {
-    check(`${codeName} est traduit`, errors.includes(fragment));
+    check(`${codeName} est traduit`, errors[codeName].includes(fragment));
   }
 });
 
@@ -170,15 +170,15 @@ scenario('Plus aucun message de remplissage sur ce parcours', (check) => {
  * une nouvelle sans y penser.</p>
  */
 scenario('Le nombre de traductions de remplissage ne remonte pas', (check) => {
-  const errors = read('services/api/errors.ts');
-  const placeholders = (errors.match(/n\\'est pas disponible\.'/g) ?? []).length;
+  const errors = require('./_i18n_phrase').FR.errors.server;
+  const placeholders = Object.values(errors).filter(v => v === "Cette action n'est pas disponible.").length;
 
   check('le plafond est tenu', placeholders <= 33, `${placeholders} bouche-trous`);
   // Et aucun code du parcours mobile n'en porte.
   for (const reachable of ['PLACE_SLUG_EXISTS', 'CITY_REGION_MISMATCH',
     'COUNTRY_REGION_MISMATCH', 'DISTRICT_CITY_MISMATCH', 'PLACE_PROTECTED_FIELD']) {
     check(`${reachable} n'est plus un bouche-trou`,
-      !new RegExp(`${reachable}: 'Cette action`).test(errors));
+      !errors[reachable].startsWith('Cette action'));
   }
 });
 

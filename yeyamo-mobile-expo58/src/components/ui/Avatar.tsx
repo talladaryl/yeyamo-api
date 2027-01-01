@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text } from 'react-native';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
@@ -35,6 +36,7 @@ interface AvatarProps {
 }
 
 export function Avatar({ uri, displayName, size = 'md', className = '', muted = false }: AvatarProps) {
+  const translate = useTypedT();
   // C6b A2. Toujours un cercle : le rayon vient du STYLE, jamais d'une classe.
   // `expo-image` n'applique pas `className="rounded-full"`, et c'est ce qui
   // rendait carrees les photos des commentateurs ouvertes depuis le profil.
@@ -51,7 +53,7 @@ export function Avatar({ uri, displayName, size = 'md', className = '', muted = 
       <View
         style={{ width: diameter, height: diameter, borderRadius: diameter / 2, overflow: 'hidden' }}
         className={`items-center justify-center bg-[#9CA3AF] ${className}`}
-        accessibilityLabel="Compte indisponible"
+        accessibilityLabel={translate('chat.accountUnavailable')}
       >
         <Feather name="user" size={diameter * 0.52} color="#F3F4F6" />
       </View>

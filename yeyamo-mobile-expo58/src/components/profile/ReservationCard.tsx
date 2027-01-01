@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reservation } from '@/features/profile/types';
@@ -34,6 +35,7 @@ interface ReservationCardProps {
  * fichier, et elles ne sont plus ecrites en dur.</p>
  */
 export function ReservationCard({ reservation, onPress, onRequestCancellation }: ReservationCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const label = reservationStatusLabel(reservation.status);
   const tones: Record<StatusTone, { text: string; background: string }> = {
@@ -50,7 +52,7 @@ export function ReservationCard({ reservation, onPress, onRequestCancellation }:
   const cover = reservation.offer_cover_media_id
     ? mediaThumbnailUrl(reservation.offer_cover_media_id)
     : reservation.place.cover_photo_url || null;
-  const title = reservation.offer_title?.trim() || 'Réservation';
+  const title = reservation.offer_title?.trim() || translate('profile.booking');
   const place = reservation.offer_location_name?.trim() || null;
 
   const content = <View>
@@ -61,7 +63,7 @@ export function ReservationCard({ reservation, onPress, onRequestCancellation }:
           <Text className="text-base font-semibold" style={{ color: colors.text }} numberOfLines={2}>
             {title}
           </Text>
-          {reservation.reference ? <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }} numberOfLines={1}>Code {reservation.reference}</Text> : null}
+          {reservation.reference ? <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }} numberOfLines={1}>{translate('partner.promoCode')} {reservation.reference}</Text> : null}
           {place ? <View className="mt-1 flex-row items-center"><Ionicons name="location-outline" size={14} color={colors.textMuted} /><Text className="ml-1 flex-1 text-sm" style={{ color: colors.textSecondary }} numberOfLines={1}>{place}</Text></View> : null}
 
           <View className="flex-row items-center mt-1">
@@ -91,8 +93,8 @@ export function ReservationCard({ reservation, onPress, onRequestCancellation }:
         </View>
       </View>
       {amount ? <Text className="mt-3 text-sm font-semibold" style={{ color: colors.text }}>{amount}</Text> : null}
-      {reservation.automatic_refund_available ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>Remboursement automatique en cas d’annulation.</Text> : null}
-      {onRequestCancellation && (reservation.status === 'confirmed' || reservation.status === 'pending') ? <TouchableOpacity onPress={onRequestCancellation} className="mt-3 self-start" accessibilityRole="button"><Text className="text-xs font-bold" style={{ color: colors.primary }}>Annuler cette réservation</Text></TouchableOpacity> : null}
+      {reservation.automatic_refund_available ? <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{translate('profile.automaticRefundIfCanceled')}</Text> : null}
+      {onRequestCancellation && (reservation.status === 'confirmed' || reservation.status === 'pending') ? <TouchableOpacity onPress={onRequestCancellation} className="mt-3 self-start" accessibilityRole="button"><Text className="text-xs font-bold" style={{ color: colors.primary }}>{translate('profile.cancelThisBooking')}</Text></TouchableOpacity> : null}
     </View>;
   return onPress ? <TouchableOpacity onPress={onPress} className="mb-3 rounded-xl p-3" style={{ backgroundColor: colors.card }} activeOpacity={0.7}>{content}</TouchableOpacity> : <View className="mb-3 rounded-xl p-3" style={{ backgroundColor: colors.card }}>{content}</View>;
 }

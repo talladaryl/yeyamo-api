@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -32,7 +33,6 @@ import { ForwardTargetsSheet } from '@/components/chat/ForwardTargetsSheet';
 import {
   estimateServerClockOffsetMs,
   messageActionWindow,
-  WINDOW_EXPIRED_MESSAGE,
   type MessageActionKey,
 } from '@/features/chat/message-actions';
 import { getUserMessage } from '@/services/api/errors';
@@ -48,20 +48,20 @@ import { traceMessageRuntime } from '@/features/social/social.runtime-trace';
  * <p>Volontairement NEUTRE et identique dans les deux sens : il ne dit jamais
  * lequel des deux comptes a bloqué l'autre.</p>
  */
-const BLOCKED_EXCHANGE_NOTICE = 'Vous ne pouvez pas échanger avec ce compte.';
 
-function messageSendError(error: unknown): string {
+function messageSendError(translate: ReturnType<typeof useTypedT>, error: unknown): string {
   const apiError = error as { status?: number; code?: string } | null;
-  if (apiError?.code === 'MESSAGING_BLOCKED') return BLOCKED_EXCHANGE_NOTICE;
-  if (apiError?.status === 401) return 'Votre session a expiré. Reconnectez-vous puis réessayez.';
-  if (apiError?.status === 403) return 'Vous n’avez plus accès à cette conversation.';
-  if (apiError?.status === 404 || apiError?.code === 'CONVERSATION_NOT_FOUND') return 'Cette conversation n’existe plus.';
-  if (apiError?.status === 422 || apiError?.status === 400) return 'Le message ne peut pas être envoyé dans son état actuel.';
-  if (!apiError?.status) return 'Vérifiez votre connexion puis réessayez.';
-  return 'Le serveur n’a pas accepté le message. Réessayez.';
+  if (apiError?.code === 'MESSAGING_BLOCKED') return translate('chat.exchangeBlocked');
+  if (apiError?.status === 401) return translate('chat.yourSessionExpiredSignInAndTry');
+  if (apiError?.status === 403) return translate('chat.youNoLongerHaveAccessToThis');
+  if (apiError?.status === 404 || apiError?.code === 'CONVERSATION_NOT_FOUND') return translate('chat.thisConversationNoLongerExists');
+  if (apiError?.status === 422 || apiError?.status === 400) return translate('chat.thisMessageCantBeSentInIts');
+  if (!apiError?.status) return translate('notifications.retry');
+  return translate('chat.theServerRejectedYourMessageTryAgain');
 }
 
 export default function ChatScreen() {
+  const translate = useTypedT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
@@ -193,8 +193,7 @@ export default function ChatScreen() {
     const messageId = String(target.id);
     const refused = (error: unknown) => {
       const message = getUserMessage(error);
-      const expiry = String(message).toLowerCase().includes('délai') ? message : WINDOW_EXPIRED_MESSAGE;
-      setActionNotice(message.includes('60') || expiry === message ? message : WINDOW_EXPIRED_MESSAGE);
+      setActionNotice(message || translate('chat.expiredWindow'));
       setActionMessage(target);
     };
     switch (key) {
@@ -214,15 +213,15 @@ export default function ChatScreen() {
             // personne qui décide de remplacer la plus ancienne.
             const message = getUserMessage(error);
             if (!message.toLowerCase().includes('3 messages')) {
-              Alert.alert('Épinglage impossible', message);
+              Alert.alert(translate('chat.couldntPin'), message);
               return;
             }
-            Alert.alert('Remplacer la plus ancienne ?', 'Trois messages sont déjà épinglés. Le plus ancien sera désépinglé.', [
-              { text: 'Annuler', style: 'cancel' },
+            Alert.alert(translate('chat.replaceTheOldestOne'), translate('chat.threeMessagesAreAlreadyPinnedTheOldest'), [
+              { text: translate('common.cancel'), style: 'cancel' },
               {
-                text: 'Remplacer',
+                text: translate('chat.replace'),
                 onPress: () => pin.mutate({ messageId, pinned: true, replaceOldest: true }, {
-                  onError: (retryError: unknown) => Alert.alert('Épinglage impossible', getUserMessage(retryError)),
+                  onError: (retryError: unknown) => Alert.alert(translate('chat.couldntPin'), getUserMessage(retryError)),
                 }),
               },
             ]);
@@ -237,32 +236,32 @@ export default function ChatScreen() {
       case 'delete-for-me':
         setActionMessage(null);
         hide.mutate(messageId, {
-          onError: (error: unknown) => Alert.alert('Suppression impossible', getUserMessage(error)),
+          onError: (error: unknown) => Alert.alert(translate('chat.couldntDelete'), getUserMessage(error)),
         });
         return;
       case 'delete-for-all':
         setActionMessage(null);
-        Alert.alert('Supprimer pour tous ?', 'Le message sera remplacé par « Ce message a été supprimé » chez tout le monde.', [
-          { text: 'Annuler', style: 'cancel' },
+        Alert.alert(translate('chat.deleteForEveryone'), translate('chat.everyoneWillSeeThisMessageWasDeleted'), [
+          { text: translate('common.cancel'), style: 'cancel' },
           {
-            text: 'Supprimer',
+            text: translate('common.delete'),
             style: 'destructive',
             onPress: () => deleteForEveryone.mutate(messageId, { onError: refused }),
           },
         ]);
     }
-  }, [actionMessage, deleteForEveryone, hide, pin]);
+  }, [translate, actionMessage, deleteForEveryone, hide, pin]);
   const displayName = isGroup
-    ? conversation?.group_name ?? 'Groupe'
-    : conversation?.participant?.display_name ?? 'Compte indisponible';
+    ? conversation?.group_name ?? translate('experiences.group')
+    : conversation?.participant?.display_name ?? translate('chat.accountUnavailable');
   // participants excludes the viewer, so its length is one short for a group.
   // member_count is the server-side COUNT of active members.
   const memberTotal = conversation?.member_count ?? ((conversation?.participants.length ?? 0) + (isGroup ? 1 : 0));
   const subtitle = isGroup
-    ? `${memberTotal} ${memberTotal > 1 ? 'membres' : 'membre'} · Actif`
+    ? translate('chat.v0V1Active', { v0: String(memberTotal), v1: String(memberTotal > 1 ? 'membres' : 'membre') })
     : conversation?.type === 'partner'
-      ? 'Partenaire · En ligne'
-      : 'En ligne';
+      ? translate('chat.partnerOnline')
+      : translate('chat.online');
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -285,7 +284,7 @@ export default function ChatScreen() {
         onError: (error: unknown) => {
           setEditing(target);
           setDraft(body);
-          Alert.alert('Modification impossible', getUserMessage(error));
+          Alert.alert(translate('chat.couldntUpdate'), getUserMessage(error));
         },
       });
       return;
@@ -329,9 +328,9 @@ export default function ChatScreen() {
         setReplyTo(null);
         return;
       }
-      Alert.alert('Envoi impossible', messageSendError(error));
+      Alert.alert(translate('comments.sendErrorTitle'), messageSendError(translate, error));
     }
-  }, [conversationId, draft, editMessage, editing, isSending, replyTo, sendMessage]);
+  }, [translate, conversationId, draft, editMessage, editing, isSending, replyTo, sendMessage]);
 
   if (isConversationLoading || !conversation) {
     return (
@@ -341,9 +340,9 @@ export default function ChatScreen() {
             <ActivityIndicator color={colors.primary} />
           ) : (
             <>
-              <Text className="font-semibold" style={{ color: colors.text }}>Conversation introuvable</Text>
+              <Text className="font-semibold" style={{ color: colors.text }}>{translate('chat.conversationNotFound')}</Text>
               <TouchableOpacity onPress={goBack} className="mt-4 rounded-full px-5 py-2" style={{ backgroundColor: colors.primary }}>
-                <Text className="font-semibold text-white">Retour aux messages</Text>
+                <Text className="font-semibold text-white">{translate('chat.backToMessages')}</Text>
               </TouchableOpacity>
             </>
           )}
@@ -355,7 +354,7 @@ export default function ChatScreen() {
   return (
     <SafeScreen style={{ backgroundColor: colors.background }}>
       <View className="h-16 flex-row items-center border-b px-3" style={{ borderColor: colors.border }}>
-        <TouchableOpacity onPress={goBack} className="h-11 w-10 items-center justify-center" accessibilityLabel="Retour">
+        <TouchableOpacity onPress={goBack} className="h-11 w-10 items-center justify-center" accessibilityLabel={translate('common.back')}>
           <Icon name="chevron-back" size={26} color={colors.text} />
         </TouchableOpacity>
         <TouchableOpacity
@@ -369,16 +368,16 @@ export default function ChatScreen() {
             <Text className="mt-0.5 text-[11px]" style={{ color: colors.textSecondary }} numberOfLines={1}>{subtitle}</Text>
           </View>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => router.push({ pathname: '/(chat)/tools/[section]', params: { section: 'audio', id: String(conversationId) } })} className="h-10 w-10 items-center justify-center" accessibilityLabel="Appeler">
+        <TouchableOpacity onPress={() => router.push({ pathname: '/(chat)/tools/[section]', params: { section: 'audio', id: String(conversationId) } })} className="h-10 w-10 items-center justify-center" accessibilityLabel={translate('places.call')}>
           <Icon name="call-outline" size={21} color={colors.text} />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => router.push({ pathname: '/(chat)/tools/[section]', params: { section: 'video', id: String(conversationId) } })} className="h-10 w-10 items-center justify-center" accessibilityLabel="Appel vidéo">
+        <TouchableOpacity onPress={() => router.push({ pathname: '/(chat)/tools/[section]', params: { section: 'video', id: String(conversationId) } })} className="h-10 w-10 items-center justify-center" accessibilityLabel={translate('chat.videoCall')}>
           <Icon name="videocam-outline" size={22} color={colors.text} />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => router.push(`/(chat)/info/${conversationId}`)}
           className="h-10 w-9 items-center justify-center"
-          accessibilityLabel="Informations de la conversation"
+          accessibilityLabel={translate('chat.conversationInfo')}
         >
           <Icon name="ellipsis-vertical" size={21} color={colors.text} />
         </TouchableOpacity>
@@ -397,17 +396,17 @@ export default function ChatScreen() {
           className="min-h-12 flex-row items-center gap-3 border-b px-4 py-2"
           style={{ backgroundColor: colors.elevated, borderColor: colors.border }}
           accessibilityRole="button"
-          accessibilityLabel={`Message épinglé : ${pinnedHighlight.body || 'pièce jointe'}`}
+          accessibilityLabel={translate('chat.pinnedMessageV0', { v0: String(pinnedHighlight.body || translate('chat.attachment')) })}
         >
           <Icon library="feather" name="paperclip" size={16} color={colors.textSecondary} />
           <View className="flex-1">
             <Text className="text-[11px] font-bold" style={{ color: colors.textSecondary }}>
               {pinnedMessages.length > 1
-                ? `Message épinglé ${(pinnedCursor % pinnedMessages.length) + 1}/${pinnedMessages.length}`
-                : 'Message épinglé'}
+                ? translate('chat.pinnedMessageV0V1', { v0: String((pinnedCursor % pinnedMessages.length) + 1), v1: String(pinnedMessages.length) })
+                : translate('chat.pinnedMessage')}
             </Text>
             <Text className="text-xs" numberOfLines={1} style={{ color: colors.text }}>
-              {pinnedHighlight.body || 'Pièce jointe'}
+              {pinnedHighlight.body || translate('chat.attachment2')}
             </Text>
           </View>
         </TouchableOpacity>
@@ -461,7 +460,7 @@ export default function ChatScreen() {
             ListEmptyComponent={(
               <View className="flex-1 items-center justify-center px-8">
                 <Icon name="chatbubbles-outline" size={42} color={colors.textMuted} />
-                <Text className="mt-3 text-center font-semibold" style={{ color: colors.text }}>Commencez la conversation</Text>
+                <Text className="mt-3 text-center font-semibold" style={{ color: colors.text }}>{translate('chat.startTheConversation')}</Text>
               </View>
             )}
             onEndReached={() => {
@@ -482,14 +481,14 @@ export default function ChatScreen() {
           {editing ? (
             <View className="mb-2 flex-row items-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
               <View className="flex-1 border-l-2 pl-2" style={{ borderColor: colors.primary }}>
-                <Text className="text-xs font-bold" style={{ color: colors.text }}>Modifier le message</Text>
+                <Text className="text-xs font-bold" style={{ color: colors.text }}>{translate('chat.editMessage')}</Text>
                 <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>
                   {messageActionWindow({ sentAt: editing.created_at, offsetMs: clockOffsetMs }).expired
-                    ? WINDOW_EXPIRED_MESSAGE
-                    : 'Vous disposez de 60 secondes après l’envoi.'}
+                    ? translate('chat.expiredWindow')
+                    : translate('chat.youHave60SecondsAfterSending')}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => { setEditing(null); setDraft(''); }} className="ml-2 h-8 w-8 items-center justify-center" accessibilityLabel="Annuler la modification">
+              <TouchableOpacity onPress={() => { setEditing(null); setDraft(''); }} className="ml-2 h-8 w-8 items-center justify-center" accessibilityLabel={translate('chat.cancelEdit')}>
                 <Icon name="close" size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -497,10 +496,10 @@ export default function ChatScreen() {
           {replyTo ? (
             <View className="mb-2 flex-row items-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
               <View className="flex-1 border-l-2 pl-2" style={{ borderColor: colors.primary }}>
-                <Text className="text-xs font-bold" style={{ color: colors.text }}>Réponse à {replyTo.sender.display_name}</Text>
-                <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>{replyTo.body || 'Pièce jointe'}</Text>
+                <Text className="text-xs font-bold" style={{ color: colors.text }}>{translate('chat.replyingTo')} {replyTo.sender.display_name}</Text>
+                <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>{replyTo.body || translate('chat.attachment2')}</Text>
               </View>
-              <TouchableOpacity onPress={() => setReplyTo(null)} className="ml-2 h-8 w-8 items-center justify-center" accessibilityLabel="Annuler la réponse">
+              <TouchableOpacity onPress={() => setReplyTo(null)} className="ml-2 h-8 w-8 items-center justify-center" accessibilityLabel={translate('chat.cancelReply')}>
                 <Icon name="close" size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -511,7 +510,7 @@ export default function ChatScreen() {
           {sendRestricted || blockedExchange ? (
             <View className="min-h-12 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
               <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
-                {blockedExchange ? BLOCKED_EXCHANGE_NOTICE : 'Seuls les administrateurs peuvent envoyer des messages'}
+                {blockedExchange ? translate('chat.exchangeBlocked') : translate('chat.onlyAdminsCanSendMessages')}
               </Text>
             </View>
           ) : (
@@ -522,7 +521,7 @@ export default function ChatScreen() {
                 onChangeText={setDraft}
                 className="max-h-28 flex-1 py-3 text-sm"
                 style={{ color: colors.text }}
-                placeholder="Écrivez un message..."
+                placeholder={translate('chat.writeAMessage')}
                 placeholderTextColor={colors.textMuted}
                 multiline
                 scrollEnabled
@@ -575,7 +574,7 @@ export default function ChatScreen() {
           setForwardMessage(null);
           if (!target || !targets.length) return;
           forward.mutate({ messageId: String(target.id), targets }, {
-            onError: (error: unknown) => Alert.alert('Transfert impossible', getUserMessage(error)),
+            onError: (error: unknown) => Alert.alert(translate('chat.couldntForward'), getUserMessage(error)),
           });
         }}
       />

@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 // Carte d'avis utilisateur
 import { View, Text, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,12 +13,9 @@ interface UserReviewCardProps {
 }
 
 export function UserReviewCard({ review, onPress, onDelete }: UserReviewCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
-  const formattedDate = new Date(review.created_at).toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  const formattedDate = localized.formatDate(new Date(review.created_at));
 
   return (
     <TouchableOpacity
@@ -61,11 +60,11 @@ export function UserReviewCard({ review, onPress, onDelete }: UserReviewCardProp
           <View className="flex-row items-center">
             <Ionicons name="thumbs-up-outline" size={12} color={colors.textSecondary} />
             <Text className="text-xs ml-1" style={{ color: colors.textSecondary }}>
-              {review.helpful_count} utile{review.helpful_count > 1 ? 's' : ''}
+              {review.helpful_count} {translate('profile.helpful')}{review.helpful_count > 1 ? 's' : ''}
             </Text>
           </View>
         )}
-        {onDelete ? <TouchableOpacity onPress={onDelete} className="ml-auto"><Text className="text-xs font-semibold text-[#EF4444]">Supprimer</Text></TouchableOpacity> : null}
+        {onDelete ? <TouchableOpacity onPress={onDelete} className="ml-auto"><Text className="text-xs font-semibold text-[#EF4444]">{translate('common.delete')}</Text></TouchableOpacity> : null}
       </View>
     </TouchableOpacity>
   );

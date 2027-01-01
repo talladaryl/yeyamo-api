@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, KeyboardAvoidingView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -47,6 +48,7 @@ const REVIEW_HOURS = 24;
  * aucune trace d'image).</p>
  */
 export default function PartnerIdentityScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const profileQuery = usePartnerProfile();
@@ -118,8 +120,8 @@ export default function PartnerIdentityScreen() {
     return (
       <SafeScreen>
         <ErrorState
-          title="Dossier partenaire introuvable"
-          message="Votre dossier n’a pas pu être récupéré. Vérifiez votre connexion, puis réessayez."
+          title={translate('ui.partnerApplicationNotFound')}
+          message={translate('ui.weCouldntRetrieveYourApplicationCheckYour')}
           retry={() => void profileQuery.refetch()}
         />
       </SafeScreen>
@@ -137,14 +139,13 @@ export default function PartnerIdentityScreen() {
             <Icon library="feather" name="clock" size={28} color={colors.primary} />
           </View>
           <Text className="mt-6 text-center text-xl font-extrabold" style={{ color: colors.text }}>
-            Demande envoyée, en attente de validation
+            {translate('ui.applicationSubmittedAndAwaitingApproval')}
           </Text>
           <Text className="mt-3 text-center text-sm leading-6" style={{ color: colors.textSecondary }}>
-            Votre dossier est examiné sous {REVIEW_HOURS} heures. Vous pouvez utiliser YeYamo
-            normalement en attendant : votre espace partenaire s’ouvrira dès la validation.
+            {translate('ui.wellReviewYourApplicationWithin')} {REVIEW_HOURS} {translate('ui.hoursYouCanKeepUsingYeyamoIn')}
           </Text>
           <View className="mt-7 w-full">
-            <Button label="Continuer vers YeYamo" onPress={() => router.replace('/(tabs)')} />
+            <Button label={translate('ui.continueToYeyamo')} onPress={() => router.replace('/(tabs)')} />
           </View>
         </View>
       </SafeScreen>
@@ -154,14 +155,14 @@ export default function PartnerIdentityScreen() {
   return (
     <SafeScreen>
       <View className="px-5 pb-1 pt-2">
-        <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Créer un compte partenaire</Text>
+        <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{translate('auth.partnerScreen.title')}</Text>
       </View>
       <View className="px-5 pt-2">
         <YeyamoFormProgress
           currentStep={5}
           totalSteps={5}
-          label="Inscription partenaire"
-          description="Dernière étape"
+          label={translate('auth.partnerScreen.progressLabel')}
+          description={translate('ui.lastStep')}
         />
       </View>
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -180,7 +181,7 @@ export default function PartnerIdentityScreen() {
 
           <View className="mt-7">
             <Button
-              label="Terminer"
+              label={translate('coachmarks.done')}
               onPress={() => void send()}
               disabled={!complete || submit.isPending}
               isLoading={submit.isPending}
@@ -188,8 +189,8 @@ export default function PartnerIdentityScreen() {
             {!complete ? (
               <Text className="mt-3 text-center text-xs" style={{ color: colors.textSecondary }}>
                 {kind
-                  ? 'Envoyez toutes les faces demandées pour terminer votre inscription.'
-                  : 'Choisissez le type de pièce pour terminer votre inscription.'}
+                  ? translate('ui.uploadAllRequiredSidesToFinishSigning')
+                  : translate('ui.chooseAnIdTypeToFinishSigning')}
               </Text>
             ) : null}
           </View>

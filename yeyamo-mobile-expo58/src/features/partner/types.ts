@@ -14,6 +14,7 @@ export interface PartnerCreationOption {
 export interface AddPlaceForm {
   partnerId?: string;
   categoryId?: number;
+  categorySlug?: string;
   regionId?: number;
   cityId?: string;
   // Step 1 - Basic Info

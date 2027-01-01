@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Text, TouchableOpacity, View } from 'react-native';
@@ -36,10 +37,11 @@ import type { ResolvedAddress } from '@/features/geo/geo.api';
  * restent à remplir à la main.</p>
  */
 
-const DEMO_REGION_CITIES: Record<string, string[]> = { Centre: ['Yaoundé', 'Mbalmayo', 'Obala'], Littoral: ['Douala', 'Edéa', 'Nkongsamba'], Ouest: ['Bafoussam', 'Foumban', 'Dschang'], Sud: ['Kribi', 'Ebolowa', 'Sangmélima'], 'Sud-Ouest': ['Buea', 'Limbe', 'Kumba'], 'Nord-Ouest': ['Bamenda', 'Kumbo'], Est: ['Bertoua', 'Batouri'], Adamaoua: ['Ngaoundéré'], Nord: ['Garoua'], 'Extrême-Nord': ['Maroua'] };
+const DEMO_REGION_CITIES: Record<string, string[]> = { Centre: ['Yaoundé', 'Mbalmayo', 'Obala'], Littoral: ['Douala', 'Edéa', 'Nkongsamba'], Ouest: ['Bafoussam', 'Foumban', 'Dschang'], Sud: ['Kribi', 'Ebolowa', 'Sangmélima'], 'Sud-Ouest': ['Buea', 'Limbe', 'Kumba'], 'Nord-Ouest': ['Bamenda', 'Kumbo'], Est: ['Bertoua', 'Batouri'], Adamaoua: ['Ngaoundéré'], Nord: ['Garoua'], 'Extrême-Nord': ['Maroua'] }; // i18n-exempt: noms géographiques de démonstration
 const DEMO_REGIONS = Object.keys(DEMO_REGION_CITIES).map((value) => ({ label: value, value }));
 
 export default function AddPlaceStep2Screen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const sessionMode = useAuthStore((state) => state.sessionMode);
@@ -100,14 +102,14 @@ export default function AddPlaceStep2Screen() {
     const selectedRegion = regionOptions.find((option) => option.value === regionValue);
     const selectedCity = cityOptions.find((option) => option.value === cityValue);
     const next = {
-      address: address ? undefined : 'Choisissez l’adresse du lieu.',
-      region: regionValue ? undefined : 'La région est obligatoire.',
-      city: cityValue ? undefined : 'La ville est obligatoire.',
+      address: address ? undefined : translate('partner.chooseThePlaceAddress'),
+      region: regionValue ? undefined : translate('partner.selectARegion'),
+      city: cityValue ? undefined : translate('partner.selectACity'),
     };
     setErrors(next);
     const first = Object.values(next).find(Boolean);
-    if (first) return Alert.alert('Localisation à vérifier', first);
-    if (!isDemo && (!selectedRegion || !selectedCity)) return Alert.alert('Localisation indisponible', 'Sélectionnez une région et une ville actives fournies par le serveur.');
+    if (first) return Alert.alert(translate('partner.checkTheLocation'), first);
+    if (!isDemo && (!selectedRegion || !selectedCity)) return Alert.alert(translate('partner.locationUnavailable'), translate('partner.chooseAnActiveRegionAndCityFrom'));
     setPlaceForm({
       // `exact_address` est le champ que le serveur reçoit : il prend le libellé
       // de l'adresse retenue, y compris le nom saisi quand la recherche a échoué.
@@ -137,7 +139,7 @@ export default function AddPlaceStep2Screen() {
   return <YeyamoFormScreen
     banner={<><View className="flex-row items-center border-b px-4 py-3" style={{ borderColor: colors.border }}>
       <TouchableOpacity onPress={() => router.back()} className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
-      <View className="ml-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>Ajouter un lieu</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>Localisation</Text></View>
+      <View className="ml-3"><Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('collections.addAPlace')}</Text><Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('support.privacySections.location.title')}</Text></View>
     </View></>}
     contentContainerStyle={{ padding: 20 }}
     footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueForm} disabled={!isDemo && (regions.isLoading || allCities.isLoading)} />}
@@ -145,27 +147,27 @@ export default function AddPlaceStep2Screen() {
     <View>
       <Stepper currentStep={2} totalSteps={5} />
       <View className="mb-5">
-        <AddressPicker label="Adresse du lieu *" address={address} onChange={(value) => { setAddress(value); if (!value) setPrefilled(false); }} />
+        <AddressPicker label={translate('partner.placeAddress')} address={address} onChange={(value) => { setAddress(value); if (!value) setPrefilled(false); }} />
         {errors.address ? <Text className="mt-2 text-xs" style={{ color: colors.primary }}>{errors.address}</Text> : null}
       </View>
       {referenceUnavailable ? (
         <View className="mb-5 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
-          <Text className="text-sm font-bold" style={{ color: colors.text }}>Référentiel indisponible</Text>
-          <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>Les régions ne peuvent pas être chargées pour le moment. Réessayez dans un instant.</Text>
+          <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('partner.locationDataUnavailable')}</Text>
+          <Text className="mt-1 text-xs leading-5" style={{ color: colors.textSecondary }}>{translate('partner.cantLoadRegionsRightNowTryAgain')}</Text>
           <TouchableOpacity onPress={() => { void regions.refetch(); void allCities.refetch(); }} className="mt-2 self-start px-3 py-2" style={{ borderRadius: 12, backgroundColor: colors.primary }} accessibilityRole="button">
-            <Text className="text-xs font-bold text-white">Réessayer</Text>
+            <Text className="text-xs font-bold text-white">{translate('common.retry')}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
       <View className="gap-4">
-        <FormSelect label="Région" value={regionValue} options={regionOptions} onChange={(value) => { setRegionValue(value); setCityValue(''); setPrefilled(false); }} error={errors.region} placeholder={regions.isLoading && !isDemo ? 'Chargement…' : 'Sélectionner une région'} required />
-        <FormSelect label="Ville" value={cityValue} options={cityOptions} onChange={(value) => { setCityValue(value); setPrefilled(false); }} placeholder={allCities.isLoading && !isDemo ? 'Chargement…' : hasRegionId || isDemo ? 'Sélectionner une ville' : 'Choisissez d’abord une région'} error={errors.city} required />
+        <FormSelect label={translate('explore.advanced.region')} value={regionValue} options={regionOptions} onChange={(value) => { setRegionValue(value); setCityValue(''); setPrefilled(false); }} error={errors.region} placeholder={regions.isLoading && !isDemo ? translate('auth.partnerScreen.loadingShort') : translate('partner.selectARegion2')} required />
+        <FormSelect label={translate('explore.preferences.city')} value={cityValue} options={cityOptions} onChange={(value) => { setCityValue(value); setPrefilled(false); }} placeholder={allCities.isLoading && !isDemo ? translate('auth.partnerScreen.loadingShort') : hasRegionId || isDemo ? translate('partner.selectACity2') : translate('partner.chooseARegionFirst')} error={errors.city} required />
         {prefilled ? (
           <Text className="-mt-2 text-xs" style={{ color: colors.textSecondary }}>
-            Région et ville déduites de l’adresse choisie. Modifiez-les si besoin.
+            {translate('partner.theRegionAndCityAreBasedOn')}
           </Text>
         ) : null}
-        <Input label="Point de repère" value={landmarks} onChangeText={setLandmarks} placeholder="Ex. Près de la pharmacie du carrefour" multiline />
+        <Input label={translate('partner.landmark')} value={landmarks} onChangeText={setLandmarks} placeholder={translate('partner.eGNearThePharmacyAtThe')} multiline />
       </View>
     </View>
   </YeyamoFormScreen>;

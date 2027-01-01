@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -12,13 +13,17 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage } from '@/services/api/errors';
 import type { OfferScope } from '@/features/partner-offers/partner-offers.types';
 
-const TABS: { scope: OfferScope; label: string; empty: string }[] = [
-  { scope: 'active', label: 'Actives', empty: 'Aucune offre active. Publiez-en une pour recevoir des réservations.' },
-  { scope: 'draft', label: 'Brouillons', empty: 'Aucun brouillon. Une offre commencée réapparaît ici.' },
-  { scope: 'past', label: 'Passées', empty: 'Aucune offre passée.' },
+function getTabs(translate: ReturnType<typeof useTypedT>): { scope: OfferScope; label: string; empty: string }[] {
+  return [
+  { scope: 'active', label: translate('partner.currentlyActive'), empty: translate('partner.noActiveOffersPublishOneToReceive') },
+  { scope: 'draft', label: translate('partner.drafts'), empty: translate('partner.noDraftsOffersYouStartCreatingWill') },
+  { scope: 'past', label: translate('partner.past'), empty: translate('partner.noPastOffers') },
 ];
+}
 
 export default function PartnerOffersScreen() {
+  const translate = useTypedT();
+  const TABS = getTabs(translate);
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const insets = useSafeAreaInsets();
@@ -36,13 +41,13 @@ export default function PartnerOffersScreen() {
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Mes activités et tables</Text>
-          <Text className="text-xs" style={{ color: colors.textSecondary }}>Créneaux, réservations et présences</Text>
+          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{translate('partner.myActivitiesAndTables')}</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('partner.timeSlotsBookingsAndAttendance')}</Text>
         </View>
       </View>
 
@@ -76,8 +81,7 @@ export default function PartnerOffersScreen() {
       {suspended ? (
         <View className="mx-4 mb-3 p-3" style={{ borderRadius: 12, backgroundColor: colors.dangerSoft }}>
           <Text className="text-xs" style={{ color: colors.danger }}>
-            Votre compte partenaire est suspendu : vos offres restent consultables, mais elles ne sont plus
-            visibles des explorateurs et vous ne pouvez plus en créer.
+            {translate('partner.yourPartnerAccountIsSuspendedYouCan2')}
           </Text>
         </View>
       ) : null}
@@ -100,7 +104,7 @@ export default function PartnerOffersScreen() {
                 {getUserMessage(offers.error)}
               </Text>
               <View className="mt-4 w-48">
-                <Button label="Réessayer" variant="outline" onPress={() => void offers.refetch()} />
+                <Button label={translate('common.retry')} variant="outline" onPress={() => void offers.refetch()} />
               </View>
             </View>
           ) : (
@@ -109,7 +113,7 @@ export default function PartnerOffersScreen() {
               <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>{tab.empty}</Text>
               {!suspended ? (
                 <View className="mt-5 w-60">
-                  <Button label="Créer une offre" onPress={() => router.push('/(partner-dashboard)/offers/create')} />
+                  <Button label={translate('partner.createAnOffer')} onPress={() => router.push('/(partner-dashboard)/offers/create')} />
                 </View>
               ) : null}
             </View>
@@ -121,12 +125,12 @@ export default function PartnerOffersScreen() {
         <TouchableOpacity
           onPress={() => router.push('/(partner-dashboard)/offers/create')}
           accessibilityRole="button"
-          accessibilityLabel="Créer une offre"
+          accessibilityLabel={translate('partner.createAnOffer')}
           className="absolute right-5 flex-row items-center gap-2 px-4"
           style={{ bottom: insets.bottom + 20, minHeight: 48, borderRadius: 12, backgroundColor: colors.primary }}
         >
           <Icon library="feather" name="plus" size={19} color="#FFFFFF" />
-          <Text className="text-sm font-bold text-white">Créer une offre</Text>
+          <Text className="text-sm font-bold text-white">{translate('partner.createAnOffer')}</Text>
         </TouchableOpacity>
       ) : null}
     </SafeScreen>

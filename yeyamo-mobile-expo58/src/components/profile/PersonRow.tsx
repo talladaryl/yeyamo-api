@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Avatar } from '@/components/ui/Avatar';
@@ -38,6 +39,7 @@ export interface PersonRowProps {
 export function PersonRow({
   viewer, authUserId, profileId, displayName, avatarUrl, certified = false, role, size = 'md', deleted = false,
 }: PersonRowProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const router = useRouter();
   const navigation = resolveFeedAuthorNavigation(viewer, { authUserId, profileId });
@@ -52,7 +54,7 @@ export function PersonRow({
     router.push(profileHref({ id: navigation.profileId, username: String(navigation.profileId ?? '') }) as never);
   };
 
-  const name = deleted ? 'Compte supprimé' : displayName;
+  const name = deleted ? translate('profile.deletedAccount') : displayName;
 
   return (
     <View className="flex-row items-center gap-3">
@@ -61,7 +63,7 @@ export function PersonRow({
         disabled={!reachable}
         hitSlop={6}
         accessibilityRole={reachable ? 'button' : undefined}
-        accessibilityLabel={reachable ? `Ouvrir le profil de ${name}` : undefined}
+        accessibilityLabel={reachable ? translate('posts.openV0SProfile', { v0: String(name) }) : undefined}
       >
         <Avatar uri={deleted ? null : avatarUrl} displayName={name} size={size} />
       </Pressable>

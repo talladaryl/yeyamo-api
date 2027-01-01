@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -43,9 +44,13 @@ import { getUserMessage, normalizeApiError } from '@/services/api/errors';
 import { useDiscardGuard } from '@/features/navigation/use-discard-guard';
 
 const TOTAL_STEPS = 6;
-const STEP_TITLES = ['Type et informations', 'Lieu', 'Tarif et règles', 'Créneaux', 'Photos', 'Aperçu et publication'];
+function getStepTitles(translate: ReturnType<typeof useTypedT>) {
+  return [translate('partner.typeAndDetails'), translate('create.location'), translate('partner.pricingAndRules'), translate('partner.timeSlots'), translate('places.photos'), translate('partner.previewAndPublish')];
+}
 
 export default function CreateOfferScreen() {
+  const translate = useTypedT();
+  const STEP_TITLES = getStepTitles(translate);
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const profile = usePartnerProfile();
@@ -123,7 +128,7 @@ export default function CreateOfferScreen() {
         kind: 'existing',
         place: {
           id: offer.placeId,
-          name: offer.locationName ?? 'Lieu sélectionné',
+          name: offer.locationName ?? translate('partner.selectedPlace'),
           address: offer.locationAddress,
           latitude: offer.locationLatitude,
           longitude: offer.locationLongitude,
@@ -144,7 +149,7 @@ export default function CreateOfferScreen() {
     // Un brouillon repris s'ouvre a l'etape des creneaux : c'est la que la
     // creation s'arrete le plus souvent.
     setStep(4);
-  }, [draft.data, loadedDraft, resumed]);
+  }, [translate, draft.data, loadedDraft, resumed]);
 
   const price = Number(rules.unitPrice.replace(/[^0-9]/g, ''));
   const titleValid = title.trim().length >= OFFER_LIMITS.titleMin
@@ -310,7 +315,7 @@ export default function CreateOfferScreen() {
   const retryPhoto = async (index: number) => {
     const photo = photos[index];
     if (!photo?.uri) {
-      Alert.alert('Photo à remplacer', 'Retirez cette photo puis ajoutez-en une autre.');
+      Alert.alert(translate('partner.replacePhoto'), translate('partner.removeThisPhotoAndAddAnotherOne'));
       return;
     }
     setInvalidMediaIds((ids) => ids.filter((id) => id !== photo.mediaId));
@@ -336,10 +341,10 @@ export default function CreateOfferScreen() {
       if (normalized.code === 'OFFER_PUBLISH_REQUIREMENTS_MISSING') {
         const missing = normalized.missingRequirements ?? [];
         setFailure(missing.includes('MEDIA') && missing.includes('SLOT')
-          ? 'Ajoutez au moins un créneau et une photo avant de publier.'
+          ? translate('partner.addAtLeastOneTimeSlotAnd')
           : missing.includes('MEDIA')
-            ? 'Ajoutez au moins une photo avant de publier.'
-            : 'Ajoutez au moins un créneau à venir avant de publier.');
+            ? translate('partner.addAtLeastOnePhotoBeforePublishing')
+            : translate('partner.addAtLeastOneUpcomingTimeSlot'));
         setStep(missing.includes('SLOT') ? 4 : 5);
         return;
       }
@@ -357,10 +362,10 @@ export default function CreateOfferScreen() {
   useDiscardGuard({
     hasUnsavedWork: Boolean(title.trim() || offerId),
     enabled: !saving && !publish.isPending,
-    title: offerId ? 'Quitter la création ?' : 'Abandonner cette création ?',
+    title: offerId ? translate('create.leaveWithoutFinishing') : translate('partner.discardThisDraft'),
     message: offerId
-      ? 'Votre brouillon est enregistré. Vous pourrez le reprendre depuis Mes activités et tables.'
-      : 'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+      ? translate('partner.draftSavedResumeItFromMyActivities')
+      : translate('partner.yourChangesHaventBeenSavedAndWill'),
     onDiscard: () => router.replace('/(partner-dashboard)/offers'),
   });
 
@@ -373,11 +378,11 @@ export default function CreateOfferScreen() {
        */
       if (title.trim()) {
         Alert.alert(
-          'Abandonner cette création ?',
-          'Ce que vous avez saisi n’est pas encore enregistré et sera perdu.',
+          translate('partner.discardThisDraft'),
+          translate('partner.yourChangesHaventBeenSavedAndWill'),
           [
-            { text: 'Continuer la création', style: 'cancel' },
-            { text: 'Abandonner', style: 'destructive', onPress: () => router.back() },
+            { text: translate('partner.keepEditing'), style: 'cancel' },
+            { text: translate('partner.discard'), style: 'destructive', onPress: () => router.back() },
           ],
         );
         return;
@@ -386,11 +391,11 @@ export default function CreateOfferScreen() {
       return;
     }
     Alert.alert(
-      'Quitter la création ?',
-      'Votre brouillon est enregistré. Vous pourrez le reprendre depuis Mes activités et tables.',
+      translate('create.leaveWithoutFinishing'),
+      translate('partner.draftSavedResumeItFromMyActivities'),
       [
-        { text: 'Continuer la création', style: 'cancel' },
-        { text: 'Quitter', onPress: () => router.replace('/(partner-dashboard)/offers') },
+        { text: translate('partner.keepEditing'), style: 'cancel' },
+        { text: translate('create.leave'), onPress: () => router.replace('/(partner-dashboard)/offers') },
       ],
     );
   };
@@ -405,20 +410,20 @@ export default function CreateOfferScreen() {
         <TouchableOpacity
           onPress={() => (step > 1 ? setStep(step - 1) : quit())}
           accessibilityRole="button"
-          accessibilityLabel={step > 1 ? 'Étape précédente' : 'Quitter'}
+          accessibilityLabel={step > 1 ? translate('partner.previousStep') : translate('create.leave')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Créer une offre</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('partner.createAnOffer')}</Text>
           <Text className="text-xs" style={{ color: colors.textSecondary }}>{STEP_TITLES[step - 1]}</Text>
         </View>
         <TouchableOpacity
           onPress={quit}
           accessibilityRole="button"
-          accessibilityLabel="Fermer"
+          accessibilityLabel={translate('common.close')}
           className="h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
@@ -430,7 +435,7 @@ export default function CreateOfferScreen() {
         <YeyamoFormProgress
           currentStep={step}
           totalSteps={TOTAL_STEPS}
-          label={`Étape ${step} sur ${TOTAL_STEPS}`}
+          label={translate('partner.stepV0OfV1', { v0: String(step), v1: String(TOTAL_STEPS) })}
           description={STEP_TITLES[step - 1]}
         />
       </View>
@@ -439,20 +444,20 @@ export default function CreateOfferScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
           {step === 1 ? (
             <View>
-              <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Type d’offre</Text>
+              <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{translate('partner.offerType')}</Text>
               <View className="mb-5 flex-row gap-3">
                 <KindTile
                   icon="map"
-                  title="Activité"
-                  subtitle="Visite, atelier, sortie…"
+                  title={translate('auth.partnerScreen.activity')}
+                  subtitle={translate('partner.tourWorkshopOuting')}
                   selected={kind === 'ACTIVITY'}
                   disabled={Boolean(offerId)}
                   onPress={() => changeKind('ACTIVITY')}
                 />
                 <KindTile
                   icon="coffee"
-                  title="Table"
-                  subtitle="Restaurant, bar, hôtel…"
+                  title={translate('offers.table')}
+                  subtitle={translate('partner.restaurantBarHotel')}
                   selected={kind === 'TABLE'}
                   disabled={Boolean(offerId)}
                   onPress={() => changeKind('TABLE')}
@@ -460,23 +465,23 @@ export default function CreateOfferScreen() {
               </View>
               {offerId ? (
                 <Text className="mb-4 text-xs" style={{ color: colors.textMuted }}>
-                  Le type est fixé à la création : il ne change plus.
+                  {translate('partner.youCantChangeTheTypeAfterCreation')}
                 </Text>
               ) : null}
               <Input
-                label="Titre"
+                label={translate('create.title2')}
                 value={title}
                 onChangeText={(value) => setTitle(value.slice(0, OFFER_LIMITS.titleMax))}
-                placeholder={kind === 'TABLE' ? 'Ex. Dîner au restaurant' : 'Ex. Visite du marché'}
+                placeholder={kind === 'TABLE' ? translate('partner.eGDinnerAtARestaurant') : translate('partner.eGMarketTour')}
                 autoCapitalize="sentences"
-                helperText={`${title.trim().length} / ${OFFER_LIMITS.titleMax} — au moins ${OFFER_LIMITS.titleMin} caractères`}
+                helperText={translate('partner.v0V1AtLeastV2Characters', { v0: String(title.trim().length), v1: String(OFFER_LIMITS.titleMax), v2: String(OFFER_LIMITS.titleMin) })}
               />
               <View className="h-4" />
               <Input
-                label="Description"
+                label={translate('events.description')}
                 value={description}
                 onChangeText={(value) => setDescription(value.slice(0, OFFER_LIMITS.descriptionMax))}
-                placeholder="Ce que vos clients vont vivre…"
+                placeholder={translate('partner.describeWhatYourGuestsWillExperience')}
                 multiline
                 autoCapitalize="sentences"
                 helperText={`${description.length} / ${OFFER_LIMITS.descriptionMax}`}
@@ -489,8 +494,8 @@ export default function CreateOfferScreen() {
               <PlacePicker
                 value={place}
                 countryCode={profile.data?.primaryCountryCode}
-                label="Lieu de l’offre"
-                subject="Votre offre"
+                label={translate('partner.offerLocation')}
+                subject={translate('partner.yourOffer')}
                 onChange={(next) => {
                   setPlace(next);
                   setDuplicates(null);
@@ -515,11 +520,11 @@ export default function CreateOfferScreen() {
 
           {step === 4 ? (
             <View>
-              <Text className="mb-1 text-sm font-semibold" style={{ color: colors.text }}>Créneaux</Text>
+              <Text className="mb-1 text-sm font-semibold" style={{ color: colors.text }}>{translate('partner.timeSlots')}</Text>
               <Text className="mb-4 text-xs" style={{ color: colors.textSecondary }}>
-                Au moins un créneau à venir est nécessaire pour publier.
+                {translate('partner.addAnUpcomingTimeSlotToPublish')}
                 {(slots.data ?? []).length > 0
-                  ? ` ${(slots.data ?? []).length} créneau${(slots.data ?? []).length === 1 ? '' : 'x'} déjà créé${(slots.data ?? []).length === 1 ? '' : 's'}.`
+                  ? translate('partner.slotsExist', { count: (slots.data ?? []).length })
                   : ''}
               </Text>
               <SlotForm
@@ -539,7 +544,7 @@ export default function CreateOfferScreen() {
             <PhotosEditor
               photos={photos}
               invalidMediaIds={invalidMediaIds}
-              label="Photos de l’offre"
+              label={translate('partner.offerPhotos')}
               onChange={setPhotos}
               onPick={(source) => void attachPhotos(source)}
               onRetry={(index) => void retryPhoto(index)}
@@ -574,7 +579,7 @@ export default function CreateOfferScreen() {
                   style={{ minHeight: 44 }}
                 >
                   {/* La saisie est conservee : rien n'a ete efface par l'echec. */}
-                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>Réessayer</Text>
+                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('common.retry')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -584,14 +589,14 @@ export default function CreateOfferScreen() {
         <View className="border-t px-4 pb-4 pt-3" style={{ borderColor: colors.border }}>
           {step === TOTAL_STEPS ? (
             <Button
-              label="Publier"
+              label={translate('create.publish')}
               isLoading={publish.isPending}
               disabled={publish.isPending}
               onPress={() => void publishOffer()}
             />
           ) : (
             <Button
-              label="Continuer"
+              label={translate('common.continue')}
               disabled={!stepValid || saving}
               isLoading={saving}
               onPress={() => void continueFrom()}
@@ -605,7 +610,7 @@ export default function CreateOfferScreen() {
               style={{ minHeight: 44 }}
             >
               <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
-                Enregistrer en brouillon
+                {translate('partner.saveAsDraft')}
               </Text>
             </TouchableOpacity>
           ) : null}

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
@@ -25,11 +26,12 @@ export interface StoryViewersSheetProps {
 }
 
 export function StoryViewersSheet({ visible, storyId, onClose }: StoryViewersSheetProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const viewers = useStoryViewers(storyId, visible);
   const rows = viewers.data?.pages.flatMap((page) => page.viewers) ?? [];
   const total = viewers.data?.pages[0]?.totalCount ?? 0;
-  const title = total > 0 ? `Vues (${total})` : 'Vues';
+  const title = total > 0 ? translate('stories.viewsV0', { v0: String(total) }) : translate('partner.views');
 
   return (
     <YeyamoModal visible={visible} onClose={onClose} title={title}>
@@ -45,11 +47,11 @@ export function StoryViewersSheet({ visible, storyId, onClose }: StoryViewersShe
           <TouchableOpacity
             onPress={() => { void viewers.refetch(); }}
             accessibilityRole="button"
-            accessibilityLabel="Réessayer"
+            accessibilityLabel={translate('common.retry')}
             className="self-start rounded-xl border px-4 py-2"
             style={{ borderColor: colors.border }}
           >
-            <Text className="text-xs font-semibold" style={{ color: colors.text }}>Réessayer</Text>
+            <Text className="text-xs font-semibold" style={{ color: colors.text }}>{translate('common.retry')}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -57,7 +59,7 @@ export function StoryViewersSheet({ visible, storyId, onClose }: StoryViewersShe
       {!viewers.isPending && !viewers.isError && rows.length === 0 ? (
         <View className="items-center gap-2 py-8">
           <Feather name="eye-off" size={22} color={colors.textMuted} />
-          <Text className="text-sm" style={{ color: colors.textSecondary }}>Personne n’a encore vu cette story.</Text>
+          <Text className="text-sm" style={{ color: colors.textSecondary }}>{translate('stories.noOneHasViewedThisStoryYet')}</Text>
         </View>
       ) : null}
 
@@ -85,13 +87,13 @@ export function StoryViewersSheet({ visible, storyId, onClose }: StoryViewersShe
           onPress={() => { void viewers.fetchNextPage(); }}
           disabled={viewers.isFetchingNextPage}
           accessibilityRole="button"
-          accessibilityLabel="Voir plus de vues"
+          accessibilityLabel={translate('stories.showMoreViewers')}
           className="mt-2 items-center rounded-xl border py-3"
           style={{ borderColor: colors.border, opacity: viewers.isFetchingNextPage ? 0.6 : 1 }}
         >
           {viewers.isFetchingNextPage
             ? <ActivityIndicator color={colors.primary} />
-            : <Text className="text-xs font-semibold" style={{ color: colors.text }}>Voir plus</Text>}
+            : <Text className="text-xs font-semibold" style={{ color: colors.text }}>{translate('stories.showMore')}</Text>}
         </TouchableOpacity>
       ) : null}
     </YeyamoModal>

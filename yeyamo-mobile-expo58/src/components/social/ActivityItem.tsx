@@ -1,3 +1,5 @@
+import { formatTimeAgo } from '@/features/language/format';
+import { useTypedT, useAppLanguage } from '@/features/language/useT';
 // Item d'activité du réseau
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
@@ -12,20 +14,7 @@ interface ActivityItemProps {
   onUserPress: () => void;
 }
 
-function getTimeAgo(dateString: string): string {
-  const now = new Date();
-  const date = new Date(dateString);
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
-  if (seconds < 60) return 'À l\'instant';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `Il y a ${minutes}min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Il y a ${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `Il y a ${days}j`;
-  return date.toLocaleDateString('fr-FR');
-}
 
 function getActivityIcon(type: ActivityItemType['type']) {
   switch (type) {
@@ -44,27 +33,29 @@ function getActivityIcon(type: ActivityItemType['type']) {
   }
 }
 
-function getActivityText(activity: ActivityItemType): string {
+function getActivityText(translate: ReturnType<typeof useTypedT>, activity: ActivityItemType): string {
   switch (activity.type) {
     case 'like':
-      return 'a aimé une publication';
+      return translate('social.likedAPost');
     case 'comment':
-      return 'a commenté une publication';
+      return translate('social.commentedOnAPost');
     case 'follow':
-      return `a commencé à suivre ${activity.target_user?.display_name}`;
+      return translate('social.followedUser', { name: activity.target_user?.display_name ?? '' });
     case 'post':
-      return 'a publié une nouvelle photo';
+      return translate('social.postedANewPhoto');
     case 'event':
-      return 'participe à un événement';
+      return translate('social.isAttendingAnEvent');
     default:
-      return 'a une nouvelle activité';
+      return translate('social.hasNewActivity');
   }
 }
 
 export function ActivityItem({ activity, onPress, onUserPress }: ActivityItemProps) {
+  const language = useAppLanguage();
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const icon = getActivityIcon(activity.type);
-  const activityText = getActivityText(activity);
+  const activityText = getActivityText(translate, activity);
 
   return (
     <TouchableOpacity
@@ -94,7 +85,7 @@ export function ActivityItem({ activity, onPress, onUserPress }: ActivityItemPro
             {activity.content}
           </Text>
         )}
-        <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{getTimeAgo(activity.created_at)}</Text>
+        <Text className="text-xs mt-1" style={{ color: colors.textSecondary }}>{formatTimeAgo(activity.created_at, language)}</Text>
       </View>
 
       {activity.post && (

@@ -289,8 +289,8 @@ function CommentsSheetBody({
           <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View>
         ) : isError ? (
           <View className="flex-1 items-center justify-center px-8">
-            <Text className="text-center" style={{ color: colors.textSecondary }}>Impossible de charger les commentaires.</Text>
-            <TouchableOpacity onPress={() => void refetch()} className="mt-4"><Text className="font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity>
+            <Text className="text-center" style={{ color: colors.textSecondary }}>{t('comments.couldntLoadComments')}</Text>
+            <TouchableOpacity onPress={() => void refetch()} className="mt-4"><Text className="font-bold" style={{ color: colors.primary }}>{t('common.retry')}</Text></TouchableOpacity>
           </View>
         ) : (
           <BottomSheetFlatList
@@ -316,7 +316,7 @@ function CommentsSheetBody({
             ListFooterComponent={<Animated.View style={listFooterStyle} />}
             ListEmptyComponent={(
               <View className="flex-1 items-center justify-center px-6">
-                <Text className="text-center" style={{ color: colors.textSecondary }}>Aucun commentaire pour l’instant. Soyez le premier.</Text>
+                <Text className="text-center" style={{ color: colors.textSecondary }}>{t('feed.noCommentsYetBeTheFirst')}</Text>
               </View>
             )}
           />
@@ -414,7 +414,7 @@ function CommentComposer({
         >
           <View className="min-h-12 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
             <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>
-              Les commentaires sont désactivés
+              {t('posts.commentsAreDisabled')}
             </Text>
           </View>
         </View>
@@ -434,9 +434,9 @@ function CommentComposer({
         {replyingTo ? (
           <View className="mb-2 flex-row items-center justify-between rounded-xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
             <Text className="flex-1 text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>
-              Réponse à {replyingTo.user.display_name?.trim() || 'Utilisateur'}
+              {t('chat.replyingTo')} {replyingTo.user.display_name?.trim() || t('auth.user')}
             </Text>
-            <TouchableOpacity onPress={onCancelReply} className="ml-2 h-8 w-8 items-center justify-center" accessibilityRole="button" accessibilityLabel="Annuler la réponse">
+            <TouchableOpacity onPress={onCancelReply} className="ml-2 h-8 w-8 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('chat.cancelReply')}>
               <Icon library="feather" name="x" size={16} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>

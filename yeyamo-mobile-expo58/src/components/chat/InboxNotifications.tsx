@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useYeyamoTabBarHeight } from '@/components/navigation/useYeyamoTabBarHeight';
@@ -16,6 +17,7 @@ import { resolveResourceRoute } from '@/utils/resource-route';
 type NotificationFilter = 'all' | 'unread';
 
 export function InboxNotifications() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const tabBarHeight = useYeyamoTabBarHeight();
@@ -46,12 +48,12 @@ export function InboxNotifications() {
     <View className="flex-1">
       <View className="flex-row items-center px-4 pb-3 pt-2">
         <View className="flex-1 flex-row rounded-2xl p-1" style={{ backgroundColor: colors.elevated }}>
-          <FilterButton label="Toutes" active={filter === 'all'} onPress={() => setFilter('all')} />
-          <FilterButton label={`Non lues${unreadCount ? ` (${unreadCount})` : ''}`} active={filter === 'unread'} onPress={() => setFilter('unread')} />
+          <FilterButton label={translate('explore.advanced.allRegions')} active={filter === 'all'} onPress={() => setFilter('all')} />
+          <FilterButton label={translate('chat.unreadV0', { v0: String(unreadCount ? ` (${unreadCount})` : '') })} active={filter === 'unread'} onPress={() => setFilter('unread')} />
         </View>
         {unreadCount ? (
-          <TouchableOpacity onPress={readAll} className="ml-3 px-1 py-2" accessibilityLabel="Tout marquer comme lu">
-            <Text className="text-xs font-extrabold text-[#EF4444]">Tout lire</Text>
+          <TouchableOpacity onPress={readAll} className="ml-3 px-1 py-2" accessibilityLabel={translate('notifications.readAll')}>
+            <Text className="text-xs font-extrabold text-[#EF4444]">{translate('chat.markAllAsRead')}</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -67,7 +69,7 @@ export function InboxNotifications() {
               readOne(item.id);
               const resolution = resolveResourceRoute({ type: item.target_type, id: item.target_id, metadata: item.target_metadata });
               if (resolution.href) router.push(resolution.href as never);
-              else Alert.alert('Information', "Cette notification ne possède pas de destination disponible.");
+              else Alert.alert(translate('chat.details'), translate('chat.theresNoPageToOpenForThis'));
             }}
           />
         )}
@@ -76,8 +78,8 @@ export function InboxNotifications() {
             <View className="h-16 w-16 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}>
               <Icon name={isLoading ? 'hourglass-outline' : 'notifications-off-outline'} size={31} color={colors.textMuted} />
             </View>
-            <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{isLoading ? 'Chargement…' : 'Vous êtes à jour'}</Text>
-            {!isLoading ? <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>Les nouvelles interactions, activités et informations Yeyamo apparaîtront ici.</Text> : null}
+            <Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{isLoading ? translate('auth.partnerScreen.loadingShort') : translate('chat.youreAllCaughtUp')}</Text>
+            {!isLoading ? <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>{translate('chat.newInteractionsActivityAndUpdatesFromYeyamo')}</Text> : null}
           </View>
         )}
       />

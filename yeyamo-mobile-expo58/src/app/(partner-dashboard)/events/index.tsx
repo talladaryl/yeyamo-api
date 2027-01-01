@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -12,13 +13,17 @@ import { useThemeStore } from '@/features/theme/theme.store';
 import { getUserMessage } from '@/services/api/errors';
 import type { PartnerEventScope } from '@/features/partner-events/partner-events.types';
 
-const TABS: { scope: PartnerEventScope; label: string; empty: string }[] = [
-  { scope: 'upcoming', label: 'À venir', empty: 'Aucun événement à venir.' },
-  { scope: 'draft', label: 'Brouillons', empty: 'Aucun brouillon. Un événement commencé réapparaît ici.' },
-  { scope: 'past', label: 'Passés', empty: 'Aucun événement passé.' },
+function getTabs(translate: ReturnType<typeof useTypedT>): { scope: PartnerEventScope; label: string; empty: string }[] {
+  return [
+  { scope: 'upcoming', label: translate('profile.upcoming'), empty: translate('partner.noUpcomingEvents') },
+  { scope: 'draft', label: translate('partner.drafts'), empty: translate('partner.noDraftsEventsYouStartCreatingWill') },
+  { scope: 'past', label: translate('profile.past'), empty: translate('partner.noPastEvents') },
 ];
+}
 
 export default function PartnerEventsScreen() {
+  const translate = useTypedT();
+  const TABS = getTabs(translate);
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const insets = useSafeAreaInsets();
@@ -36,13 +41,13 @@ export default function PartnerEventsScreen() {
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Mes événements</Text>
-          <Text className="text-xs" style={{ color: colors.textSecondary }}>Créez, publiez et suivez vos ventes</Text>
+          <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{translate('partner.myEvents')}</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('partner.createPublishAndTrackSales')}</Text>
         </View>
       </View>
 
@@ -76,8 +81,7 @@ export default function PartnerEventsScreen() {
       {suspended ? (
         <View className="mx-4 mb-3 p-3" style={{ borderRadius: 12, backgroundColor: colors.dangerSoft }}>
           <Text className="text-xs" style={{ color: colors.danger }}>
-            Votre compte partenaire est suspendu : vos événements restent consultables, mais vous ne pouvez plus
-            en créer ni en publier.
+            {translate('partner.yourPartnerAccountIsSuspendedYouCan')}
           </Text>
         </View>
       ) : null}
@@ -100,7 +104,7 @@ export default function PartnerEventsScreen() {
                 {getUserMessage(events.error)}
               </Text>
               <View className="mt-4 w-48">
-                <Button label="Réessayer" variant="outline" onPress={() => void events.refetch()} />
+                <Button label={translate('common.retry')} variant="outline" onPress={() => void events.refetch()} />
               </View>
             </View>
           ) : (
@@ -109,7 +113,7 @@ export default function PartnerEventsScreen() {
               <Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>{tab.empty}</Text>
               {!suspended ? (
                 <View className="mt-5 w-60">
-                  <Button label="Créer un événement" onPress={() => router.push('/(partner-dashboard)/events/create')} />
+                  <Button label={translate('partner.createAnEvent')} onPress={() => router.push('/(partner-dashboard)/events/create')} />
                 </View>
               ) : null}
             </View>
@@ -121,7 +125,7 @@ export default function PartnerEventsScreen() {
         <TouchableOpacity
           onPress={() => router.push('/(partner-dashboard)/events/create')}
           accessibilityRole="button"
-          accessibilityLabel="Créer un événement"
+          accessibilityLabel={translate('partner.createAnEvent')}
           className="absolute right-5 flex-row items-center gap-2 px-4"
           style={{
             bottom: insets.bottom + 20,
@@ -131,7 +135,7 @@ export default function PartnerEventsScreen() {
           }}
         >
           <Icon library="feather" name="plus" size={19} color="#FFFFFF" />
-          <Text className="text-sm font-bold text-white">Créer un événement</Text>
+          <Text className="text-sm font-bold text-white">{translate('partner.createAnEvent')}</Text>
         </TouchableOpacity>
       ) : null}
     </SafeScreen>

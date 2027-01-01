@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,21 +16,23 @@ import type { FeedPost } from '@/features/feed/types';
  * `COMMUNITY_RESTRICTED_CONTENT`) sont exclus : ils ciblent d'autres
  * `TargetType` et n'ont pas de sens sur un `POST`.
  */
-const POST_REPORT_REASONS: { reason: ReportReason; label: string }[] = [
-  { reason: 'SPAM', label: 'Spam ou contenu répétitif' },
-  { reason: 'HARASSMENT', label: 'Harcèlement' },
-  { reason: 'HATE_SPEECH', label: 'Discours haineux' },
-  { reason: 'VIOLENCE', label: 'Violence' },
-  { reason: 'NUDITY', label: 'Nudité ou contenu sexuel' },
-  { reason: 'FRAUD', label: 'Arnaque ou fraude' },
-  { reason: 'MISINFORMATION', label: 'Fausse information' },
-  { reason: 'COPYRIGHT', label: "Violation de droits d'auteur" },
-  { reason: 'PERSONAL_DATA', label: 'Données personnelles exposées' },
-  { reason: 'NO_CONSENT', label: 'Publiée sans mon consentement' },
-  { reason: 'SACRED_CONTENT', label: 'Contenu sacré ou sensible' },
-  { reason: 'CULTURAL_MISREPRESENTATION', label: 'Représentation culturelle erronée' },
-  { reason: 'OTHER', label: 'Autre motif' },
+function getPostReportReasons(translate: ReturnType<typeof useTypedT>): { reason: ReportReason; label: string }[] {
+  return [
+  { reason: 'SPAM', label: translate('feed.spamOrRepetitiveContent') },
+  { reason: 'HARASSMENT', label: translate('feed.harassment') },
+  { reason: 'HATE_SPEECH', label: translate('feed.hateSpeech') },
+  { reason: 'VIOLENCE', label: translate('feed.violentContent') },
+  { reason: 'NUDITY', label: translate('feed.nudityOrSexualContent') },
+  { reason: 'FRAUD', label: translate('feed.scamOrFraud') },
+  { reason: 'MISINFORMATION', label: translate('feed.misinformation') },
+  { reason: 'COPYRIGHT', label: translate('feed.copyrightInfringement') },
+  { reason: 'PERSONAL_DATA', label: translate('feed.exposedPersonalDetails') },
+  { reason: 'NO_CONSENT', label: translate('feed.postedWithoutMyConsent') },
+  { reason: 'SACRED_CONTENT', label: translate('feed.sacredOrSensitiveContent') },
+  { reason: 'CULTURAL_MISREPRESENTATION', label: translate('feed.culturalMisrepresentation') },
+  { reason: 'OTHER', label: translate('feed.otherReason') },
 ];
+}
 
 type FeedReportSheetProps = {
   visible: boolean;
@@ -52,6 +55,8 @@ type FeedReportSheetProps = {
  * (cf. RAPPORT_15, constat 12).</p>
  */
 export function FeedReportSheet({ visible, post, target, onClose }: FeedReportSheetProps) {
+  const translate = useTypedT();
+  const POST_REPORT_REASONS = getPostReportReasons(translate);
   const [pendingReason, setPendingReason] = useState<ReportReason | null>(null);
 
   // Une feuille rouverte sur une autre publication ne doit pas heriter de
@@ -61,9 +66,9 @@ export function FeedReportSheet({ visible, post, target, onClose }: FeedReportSh
   }, [visible]);
 
   const resolved = post
-    ? { type: 'POST' as ReportTargetType, id: String(post.id), heading: 'Signaler cette publication' }
+    ? { type: 'POST' as ReportTargetType, id: String(post.id), heading: translate('feed.reportThisPost') }
     : target
-      ? { type: target.type, id: String(target.id), heading: target.heading ?? 'Signaler ce contenu' }
+      ? { type: target.type, id: String(target.id), heading: target.heading ?? translate('feed.reportThisContent') }
       : null;
   if (!resolved) return null;
 
@@ -80,13 +85,13 @@ export function FeedReportSheet({ visible, post, target, onClose }: FeedReportSh
       onClose();
       // Message de confirmation uniquement apres une reponse 2xx. Le libelle du
       // fil ne change pas ; une autre cible porte celui demande en S4.
-      Alert.alert('Signalement', resolved.type === 'POST'
-        ? 'Merci. Nous allons examiner cette publication.'
-        : 'Merci, votre signalement a été envoyé.');
+      Alert.alert(translate('feed.report'), resolved.type === 'POST'
+        ? translate('feed.thankYouWellReviewThisPost')
+        : translate('feed.thanksYourReportHasBeenSent'));
     } catch (error) {
       traceInteractionRuntime('REPORT_ERROR', { flow: 'report', postId, reason });
       setPendingReason(null);
-      Alert.alert('Signalement impossible', getUserMessage(error));
+      Alert.alert(translate('places.reportFailed'), getUserMessage(error));
     }
   };
 
@@ -96,14 +101,14 @@ export function FeedReportSheet({ visible, post, target, onClose }: FeedReportSh
         <Pressable
           className="absolute inset-0 bg-black/45"
           onPress={onClose}
-          accessibilityLabel="Fermer le signalement"
+          accessibilityLabel={translate('feed.closeReport')}
         />
         <SafeAreaView edges={['bottom']} className="overflow-hidden rounded-t-[28px] bg-[#191919]">
           <View className="items-center pb-2 pt-3">
             <View className="h-1 w-11 rounded-full bg-white/30" />
             <Text className="mt-3 text-[15px] font-extrabold text-white">{resolved.heading}</Text>
             <Text className="mt-1 px-8 text-center text-xs text-white/55">
-              Choisissez le motif qui correspond le mieux.
+              {translate('feed.chooseTheMostRelevantReason')}
             </Text>
           </View>
 
@@ -120,7 +125,7 @@ export function FeedReportSheet({ visible, post, target, onClose }: FeedReportSh
                   className="mt-2 min-h-12 flex-row items-center justify-between rounded-xl bg-white/[0.07] px-4 py-3"
                   style={{ opacity: isDisabled && !isPending ? 0.4 : 1 }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Signaler : ${label}`}
+                  accessibilityLabel={translate('feed.reportV0', { v0: String(label) })}
                   accessibilityState={{ disabled: isDisabled, busy: isPending }}
                 >
                   <Text className="flex-1 pr-3 text-sm font-semibold text-white">{label}</Text>
@@ -142,9 +147,9 @@ export function FeedReportSheet({ visible, post, target, onClose }: FeedReportSh
             className="mx-4 mb-4 min-h-12 items-center justify-center rounded-xl bg-white/10"
             style={{ opacity: pendingReason !== null ? 0.4 : 1 }}
             accessibilityRole="button"
-            accessibilityLabel="Annuler le signalement"
+            accessibilityLabel={translate('feed.cancelReport')}
           >
-            <Text className="text-sm font-extrabold text-white">Annuler</Text>
+            <Text className="text-sm font-extrabold text-white">{translate('common.cancel')}</Text>
           </TouchableOpacity>
         </SafeAreaView>
       </View>

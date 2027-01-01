@@ -49,7 +49,7 @@ export default function Step3Screen() {
         router.back();
       }}
       onNext={finishOnboarding}
-      nextButtonText="Commencer"
+      nextButtonText={t('onboarding.welcomeAction')}
       onSkip={finishOnboarding}
       title={t('onboarding.step3Heading')}
       subtitle={t('onboarding.step3Body')}

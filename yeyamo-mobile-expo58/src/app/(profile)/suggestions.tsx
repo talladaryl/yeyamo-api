@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 // ÉCRAN 5 - Suggestions à suivre
 import { useState } from 'react';
 import { View, Text, FlatList } from 'react-native';
@@ -9,6 +10,7 @@ import { useFollowActions, useSocialSuggestions } from '@/features/social/useSoc
 import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function SuggestionsScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const { data: suggestions = [] } = useSocialSuggestions();
@@ -23,15 +25,15 @@ export default function SuggestionsScreen() {
           headerShown: true,
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitle: 'Suggestions à suivre',
+          headerTitle: translate('profile.suggestedAccounts'),
         }}
       />
 
       {/* Header Info */}
       <View className="px-4 py-4 border-b" style={{ borderColor: colors.border }}>
-        <Text className="font-bold text-lg mb-1" style={{ color: colors.text }}>Pour vous</Text>
+        <Text className="font-bold text-lg mb-1" style={{ color: colors.text }}>{translate('explore.home.forYou')}</Text>
         <Text className="text-sm" style={{ color: colors.textSecondary }}>
-          Découvrez des personnes selon vos centres d'intérêt
+          {translate('profile.findPeopleWhoShareYourInterests')}
         </Text>
       </View>
 
@@ -50,7 +52,7 @@ export default function SuggestionsScreen() {
         ListEmptyComponent={
           <View className="items-center justify-center py-12">
             <Icon library="ionicons" name="people-outline" size={64} color={colors.elevated} />
-            <Text className="text-sm mt-4" style={{ color: colors.textSecondary }}>Aucune suggestion disponible</Text>
+            <Text className="text-sm mt-4" style={{ color: colors.textSecondary }}>{translate('profile.noSuggestionsAvailable')}</Text>
           </View>
         }
       />

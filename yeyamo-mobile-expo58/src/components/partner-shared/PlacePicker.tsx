@@ -12,7 +12,7 @@ import {
   type PlaceCandidate,
 } from '@/features/partner-shared/places-lookup';
 import { PROPOSED_PLACE_LIMITS } from '@/features/partner-events/partner-events.types';
-import { useAppLanguage } from '@/features/language/useT';
+import { useTypedT, useAppLanguage } from '@/features/language/useT';
 import { categoryLabel } from '@/features/places/place-cover';
 
 /** Ce que l'étape « Date et lieu » retient du choix du partenaire. */
@@ -46,19 +46,16 @@ const DEFAULT_FRAMING = INITIAL_FRAMING.CM;
  * <p>Le sujet varie — un événement, une activité, une table — mais la promesse est la
  * même : le lieu attend une vérification, le sujet non.</p>
  */
-export function proposedPlaceNotice(subject = 'Votre événement'): string {
-  return 'Ce lieu sera vérifié par YeYamo avant d’apparaître sur la carte des lieux. '
-    + `${subject} est visible dès sa publication.`;
-}
+
 
 export function PlacePicker({
   value,
   countryCode,
   onChange,
   /** « Lieu de l'événement » par défaut ; « Lieu de l'offre » pour une offre. */
-  label = 'Lieu de l’événement',
+  label: labelProp,
   /** Sujet de la mention fixe : « Votre événement », « Votre offre »… */
-  subject = 'Votre événement',
+  subject: subjectProp,
 }: {
   value: PlaceSelection | null;
   countryCode?: string | null;
@@ -66,6 +63,9 @@ export function PlacePicker({
   label?: string;
   subject?: string;
 }) {
+  const translate = useTypedT();
+  const label = labelProp ?? translate('partner.venue');
+  const subject = subjectProp ?? translate('partner.yourEvent');
   const colors = useThemeStore((state) => state.colors);
   const { location, requestLocation, isLoading: locating, error: locationError } = useLocation();
   const [query, setQuery] = useState('');
@@ -88,13 +88,13 @@ export function PlacePicker({
       <View className="mb-4 flex-row gap-3">
         <Tile
           icon="map-pin"
-          label="Lieu existant sur YeYamo"
+          label={translate('partner.existingPlaceOnYeyamo')}
           selected={kind === 'existing'}
           onPress={() => onChange(null)}
         />
         <Tile
           icon="plus-circle"
-          label="Nouveau lieu"
+          label={translate('partner.newPlace')}
           selected={kind === 'proposed'}
           onPress={() => onChange({ kind: 'proposed', name: '', address: '', city: '', point: null })}
         />
@@ -111,7 +111,7 @@ export function PlacePicker({
               <View className="ml-3 flex-1">
                 <Text className="text-sm font-bold" style={{ color: colors.text }}>{value.place.name}</Text>
                 <Text className="text-xs" style={{ color: colors.textSecondary }} numberOfLines={1}>
-                  {value.place.address ?? 'Adresse non renseignée'}
+                  {value.place.address ?? translate('partner.noAddressProvided')}
                 </Text>
               </View>
               <TouchableOpacity
@@ -119,27 +119,27 @@ export function PlacePicker({
                 accessibilityRole="button"
                 style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}
               >
-                <Text className="text-xs font-bold" style={{ color: colors.primary }}>Changer</Text>
+                <Text className="text-xs font-bold" style={{ color: colors.primary }}>{translate('location.change')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
             <>
               <Input
-                label="Rechercher un lieu"
+                label={translate('create.searchForAPlace')}
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Nom du lieu"
+                placeholder={translate('partner.placeName')}
                 autoCapitalize="words"
                 helperText={location
-                  ? 'Les lieux proches de vous apparaissent d’abord.'
-                  : 'Autorisez la position pour voir les lieux proches, ou cherchez par nom.'}
+                  ? translate('partner.nearbyPlacesAppearFirst')
+                  : translate('partner.allowLocationAccessToSeeNearbyPlaces')}
               />
               {locating || searching ? <ActivityIndicator className="mt-3" color={colors.primary} /> : null}
               {!searching && results.length === 0 ? (
                 <Text className="mt-3 text-xs" style={{ color: colors.textSecondary }}>
                   {query.trim().length >= 2
-                    ? 'Aucun lieu trouvé. Vous pouvez proposer un nouveau lieu.'
-                    : 'Cherchez le lieu par son nom.'}
+                    ? translate('partner.noPlacesFoundYouCanSuggestA')
+                    : translate('partner.searchByPlaceName')}
                 </Text>
               ) : null}
               {results.slice(0, 12).map((place) => (
@@ -191,6 +191,7 @@ function ProposedPlaceFields({
   subject: string;
   onChange: (value: PlaceSelection) => void;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const language = useAppLanguage();
   const categories = usePlaceCategories();
@@ -199,23 +200,23 @@ function ProposedPlaceFields({
   return (
     <View>
       <Input
-        label="Nom du lieu"
+        label={translate('partner.placeName')}
         value={value.name}
         onChangeText={(name) => onChange({ ...value, name: name.slice(0, PROPOSED_PLACE_LIMITS.nameMax) })}
-        placeholder="Ex. Bar des Sports"
+        placeholder={translate('partner.eGBarDesSports')}
         autoCapitalize="words"
       />
       <View className="h-3" />
       <Input
-        label="Adresse"
+        label={translate('create.address2')}
         value={value.address}
         onChangeText={(address) => onChange({ ...value, address: address.slice(0, PROPOSED_PLACE_LIMITS.addressMax) })}
-        placeholder="Quartier, rue, repère"
+        placeholder={translate('partner.neighborhoodStreetLandmark')}
         autoCapitalize="sentences"
       />
       <View className="h-3" />
       <Input
-        label="Ville"
+        label={translate('explore.preferences.city')}
         value={value.city}
         onChangeText={(city) => onChange({ ...value, city: city.slice(0, PROPOSED_PLACE_LIMITS.cityMax) })}
         placeholder="Douala"
@@ -224,7 +225,7 @@ function ProposedPlaceFields({
 
       {categories.data?.length ? (
         <View className="mt-4">
-          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>Type de lieu (facultatif)</Text>
+          <Text className="mb-2 text-sm font-semibold" style={{ color: colors.text }}>{translate('partner.placeTypeOptional')}</Text>
           <View className="flex-row flex-wrap gap-2">
             {categories.data.slice(0, 12).map((category) => {
               const selected = value.categoryId === String(category.id);
@@ -253,7 +254,7 @@ function ProposedPlaceFields({
       ) : null}
 
       <Text className="mb-2 mt-4 text-sm font-semibold" style={{ color: colors.text }}>
-        Emplacement exact
+        {translate('partner.exactLocation')}
       </Text>
       <View className="overflow-hidden" style={{ height: 220, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
         <NativeMap
@@ -285,13 +286,13 @@ function ProposedPlaceFields({
             style={{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
           >
             <Icon library="feather" name="crosshair" size={15} color={colors.primary} />
-            <Text className="text-xs font-semibold" style={{ color: colors.primary }}>Utiliser ma position</Text>
+            <Text className="text-xs font-semibold" style={{ color: colors.primary }}>{translate('create.useMyLocation')}</Text>
           </TouchableOpacity>
         ) : null}
         <Text className="flex-1 text-xs" style={{ color: point ? colors.textSecondary : colors.danger }}>
           {point
-            ? `Point posé : ${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`
-            : 'Touchez la carte pour poser le point.'}
+            ? translate('partner.pinPlacedAtV0V1', { v0: String(point.latitude.toFixed(5)), v1: String(point.longitude.toFixed(5)) })
+            : translate('partner.tapTheMapToDropAPin')}
         </Text>
       </View>
       {!hasDeviceLocation && locationError ? (
@@ -299,7 +300,7 @@ function ProposedPlaceFields({
       ) : null}
 
       <View className="mt-4 p-3.5" style={{ borderRadius: 12, backgroundColor: colors.elevated }}>
-        <Text className="text-xs" style={{ color: colors.text }}>{proposedPlaceNotice(subject)}</Text>
+        <Text className="text-xs" style={{ color: colors.text }}>{translate('partner.placeNotice', { subject })}</Text>
       </View>
     </View>
   );
@@ -321,12 +322,13 @@ export function DuplicatePlacePanel({
   onPick: (place: PlaceCandidate) => void;
   onReject: () => void;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   return (
     <View className="mt-4 p-4" style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.card }}>
-      <Text className="text-sm font-bold" style={{ color: colors.text }}>Est-ce l’un de ces lieux ?</Text>
+      <Text className="text-sm font-bold" style={{ color: colors.text }}>{translate('partner.isItOneOfThesePlaces')}</Text>
       <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
-        Ces lieux existent déjà à moins de 200 mètres du point que vous avez posé.
+        {translate('partner.thesePlacesAreWithin200MetersOf')}
       </Text>
       {candidates.map((place) => (
         <TouchableOpacity
@@ -351,7 +353,7 @@ export function DuplicatePlacePanel({
         className="mt-3 items-center justify-center"
         style={{ minHeight: 44 }}
       >
-        <Text className="text-sm font-bold" style={{ color: colors.primary }}>Non, c’est un nouveau lieu</Text>
+        <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('partner.noThisIsANewPlace')}</Text>
       </TouchableOpacity>
     </View>
   );

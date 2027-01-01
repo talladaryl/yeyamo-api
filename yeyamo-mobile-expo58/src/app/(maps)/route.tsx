@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,6 +36,7 @@ import { haversineMeters, isUsableCoordinate, regionFor, type LatLng } from '@/u
  * repli est annoncée comme une estimation.</p>
  */
 export default function RouteMapScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const parameters = useLocalSearchParams<{
@@ -71,7 +73,7 @@ export default function RouteMapScreen() {
     : null), [fixedOrigin, currentLocation]);
   const label = typeof parameters.label === 'string' && parameters.label.trim()
     ? parameters.label.trim()
-    : 'Destination';
+    : translate('explore.trendTypes.destination');
 
   useEffect(() => {
     if (!fixedOrigin) void requestLocation();
@@ -139,7 +141,7 @@ export default function RouteMapScreen() {
       showsUserLocation={Boolean(currentLocation) && !fixedOrigin}
       showsMyLocationButton={false}
     >
-      {origin ? <NativeMarker coordinate={origin} title="Départ" pinColor={colors.textSecondary} /> : null}
+      {origin ? <NativeMarker coordinate={origin} title={translate('maps.startingPoint')} pinColor={colors.textSecondary} /> : null}
       <NativeMarker coordinate={destination} title={label} pinColor={colors.primary} />
       {tracedPoints.length ? <NativePolyline
         coordinates={tracedPoints}
@@ -154,9 +156,9 @@ export default function RouteMapScreen() {
       /> : null}
     </NativeMap> : <View className="flex-1 items-center justify-center px-8">
       <Icon library="feather" name="map-pin" size={28} color={colors.textMuted} />
-      <Text className="mt-3 text-center text-base font-bold" style={{ color: colors.text }}>Position inconnue</Text>
+      <Text className="mt-3 text-center text-base font-bold" style={{ color: colors.text }}>{translate('maps.locationUnknown')}</Text>
       <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>
-        La position de cette destination n’est pas enregistrée : aucun trajet ne peut être affiché.
+        {translate('maps.weCantShowDirectionsBecauseThisDestination')}
       </Text>
     </View>}
 
@@ -168,13 +170,13 @@ export default function RouteMapScreen() {
           style={{ backgroundColor: colors.card }}
           activeOpacity={0.8}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
         >
           <Icon library="feather" name="arrow-left" size={22} color={colors.text} />
         </TouchableOpacity>
         {route.isFetching ? <View className="flex-row items-center rounded-xl px-3 py-2" style={{ backgroundColor: colors.card }}>
           <ActivityIndicator size="small" color={colors.primary} />
-          <Text className="ml-2 text-xs font-bold" style={{ color: colors.text }}>Calcul du trajet…</Text>
+          <Text className="ml-2 text-xs font-bold" style={{ color: colors.text }}>{translate('maps.calculatingRoute')}</Text>
         </View> : null}
       </View>
 
@@ -183,9 +185,9 @@ export default function RouteMapScreen() {
         className="mx-4 mt-3 rounded-xl border p-4"
         style={{ backgroundColor: colors.card, borderColor: colors.border }}
       >
-        <Text className="text-base font-bold" style={{ color: colors.text }}>Localisation non disponible</Text>
+        <Text className="text-base font-bold" style={{ color: colors.text }}>{translate('explore.mapScreen.locationUnavailable')}</Text>
         <Text className="mt-1 text-sm" style={{ color: colors.textSecondary }}>
-          {locationError ?? 'Autorisez la localisation pour calculer le trajet depuis votre position.'}
+          {locationError ?? translate('maps.allowLocationAccessToGetDirectionsFrom')}
         </Text>
         <TouchableOpacity
           onPress={settingsRequired ? openSettings : () => void requestLocation()}
@@ -195,7 +197,7 @@ export default function RouteMapScreen() {
           accessibilityRole="button"
         >
           <Text className="text-sm font-extrabold text-white">
-            {settingsRequired ? 'Ouvrir les Réglages' : 'Autoriser la localisation'}
+            {settingsRequired ? translate('explore.lists.openSettings') : translate('maps.allowLocationAccess')}
           </Text>
         </TouchableOpacity>
       </View> : null}
@@ -212,7 +214,7 @@ export default function RouteMapScreen() {
           activeOpacity={0.8}
           accessibilityRole="button"
         >
-          <Text className="text-sm font-extrabold" style={{ color: colors.primary }}>Réessayer</Text>
+          <Text className="text-sm font-extrabold" style={{ color: colors.primary }}>{translate('common.retry')}</Text>
         </TouchableOpacity> : null}
       </View> : null}
     </SafeAreaView>
@@ -223,7 +225,7 @@ export default function RouteMapScreen() {
       style={{ bottom: 208, backgroundColor: colors.card }}
       activeOpacity={0.8}
       accessibilityRole="button"
-      accessibilityLabel="Recentrer sur le trajet"
+      accessibilityLabel={translate('maps.centerOnRoute')}
     >
       <Icon library="feather" name="crosshair" size={22} color={colors.primary} />
     </TouchableOpacity> : null}
@@ -239,19 +241,19 @@ export default function RouteMapScreen() {
 
       <View className="mt-3 flex-row items-center gap-6">
         <View>
-          <Text className="text-xs" style={{ color: colors.textSecondary }}>Distance</Text>
+          <Text className="text-xs" style={{ color: colors.textSecondary }}>{translate('experiences.distance')}</Text>
           <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{distanceText}</Text>
         </View>
         <View>
           <Text className="text-xs" style={{ color: colors.textSecondary }}>
-            {tracedPoints.length ? 'Durée' : 'Durée estimée'}
+            {tracedPoints.length ? translate('experiences.duration') : translate('maps.estimatedDuration')}
           </Text>
           <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{durationText}</Text>
         </View>
       </View>
 
       {!tracedPoints.length && !route.isPending ? <Text className="mt-2 text-xs" style={{ color: colors.textMuted }}>
-        Distance à vol d’oiseau : le trajet réel sera plus long.
+        {translate('maps.straightLineDistanceTheActualRouteWill')}
       </Text> : null}
 
       <View className="mt-4 flex-row gap-3">
@@ -268,7 +270,7 @@ export default function RouteMapScreen() {
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
-            accessibilityLabel={`Trajet ${option.label}`}
+            accessibilityLabel={translate('maps.routeV0', { v0: String(option.label) })}
           >
             <Icon library="feather" name={option.icon} size={18} color={active ? '#FFFFFF' : colors.text} />
             <Text

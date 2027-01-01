@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { FlatList, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useThemeStore } from '@/features/theme/theme.store';
@@ -23,6 +24,7 @@ function storyRoute(group: StoryAuthorGroup) {
 }
 
 export function StoriesList({ stories, currentUserId, overlay = false }: StoriesListProps) {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const groups = groupActiveStories(stories);
@@ -56,7 +58,7 @@ export function StoriesList({ stories, currentUserId, overlay = false }: Stories
                 {/* display_name, not username: story.api.ts fills username
                     with the author's UUID, so the rail used to show a raw
                     identifier (same defect as S1 in CommentItem). */}
-                {isOwn ? 'Votre story' : (item.author.display_name?.trim() || 'Utilisateur')}
+                {isOwn ? translate('navigation.yourStory') : (item.author.display_name?.trim() || translate('auth.user'))}
               </Text>
             </View>
           );

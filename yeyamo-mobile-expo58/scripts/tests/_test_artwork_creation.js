@@ -34,7 +34,7 @@ const { createRunner } = require('./_test_bootstrap');
 const { scenario, runAll } = createRunner();
 
 function read(relative) {
-  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8');
+  return require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8'));
 }
 
 scenario('L\'identifiant artisan ne se saisit plus : il est lu', (check) => {
@@ -97,14 +97,14 @@ scenario('La publication remonte le VRAI message du serveur', (check) => {
 
 scenario('Le refus d\'autorisation a enfin un code traduit', (check) => {
   const codes = read('src/services/api/server-error-codes.ts');
-  const messages = read('src/services/api/errors.ts');
+  const messages = require('./_i18n_phrase').FR.errors.server;
   check('ARTWORK_PARTNER_FORBIDDEN est un code connu',
     codes.includes("'ARTWORK_PARTNER_FORBIDDEN'"));
-  check('il est traduit', messages.includes('ARTWORK_PARTNER_FORBIDDEN:'));
+  check('il est traduit', Boolean(messages.ARTWORK_PARTNER_FORBIDDEN));
   check('et il parle de l\'artisan, pas du serveur',
-    /ARTWORK_PARTNER_FORBIDDEN: "[^"]*artisan/.test(messages));
+    /artisan/.test(messages.ARTWORK_PARTNER_FORBIDDEN));
   check('une panne du voisin garde son propre code',
-    codes.includes("'UPSTREAM_UNAVAILABLE'") && messages.includes('UPSTREAM_UNAVAILABLE:'));
+    codes.includes("'UPSTREAM_UNAVAILABLE'") && Boolean(messages.UPSTREAM_UNAVAILABLE));
 });
 
 scenario('Rien n\'a été retiré du contrat envoyé au serveur', (check) => {

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Share, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -34,18 +35,21 @@ type ProfileFailure = 'not-found' | 'connection' | 'session' | 'unavailable' | '
  * profil a l'autre -- un onglet present ici et absent la se lit comme un
  * defaut.</p>
  */
-const PUBLIC_PROFILE_TABS = [
-  { id: 'posts', label: 'Publications', icon: 'grid-outline', activeIcon: 'grid' },
-  { id: 'reposts', label: 'Republications', icon: 'repeat-outline', activeIcon: 'repeat' },
+function getPublicProfileTabs(translate: ReturnType<typeof useTypedT>) {
+  return [
+  { id: 'posts', label: translate('profile.publications'), icon: 'grid-outline', activeIcon: 'grid' },
+  { id: 'reposts', label: translate('profile.reposts'), icon: 'repeat-outline', activeIcon: 'repeat' },
 ] as const;
+}
 
-type PublicProfileTab = (typeof PUBLIC_PROFILE_TABS)[number]['id'];
+type PublicProfileTab = (ReturnType<typeof getPublicProfileTabs>)[number]['id'];
 
-const FAILURE_TEXT: Record<ProfileFailure, { title: string; message?: string }> = {
-  'not-found': { title: 'Profil introuvable' },
-  connection: { title: 'Connexion impossible', message: 'Vérifiez votre connexion, puis réessayez.' },
-  session: { title: 'Session expirée', message: 'Reconnectez-vous pour voir ce profil.' },
-  unavailable: { title: 'Profil indisponible', message: 'Ce profil ne peut pas être affiché pour le moment.' },
+function getFailureText(translate: ReturnType<typeof useTypedT>): Record<ProfileFailure, { title: string; message?: string }> {
+  return {
+  'not-found': { title: translate('profile.profileNotFound') },
+  connection: { title: translate('auth.loginScreen.loginFailedTitle'), message: translate('partner.checkYourConnectionAndTryAgain') },
+  session: { title: translate('ui.sessionExpired'), message: translate('profile.signInAgainToViewThisProfile') },
+  unavailable: { title: translate('profile.profileUnavailable'), message: translate('profile.weCantDisplayThisProfileRightNow') },
   /**
    * T2-A 2.3. Celui qui a posé le blocage a le droit de le savoir.
    *
@@ -55,10 +59,11 @@ const FAILURE_TEXT: Record<ProfileFailure, { title: string; message?: string }> 
    * indisponible », sans bouton.</p>
    */
   'blocked-by-viewer': {
-    title: 'Vous avez bloqué ce compte',
-    message: 'Débloquez-le pour revoir son profil, ses publications et lui écrire.',
+    title: translate('profile.youveBlockedThisAccount'),
+    message: translate('profile.unblockThemToViewTheirProfileAnd'),
   },
 };
+}
 
 function profileFailure(query: { error: unknown; fetchStatus: string }): ProfileFailure {
   // Hors ligne, la requete est en pause : ni erreur, ni donnees.
@@ -74,6 +79,9 @@ function profileFailure(query: { error: unknown; fetchStatus: string }): Profile
 }
 
 export default function PublicProfileScreen() {
+  const translate = useTypedT();
+  const PUBLIC_PROFILE_TABS = getPublicProfileTabs(translate);
+  const FAILURE_TEXT = getFailureText(translate);
   const params = useLocalSearchParams<{ username?: string | string[] }>();
   const username = Array.isArray(params.username) ? params.username[0] : params.username ?? '';
   const router = useRouter();
@@ -194,7 +202,7 @@ export default function PublicProfileScreen() {
     await authService.clearLocalSession();
     router.replace('/(auth)/login');
   };
-  if (!profile) return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><View className="flex-row items-center px-3 py-2"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity></View><View className="flex-1 items-center justify-center px-8"><Icon name="person-circle-outline" size={64} color={colors.textMuted} /><Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{FAILURE_TEXT[failure].title}</Text>{FAILURE_TEXT[failure].message ? <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{FAILURE_TEXT[failure].message}</Text> : null}{failure === 'session' ? <View className="mt-5"><Button label="Se reconnecter" onPress={() => void reconnect()} /></View> : failure === 'blocked-by-viewer' ? <View className="mt-5"><Button label="Débloquer" isLoading={unblock.isPending} disabled={unblock.isPending} onPress={() => unblock.mutate(resolvedProfileId ?? username, { onSuccess: () => void profileQuery.refetch() })} /></View> : failure !== 'not-found' ? <View className="mt-5"><Button label="Réessayer" onPress={() => void profileQuery.refetch()} /></View> : null}</View></SafeScreen>;
+  if (!profile) return <SafeScreen><Stack.Screen options={{ headerShown: false }} /><View className="flex-row items-center px-3 py-2"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('common.back')}><Icon name="chevron-back" size={26} color={colors.text} /></TouchableOpacity></View><View className="flex-1 items-center justify-center px-8"><Icon name="person-circle-outline" size={64} color={colors.textMuted} /><Text className="mt-4 text-lg font-bold" style={{ color: colors.text }}>{FAILURE_TEXT[failure].title}</Text>{FAILURE_TEXT[failure].message ? <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>{FAILURE_TEXT[failure].message}</Text> : null}{failure === 'session' ? <View className="mt-5"><Button label={translate('profile.signInAgain')} onPress={() => void reconnect()} /></View> : failure === 'blocked-by-viewer' ? <View className="mt-5"><Button label={translate('profile.unblock')} isLoading={unblock.isPending} disabled={unblock.isPending} onPress={() => unblock.mutate(resolvedProfileId ?? username, { onSuccess: () => void profileQuery.refetch() })} /></View> : failure !== 'not-found' ? <View className="mt-5"><Button label={translate('common.retry')} onPress={() => void profileQuery.refetch()} /></View> : null}</View></SafeScreen>;
 
   const toggleFollow = () => {
     const next = !isFollowing;
@@ -204,21 +212,21 @@ export default function PublicProfileScreen() {
   const openConversation = async () => {
     const recipientAuthUserId = searchResult?.content_author_id;
     if (!recipientAuthUserId) {
-      Alert.alert('Conversation indisponible', 'Ce profil ne peut pas encore être contacté.');
+      Alert.alert(translate('chat.conversationUnavailable'), translate('chat.youCantContactThisProfileYet'));
       return;
     }
     try { const conversation = await createConversation.mutateAsync(recipientAuthUserId); router.push(`/(chat)/${conversation.data.id}`); }
-    catch { Alert.alert('Conversation impossible', "La conversation n'a pas pu être créée."); }
+    catch { Alert.alert(translate('chat.cantStartConversation'), translate('chat.couldntStartTheConversation')); }
   };
   const shareProfile = async () => {
-    try { await Share.share({ title: profile.display_name, message: `Découvre ${profile.display_name} sur Yeyamo : https://yeyamo.app/@${profile.username}`, url: `https://yeyamo.app/@${profile.username}` }); }
-    catch { Alert.alert('Partage impossible', "Le profil n'a pas pu être partagé."); }
+    try { await Share.share({ title: profile.display_name, message: translate('profile.discoverV0OnYeyamoHttpsYeyamoApp', { v0: String(profile.display_name), v1: String(profile.username) }), url: `https://yeyamo.app/@${profile.username}` }); }
+    catch { Alert.alert(translate('explore.detail.shareFailedTitle'), translate('profile.couldntShareThisProfile')); }
   };
 
   return <SafeScreen style={{ backgroundColor: colors.background }}>
     <Stack.Screen options={{ headerShown: false }} />
     <ScrollView showsVerticalScrollIndicator={false} stickyHeaderIndices={[2]}>
-      <View className="h-14 flex-row items-center px-3"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={27} color={colors.text} /></TouchableOpacity><Text className="flex-1 text-center text-base font-extrabold" style={{ color: colors.text }} numberOfLines={1}>{profile.display_name}</Text><TouchableOpacity onPress={() => void shareProfile()} className="h-11 w-11 items-center justify-center" accessibilityLabel="Partager ce profil"><Icon name="arrow-redo-outline" size={26} color={colors.text} /></TouchableOpacity><TouchableOpacity onPress={() => setSafetySheetOpen(true)} className="h-11 w-11 items-center justify-center" accessibilityLabel="Plus d’options"><Icon name="ellipsis-horizontal" size={25} color={colors.text} /></TouchableOpacity></View>
+      <View className="h-14 flex-row items-center px-3"><TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('common.back')}><Icon name="chevron-back" size={27} color={colors.text} /></TouchableOpacity><Text className="flex-1 text-center text-base font-extrabold" style={{ color: colors.text }} numberOfLines={1}>{profile.display_name}</Text><TouchableOpacity onPress={() => void shareProfile()} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('profile.shareThisProfile')}><Icon name="arrow-redo-outline" size={26} color={colors.text} /></TouchableOpacity><TouchableOpacity onPress={() => setSafetySheetOpen(true)} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('profile.moreOptions')}><Icon name="ellipsis-horizontal" size={25} color={colors.text} /></TouchableOpacity></View>
       <View className="items-center px-5 pb-5 pt-3">
         {profileStory ? <StoryRing uri={profile.avatar_url} displayName={profile.display_name} size={102} isViewed={profileStory.viewed} onPress={() => { traceStoryRuntime('STORY_RING_RESOLUTION', { flow: 'public-profile', storyId: String(profileStory.id), profileId: String(profile.id), active: true }); router.push({ pathname: '/(story)/[id]', params: { id: String(profileStory.id), storyIds: profileStories.map((story) => String(story.id)).join(',') } }); }} /> : <Avatar uri={profile.avatar_url} displayName={profile.display_name} size={96} />}
         <View className="mt-3"><NameWithBadge name={profile.display_name} certified={profile.certified} verified={profile.is_verified} size="lg" textClassName="text-xl font-extrabold" textStyle={{ color: colors.text }} /></View>
@@ -238,7 +246,7 @@ export default function PublicProfileScreen() {
               following={profile.following_count}
               likesReceived={counters.data?.likesReceived}
             />}
-        <View className="mt-5 w-full flex-row gap-2"><TouchableOpacity onPress={toggleFollow} disabled={follow.isPending || unfollow.isPending} className={`flex-1 items-center rounded-xl py-3 ${isFollowing ? '' : 'bg-[#EF4444]'}`} style={isFollowing ? { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border } : undefined}><Text className="font-extrabold" style={{ color: isFollowing ? colors.text : '#FFFFFF' }}>{isFollowing ? 'Abonné' : 'Suivre'}</Text></TouchableOpacity><TouchableOpacity onPress={() => void openConversation()} disabled={createConversation.isPending} className="flex-1 items-center rounded-xl border py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-extrabold" style={{ color: colors.text }}>{createConversation.isPending ? 'Ouverture…' : 'Message'}</Text></TouchableOpacity></View>
+        <View className="mt-5 w-full flex-row gap-2"><TouchableOpacity onPress={toggleFollow} disabled={follow.isPending || unfollow.isPending} className={`flex-1 items-center rounded-xl py-3 ${isFollowing ? '' : 'bg-[#EF4444]'}`} style={isFollowing ? { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border } : undefined}><Text className="font-extrabold" style={{ color: isFollowing ? colors.text : '#FFFFFF' }}>{isFollowing ? translate('profile.following2') : translate('profile.follow')}</Text></TouchableOpacity><TouchableOpacity onPress={() => void openConversation()} disabled={createConversation.isPending} className="flex-1 items-center rounded-xl border py-3" style={{ backgroundColor: colors.card, borderColor: colors.border }}><Text className="font-extrabold" style={{ color: colors.text }}>{createConversation.isPending ? translate('profile.opening') : translate('profile.sendMessage')}</Text></TouchableOpacity></View>
       </View>
       <View className="flex-row border-b" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
         {PUBLIC_PROFILE_TABS.map((tab) => {
@@ -267,9 +275,9 @@ export default function PublicProfileScreen() {
            FOLLOWERS_ONLY produisait. */
         <View className="items-center px-8 py-20">
           <Icon name="lock-closed-outline" size={42} color={colors.textMuted} />
-          <Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>Ce compte est privé</Text>
+          <Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>{translate('profile.thisAccountIsPrivate')}</Text>
           <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>
-            Abonnez-vous pour voir ses publications, ses abonnés et ses abonnements.
+            {translate('profile.followThisAccountToSeePostsFollowers')}
           </Text>
         </View>
       ) : selectedTab === 'reposts' ? (
@@ -280,10 +288,10 @@ export default function PublicProfileScreen() {
            grille viendra -- la MEME que pour les publications. */
         <View className="items-center px-8 py-20">
           <Icon name="repeat-outline" size={42} color={colors.textMuted} />
-          <Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>Aucune republication</Text>
-          <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>Les republications de ce profil apparaitront ici.</Text>
+          <Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>{translate('profile.noReposts')}</Text>
+          <Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>{translate('profile.repostsFromThisProfileWillAppearHere')}</Text>
         </View>
-      ) : publicPosts.isError ? <View className="items-center px-8 py-20"><Icon name="alert-circle-outline" size={42} color={colors.textMuted} /><Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>Publications indisponibles</Text></View> : (publicPosts.data ?? []).length ? <PublicationGrid publications={publicPosts.data ?? []} onPressPublication={(post) => { traceProfileRuntime('PROFILE_GRID_ITEM_PRESS', { flow: 'public-profile', viewerAuthUserId: currentUser?.id ?? null, profileId: String(profile.id), postId: String(post.id), selectedTab: 'posts', destination: '/(post)/' + post.id }); router.push(('/(post)/' + post.id) as never); }} /> : <View className="items-center px-8 py-20"><Icon name="grid-outline" size={42} color={colors.textMuted} /><Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>Aucune publication</Text><Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>Les publications publiques de ce profil apparaitront ici.</Text></View>}
+      ) : publicPosts.isError ? <View className="items-center px-8 py-20"><Icon name="alert-circle-outline" size={42} color={colors.textMuted} /><Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>{translate('profile.postsUnavailable')}</Text></View> : (publicPosts.data ?? []).length ? <PublicationGrid publications={publicPosts.data ?? []} onPressPublication={(post) => { traceProfileRuntime('PROFILE_GRID_ITEM_PRESS', { flow: 'public-profile', viewerAuthUserId: currentUser?.id ?? null, profileId: String(profile.id), postId: String(post.id), selectedTab: 'posts', destination: '/(post)/' + post.id }); router.push(('/(post)/' + post.id) as never); }} /> : <View className="items-center px-8 py-20"><Icon name="grid-outline" size={42} color={colors.textMuted} /><Text className="mt-4 text-base font-bold" style={{ color: colors.text }}>{translate('profile.noPublications')}</Text><Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>{translate('profile.publicPostsFromThisProfileWillAppear')}</Text></View>}
     </ScrollView>
     <ProfileSafetySheet visible={safetySheetOpen} onClose={() => setSafetySheetOpen(false)} profileId={String(profile.id)} displayName={profile.display_name} />
   </SafeScreen>;

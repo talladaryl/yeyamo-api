@@ -124,17 +124,17 @@ export function CommentsThread({ postId, onClose, presentation = 'screen' }: Com
       setReactionOverrides((current) => ({ ...current, [String(comment.id)]: { likes_count: response.likeCount, is_liked: response.liked } }));
       traceInteractionRuntime('COMMENT_LIKE_RESPONSE', { flow: 'comment', postId, commentId: String(comment.id), status: 200, likeCount: response.likeCount });
     } catch {
-      Alert.alert('Réaction impossible', 'Votre réaction n’a pas pu être enregistrée.');
+      Alert.alert(t('comments.couldntReact'), t('comments.weCouldntSaveYourReaction'));
     }
   };
 
   return <View className="flex-1">
     <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
       {presentation === 'screen' ? <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('comments.close')}><Icon library="ionicons" name="chevron-back" size={25} color={colors.text} /></TouchableOpacity> : <View className="w-11" />}
-      <Text className="flex-1 text-center text-[16px] font-extrabold" style={{ color: colors.text }}>Commentaires</Text>
+      <Text className="flex-1 text-center text-[16px] font-extrabold" style={{ color: colors.text }}>{t('comments.title')}</Text>
       {presentation === 'sheet' ? <TouchableOpacity onPress={onClose} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('comments.close')}><Icon library="ionicons" name="close" size={23} color={colors.text} /></TouchableOpacity> : <View className="w-11" />}
     </View>
-    {isLoading ? <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : isError ? <View className="flex-1 items-center justify-center px-8"><Text className="text-center" style={{ color: colors.textSecondary }}>Impossible de charger les commentaires.</Text><TouchableOpacity onPress={() => void refreshComments()} className="mt-4"><Text className="font-bold" style={{ color: colors.primary }}>Réessayer</Text></TouchableOpacity></View> : <FlatList
+    {isLoading ? <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : isError ? <View className="flex-1 items-center justify-center px-8"><Text className="text-center" style={{ color: colors.textSecondary }}>{t('comments.couldntLoadComments')}</Text><TouchableOpacity onPress={() => void refreshComments()} className="mt-4"><Text className="font-bold" style={{ color: colors.primary }}>{t('common.retry')}</Text></TouchableOpacity></View> : <FlatList
       data={roots}
       keyExtractor={(item) => String(item.id)}
       renderItem={({ item }) => <View>

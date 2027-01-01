@@ -143,7 +143,7 @@ scenario('Les six refus de l’inscription nomment leur champ, en francais', (ch
 scenario('Aucun message du mobile n’est doublement encode', (check) => {
   // Le serveur portait « Le numÃ©ro doit Ãªtre au format E.164 » en dur
   // (`AuthService:598`). La meme faute cote mobile passerait inapercue.
-  const table = read('src/services/api/errors.ts');
+  const table = read('src/services/api/errors.ts') + JSON.stringify(require('./_i18n_phrase').FR.errors);
   const offenders = table.split('\n')
     .map((line, index) => [index + 1, line])
     .filter(([, line]) => /Ã|Â/.test(line));

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -21,6 +22,7 @@ import { useCreateStore } from '@/features/create/create.store';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function CreateEventScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const initial = useRef(useCreateStore.getState().eventForm).current;
@@ -82,7 +84,7 @@ export default function CreateEventScreen() {
           seconds: videoDurationSeconds(asset) === null ? null : Math.round(videoDurationSeconds(asset) as number),
           limit: MAX_VIDEO_SECONDS,
         });
-        Alert.alert('Vidéo trop longue ou trop lourde', refusal);
+        Alert.alert(translate('create.videoTooLongOrTooLarge'), refusal);
         return;
       }
       if (isVideoAsset(asset)) {
@@ -95,7 +97,7 @@ export default function CreateEventScreen() {
       }
       setEditingCover(asset);
     } catch (error) {
-      Alert.alert('Média indisponible', error instanceof Error ? error.message : 'Réessayez dans quelques instants.');
+      Alert.alert(translate('media.mediaUnavailable'), error instanceof Error ? error.message : translate('create.tryAgainShortly'));
     }
   };
 
@@ -121,13 +123,13 @@ export default function CreateEventScreen() {
       setCoverIsVideo(false);
       setEditingCover(asset);
     } catch (error) {
-      Alert.alert('Caméra indisponible', error instanceof Error ? error.message : 'Réessayez dans quelques instants.');
+      Alert.alert(translate('create.cameraUnavailable'), error instanceof Error ? error.message : translate('create.tryAgainShortly'));
     }
   };
 
   const continueToLocation = () => {
     if (!title.trim()) {
-      Alert.alert('Titre requis', 'Donnez un titre à votre sortie avant de continuer.');
+      Alert.alert(translate('create.titleRequired'), translate('create.giveYourOutingATitleToContinue'));
       return;
     }
     setEventForm({ title: title.trim(), description: description.trim(), cover_image_url: coverImage, cover_image_mime_type: coverMimeType });
@@ -139,15 +141,15 @@ export default function CreateEventScreen() {
       router.back();
       return;
     }
-    Alert.alert('Quitter la création ?', 'Les informations de cette sortie seront perdues.', [
-      { text: 'Continuer', style: 'cancel' },
-      { text: 'Quitter', style: 'destructive', onPress: () => { resetEventForm(); router.back(); } },
+    Alert.alert(translate('create.leaveWithoutFinishing'), translate('create.yourOutingDetailsWillBeLost'), [
+      { text: translate('common.continue'), style: 'cancel' },
+      { text: translate('create.leave'), style: 'destructive', onPress: () => { resetEventForm(); router.back(); } },
     ]);
   };
 
-  return <YeyamoFormScreen footer={<YeyamoFormFooter onContinue={continueToLocation} continueLabel="Continuer" />}>
-    <YeyamoFormProgress currentStep={1} totalSteps={5} label="Créer une sortie" />
-    <YeyamoFormStep title="Quelle sortie organisez-vous ?" description="Commencez par présenter l’activité aux personnes qui pourraient vous rejoindre.">
+  return <YeyamoFormScreen footer={<YeyamoFormFooter onContinue={continueToLocation} continueLabel={translate('common.continue')} />}>
+    <YeyamoFormProgress currentStep={1} totalSteps={5} label={translate('create.createAnOuting')} />
+    <YeyamoFormStep title={translate('create.whatOutingAreYouPlanning')} description={translate('create.introduceTheActivityToPeopleWhoMight')}>
       <View className="gap-5">
         <View className="overflow-hidden rounded-2xl border" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
           {coverImage
@@ -156,19 +158,19 @@ export default function CreateEventScreen() {
                  pouvoir la vérifier avant de continuer. Elle passe par le
                  contrôleur unique de CP 1, comme l'aperçu d'une publication. */
               ? <CoverVideoPreview uri={coverImage} />
-              : <Image source={{ uri: coverImage }} style={{ width: '100%', height: 190 }} contentFit="cover" accessibilityLabel="Aperçu de l'image de couverture" /> : <View className="h-44 items-center justify-center px-6"><Icon name="image-outline" size={42} color={colors.textMuted} /><Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>Ajoutez une image pour rendre votre sortie plus facile à repérer.</Text></View>}
+              : <Image source={{ uri: coverImage }} style={{ width: '100%', height: 190 }} contentFit="cover" accessibilityLabel={translate('create.coverImagePreview')} /> : <View className="h-44 items-center justify-center px-6"><Icon name="image-outline" size={42} color={colors.textMuted} /><Text className="mt-3 text-center text-sm" style={{ color: colors.textSecondary }}>{translate('create.addAnImageToMakeYourOuting')}</Text></View>}
           <View className="flex-row gap-3 p-3">
-            <View className="flex-1"><Button label={coverImage ? 'Remplacer' : 'Image ou vidéo'} variant="secondary" size="sm" onPress={() => void pickCoverImage()} /></View>
-            <Button label="Caméra" variant="secondary" size="sm" fullWidth={false} onPress={() => void captureCoverImage()} />
-            {coverImage ? <Button label="Retirer" variant="ghost" size="sm" fullWidth={false} onPress={() => { setCoverImage(null); setCoverMimeType(null); setCoverIsVideo(false); setEventForm({ cover_media_id: null, cover_media_uri: null }); }} /> : null}
+            <View className="flex-1"><Button label={coverImage ? translate('chat.replace') : translate('create.imageOrVideo')} variant="secondary" size="sm" onPress={() => void pickCoverImage()} /></View>
+            <Button label={translate('create.camera')} variant="secondary" size="sm" fullWidth={false} onPress={() => void captureCoverImage()} />
+            {coverImage ? <Button label={translate('places.remove')} variant="ghost" size="sm" fullWidth={false} onPress={() => { setCoverImage(null); setCoverMimeType(null); setCoverIsVideo(false); setEventForm({ cover_media_id: null, cover_media_uri: null }); }} /> : null}
           </View>
         </View>
-        <Input label="Titre de la sortie *" value={title} onChangeText={setTitle} placeholder="Ex. Randonnée au Mont Cameroun" maxLength={100} autoCapitalize="sentences" returnKeyType="next" />
-        <Input label="Description" value={description} onChangeText={setDescription} placeholder="Expliquez l’activité, l’ambiance et ce qu’il faut prévoir." multiline maxLength={500} returnKeyType="default" blurOnSubmit={false} />
+        <Input label={translate('create.outingTitle')} value={title} onChangeText={setTitle} placeholder={translate('create.eGHikingMountCameroon')} maxLength={100} autoCapitalize="sentences" returnKeyType="next" />
+        <Input label={translate('events.description')} value={description} onChangeText={setDescription} placeholder={translate('create.describeTheActivityTheAtmosphereAndWhat')} multiline maxLength={500} returnKeyType="default" blurOnSubmit={false} />
         <View className="rounded-xl border p-4" style={{ borderColor: colors.border, backgroundColor: colors.accentSoft }}>
-          <Text className="text-sm font-semibold" style={{ color: colors.text }}>Vous choisirez le lieu, l’horaire et la capacité aux prochaines étapes.</Text>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('create.youllChooseTheLocationScheduleAndCapacity')}</Text>
         </View>
-        <Button label="Annuler la création" variant="ghost" onPress={exit} />
+        <Button label={translate('create.cancelCreation')} variant="ghost" onPress={exit} />
       </View>
     </YeyamoFormStep>
     {editingCover ? <YeyamoImageFilterEditor asset={editingCover} onCancel={() => setEditingCover(null)} onConfirm={(filtered) => { setCoverImage(filtered.uri); setCoverMimeType(filtered.mimeType ?? 'image/jpeg'); setCoverIsVideo(false); setEventForm({ cover_media_id: null, cover_media_uri: null }); setEditingCover(null); }} /> : null}
@@ -186,7 +188,8 @@ export default function CreateEventScreen() {
  * et dès qu'un autre lecteur réclame la lecture.</p>
  */
 function CoverVideoPreview({ uri }: { uri: string }) {
+  const translate = useTypedT();
   const player = useVideoPlayer(uri, (current) => { current.pause(); });
   usePausableMediaPlayback(`create-event-cover:${uri}`, player);
-  return <VideoView player={player} style={{ width: '100%', height: 190 }} contentFit="cover" nativeControls accessibilityLabel="Aperçu de la vidéo de couverture" />;
+  return <VideoView player={player} style={{ width: '100%', height: 190 }} contentFit="cover" nativeControls accessibilityLabel={translate('create.coverVideoPreview')} />;
 }

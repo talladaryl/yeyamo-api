@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,6 +22,7 @@ import { getUserMessage } from '@/services/api/errors';
 import type { TicketTypeInput, TicketTypeView } from '@/features/partner-events/partner-events.types';
 
 export default function EventTicketTypesScreen() {
+  const translate = useTypedT();
   const params = useLocalSearchParams<{ id?: string }>();
   const eventId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const router = useRouter();
@@ -62,10 +64,10 @@ export default function EventTicketTypesScreen() {
   };
 
   const confirmDelete = (type: TicketTypeView) => {
-    Alert.alert('Supprimer ce type de billet ?', `« ${type.name} » disparaîtra de votre événement.`, [
-      { text: 'Annuler', style: 'cancel' },
+    Alert.alert(translate('partner.deleteThisTicketType'), translate('partner.v0WillBeRemovedFromYourEvent', { v0: String(type.name) }), [
+      { text: translate('common.cancel'), style: 'cancel' },
       {
-        text: 'Supprimer',
+        text: translate('common.delete'),
         style: 'destructive',
         onPress: async () => {
           setFailure(null);
@@ -85,16 +87,16 @@ export default function EventTicketTypesScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Billets</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('events.tickets')}</Text>
           <Text className="text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>
-            {event.data?.title ?? 'Événement'}
+            {event.data?.title ?? translate('create.event')}
           </Text>
         </View>
       </View>
@@ -103,7 +105,7 @@ export default function EventTicketTypesScreen() {
         {types.isPending ? <ActivityIndicator color={colors.primary} /> : null}
         {!types.isPending && (types.data?.length ?? 0) === 0 ? (
           <Text className="text-sm" style={{ color: colors.textSecondary }}>
-            Aucun type de billet. Ajoutez-en un pour mettre votre événement en vente.
+            {translate('partner.noTicketTypesYetAddOneTo')}
           </Text>
         ) : null}
 
@@ -123,20 +125,20 @@ export default function EventTicketTypesScreen() {
                   <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>{type.description}</Text>
                 ) : null}
                 <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
-                  {type.quantitySold} / {type.quantityTotal} vendus
+                  {type.quantitySold} / {type.quantityTotal} {translate('partner.sold')}
                 </Text>
                 {type.salesStartAt || type.salesEndAt ? (
                   <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>
-                    En vente du {formatDoualaDateTime(type.salesStartAt)} au {formatDoualaDateTime(type.salesEndAt)}
+                    {translate('partner.onSaleFrom')} {formatDoualaDateTime(type.salesStartAt)} {translate('partner.to')} {formatDoualaDateTime(type.salesEndAt)}
                   </Text>
                 ) : (
                   <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>
-                    En vente dès maintenant et jusqu’au début de l’événement.
+                    {translate('partner.onSaleNowUntilTheEventStarts')}
                   </Text>
                 )}
               </View>
               <View className="items-end">
-                <Text className="mb-1 text-[11px] font-semibold" style={{ color: colors.textSecondary }}>En vente</Text>
+                <Text className="mb-1 text-[11px] font-semibold" style={{ color: colors.textSecondary }}>{translate('partner.onSale')}</Text>
                 <Switch
                   value={type.active}
                   disabled={setActive.isPending}
@@ -153,7 +155,7 @@ export default function EventTicketTypesScreen() {
                 accessibilityRole="button"
                 style={{ minHeight: 44, justifyContent: 'center' }}
               >
-                <Text className="text-sm font-bold" style={{ color: colors.primary }}>Modifier</Text>
+                <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('common.edit')}</Text>
               </TouchableOpacity>
               {/* Supprimer n'existe que tant que rien n'a ete vendu : un billet
                   vendu doit rester consultable par son acheteur. */}
@@ -163,11 +165,11 @@ export default function EventTicketTypesScreen() {
                   accessibilityRole="button"
                   style={{ minHeight: 44, justifyContent: 'center' }}
                 >
-                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>Supprimer</Text>
+                  <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('common.delete')}</Text>
                 </TouchableOpacity>
               ) : (
                 <Text className="flex-1 text-xs" style={{ color: colors.textMuted }}>
-                  Désactivez ce type pour arrêter sa vente.
+                  {translate('partner.disableThisTypeToStopSales')}
                 </Text>
               )}
             </View>
@@ -182,7 +184,7 @@ export default function EventTicketTypesScreen() {
 
         <View className="mt-4">
           <Button
-            label="Ajouter un type de billet"
+            label={translate('partner.addTicketType')}
             variant="outline"
             onPress={() => { setEditing(null); setSheetOpen(true); }}
           />

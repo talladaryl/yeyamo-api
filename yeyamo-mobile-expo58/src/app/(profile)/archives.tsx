@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +27,7 @@ import type { UserPublication } from '@/features/profile/types';
  * rayon 12, aucun dégradé.</p>
  */
 export default function ArchivesScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const { data: archived, isLoading } = useUserArchivedPublications();
@@ -37,18 +39,18 @@ export default function ArchivesScreen() {
     setBusyId(postId);
     archive.mutate({ postId, archived: false }, {
       onSettled: () => setBusyId(null),
-      onError: (error: unknown) => Alert.alert('Désarchivage impossible', getUserMessage(error)),
+      onError: (error: unknown) => Alert.alert(translate('profile.couldntUnarchive'), getUserMessage(error)),
     });
-  }, [archive]);
+  }, [translate, archive]);
 
   return (
     <SafeAreaView className="flex-1" style={{ backgroundColor: colors.background }} edges={['top']}>
       <View className="border-b px-4 py-3" style={{ borderColor: colors.borderSoft }}>
         <View className="flex-row items-center justify-between">
-          <TouchableOpacity onPress={() => router.back()} className="-ml-2 p-2" accessibilityLabel="Retour">
+          <TouchableOpacity onPress={() => router.back()} className="-ml-2 p-2" accessibilityLabel={translate('common.back')}>
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </TouchableOpacity>
-          <Text className="text-xl font-bold" style={{ color: colors.text }}>Archives</Text>
+          <Text className="text-xl font-bold" style={{ color: colors.text }}>{translate('profile.archivedItems')}</Text>
           <View className="w-10" />
         </View>
       </View>
@@ -56,7 +58,7 @@ export default function ArchivesScreen() {
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16 }}>
         {isLoading ? (
           <View className="items-center justify-center py-12">
-            <Text style={{ color: colors.textSecondary }}>Chargement…</Text>
+            <Text style={{ color: colors.textSecondary }}>{translate('auth.partnerScreen.loadingShort')}</Text>
           </View>
         ) : archived?.length ? (
           archived.map((publication) => (
@@ -68,7 +70,7 @@ export default function ArchivesScreen() {
               <TouchableOpacity
                 onPress={() => router.push(`/(post)/${publication.id}` as never)}
                 accessibilityRole="button"
-                accessibilityLabel="Ouvrir la publication archivée"
+                accessibilityLabel={translate('profile.openArchivedPost')}
               >
                 {publication.media_url ? (
                   <MediaImage
@@ -78,7 +80,7 @@ export default function ArchivesScreen() {
                     kind="thumbnail"
                     style={{ width: 64, height: 64, borderRadius: 12 }}
                     icon={publication.type === 'video' ? 'play' : 'image'}
-                    accessibilityLabel="Aperçu de la publication"
+                    accessibilityLabel={translate('profile.postPreview')}
                   />
                 ) : (
                   <View className="h-16 w-16 items-center justify-center rounded-xl" style={{ backgroundColor: colors.elevated }}>
@@ -89,7 +91,7 @@ export default function ArchivesScreen() {
 
               <View className="flex-1">
                 <Text className="text-sm font-semibold" numberOfLines={2} style={{ color: colors.text }}>
-                  {publication.caption?.trim() || 'Publication sans texte'}
+                  {publication.caption?.trim() || translate('profile.postWithoutText')}
                 </Text>
                 <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>
                   {formatPostDate(publication.created_at)}
@@ -102,18 +104,18 @@ export default function ArchivesScreen() {
                 className="min-h-12 justify-center rounded-xl px-3 py-2"
                 style={{ backgroundColor: colors.elevated, opacity: busyId === String(publication.id) ? 0.5 : 1 }}
                 accessibilityRole="button"
-                accessibilityLabel={`Désarchiver la publication ${String(publication.id)}`}
+                accessibilityLabel={translate('profile.unarchivePostV0', { v0: String(String(publication.id)) })}
               >
-                <Text className="text-sm font-semibold" style={{ color: colors.text }}>Désarchiver</Text>
+                <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('profile.unarchive')}</Text>
               </TouchableOpacity>
             </View>
           ))
         ) : (
           <View className="items-center justify-center px-8 py-12">
             <Icon library="feather" name="archive" size={56} color={colors.textMuted} />
-            <Text className="mt-4 text-center text-lg font-semibold" style={{ color: colors.text }}>Aucune archive</Text>
+            <Text className="mt-4 text-center text-lg font-semibold" style={{ color: colors.text }}>{translate('profile.noArchivedPosts')}</Text>
             <Text className="mt-2 text-center" style={{ color: colors.textSecondary }}>
-              Les publications que vous archivez quittent votre profil et le fil, et se retrouvent ici.
+              {translate('profile.archivedPostsLeaveYourProfileAndFeed')}
             </Text>
           </View>
         )}

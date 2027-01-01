@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useThemeStore } from '@/features/theme/theme.store';
 import { timeAgo, truncate } from '@/utils/format';
@@ -10,11 +11,12 @@ interface ChatListItemProps {
 }
 
 export function ChatListItem({ conversation, onPress }: ChatListItemProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const { last_message: lastMessage, unread_count: unreadCount } = conversation;
   const displayName = conversation.type === 'group'
-    ? conversation.group_name ?? 'Groupe'
-    : conversation.participant?.display_name ?? 'Compte indisponible';
+    ? conversation.group_name ?? translate('experiences.group')
+    : conversation.participant?.display_name ?? translate('chat.accountUnavailable');
 
   return (
     <TouchableOpacity
@@ -38,7 +40,7 @@ export function ChatListItem({ conversation, onPress }: ChatListItemProps) {
         </View>
         <View className="mt-1 flex-row items-center justify-between">
           <Text className="flex-1 text-sm" style={{ color: colors.textSecondary }} numberOfLines={1}>
-            {lastMessage ? truncate(lastMessage.body, 46) : 'Aucun message'}
+            {lastMessage ? truncate(lastMessage.body, 46) : translate('chat.noMessages')}
           </Text>
           {unreadCount > 0 ? (
             <View className="ml-2 h-5 min-w-5 items-center justify-center rounded-full bg-[#EF4444] px-1.5">

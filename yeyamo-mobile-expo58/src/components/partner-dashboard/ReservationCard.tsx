@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
@@ -10,6 +11,7 @@ interface ReservationCardProps {
 }
 
 export function ReservationCard({ reservation, onPress }: ReservationCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const statusColors = {
     confirmed: '#10B981',
@@ -18,9 +20,9 @@ export function ReservationCard({ reservation, onPress }: ReservationCardProps) 
   };
 
   const statusLabels = {
-    confirmed: 'Confirmé',
-    pending: 'En attente',
-    cancelled: 'Annulé',
+    confirmed: translate('partner.confirmed'),
+    pending: translate('profile.pending'),
+    cancelled: translate('partner.canceled'),
   };
 
   const content = <>

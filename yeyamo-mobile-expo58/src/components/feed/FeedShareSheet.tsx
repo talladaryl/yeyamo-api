@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo } from 'react';
 import {
   Alert,
@@ -52,6 +53,7 @@ export function FeedShareSheet({
   onNotInterested,
   onReport,
 }: FeedShareSheetProps) {
+  const translate = useTypedT();
   const friends = useMemo<ShareFriend[]>(() => conversations.flatMap((conversation) => {
     if (conversation.type === 'group' || !conversation.participant) return [];
     return [{ conversationId: conversation.id, user: conversation.participant }];
@@ -60,7 +62,7 @@ export function FeedShareSheet({
   if (!post) return null;
 
   const postUrl = postShareUrl(post.id);
-  const shareMessage = `Découvre cette publication sur Yeyamo\n${postUrl}`;
+  const shareMessage = translate('feed.discoverThisPostOnYeyamoV0', { v0: String(postUrl) });
 
   const openUrl = async (url: string, fallbackToSystem = true) => {
     try {
@@ -79,22 +81,22 @@ export function FeedShareSheet({
       await Share.share({ title: 'Yeyamo', message: shareMessage, url: postUrl });
       onClose();
     } catch {
-      Alert.alert('Partage impossible', "Le menu de partage n'a pas pu être ouvert.");
+      Alert.alert(translate('explore.detail.shareFailedTitle'), translate('feed.couldntOpenTheShareMenu'));
     }
   };
 
   const download = async () => {
     const mediaUrl = post.media[0]?.url;
     if (!mediaUrl) {
-      Alert.alert('Média indisponible', "Cette publication ne contient aucun média à télécharger.");
+      Alert.alert(translate('media.mediaUnavailable'), translate('feed.thisPostHasNoMediaToDownload'));
       return;
     }
     Alert.alert(
-      'Télécharger le média',
-      "Le média va s'ouvrir. Utilisez ensuite l'option Enregistrer de votre téléphone.",
+      translate('feed.downloadMedia'),
+      translate('feed.onceTheFileOpensUseYourPhones'),
       [
-        { text: 'Annuler', style: 'cancel' },
-        { text: 'Ouvrir', onPress: () => void openUrl(mediaUrl, false) },
+        { text: translate('common.cancel'), style: 'cancel' },
+        { text: translate('explore.openResult'), onPress: () => void openUrl(mediaUrl, false) },
       ],
     );
   };
@@ -102,11 +104,11 @@ export function FeedShareSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View className="flex-1 justify-end">
-        <Pressable className="absolute inset-0 bg-black/45" onPress={onClose} accessibilityLabel="Fermer le partage" />
+        <Pressable className="absolute inset-0 bg-black/45" onPress={onClose} accessibilityLabel={translate('feed.closeSharingOptions')} />
         <SafeAreaView edges={['bottom']} className="overflow-hidden rounded-t-[28px] bg-[#191919]">
           <View className="items-center pb-2 pt-3">
             <View className="h-1 w-11 rounded-full bg-white/30" />
-            <Text className="mt-3 text-[15px] font-extrabold text-white">Partager avec</Text>
+            <Text className="mt-3 text-[15px] font-extrabold text-white">{translate('feed.shareWith')}</Text>
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 16 }}>
@@ -116,7 +118,7 @@ export function FeedShareSheet({
                 <Text className="mt-2 w-16 text-center text-[11px] text-white" numberOfLines={1}>{user.display_name}</Text>
               </TouchableOpacity>
             ))}
-            {!friends.length ? <Text className="py-5 text-sm text-white/55">Aucun ami disponible</Text> : null}
+            {!friends.length ? <Text className="py-5 text-sm text-white/55">{translate('feed.noFriendsAvailable')}</Text> : null}
           </ScrollView>
 
           <View className="mx-4 h-px bg-white/10" />
@@ -124,14 +126,14 @@ export function FeedShareSheet({
             <ShareTarget label="WhatsApp" icon="logo-whatsapp" color="#25D366" onPress={() => void openUrl(`whatsapp://send?text=${encodeURIComponent(shareMessage)}`)} />
             <ShareTarget label="Facebook" icon="logo-facebook" color="#1877F2" onPress={() => void openUrl(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(postUrl)}`)} />
             <ShareTarget label="TikTok" icon="logo-tiktok" color="#111111" onPress={() => void openSystemShare()} />
-            <ShareTarget label="Plus" icon="ellipsis-horizontal" color="#52525B" onPress={() => void openSystemShare()} />
+            <ShareTarget label={translate('chat.more')} icon="ellipsis-horizontal" color="#52525B" onPress={() => void openSystemShare()} />
           </ScrollView>
 
           {post.type === 'video' ? (
             <View className="mx-4 mb-3 flex-row items-center justify-between rounded-2xl bg-white/[0.07] px-4 py-3">
               <View className="flex-row items-center">
                 <Icon name="speedometer-outline" size={21} color="#FFFFFF" />
-                <Text className="ml-2 text-sm font-bold text-white">Vitesse</Text>
+                <Text className="ml-2 text-sm font-bold text-white">{translate('feed.speed')}</Text>
               </View>
               <View className="flex-row gap-2">
                 {[1, 1.5, 2].map((rate) => (
@@ -144,12 +146,12 @@ export function FeedShareSheet({
           ) : null}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 18, gap: 18 }}>
-            <SheetAction label={isInterested ? 'Intéressé' : "Ça m'intéresse"} icon={isInterested ? 'heart' : 'heart-outline'} active={isInterested} onPress={onInterested} />
-            <SheetAction label="Pas intéressé" icon="eye-off-outline" onPress={onNotInterested} />
-            <SheetAction label={isSaved ? 'Enregistré' : 'Enregistrer'} icon={isSaved ? 'bookmark' : 'bookmark-outline'} active={isSaved} onPress={onSave} />
-            <SheetAction label="Télécharger" icon="download-outline" onPress={() => void download()} />
-            <SheetAction label="Ouvrir le lien" icon="link-outline" onPress={() => void openUrl(postUrl, false)} />
-            <SheetAction label="Signaler" icon="flag-outline" onPress={onReport} />
+            <SheetAction label={isInterested ? translate('events.interested') : translate('feed.interested')} icon={isInterested ? 'heart' : 'heart-outline'} active={isInterested} onPress={onInterested} />
+            <SheetAction label={translate('explore.feedback.notInterested')} icon="eye-off-outline" onPress={onNotInterested} />
+            <SheetAction label={isSaved ? translate('feed.saved') : translate('common.save')} icon={isSaved ? 'bookmark' : 'bookmark-outline'} active={isSaved} onPress={onSave} />
+            <SheetAction label={translate('feed.download')} icon="download-outline" onPress={() => void download()} />
+            <SheetAction label={translate('feed.openLink')} icon="link-outline" onPress={() => void openUrl(postUrl, false)} />
+            <SheetAction label={translate('places.report')} icon="flag-outline" onPress={onReport} />
           </ScrollView>
         </SafeAreaView>
       </View>

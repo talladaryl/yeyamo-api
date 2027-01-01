@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -50,6 +51,7 @@ export function GroupMemberActionsSheet({
   visible, memberName, canAdminister, isOwner, isSelf, canOpenProfile, busy = false,
   onClose, onOpenProfile, onRemove, onBlock,
 }: GroupMemberActionsSheetProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   // Les options et leur ordre viennent d'un seul endroit, partagé avec les tests.
   const actions = groupMemberActions({ canAdminister, isOwner, isSelf, canOpenProfile });
@@ -58,7 +60,7 @@ export function GroupMemberActionsSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View className="flex-1 justify-end">
-        <Pressable className="absolute inset-0 bg-black/45" onPress={onClose} accessibilityLabel="Fermer le menu" />
+        <Pressable className="absolute inset-0 bg-black/45" onPress={onClose} accessibilityLabel={translate('chat.closeMenu')} />
         <SafeAreaView edges={['bottom']} className="overflow-hidden rounded-t-3xl" style={{ backgroundColor: colors.surfaceElevated }}>
           <View className="items-center pb-2 pt-3">
             <View className="h-1 w-11 rounded-full" style={{ backgroundColor: colors.textMuted }} />
@@ -70,7 +72,7 @@ export function GroupMemberActionsSheet({
             {canOpenProfile ? null : (
               <View className="mt-2 min-h-12 flex-row items-center gap-3 rounded-xl px-4 py-3" style={{ backgroundColor: colors.elevated }}>
                 <Feather name="user-x" size={18} color={colors.textMuted} />
-                <Text className="flex-1 text-sm font-semibold" style={{ color: colors.textMuted }}>Profil indisponible</Text>
+                <Text className="flex-1 text-sm font-semibold" style={{ color: colors.textMuted }}>{translate('profile.profileUnavailable')}</Text>
               </View>
             )}
 
@@ -93,9 +95,9 @@ export function GroupMemberActionsSheet({
               className="mt-2 min-h-12 items-center justify-center rounded-xl px-4 py-3"
               style={{ backgroundColor: colors.elevated }}
               accessibilityRole="button"
-              accessibilityLabel="Annuler"
+              accessibilityLabel={translate('common.cancel')}
             >
-              <Text className="text-sm font-semibold" style={{ color: colors.text }}>Annuler</Text>
+              <Text className="text-sm font-semibold" style={{ color: colors.text }}>{translate('common.cancel')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>

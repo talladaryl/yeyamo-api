@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -10,6 +11,7 @@ import { useUserSearch } from '@/features/social/useSocial';
 import { useThemeStore } from '@/features/theme/theme.store';
 
 export default function NewConversationScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const [search, setSearch] = useState('');
@@ -20,11 +22,11 @@ export default function NewConversationScreen() {
 
   const startConversation = async (recipientAuthUserId?: string) => {
     if (!recipientAuthUserId) {
-      Alert.alert('Conversation indisponible', 'Ce profil ne peut pas encore être contacté.');
+      Alert.alert(translate('chat.conversationUnavailable'), translate('chat.youCantContactThisProfileYet'));
       return;
     }
     if (recipientAuthUserId === String(currentUser?.id)) {
-      Alert.alert('Conversation impossible', 'Vous ne pouvez pas vous écrire à vous-même.');
+      Alert.alert(translate('chat.cantStartConversation'), translate('chat.youCantMessageYourself'));
       return;
     }
     if (openingUserId !== null) return;
@@ -33,7 +35,7 @@ export default function NewConversationScreen() {
       const conversation = await createConversation.mutateAsync(recipientAuthUserId);
       router.replace(`/(chat)/${conversation.data.id}`);
     } catch {
-      Alert.alert('Conversation impossible', "La conversation n'a pas pu être créée.");
+      Alert.alert(translate('chat.cantStartConversation'), translate('chat.couldntStartTheConversation'));
     } finally {
       setOpeningUserId(null);
     }
@@ -43,14 +45,14 @@ export default function NewConversationScreen() {
     <SafeScreen style={{ backgroundColor: colors.background }}>
       <Stack.Screen options={{ headerShown: false }} />
       <View className="h-14 flex-row items-center px-3">
-        <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/chats')} className="h-11 w-11 items-center justify-center" accessibilityLabel="Retour"><Icon name="chevron-back" size={27} color={colors.text} /></TouchableOpacity>
-        <Text className="ml-2 flex-1 text-xl font-extrabold" style={{ color: colors.text }}>Nouvelle conversation</Text>
+        <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/chats')} className="h-11 w-11 items-center justify-center" accessibilityLabel={translate('common.back')}><Icon name="chevron-back" size={27} color={colors.text} /></TouchableOpacity>
+        <Text className="ml-2 flex-1 text-xl font-extrabold" style={{ color: colors.text }}>{translate('chat.newConversation')}</Text>
       </View>
 
       <View className="mx-4 mb-3 mt-2 h-12 flex-row items-center rounded-2xl border px-4" style={{ backgroundColor: colors.elevated, borderColor: colors.border }}>
         <Icon name="search-outline" size={20} color={colors.textMuted} />
-        <TextInput value={search} onChangeText={setSearch} className="ml-3 flex-1 text-sm" style={{ color: colors.text }} placeholder="Rechercher une personne..." placeholderTextColor={colors.textMuted} autoFocus returnKeyType="search" />
-        {search ? <TouchableOpacity onPress={() => setSearch('')} accessibilityLabel="Effacer"><Icon name="close-circle" size={20} color={colors.textMuted} /></TouchableOpacity> : null}
+        <TextInput value={search} onChangeText={setSearch} className="ml-3 flex-1 text-sm" style={{ color: colors.text }} placeholder={translate('chat.searchForSomeone')} placeholderTextColor={colors.textMuted} autoFocus returnKeyType="search" />
+        {search ? <TouchableOpacity onPress={() => setSearch('')} accessibilityLabel={translate('chat.clear')}><Icon name="close-circle" size={20} color={colors.textMuted} /></TouchableOpacity> : null}
       </View>
 
       {isLoading ? <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /></View> : (
@@ -71,8 +73,8 @@ export default function NewConversationScreen() {
               </TouchableOpacity>
             );
           }}
-          ListHeaderComponent={<Text className="pb-2 pt-3 text-xs font-extrabold uppercase tracking-wider" style={{ color: colors.textMuted }}>{search ? 'Résultats' : 'Suggestions'}</Text>}
-          ListEmptyComponent={<View className="items-center px-8 py-20"><Icon name="people-outline" size={48} color={colors.textMuted} /><Text className="mt-4 text-center font-bold" style={{ color: colors.text }}>Aucune personne trouvée</Text><Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>Essayez avec un autre nom ou identifiant.</Text></View>}
+          ListHeaderComponent={<Text className="pb-2 pt-3 text-xs font-extrabold uppercase tracking-wider" style={{ color: colors.textMuted }}>{search ? translate('chat.results') : translate('chat.suggested')}</Text>}
+          ListEmptyComponent={<View className="items-center px-8 py-20"><Icon name="people-outline" size={48} color={colors.textMuted} /><Text className="mt-4 text-center font-bold" style={{ color: colors.text }}>{translate('chat.noOneFound')}</Text><Text className="mt-1 text-center text-sm" style={{ color: colors.textSecondary }}>{translate('chat.tryADifferentNameOrUsername')}</Text></View>}
         />
       )}
     </SafeScreen>

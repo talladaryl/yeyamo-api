@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -12,6 +13,7 @@ import { useThemeStore } from '@/features/theme/theme.store';
 type Visibility = 'public' | 'friends';
 
 export default function EventSettingsScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const colors = useThemeStore((state) => state.colors);
   const initialForm = useRef(useCreateStore.getState().eventForm).current;
@@ -36,23 +38,23 @@ export default function EventSettingsScreen() {
     router.push('/(create)/event-review');
   };
 
-  return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueToReview} continueLabel="Vérifier la sortie" />}>
-    <YeyamoFormProgress currentStep={4} totalSteps={5} label="Créer une sortie" />
-    <YeyamoFormStep title="Qui peut voir votre sortie ?" description="Les deux niveaux ci-dessous correspondent aux seules visibilités actuellement prises en charge.">
+  return <YeyamoFormScreen footer={<YeyamoFormFooter onBack={() => router.back()} onContinue={continueToReview} continueLabel={translate('create.reviewOuting')} />}>
+    <YeyamoFormProgress currentStep={4} totalSteps={5} label={translate('create.createAnOuting')} />
+    <YeyamoFormStep title={translate('create.whoCanSeeYourOuting')} description={translate('create.theseAreTheTwoVisibilityOptionsCurrently')}>
       <View className="gap-5">
         <View className="gap-3">
-          <VisibilityCard active={visibility === 'public'} title="Public" description="Toute personne sur Yeyamo peut découvrir cette sortie." onPress={() => setVisibility('public')} />
-          <VisibilityCard active={visibility === 'friends'} title="Sur invitation" description="La sortie est privée. Les personnes non invitées ne la verront pas." onPress={() => setVisibility('friends')} />
+          <VisibilityCard active={visibility === 'public'} title={translate('create.everyone')} description={translate('create.anyoneOnYeyamoCanDiscoverThisOuting')} onPress={() => setVisibility('public')} />
+          <VisibilityCard active={visibility === 'friends'} title={translate('create.inviteOnly')} description={translate('create.thisOutingIsPrivateOnlyInvitedPeople')} onPress={() => setVisibility('friends')} />
         </View>
         <View className="rounded-2xl border px-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
-          <Toggle label="Afficher la liste des participants" value={showParticipants} onValueChange={setShowParticipants} />
-          <Toggle label="Réserver les commentaires aux participants" value={commentsParticipantsOnly} onValueChange={setCommentsParticipantsOnly} />
-          <Toggle label="Autoriser le partage de la sortie" value={sharingEnabled} onValueChange={setSharingEnabled} />
+          <Toggle label={translate('create.showParticipantList')} value={showParticipants} onValueChange={setShowParticipants} />
+          <Toggle label={translate('create.onlyParticipantsCanComment')} value={commentsParticipantsOnly} onValueChange={setCommentsParticipantsOnly} />
+          <Toggle label={translate('create.allowSharingThisOuting')} value={sharingEnabled} onValueChange={setSharingEnabled} />
         </View>
         <View className="rounded-2xl border px-4" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
-          <Toggle label="Partager aussi dans le Feed" value={shareToFeed} onValueChange={setShareToFeed} />
-          <Toggle label="Partager aussi en Story" value={shareToStory} onValueChange={setShareToStory} />
-          <Text className="pb-4 text-xs leading-5" style={{ color: colors.textSecondary }}>Le serveur recevra ces intentions. La diffusion démarre seulement après publication de la sortie et ses statuts restent asynchrones.</Text>
+          <Toggle label={translate('create.alsoShareToFeed')} value={shareToFeed} onValueChange={setShareToFeed} />
+          <Toggle label={translate('create.alsoShareToStory')} value={shareToStory} onValueChange={setShareToStory} />
+          <Text className="pb-4 text-xs leading-5" style={{ color: colors.textSecondary }}>{translate('create.yourSharingPreferencesWillBeSavedSharing')}</Text>
         </View>
       </View>
     </YeyamoFormStep>

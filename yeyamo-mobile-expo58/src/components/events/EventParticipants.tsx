@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import type { UserSummary } from '@/types/api.types';
@@ -14,6 +15,7 @@ export function EventParticipants({
   totalCount,
   onSeeAllPress,
 }: EventParticipantsProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const displayParticipants = participants.slice(0, 5);
   const remainingCount = totalCount - displayParticipants.length;
@@ -21,7 +23,7 @@ export function EventParticipants({
   return (
     <View className="border-t px-4 py-4" style={{ borderColor: colors.border }}>
       <Text className="mb-3 text-lg font-bold" style={{ color: colors.text }}>
-        Participants ({totalCount})
+        {translate('events.attendeeCount', { total: totalCount })}
       </Text>
 
       <View className="flex-row items-center">
@@ -59,7 +61,7 @@ export function EventParticipants({
             className="ml-4"
             activeOpacity={0.7}
           >
-            <Text className="text-[#EF4444] text-sm font-semibold">Voir tout</Text>
+            <Text className="text-[#EF4444] text-sm font-semibold">{translate('common.seeAll')}</Text>
           </TouchableOpacity>
         )}
       </View>

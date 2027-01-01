@@ -1,3 +1,5 @@
+import * as localized from '@/features/language/format';
+import { useTypedT } from '@/features/language/useT';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeScreen } from '@/components/ui/SafeScreen';
@@ -7,9 +9,10 @@ import { useEventTicketTypes, useTicketAnalytics } from '@/features/ticketing/us
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useV1Features } from '@/config/features';
 
-const money = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+const money = { format: localized.formatCompact };
 
 export default function TicketsScreen() {
+  const translate = useTypedT();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] ?? '' : params.id?.trim() ?? '';
   const router = useRouter();
@@ -26,11 +29,11 @@ export default function TicketsScreen() {
   };
 
   if (!id) {
-    return <SafeScreen><Header onBack={goBack} /><State title="Événement invalide" description="Aucun identifiant d’événement n’a été fourni." /></SafeScreen>;
+    return <SafeScreen><Header onBack={goBack} /><State title={translate('partner.invalidEvent')} description={translate('partner.noEventIdProvided')} /></SafeScreen>;
   }
 
   if (typesQuery.isLoading && !typesQuery.data) {
-    return <SafeScreen><Header onBack={goBack} /><View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /><Text className="mt-3" style={{ color: colors.textSecondary }}>Chargement de la billetterie…</Text></View></SafeScreen>;
+    return <SafeScreen><Header onBack={goBack} /><View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.primary} /><Text className="mt-3" style={{ color: colors.textSecondary }}>{translate('partner.loadingTicketing')}</Text></View></SafeScreen>;
   }
 
   return (
@@ -46,34 +49,35 @@ export default function TicketsScreen() {
         ListHeaderComponent={
           <>
             <View className="mt-2 flex-row flex-wrap gap-3">
-              <Stat label="Billets vendus" value={analytics ? String(analytics.ticketsSold) : '—'} />
-              <Stat label="Chiffre d’affaires" value={analytics ? `${money.format(analytics.grossRevenue)} F` : '—'} />
-              <Stat label="Participants entrés" value={analytics ? String(analytics.checkedIn) : '—'} />
-              <Stat label="Taux d’entrée" value={analytics ? `${analytics.attendanceRate} %` : '—'} />
+              <Stat label={translate('partner.ticketsSold')} value={analytics ? String(analytics.ticketsSold) : '—'} />
+              <Stat label={translate('partner.revenue')} value={analytics ? `${money.format(analytics.grossRevenue)} F` : '—'} />
+              <Stat label={translate('partner.checkedInParticipants')} value={analytics ? String(analytics.checkedIn) : '—'} />
+              <Stat label={translate('partner.checkInRate')} value={analytics ? `${analytics.attendanceRate} %` : '—'} />
             </View>
-            {analyticsQuery.isError ? <Text className="mt-2 text-xs text-[#EF4444]">Les statistiques sont temporairement indisponibles.</Text> : null}
-            <Text className="mb-3 mt-6 text-base font-extrabold" style={{ color: colors.text }}>Actions rapides</Text>
+            {analyticsQuery.isError ? <Text className="mt-2 text-xs text-[#EF4444]">{translate('partner.statisticsAreTemporarilyUnavailable')}</Text> : null}
+            <Text className="mb-3 mt-6 text-base font-extrabold" style={{ color: colors.text }}>{translate('partner.quickActions')}</Text>
             <View className="mb-2 flex-row flex-wrap gap-3">
-              <QuickAction icon="add-circle-outline" label="Créer un billet" onPress={() => route('ticket-create')} />
-              {features.partnerTicketOrders ? <QuickAction icon="receipt-outline" label="Commandes" onPress={() => route('ticket-orders')} /> : null}
-              <QuickAction icon="scan-outline" label="Scanner" onPress={() => route('ticket-scans')} />
-              <QuickAction icon="people-outline" label="Équipe" onPress={() => route('staff')} />
-              {features.partnerEventAnalytics ? <QuickAction icon="stats-chart-outline" label="Analytics" onPress={() => route('analytics')} /> : null}
+              <QuickAction icon="add-circle-outline" label={translate('partner.createTicket')} onPress={() => route('ticket-create')} />
+              {features.partnerTicketOrders ? <QuickAction icon="receipt-outline" label={translate('partner.orders')} onPress={() => route('ticket-orders')} /> : null}
+              <QuickAction icon="scan-outline" label={translate('profile.scan')} onPress={() => route('ticket-scans')} />
+              <QuickAction icon="people-outline" label={translate('partner.team')} onPress={() => route('staff')} />
+              {features.partnerEventAnalytics ? <QuickAction icon="stats-chart-outline" label={translate('partner.insights')} onPress={() => route('analytics')} /> : null}
             </View>
-            <Text className="mb-3 mt-4 text-base font-extrabold" style={{ color: colors.text }}>Types de billets</Text>
+            <Text className="mb-3 mt-4 text-base font-extrabold" style={{ color: colors.text }}>{translate('partner.ticketTypes')}</Text>
           </>
         }
         ListEmptyComponent={typesQuery.isError
-          ? <State title="Types de billets indisponibles" description={typesQuery.error instanceof Error ? typesQuery.error.message : 'Impossible de charger les billets.'} action="Réessayer" onPress={() => void typesQuery.refetch()} />
-          : <State title="Aucun billet créé" description="Créez le premier type de billet pour cet événement." action="Créer un billet" onPress={() => route('ticket-create')} />}
+          ? <State title={translate('partner.ticketTypesUnavailable')} description={typesQuery.error instanceof Error ? typesQuery.error.message : translate('partner.couldntLoadTickets')} action={translate('common.retry')} onPress={() => void typesQuery.refetch()} />
+          : <State title={translate('partner.noTicketsCreated')} description={translate('partner.createTheFirstTicketTypeForThis')} action={translate('partner.createTicket')} onPress={() => route('ticket-create')} />}
       />
     </SafeScreen>
   );
 }
 
 function Header({ onBack, eventId }: { onBack: () => void; eventId?: string }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
-  return <View className="flex-row items-center px-4 pb-3 pt-2"><TouchableOpacity onPress={onBack} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity><View className="flex-1"><Text className="text-xl font-extrabold" style={{ color: colors.text }}>Billetterie</Text><Text className="text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>{eventId ? `Événement ${eventId}` : 'Événement'}</Text></View></View>;
+  return <View className="flex-row items-center px-4 pb-3 pt-2"><TouchableOpacity onPress={onBack} className="mr-3 h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: colors.elevated }}><Icon name="arrow-back" size={22} color={colors.text} /></TouchableOpacity><View className="flex-1"><Text className="text-xl font-extrabold" style={{ color: colors.text }}>{translate('partner.ticketing')}</Text><Text className="text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>{eventId ? translate('partner.eventV0', { v0: String(eventId) }) : translate('create.event')}</Text></View></View>;
 }
 
 function State({ title, description, action, onPress }: { title: string; description: string; action?: string; onPress?: () => void }) {

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,6 +32,7 @@ export interface ForwardTargetsSheetProps {
 export function ForwardTargetsSheet({
   visible, conversations, excludeConversationId, canSendIn, busy = false, onClose, onConfirm,
 }: ForwardTargetsSheetProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
@@ -58,24 +60,24 @@ export function ForwardTargetsSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
       <View className="flex-1 justify-end">
-        <Pressable className="absolute inset-0 bg-black/45" onPress={close} accessibilityLabel="Fermer" />
+        <Pressable className="absolute inset-0 bg-black/45" onPress={close} accessibilityLabel={translate('common.close')} />
         <SafeAreaView edges={['bottom']} className="max-h-[80%] overflow-hidden rounded-t-3xl" style={{ backgroundColor: colors.surfaceElevated }}>
           <View className="items-center pb-2 pt-3">
             <View className="h-1 w-11 rounded-full" style={{ backgroundColor: colors.textMuted }} />
           </View>
 
           <View className="px-4 pb-2">
-            <Text className="text-base font-bold" style={{ color: colors.text }}>Transférer à</Text>
+            <Text className="text-base font-bold" style={{ color: colors.text }}>{translate('chat.forwardTo')}</Text>
             <View className="mt-2 flex-row items-center gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: colors.elevated }}>
               <Feather name="search" size={16} color={colors.textMuted} />
               <TextInput
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Rechercher une conversation"
+                placeholder={translate('chat.searchConversations')}
                 placeholderTextColor={colors.textMuted}
                 className="flex-1 text-sm"
                 style={{ color: colors.text, minHeight: 36 }}
-                accessibilityLabel="Rechercher une conversation"
+                accessibilityLabel={translate('chat.searchConversations')}
               />
             </View>
           </View>
@@ -84,8 +86,8 @@ export function ForwardTargetsSheet({
             {targets.length ? targets.map((conversation) => {
               const id = String(conversation.id);
               const label = conversation.type === 'group'
-                ? conversation.group_name ?? 'Groupe'
-                : conversation.participant?.display_name ?? 'Compte indisponible';
+                ? conversation.group_name ?? translate('experiences.group')
+                : conversation.participant?.display_name ?? translate('chat.accountUnavailable');
               const chosen = selected.includes(id);
               return (
                 <TouchableOpacity
@@ -105,7 +107,7 @@ export function ForwardTargetsSheet({
               );
             }) : (
               <Text className="mt-4 text-center text-sm" style={{ color: colors.textSecondary }}>
-                Aucune conversation disponible
+                {translate('chat.noConversationsAvailable')}
               </Text>
             )}
             <View className="h-3" />
@@ -119,10 +121,10 @@ export function ForwardTargetsSheet({
               className="min-h-12 items-center justify-center rounded-xl px-4 py-3"
               style={{ backgroundColor: selected.length && !busy ? colors.primary : colors.elevated }}
               accessibilityRole="button"
-              accessibilityLabel="Transférer"
+              accessibilityLabel={translate('chat.forward')}
             >
               <Text className="text-sm font-bold" style={{ color: selected.length && !busy ? '#FFFFFF' : colors.textMuted }}>
-                {selected.length > 1 ? `Transférer (${selected.length})` : 'Transférer'}
+                {selected.length > 1 ? translate('chat.forwardV0', { v0: String(selected.length) }) : translate('chat.forward')}
               </Text>
             </TouchableOpacity>
           </View>

@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
@@ -39,6 +40,7 @@ export function EventCard({
   onPress,
   onSavePress,
 }: EventCardProps) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
 
   return (
@@ -77,7 +79,7 @@ export function EventCard({
             // d'action partagé, appliquée à un contrôle sans libellé.
             hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             accessibilityRole="button"
-            accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+            accessibilityLabel={isSaved ? translate('experiences.removeFromFavorites') : translate('common.addFavorite')}
           >
             <Icon
               library="ionicons"

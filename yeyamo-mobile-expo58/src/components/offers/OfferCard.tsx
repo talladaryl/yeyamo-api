@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 
 import { useMemo } from 'react';
 import { Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
@@ -20,6 +21,7 @@ import type { PublicOffer } from '@/features/offers/offers.types';
  * variantes qui divergeront.</p>
  */
 export function OfferCard({ offer, onPress }: { offer: PublicOffer; onPress: () => void }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const table = offer.kind === 'TABLE';
   const next = offer.slots.find((slot) => slot.open && slot.available > 0);
@@ -49,7 +51,7 @@ export function OfferCard({ offer, onPress }: { offer: PublicOffer; onPress: () 
     <TouchableOpacity
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${offer.title}, ${table ? 'table' : 'activité'}`}
+      accessibilityLabel={`${offer.title}, ${table ? 'table' : translate('offers.activity2')}`}
       className="mb-4 overflow-hidden"
       style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
     >
@@ -90,7 +92,7 @@ export function OfferCard({ offer, onPress }: { offer: PublicOffer; onPress: () 
       </View>
       <View className="p-4">
         <Text className="text-xs font-bold uppercase" style={{ color: colors.primary }}>
-          {table ? 'Table' : 'Activité'}
+          {table ? translate('offers.table') : translate('auth.partnerScreen.activity')}
         </Text>
         <Text className="mt-1 text-base font-extrabold" numberOfLines={2} style={{ color: colors.text }}>
           {offer.title}
@@ -102,13 +104,13 @@ export function OfferCard({ offer, onPress }: { offer: PublicOffer; onPress: () 
         ) : null}
         <Text className="mt-2 text-sm font-bold" style={{ color: colors.text }}>
           {free
-            ? 'Gratuit'
+            ? translate('common.free')
             : table
-              ? `${formatPrice(offer.unitPrice)} par couvert en moyenne`
-              : `${formatPrice(offer.unitPrice)} par personne`}
+              ? translate('offers.v0PerGuestOnAverage', { v0: String(formatPrice(offer.unitPrice)) })
+              : translate('partner.v0PerPerson', { v0: String(formatPrice(offer.unitPrice)) })}
         </Text>
         <Text className="mt-1 text-xs" style={{ color: colors.textMuted }}>
-          {next ? `Prochain créneau : ${formatDoualaDateTime(next.startsAt)}` : 'Aucun créneau ouvert'}
+          {next ? translate('offers.nextSlotV0', { v0: String(formatDoualaDateTime(next.startsAt)) }) : translate('offers.noOpenTimeSlots')}
         </Text>
       </View>
     </TouchableOpacity>

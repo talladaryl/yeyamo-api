@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -51,13 +52,13 @@ const RETRYABLE = new Set(['network', 'timeout', 'service_unavailable']);
 type Failure = { phase: 'picker' | 'upload' | 'create' | 'publish' | 'challenge'; message: string } | null;
 
 /** Short lead-in per phase, so the banner says which step failed. */
-function failureTitle(phase: NonNullable<Failure>['phase']): string {
+function failureTitle(translate: ReturnType<typeof useTypedT>, phase: NonNullable<Failure>['phase']): string {
   switch (phase) {
     case 'picker': return '';
-    case 'upload': return 'La publication n’a pas pu être envoyée. Votre contenu est conservé.';
-    case 'publish': return 'Publication finale impossible.';
-    case 'challenge': return 'Challenge non mis à jour.';
-    default: return 'La publication n’a pas pu être envoyée. Votre contenu est conservé.';
+    case 'upload': return translate('create.weCouldntShareYourPostYourContent');
+    case 'publish': return translate('create.couldntPublish2');
+    case 'challenge': return translate('create.couldntUpdateTheChallenge');
+    default: return translate('create.weCouldntShareYourPostYourContent');
   }
 }
 type LinkedTarget = { id: string; type: 'PROVERB' | 'RECIPE'; title: string };
@@ -82,6 +83,7 @@ function restoreMedia(urls: string[], type: 'image' | 'video' | 'carousel'): Pub
 }
 
 export default function CreatePublicationScreen() {
+  const translate = useTypedT();
   const router = useRouter();
   const { challengeId } = useLocalSearchParams<{ challengeId?: string }>();
   const initial = useRef(useCreateStore.getState().publicationData).current;
@@ -205,7 +207,7 @@ export default function CreatePublicationScreen() {
   const addAssets = (assets: PickedMediaAsset[]) => {
     const selected = assets.map(toPublicationMedia);
     const next = [...media, ...selected].slice(0, MAX_MEDIA);
-    if (media.length + selected.length > MAX_MEDIA) Alert.alert('Limite atteinte', `Une publication peut contenir au maximum ${MAX_MEDIA} médias.`);
+    if (media.length + selected.length > MAX_MEDIA) Alert.alert(translate('create.limitReached'), translate('create.aPostCanContainUpToV0', { v0: String(MAX_MEDIA) }));
     setMedia(next);
     persistDraft(next);
     setFailure(null);
@@ -235,7 +237,7 @@ export default function CreatePublicationScreen() {
         else addAssets(result.assets);
       }
     } catch (error) {
-      const message = error instanceof YeyamoMediaPickerError ? error.message : 'Le sélecteur de médias ne peut pas être ouvert pour le moment.';
+      const message = error instanceof YeyamoMediaPickerError ? error.message : translate('media.pickerUnavailable');
       setFailure({ phase: 'picker', message });
     }
   };
@@ -260,15 +262,15 @@ export default function CreatePublicationScreen() {
         else addAssets(result.assets);
       }
     } catch (error) {
-      const message = error instanceof YeyamoMediaPickerError ? error.message : 'L’appareil photo ne peut pas être ouvert pour le moment.';
+      const message = error instanceof YeyamoMediaPickerError ? error.message : translate('media.cameraUnavailable');
       setFailure({ phase: 'picker', message });
     }
   };
 
-  const chooseCameraMode = () => Alert.alert('Caméra', 'Que souhaitez-vous capturer ?', [
-    { text: 'Annuler', style: 'cancel' },
-    { text: 'Photo', onPress: () => void captureMedia('photo') },
-    { text: 'Vidéo', onPress: () => void captureMedia('video') },
+  const chooseCameraMode = () => Alert.alert(translate('create.camera'), translate('create.whatWouldYouLikeToCapture'), [
+    { text: translate('common.cancel'), style: 'cancel' },
+    { text: translate('create.picture'), onPress: () => void captureMedia('photo') },
+    { text: translate('media.video'), onPress: () => void captureMedia('video') },
   ]);
 
   const removeMedia = (uri: string) => {
@@ -299,7 +301,7 @@ export default function CreatePublicationScreen() {
   const handlePublish = async (automatic = false) => {
     const trimmedCaption = caption.trim();
     if (!trimmedCaption && media.length === 0) {
-      setFailure({ phase: 'create', message: 'Ajoutez un texte ou au moins un média avant de publier.' });
+      setFailure({ phase: 'create', message: translate('create.addTextOrAtLeastOneMedia') });
       return;
     }
     if (isPublishing) return;
@@ -355,7 +357,7 @@ export default function CreatePublicationScreen() {
             return;
           }
           if (scheduleAutomaticRetry(error, automatic)) return;
-          setFailure({ phase: 'upload', message: `Média ${index + 1} : ${getUserMessage(error)}` });
+          setFailure({ phase: 'upload', message: translate('create.mediaV0V1', { v0: String(index + 1), v1: String(getUserMessage(error)) }) });
           return;
         }
       }
@@ -380,21 +382,21 @@ export default function CreatePublicationScreen() {
       }
 
       // ---- 3. La publication, idempotente cote serveur --------------------
-      if (!postId) throw new Error('Le brouillon n’a pas d’identifiant.');
+      if (!postId) throw new Error(translate('create.theDraftHasNoId'));
       const published = await publishDraft.mutateAsync(postId);
 
       if (challengeId) {
         try {
           await submitChallenge.mutateAsync({ id: challengeId, postId: String(published.data.id) });
         } catch (error) {
-          setFailure({ phase: 'challenge', message: `La publication est bien envoyée. ${getUserMessage(error)}` });
+          setFailure({ phase: 'challenge', message: translate('create.yourPostWasSentV0', { v0: String(getUserMessage(error)) }) });
           return;
         }
       }
       resetPublicationData();
       attemptKey.current = null;
       setDraftId(null);
-      Alert.alert('Publication envoyée', 'Votre publication est maintenant visible dans le Feed.', [{ text: 'Voir le Feed', onPress: () => router.replace('/(tabs)') }]);
+      Alert.alert(translate('create.postSubmitted'), translate('create.yourPostIsNowVisibleInThe'), [{ text: translate('create.viewFeed'), onPress: () => router.replace('/(tabs)') }]);
     } catch (error) {
       const cause = error instanceof PostPublicationError ? error.cause : error;
       if (scheduleAutomaticRetry(cause, automatic)) return;
@@ -421,7 +423,7 @@ export default function CreatePublicationScreen() {
     const normalized = normalizeApiError(error);
     if (!normalized.kind || !RETRYABLE.has(normalized.kind)) return false;
     autoRetried.current = true;
-    setFailure({ phase: 'upload', message: 'Connexion instable. Nouvelle tentative…' });
+    setFailure({ phase: 'upload', message: translate('create.unstableConnectionRetrying') });
     setIsPublishing(false);
     setTimeout(() => { void handlePublish(true); }, AUTO_RETRY_DELAY_MS);
     return true;
@@ -432,31 +434,31 @@ export default function CreatePublicationScreen() {
       message={failure
         ? failure.phase === 'picker'
           ? failure.message
-          : `${failureTitle(failure.phase)} ${failure.message}`.trim()
+          : `${failureTitle(translate, failure.phase)} ${failure.message}`.trim()
         : null}
       onDismiss={() => setFailure(null)}
       // « Reessayer » reutilise la meme cle et reprend a l'etape qui a echoue.
       onRetry={failure && failure.phase !== 'picker' ? () => { setFailure(null); void handlePublish(); } : undefined}
     />}
-    footer={<View className="px-4 py-3"><Button label="Publier" onPress={() => void handlePublish()} isLoading={isPublishing} disabled={isPublishing} /></View>}>
+    footer={<View className="px-4 py-3"><Button label={translate('create.publish')} onPress={() => void handlePublish()} isLoading={isPublishing} disabled={isPublishing} /></View>}>
     {/* T2-A 3.2. L'en-tête et son bouton de fermeture sont déclarés une fois
         dans `(create)/_layout.tsx`, et plus jamais après le montage : un
         changement d'option d'en-tête sur une modale remonte l'écran et perd le
         média choisi comme le texte en cours. */}
     <View className="px-4 py-5">
-      <Text className="text-xl font-extrabold" style={{ color: colors.text }}>Partagez avec Yeyamo</Text>
-      <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>Un texte, une photo, une vidéo — ou les deux. Les médias ne sont publiés qu’après confirmation du serveur.</Text>
+      <Text className="text-xl font-extrabold" style={{ color: colors.text }}>{translate('create.shareWithYeyamo')}</Text>
+      <Text className="mt-1 text-sm leading-5" style={{ color: colors.textSecondary }}>{translate('create.shareTextPhotosVideosOrACombination')}</Text>
       {/* The failure is shown by the fixed InlineErrorBanner above the scroll
           area: inside this ScrollView it could be pushed out of sight or under
           the keyboard, which is how it ended up invisible (RAPPORT_14 S7). */}
 
       <View className="mt-5 gap-3">
-        {media.length ? <MediaPreview asset={media[0]} /> : <TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-56 items-center justify-center rounded-2xl border border-dashed px-8" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityRole="button" accessibilityLabel="Ajouter une photo ou une vidéo"><Icon name="images-outline" size={48} color={colors.textMuted} /><Text className="mt-3 text-center text-sm font-semibold" style={{ color: colors.text }}>Ajouter une photo ou une vidéo</Text><Text className="mt-1 text-center text-xs" style={{ color: colors.textSecondary }}>Facultatif : vous pouvez aussi publier uniquement du texte.</Text></TouchableOpacity>}
-        {media.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}><TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-20 w-20 items-center justify-center rounded-xl border border-dashed" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityLabel="Ajouter un média"><Icon name="add" size={28} color={colors.primary} /></TouchableOpacity>{media.map((asset) => <MediaTile key={asset.uri} asset={asset} progress={isPublishing ? progress[asset.uri] : undefined} phase={isPublishing ? phase[asset.uri] : undefined} sent={Boolean(uploadedIds[asset.uri])} onRemove={() => removeMedia(asset.uri)} />)}</ScrollView> : null}
-        <View className="flex-row gap-3"><View className="flex-1"><Button label="Photo" variant="secondary" size="sm" onPress={() => void selectMedia('images')} /></View><View className="flex-1"><Button label="Vidéo" variant="secondary" size="sm" onPress={() => void selectMedia('videos')} /></View><View className="flex-1"><Button label="Caméra" variant="secondary" size="sm" onPress={chooseCameraMode} /></View></View>
+        {media.length ? <MediaPreview asset={media[0]} /> : <TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-56 items-center justify-center rounded-2xl border border-dashed px-8" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityRole="button" accessibilityLabel={translate('create.addAPhotoOrVideo')}><Icon name="images-outline" size={48} color={colors.textMuted} /><Text className="mt-3 text-center text-sm font-semibold" style={{ color: colors.text }}>{translate('create.addAPhotoOrVideo')}</Text><Text className="mt-1 text-center text-xs" style={{ color: colors.textSecondary }}>{translate('create.optionalYouCanPostTextOnIts')}</Text></TouchableOpacity>}
+        {media.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}><TouchableOpacity onPress={() => void selectMedia('mixed')} className="h-20 w-20 items-center justify-center rounded-xl border border-dashed" style={{ borderColor: colors.border, backgroundColor: colors.surface }} accessibilityLabel={translate('create.addMedia')}><Icon name="add" size={28} color={colors.primary} /></TouchableOpacity>{media.map((asset) => <MediaTile key={asset.uri} asset={asset} progress={isPublishing ? progress[asset.uri] : undefined} phase={isPublishing ? phase[asset.uri] : undefined} sent={Boolean(uploadedIds[asset.uri])} onRemove={() => removeMedia(asset.uri)} />)}</ScrollView> : null}
+        <View className="flex-row gap-3"><View className="flex-1"><Button label={translate('create.picture')} variant="secondary" size="sm" onPress={() => void selectMedia('images')} /></View><View className="flex-1"><Button label={translate('media.video')} variant="secondary" size="sm" onPress={() => void selectMedia('videos')} /></View><View className="flex-1"><Button label={translate('create.camera')} variant="secondary" size="sm" onPress={chooseCameraMode} /></View></View>
       </View>
 
-      <View className="mt-6"><Input label="Légende" value={caption} onChangeText={changeCaption} placeholder="Qu’avez-vous envie de partager ?" multiline maxLength={5000} blurOnSubmit={false} returnKeyType="default" helperText="Une publication nécessite un texte ou au moins un média." /></View>
+      <View className="mt-6"><Input label={translate('create.caption')} value={caption} onChangeText={changeCaption} placeholder={translate('create.whatWouldYouLikeToShare')} multiline maxLength={5000} blurOnSubmit={false} returnKeyType="default" helperText={translate('create.addTextOrAtLeastOneMedia2')} /></View>
 
       {/* C6c L1. L'étape « Associer à », qui remplace le sélecteur culturel :
           elle propose les mêmes proverbes et recettes, et y ajoute les types que
@@ -487,17 +489,19 @@ export default function CreatePublicationScreen() {
 }
 
 function MediaPreview({ asset }: { asset: PublicationMediaDraft }) {
+  const translate = useTypedT();
   if (asset.type === 'video') return <VideoPreview uri={asset.uri} height={280} />;
-  return <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 280, borderRadius: 16 }} contentFit="cover" accessibilityLabel="Aperçu de l’image" />;
+  return <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 280, borderRadius: 16 }} contentFit="cover" accessibilityLabel={translate('create.imagePreview')} />;
 }
 
 function VideoPreview({ uri, height }: { uri: string; height: number }) {
+  const translate = useTypedT();
   const player = useVideoPlayer(uri, (current) => { current.pause(); });
   // CP 1.2. Les commandes natives lancent la lecture ; le controleur l'arrete
   // quand on quitte l'ecran de creation, quand l'application passe en
   // arriere-plan, et des qu'un autre lecteur reclame la lecture.
   usePausableMediaPlayback(`create-publication:${uri}`, player);
-  return <View className="overflow-hidden rounded-2xl"><VideoView player={player} style={{ width: '100%', height }} contentFit="cover" nativeControls /><View className="absolute left-3 top-3 rounded-full px-3 py-1" style={{ backgroundColor: 'rgba(0,0,0,0.65)' }} pointerEvents="none"><Text className="text-xs font-bold text-white">VIDÉO</Text></View></View>;
+  return <View className="overflow-hidden rounded-2xl"><VideoView player={player} style={{ width: '100%', height }} contentFit="cover" nativeControls /><View className="absolute left-3 top-3 rounded-full px-3 py-1" style={{ backgroundColor: 'rgba(0,0,0,0.65)' }} pointerEvents="none"><Text className="text-xs font-bold text-white">{translate('create.video')}</Text></View></View>;
 }
 
 /**
@@ -514,13 +518,14 @@ function MediaTile({ asset, progress, phase, sent, onRemove }: {
   sent?: boolean;
   onRemove: () => void;
 }) {
+  const translate = useTypedT();
   const colors = useThemeStore((state) => state.colors);
   const percent = progress == null ? null : Math.round(progress * 100);
-  return <View className="relative"><View className="h-20 w-20 overflow-hidden rounded-xl" style={{ backgroundColor: colors.elevated }}>{asset.type === 'video' ? <View className="flex-1 items-center justify-center"><Icon name="videocam" size={28} color={colors.primary} /><Text className="mt-1 text-[9px] font-bold" style={{ color: colors.text }}>VIDÉO</Text></View> : <Image source={{ uri: asset.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />}
+  return <View className="relative"><View className="h-20 w-20 overflow-hidden rounded-xl" style={{ backgroundColor: colors.elevated }}>{asset.type === 'video' ? <View className="flex-1 items-center justify-center"><Icon name="videocam" size={28} color={colors.primary} /><Text className="mt-1 text-[9px] font-bold" style={{ color: colors.text }}>{translate('create.video')}</Text></View> : <Image source={{ uri: asset.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />}
     {/* Pendant l'envoi : le pourcentage par-dessus la vignette, et une coche
         quand le serveur a confirmé ce média. */}
     {sent ? <View className="absolute right-1 top-1 h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: '#22C55E' }}><Icon library="feather" name="check" size={12} color="#FFFFFF" /></View> : null}
-    {!sent && percent != null ? <View className="absolute inset-0 items-center justify-center px-1" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-extrabold text-white">{percent} %</Text><Text className="mt-0.5 text-center text-[8px] font-bold text-white">{phase === 'preparing' ? 'PRÉPARATION' : 'ENVOI'}</Text></View> : null}
-  </View>{sent ? null : <TouchableOpacity onPress={onRemove} className="absolute -right-2 -top-2 h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: colors.primary }} accessibilityLabel="Retirer ce média"><Icon name="close" size={16} color="#FFFFFF" /></TouchableOpacity>}</View>;
+    {!sent && percent != null ? <View className="absolute inset-0 items-center justify-center px-1" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}><Text className="text-xs font-extrabold text-white">{percent} %</Text><Text className="mt-0.5 text-center text-[8px] font-bold text-white">{phase === 'preparing' ? translate('create.preparing') : translate('create.sending')}</Text></View> : null}
+  </View>{sent ? null : <TouchableOpacity onPress={onRemove} className="absolute -right-2 -top-2 h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: colors.primary }} accessibilityLabel={translate('create.removeThisMedia')}><Icon name="close" size={16} color="#FFFFFF" /></TouchableOpacity>}</View>;
 }
 

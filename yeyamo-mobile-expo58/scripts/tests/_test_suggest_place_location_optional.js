@@ -32,7 +32,7 @@ const { createRunner } = require('./_test_bootstrap');
 const { scenario, runAll } = createRunner('SuggestPlaceLocationOptionalPermissionTest');
 
 function read(relative) {
-  return fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8').replace(/\r\n/g, '\n');
+  return require('./_i18n_phrase').sourceFr(fs.readFileSync(path.join(PROJECT_ROOT, relative), 'utf8')).replace(/\r\n/g, '\n');
 }
 function strip(source) {
   return source

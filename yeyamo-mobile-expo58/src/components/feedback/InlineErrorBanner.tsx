@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useEffect } from 'react';
 import { Keyboard, Text, TouchableOpacity, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
@@ -38,6 +39,7 @@ export function InlineErrorBanner({
   onRetry,
   dismissKeyboardOnShow = true,
 }: InlineErrorBannerProps) {
+  const translate = useTypedT();
   useEffect(() => {
     if (message && dismissKeyboardOnShow) Keyboard.dismiss();
   }, [dismissKeyboardOnShow, message]);
@@ -64,9 +66,9 @@ export function InlineErrorBanner({
             style={{ backgroundColor: FOREGROUND }}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel="Réessayer"
+            accessibilityLabel={translate('common.retry')}
           >
-            <Text className="text-xs font-bold text-white">Réessayer</Text>
+            <Text className="text-xs font-bold text-white">{translate('common.retry')}</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -77,7 +79,7 @@ export function InlineErrorBanner({
           className="-mr-1 -mt-1 h-9 w-9 items-center justify-center"
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="Fermer le message d'erreur"
+          accessibilityLabel={translate('feedback.dismissErrorMessage')}
         >
           <Icon library="feather" name="x" size={18} color={FOREGROUND} />
         </TouchableOpacity>

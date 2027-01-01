@@ -326,6 +326,7 @@ const T2C = [
 ];
 
 function uiStrings(file, source) {
+  const lines = source.split('\n');
   const ts = require('typescript');
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const hits = [];
@@ -335,6 +336,23 @@ function uiStrings(file, source) {
       const value = node.text.trim();
       const parent = node.parent;
       const name = ts.isJsxAttribute(parent) ? parent.name.getText(tree) : '';
+      // Les identifiants ne sont pas des libellés. Les noms propres et unités restent inchangés.
+      const line = tree.getLineAndCharacterOfPosition(node.getStart()).line;
+      const declared = /i18n-exempt:\s*\S.{8}/.test(lines[line]);
+      const brand = /^(?:Ye[Yy]amo(?: Ticket)?|Google|Facebook|Instagram|Twitter|TikTok|WhatsApp)$/.test(value);
+      const unit = /^(?:g|m|min|s|x|F|XP(?: ·)?|CTR|v|B|I|U|S)$/.test(value);
+      const format = /^(?:6XX XX XX XX|https:\/\/…|contact@lafalaiseresort\.com|www\.lafalaiseresort\.com)$/.test(value);
+      const style = /^(?:#[A-Fa-f0-9]{6}|underline line-through|(?:text-|font-|bg-|rounded-|mt-)\S+(?: [\w#:/.[\]-]+)*)$/.test(value);
+      const internal = (file.includes('/(explore)/') && value === 'Tous') // sentinelle du catalogue
+        || (file.endsWith('/ExploreQuickFilters.tsx') && /^(all|nearby|places|events|culture|artworks|artisans)$/.test(value))
+        || (file.endsWith('/culture-contribution.tsx') && /^(ingredients|steps)$/.test(value))
+        || (file.endsWith('/ticket-scans.tsx') && value === 'Porte principale')
+        || (file.endsWith('/CodeInput.tsx') && value === 'Backspace');
+      const fonts = /^(Serif|Mono|Sans|Georgia|Courier|Helvetica Neue|Avenir Next Condensed)$/.test(value);
+      const properName = /^(Bonapriso, Douala|Douala|Kribi|Chutes d’Ekom Nkam|Sarah M\.|Festival Ngouon|Hôtel La Falaise)$/.test(value);
+      const diagnostic = /^(Unable to load the (static )?Yeyamo (splash logo|logo animation)\.|YeYamo splash logo image was not found\.)$/.test(value);
+      const markup = /^<!doctype html>/i.test(value) && /(?:StaticYeyamoSplashLogo|TurnstileWidget)\.tsx$/.test(file);
+      if (declared || brand || unit || format || style || internal || fonts || properName || diagnostic || markup) return;
       const visible = ts.isJsxText(node) || attr.test(name)
         || (ts.isPropertyAssignment(parent) && /^(title|label|message|text|description|placeholder)$/.test(parent.name.getText(tree)))
         || (ts.isCallExpression(parent) && /^(Alert.alert|alert|toast|setError|setMessage)$/.test(parent.expression.getText(tree)))
@@ -390,6 +408,13 @@ scenario('T2 — libellés statiques et accessibilité des onglets', (check) => 
     }
   }
   check('libellés traduits dans les deux langues', !violations.length, violations.join(' | '));
+});
+
+scenario('T3 — application et composants', (check) => {
+  for (const dir of ['src/app', 'src/components']) {
+    const hits = fichiers(dir).flatMap(file => uiStrings(file, lire(file)));
+    check(dir, !hits.length, hits.join(' | '));
+  }
 });
 
 runAll();

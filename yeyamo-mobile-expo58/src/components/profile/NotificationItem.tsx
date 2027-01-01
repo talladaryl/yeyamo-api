@@ -1,3 +1,5 @@
+import { formatTimeAgo } from '@/features/language/format';
+import { useAppLanguage } from '@/features/language/useT';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
@@ -41,21 +43,9 @@ const iconConfig: Record<Notification['type'], { name: string; color: string }> 
   AUTHENTICITY_VERIFIED: { name: 'shield-checkmark', color: '#16A34A' },
 };
 
-function getTimeAgo(date: string) {
-  const diff = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
-
-  if (diff < 60) return "A l'instant";
-  if (diff < 3600) return `Il y a ${Math.floor(diff / 60)} min`;
-  if (diff < 86400) return `Il y a ${Math.floor(diff / 3600)} h`;
-  if (diff < 604800) return `Il y a ${Math.floor(diff / 86400)} j`;
-
-  return new Date(date).toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'short',
-  });
-}
 
 export function NotificationItem({ notification, onPress }: NotificationItemProps) {
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
   const icon = iconConfig[notification.type] ?? { name: 'notifications-outline', color: colors.textMuted };
 
@@ -90,7 +80,7 @@ export function NotificationItem({ notification, onPress }: NotificationItemProp
             lui qui dit de quoi il s'agit. */}
         <View className="mb-0.5 flex-row items-center gap-1.5">
           <Text className="flex-1 text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>
-            {notification.title ?? notification.user?.display_name ?? 'Yeyamo'}
+            {notification.title ?? notification.user?.display_name ?? 'YeYamo'}
           </Text>
           {notification.user?.certified ? <CertifiedBadge size="sm" /> : null}
         </View>
@@ -98,7 +88,7 @@ export function NotificationItem({ notification, onPress }: NotificationItemProp
           {notification.content}
         </Text>
         <Text className="text-xs mt-1" style={{ color: colors.textMuted }}>
-          {getTimeAgo(notification.created_at)}
+          {formatTimeAgo(notification.created_at, language)}
         </Text>
       </View>
 

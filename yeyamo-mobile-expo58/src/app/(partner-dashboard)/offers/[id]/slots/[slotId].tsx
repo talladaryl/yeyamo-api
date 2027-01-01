@@ -1,3 +1,4 @@
+import { useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -13,17 +14,21 @@ import { getUserMessage } from '@/services/api/errors';
 import type { BookingStatus, SlotParticipant } from '@/features/partner-offers/partner-offers.types';
 
 /** Comment chaque état d'une réservation se dit au partenaire. */
-const STATUS_LABEL: Record<BookingStatus, string> = {
-  PENDING: 'Paiement en attente',
-  CONFIRMED: 'Confirmée',
-  CHECKED_IN: 'Présent',
-  NO_SHOW: 'Absent',
-  COMPLETED: 'Terminée',
-  CANCELLED: 'Annulée',
-  CANCELLED_LATE: 'Annulée tardivement',
+function getStatusLabel(translate: ReturnType<typeof useTypedT>): Record<BookingStatus, string> {
+  return {
+  PENDING: translate('events.paymentPendingTitle'),
+  CONFIRMED: translate('profile.confirmed2'),
+  CHECKED_IN: translate('partner.present'),
+  NO_SHOW: translate('partner.absentFromEvent'),
+  COMPLETED: translate('booking.ended'),
+  CANCELLED: translate('adventure.cancelled'),
+  CANCELLED_LATE: translate('partner.canceledLate'),
 };
+}
 
 export default function SlotParticipantsScreen() {
+  const translate = useTypedT();
+  const STATUS_LABEL = getStatusLabel(translate);
   const params = useLocalSearchParams<{ id?: string; slotId?: string }>();
   const offerId = Array.isArray(params.id) ? params.id[0] ?? '' : params.id ?? '';
   const slotId = Array.isArray(params.slotId) ? params.slotId[0] ?? '' : params.slotId ?? '';
@@ -49,14 +54,14 @@ export default function SlotParticipantsScreen() {
 
   const absent = (participant: SlotParticipant) => {
     Alert.alert(
-      'Marquer absent ?',
+      translate('partner.markAsANoShow'),
       participant.amountPaid > 0
-        ? `L’acompte de ${formatPrice(participant.amountPaid)} sera conservé.`
-        : 'Aucun montant n’a été payé pour cette réservation.',
+        ? translate('partner.theDepositOfV0WillBeRetained', { v0: String(formatPrice(participant.amountPaid)) })
+        : translate('partner.noPaymentWasMadeForThisBooking'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: translate('common.cancel'), style: 'cancel' },
         {
-          text: 'Marquer absent',
+          text: translate('partner.markAsANoShow2'),
           style: 'destructive',
           onPress: async () => {
             setFailure(null);
@@ -77,25 +82,25 @@ export default function SlotParticipantsScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Retour"
+          accessibilityLabel={translate('common.back')}
           className="mr-3 h-11 w-11 items-center justify-center rounded-full"
           style={{ backgroundColor: colors.elevated }}
         >
           <Icon name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View className="flex-1">
-          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>Participants</Text>
+          <Text className="text-lg font-extrabold" style={{ color: colors.text }}>{translate('events.participants')}</Text>
           <Text className="text-xs" numberOfLines={1} style={{ color: colors.textSecondary }}>
-            {slot ? formatDoualaDateTime(slot.startsAt) : (offer.data?.title ?? 'Créneau')}
+            {slot ? formatDoualaDateTime(slot.startsAt) : (offer.data?.title ?? translate('offers.slot'))}
           </Text>
         </View>
       </View>
 
       <View className="px-4 pb-3">
         <Button
-          label="Scanner"
+          label={translate('profile.scan')}
           onPress={() => router.push(
-            `/(partner-dashboard)/event/${offerId}/ticket-scans?slotId=${slotId}&title=${encodeURIComponent(offer.data?.title ?? 'Offre')}`)}
+            `/(partner-dashboard)/event/${offerId}/ticket-scans?slotId=${slotId}&title=${encodeURIComponent(offer.data?.title ?? translate('offers.offer'))}`)}
         />
       </View>
 
@@ -103,7 +108,7 @@ export default function SlotParticipantsScreen() {
         {participants.isPending ? <ActivityIndicator color={colors.primary} /> : null}
         {!participants.isPending && (participants.data?.length ?? 0) === 0 ? (
           <Text className="text-sm" style={{ color: colors.textSecondary }}>
-            Aucune réservation sur ce créneau.
+            {translate('partner.noBookingsForThisSlot')}
           </Text>
         ) : null}
 
@@ -120,11 +125,11 @@ export default function SlotParticipantsScreen() {
               <View className="ml-3 flex-1">
                 <Text className="text-sm font-bold" style={{ color: colors.text }}>{participant.displayName}</Text>
                 <Text className="mt-0.5 text-xs" style={{ color: colors.textSecondary }}>
-                  {participant.partySize} {table ? 'couvert' : 'personne'}{participant.partySize === 1 ? '' : 's'}
-                  {participant.amountPaid > 0 ? ` · ${formatPrice(participant.amountPaid)} payé` : ' · gratuit'}
+                  {participant.partySize} {table ? translate('partner.guest') : translate('partner.person')}{participant.partySize === 1 ? '' : 's'}
+                  {participant.amountPaid > 0 ? translate('partner.v0Paid', { v0: String(formatPrice(participant.amountPaid)) }) : ' ' + translate('partner.free')}
                 </Text>
                 <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>
-                  Réf. {participant.reference}
+                  {translate('partner.ref')} {participant.reference}
                 </Text>
               </View>
               <Text
@@ -140,7 +145,7 @@ export default function SlotParticipantsScreen() {
 
             {participant.amountRetained > 0 ? (
               <Text className="mt-2 text-xs" style={{ color: colors.textSecondary }}>
-                Acompte conservé : {formatPrice(participant.amountRetained)}
+                {translate('partner.depositRetained')} {formatPrice(participant.amountRetained)}
               </Text>
             ) : null}
 
@@ -152,7 +157,7 @@ export default function SlotParticipantsScreen() {
                   accessibilityRole="button"
                   style={{ minHeight: 44, justifyContent: 'center' }}
                 >
-                  <Text className="text-sm font-bold" style={{ color: colors.primary }}>Présent</Text>
+                  <Text className="text-sm font-bold" style={{ color: colors.primary }}>{translate('partner.present')}</Text>
                 </TouchableOpacity>
                 {/* « Absent » n'apparaît que si le serveur dit que la tolérance est
                     écoulée : l'écran ne recalcule pas le retard. */}
@@ -163,11 +168,11 @@ export default function SlotParticipantsScreen() {
                     accessibilityRole="button"
                     style={{ minHeight: 44, justifyContent: 'center' }}
                   >
-                    <Text className="text-sm font-bold" style={{ color: colors.danger }}>Absent</Text>
+                    <Text className="text-sm font-bold" style={{ color: colors.danger }}>{translate('partner.absentFromEvent')}</Text>
                   </TouchableOpacity>
                 ) : (
                   <Text className="flex-1 text-xs" style={{ color: colors.textMuted }}>
-                    « Absent » sera proposé après le délai de retard.
+                    {translate('partner.youCanMarkANoShowAfter')}
                   </Text>
                 )}
               </View>
