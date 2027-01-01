@@ -1,3 +1,5 @@
+import type { AppLanguage } from '@/features/language/language.mapping';
+import { translateIn } from '@/features/language/translate';
 import type { Comment } from './types';
 
 /**
@@ -22,8 +24,8 @@ export function visibleCommentCount(comments: readonly Comment[]): number {
   return comments.length;
 }
 
-/** Le libellé français du compteur : « Aucun commentaire », « 1 commentaire », « 5 commentaires ». */
-export function commentCountLabel(count: number): string {
-  if (!Number.isFinite(count) || count <= 0) return 'Aucun commentaire';
-  return count === 1 ? '1 commentaire' : `${count} commentaires`;
+export function commentCountLabel(count: number, language: AppLanguage = 'fr'): string {
+  return Number.isFinite(count) && count > 0
+    ? translateIn(language, 'comments.visibleCount', { count })
+    : translateIn(language, 'comments.noneVisible');
 }

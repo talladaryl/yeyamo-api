@@ -54,7 +54,7 @@ const { scenario, runAll } = createRunner('3b.1 a (D3) — action d’une activi
 
 scenario('EVENT : « Voir l’événement », jamais le groupe', () => {
   const action = activityActionFor('EVENT');
-  assert.equal(action.label, "Voir l'événement");
+  assert.equal(action.label, "Voir l’événement");
   assert.equal(action.opensGroup, false);
   assert.equal(action.kind, 'EVENT');
 });
@@ -63,7 +63,7 @@ scenario('NULL : « Voir l’événement » aussi — c’est l’inversion de D
   // C'est exactement le cas de production : feed_posts.reference_subtype NULL.
   for (const absent of [null, undefined, '', '   ']) {
     const action = activityActionFor(absent);
-    assert.equal(action.label, "Voir l'événement", `sous-type ${JSON.stringify(absent)}`);
+    assert.equal(action.label, "Voir l’événement", `sous-type ${JSON.stringify(absent)}`);
     assert.equal(action.opensGroup, false);
   }
   // Et une valeur inconnue se comporte pareil : on ne devine pas un groupe.
@@ -94,7 +94,7 @@ scenario('OUTING explicite ET membre : « Accéder au groupe », et lui seul', (
 
 scenario('Les deux libellés restent ceux de T2-C', () => {
   assert.equal(feedActionLabel('OUTING'), 'Accéder au groupe');
-  assert.equal(feedActionLabel('EVENT'), "Voir l'événement");
+  assert.equal(feedActionLabel('EVENT'), "Voir l’événement");
 });
 
 // ---- une seule règle, trois surfaces ---------------------------------------
@@ -106,7 +106,7 @@ scenario('Le fil, le détail et le profil lisent la MÊME règle', () => {
   assert.ok(!feed.includes("post.reference_subtype === 'EVENT' ? 'EVENT' : 'OUTING'"));
 
   const reference = code('src/features/post/post-reference.ts');
-  assert.ok(reference.includes("activity.kind === 'OUTING' ? activity.label"),
+  assert.ok(reference.includes("activity?.label ?? translateIn(language,"),
     'le détail appliquait déjà la bonne règle, mais la réécrivait pour son compte');
   // AP 2.3 : plus aucun libellé de groupe écrit à la main hors de la règle.
   assert.ok(!reference.includes("? 'Accéder au groupe'"), 'le libellé vient de la règle partagée');

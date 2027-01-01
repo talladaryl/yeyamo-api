@@ -117,7 +117,8 @@ public class ReengagementDigestService {
 
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("total", Long.toString(total));
-        vars.put("summary", summary(rows));
+        vars.put("summary", summary(rows, false));
+        vars.put("summaryEn", summary(rows, true));
         UUID eventId = UUID.nameUUIDFromBytes(
                 ("reengagement:" + user + ":" + after).getBytes(StandardCharsets.UTF_8));
         try {
@@ -129,12 +130,19 @@ public class ReengagementDigestService {
         }
     }
 
-    private String summary(List<Object[]> rows) {
-        return rows.stream().map(r -> r[1] + " " + label(String.valueOf(r[0]))).sorted()
+    private String summary(List<Object[]> rows, boolean english) {
+        return rows.stream().map(r -> r[1] + " " + label(String.valueOf(r[0]), english)).sorted()
                 .reduce((a, b) -> a + ", " + b).orElse("");
     }
 
-    private String label(String type) {
+    private String label(String type, boolean english) {
+        if (english) return switch (type) {
+            case "interaction.like.added" -> "likes";
+            case "interaction.comment.created" -> "replies";
+            case "social.followed" -> "new followers";
+            case "messaging.message.sent" -> "new messages";
+            default -> "new activities";
+        };
         return switch (type) {
             case "interaction.like.added" -> "mentions J’aime";
             case "interaction.comment.created" -> "réponses";

@@ -85,7 +85,7 @@ scenario('Le fond des bandes est plat, sans dégradé ni flou', () => {
 
 scenario('La règle de libellé existe et tranche dans les deux sens', () => {
   assert.equal(feedActionLabel('OUTING'), 'Accéder au groupe');
-  assert.equal(feedActionLabel('EVENT'), "Voir l'événement");
+  assert.equal(feedActionLabel('EVENT'), "Voir l’événement");
 });
 
 scenario('Le fil lit le sous-type, et ne décide plus sur le seul type', () => {
@@ -124,7 +124,7 @@ scenario('Un événement mène à sa page, jamais à un groupe', () => {
 
 scenario('Le lien n’est jamais affiché deux fois', () => {
   const item = code('src/components/feed/VerticalFeedItem.tsx');
-  // La carte « Associé à » porte déjà « Voir l'événement » : elle doit être
+  // La carte « Associé à » porte déjà « Voir l’événement » : elle doit être
   // exclue pour TOUTE activité, et non pour les seules sorties.
   assert.ok(item.includes('const showReferenceCard = !isActivity && !hasLinkedChip;'));
   // Et le panneau doit s'ouvrir pour un événement sans description ni lieu,

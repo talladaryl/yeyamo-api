@@ -106,6 +106,8 @@ scenario('Chaque type proposé à la création a un écran de détail', (check) 
     const card = entry.key === 'PROVERB' || entry.key === 'RECIPE'
       ? postReferenceCard({ referenceType: 'CULTURE_CONTENT', referenceId: 'x-1', targetType: entry.key })
       : postReferenceCard({ referenceType: entry.key, referenceId: 'x-1' });
+    const english = require('../../src/i18n/locales/en.json').reference[entry.route];
+    check(`${entry.key} possède un libellé anglais`, Boolean(english?.type && english?.action));
     check(`${entry.key} ouvre un écran`, Boolean(card && card.href), `${entry.key} -> ${card && card.href}`);
   }
   check('huit types proposés', ASSOCIABLE_KINDS.length === 8, String(ASSOCIABLE_KINDS.length));

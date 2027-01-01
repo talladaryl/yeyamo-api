@@ -28,12 +28,64 @@ public class EmailService {
         this.properties = properties;
     }
 
+    java.util.function.Function<String, String> accountLanguage = email -> null;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureRecipients(com.yeyamo_mobile.api.auth_service.repository.UserRepository users,
+            @org.springframework.beans.factory.annotation.Value("${yeyamo.services.user.url:http://user-service:8086}") String url,
+            @org.springframework.beans.factory.annotation.Value("${yeyamo.security.internal-token:${INTERNAL_SERVICE_TOKEN:}}") String token) {
+        var client = new com.yeyamo.security.hardening.mail.RecipientLanguageClient(url, token);
+        accountLanguage = email -> users.findByEmail(email)
+                .map(user -> client.apply(String.valueOf(user.getId()))).orElse(null);
+    }
+
+    static String requestLanguage() {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes servlet) {
+            String header = servlet.getRequest().getHeader("Accept-Language");
+            if (header != null && header.length() <= 512) {
+                try {
+                    for (var range : java.util.Locale.LanguageRange.parse(header)) {
+                        if (range.getWeight() == 0) continue;
+                        String code = range.getRange().split("-", 2)[0];
+                        if ("en".equals(code) || "fr".equals(code)) return code;
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Malformed headers do not prevent registration.
+                }
+            }
+        }
+        return "fr";
+    }
+
+    private boolean englishFor(String email) {
+        String language = accountLanguage.apply(email);
+        return "en".equals(language == null ? requestLanguage() : language);
+    }
+
+    private void englishCode(String email, String title, String purpose, String code, int minutes, String closing) {
+        var content = new YeyamoEmail.Content(title, java.util.List.of("Hello,", purpose), code,
+                java.util.List.of("This code expires in " + minutes + (minutes == 1 ? " minute." : " minutes.")
+                        + " Do not share it with anyone.", closing), null, null);
+        send(email, title, content, "en");
+    }
+
     public void sendEmailVerificationOtp(String email, String otp, int expirationMinutes) {
+        if (englishFor(email)) {
+            englishCode(email, "Your YeYamo verification code", "Here is your YeYamo verification code:", otp,
+                    expirationMinutes, "If you did not request this code, ignore this message.");
+            return;
+        }
         send(email, "Votre code de vérification YeYamo",
                 otpContent("Votre code de vérification", otp, expirationMinutes, false));
     }
 
     public void sendPasswordResetOtp(String email, String otp, int expirationMinutes) {
+        if (englishFor(email)) {
+            englishCode(email, "Reset your YeYamo password", "Here is your password reset code:", otp,
+                    expirationMinutes, "If you did not request this code, ignore this message. Your password will stay the same.");
+            return;
+        }
         send(email, "Réinitialisation de votre mot de passe YeYamo",
                 otpContent("Réinitialisation de votre mot de passe", otp, expirationMinutes, true));
     }
@@ -46,6 +98,11 @@ public class EmailService {
      * vient pas du titulaire — ce qu'un code de verification n'a pas a dire.</p>
      */
     public void sendAccountDeletionCode(String email, String code, int expirationMinutes) {
+        if (englishFor(email)) {
+            englishCode(email, "Your YeYamo account deletion code", "You requested deletion of your YeYamo account. Here is your confirmation code:",
+                    code, expirationMinutes, "If you did not request this, ignore this message and change your password.");
+            return;
+        }
         send(email, "Votre code de suppression de compte YeYamo",
                 YeyamoEmail.Content.code("Suppression de votre compte",
                         "Vous avez demandé la suppression de votre compte YeYamo. "
@@ -65,8 +122,12 @@ public class EmailService {
      * code -- doit pouvoir lire le code, pas une page vide.</p>
      */
     private void send(String to, String subject, YeyamoEmail.Content content) {
+        send(to, subject, content, "fr");
+    }
+
+    private void send(String to, String subject, YeyamoEmail.Content content, String language) {
         if (!properties.deliveryEnabled()) {
-            log.info("Email delivery disabled. recipient={} subject={}", mask(to), subject);
+            log.info("Email delivery disabled");
             return;
         }
         try {
@@ -75,10 +136,10 @@ public class EmailService {
             helper.setFrom(new InternetAddress(properties.fromAddress(), properties.fromName()));
             helper.setTo(to);
             helper.setSubject(subject);
-            helper.setText(YeyamoEmail.text(content), YeyamoEmail.html(content));
+            helper.setText(YeyamoEmail.text(content, language), YeyamoEmail.html(content, language));
             mailSender.send(message);
         } catch (MailException | MessagingException exception) {
-            log.error("Email delivery failed. recipient={} errorType={}", mask(to), exception.getClass().getSimpleName());
+            log.error("Email delivery failed. errorType={}", exception.getClass().getSimpleName());
             throw new ApiException("EMAIL_DELIVERY_FAILED",
                     "Impossible d'envoyer l'email pour le moment. Veuillez réessayer.",
                     HttpStatus.SERVICE_UNAVAILABLE);

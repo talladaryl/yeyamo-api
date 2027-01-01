@@ -520,7 +520,12 @@
     "reply2": "reply",
     "couldntReact": "Couldn’t react",
     "weCouldntSaveYourReaction": "We couldn’t save your reaction.",
-    "replyToV0": "Reply to {v0}"
+    "replyToV0": "Reply to {v0}",
+    "noneVisible": "No comments",
+    "visibleCount": {
+      "one": "{count} comment",
+      "other": "{count} comments"
+    }
   },
   "common": {
     "confirm": "Confirm",
@@ -4432,5 +4437,45 @@
     "invalidSecurityResponse": "Invalid security response.",
     "challengeUnavailable": "Challenge unavailable.",
     "botCheckReturnedAnInvalidResponse": "Bot check returned an invalid response."
+  },
+  "reference": {
+    "cancelled": "Event cancelled",
+    "unavailable": "Content unavailable",
+    "place": {
+      "type": "Place",
+      "action": "View place"
+    },
+    "event": {
+      "type": "Event",
+      "action": "View event"
+    },
+    "artwork": {
+      "type": "Artwork",
+      "action": "View artwork"
+    },
+    "artisan": {
+      "type": "Craftsperson",
+      "action": "View craftsperson"
+    },
+    "challenge": {
+      "type": "Cultural challenge",
+      "action": "View cultural challenge"
+    },
+    "language_lesson": {
+      "type": "Language lesson",
+      "action": "View language lesson"
+    },
+    "culture": {
+      "type": "Cultural content",
+      "action": "View cultural content"
+    },
+    "proverb": {
+      "type": "Proverb",
+      "action": "View proverb"
+    },
+    "recipe": {
+      "type": "Recipe",
+      "action": "View recipe"
+    }
   }
 }

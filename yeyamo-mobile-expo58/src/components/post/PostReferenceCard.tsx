@@ -1,3 +1,4 @@
+import { useAppLanguage } from '@/features/language/useT';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -30,7 +31,8 @@ export interface PostReferenceCardProps extends PostReferenceInput {
 export function PostReferenceCard({ className, variant = 'surface', ...reference }: PostReferenceCardProps) {
   const colors = useThemeStore((state) => state.colors);
   const router = useRouter();
-  const card = postReferenceCard(reference);
+  const language = useAppLanguage();
+  const card = postReferenceCard(reference, language);
   if (!card) return null;
 
   const overlay = variant === 'overlay';

@@ -1,3 +1,5 @@
+import type { AppLanguage } from '@/features/language/language.mapping';
+import { translateIn } from '@/features/language/translate';
 import { resolveResourceRoute } from '@/utils/resource-route';
 import { activityActionFor } from '@/features/events/activity-action';
 
@@ -80,26 +82,24 @@ export interface PostReferenceCardModel {
   cancelled: boolean;
 }
 
-const UNAVAILABLE_LABEL = 'Contenu indisponible';
-
 /** Ce que dit la carte d'un événement annulé. */
-export const CANCELLED_EVENT_LABEL = 'Événement annulé';
+export const CANCELLED_EVENT_LABEL = translateIn('fr', 'reference.cancelled');
 
-/** Icône, libellé du type, libellé d'action et type de route, par type. */
-const KINDS: Record<PostReferenceKind, { icon: string; typeLabel: string; action: string; route: string }> = {
-  PLACE: { icon: 'map-pin', typeLabel: 'Lieu', action: 'Voir le lieu', route: 'place' },
-  EVENT: { icon: 'calendar', typeLabel: 'Événement', action: 'Voir l’événement', route: 'event' },
-  ARTWORK: { icon: 'image', typeLabel: 'Œuvre', action: 'Voir l’œuvre', route: 'artwork' },
-  ARTISAN: { icon: 'tool', typeLabel: 'Artisan', action: 'Voir l’artisan', route: 'artisan' },
-  CULTURE_CHALLENGE: { icon: 'award', typeLabel: 'Défi culturel', action: 'Voir le défi', route: 'challenge' },
-  LANGUAGE_LESSON: { icon: 'book-open', typeLabel: 'Leçon de langue', action: 'Voir la leçon', route: 'language_lesson' },
-  CULTURE_CONTENT: { icon: 'book', typeLabel: 'Contenu culturel', action: 'Voir le contenu', route: 'culture' },
+/** Icône et route utilisée comme clé de traduction, par type. */
+const KINDS: Record<PostReferenceKind, { icon: string; route: string }> = {
+  PLACE: { icon: 'map-pin', route: 'place' },
+  EVENT: { icon: 'calendar', route: 'event' },
+  ARTWORK: { icon: 'image', route: 'artwork' },
+  ARTISAN: { icon: 'tool', route: 'artisan' },
+  CULTURE_CHALLENGE: { icon: 'award', route: 'challenge' },
+  LANGUAGE_LESSON: { icon: 'book-open', route: 'language_lesson' },
+  CULTURE_CONTENT: { icon: 'book', route: 'culture' },
 };
 
 /** Un contenu culturel précisé par sa cible : un proverbe, une recette. */
-const TARGETS: Record<PostCulturalTarget, { icon: string; typeLabel: string; action: string; route: string }> = {
-  PROVERB: { icon: 'message-square', typeLabel: 'Proverbe', action: 'Voir le proverbe', route: 'proverb' },
-  RECIPE: { icon: 'coffee', typeLabel: 'Recette', action: 'Voir la recette', route: 'recipe' },
+const TARGETS: Record<PostCulturalTarget, { icon: string; route: string }> = {
+  PROVERB: { icon: 'message-square', route: 'proverb' },
+  RECIPE: { icon: 'coffee', route: 'recipe' },
 };
 
 function normalize(value?: string | null): string | null {
@@ -108,15 +108,15 @@ function normalize(value?: string | null): string | null {
 }
 
 /** Les types proposés par l'étape « Associer à », dans l'ordre d'affichage. */
-export const ASSOCIABLE_KINDS: readonly { key: string; typeLabel: string; icon: string }[] = [
-  { key: 'PLACE', typeLabel: KINDS.PLACE.typeLabel, icon: KINDS.PLACE.icon },
-  { key: 'EVENT', typeLabel: KINDS.EVENT.typeLabel, icon: KINDS.EVENT.icon },
-  { key: 'RECIPE', typeLabel: TARGETS.RECIPE.typeLabel, icon: TARGETS.RECIPE.icon },
-  { key: 'PROVERB', typeLabel: TARGETS.PROVERB.typeLabel, icon: TARGETS.PROVERB.icon },
-  { key: 'ARTWORK', typeLabel: KINDS.ARTWORK.typeLabel, icon: KINDS.ARTWORK.icon },
-  { key: 'ARTISAN', typeLabel: KINDS.ARTISAN.typeLabel, icon: KINDS.ARTISAN.icon },
-  { key: 'CULTURE_CHALLENGE', typeLabel: KINDS.CULTURE_CHALLENGE.typeLabel, icon: KINDS.CULTURE_CHALLENGE.icon },
-  { key: 'LANGUAGE_LESSON', typeLabel: KINDS.LANGUAGE_LESSON.typeLabel, icon: KINDS.LANGUAGE_LESSON.icon },
+export const ASSOCIABLE_KINDS: readonly { key: string; route: string; icon: string }[] = [
+  { key: 'PLACE', route: KINDS.PLACE.route, icon: KINDS.PLACE.icon },
+  { key: 'EVENT', route: KINDS.EVENT.route, icon: KINDS.EVENT.icon },
+  { key: 'RECIPE', route: TARGETS.RECIPE.route, icon: TARGETS.RECIPE.icon },
+  { key: 'PROVERB', route: TARGETS.PROVERB.route, icon: TARGETS.PROVERB.icon },
+  { key: 'ARTWORK', route: KINDS.ARTWORK.route, icon: KINDS.ARTWORK.icon },
+  { key: 'ARTISAN', route: KINDS.ARTISAN.route, icon: KINDS.ARTISAN.icon },
+  { key: 'CULTURE_CHALLENGE', route: KINDS.CULTURE_CHALLENGE.route, icon: KINDS.CULTURE_CHALLENGE.icon },
+  { key: 'LANGUAGE_LESSON', route: KINDS.LANGUAGE_LESSON.route, icon: KINDS.LANGUAGE_LESSON.icon },
 ];
 
 /**
@@ -127,7 +127,7 @@ export const ASSOCIABLE_KINDS: readonly { key: string; typeLabel: string; icon: 
  * type n'a pas de destination, rend une carte `unavailable` — visible, sans
  * action, parce que la publication, elle, annonce bien un lien.</p>
  */
-export function postReferenceCard(input: PostReferenceInput): PostReferenceCardModel | null {
+export function postReferenceCard(input: PostReferenceInput, language: AppLanguage = 'fr'): PostReferenceCardModel | null {
   const rawType = normalize(input.referenceType);
   if (!rawType || rawType === 'NONE') return null;
   if (!(rawType in KINDS)) return null;
@@ -161,8 +161,8 @@ export function postReferenceCard(input: PostReferenceInput): PostReferenceCardM
    * la sortie 685c627f. Comme la carte ne connaît pas l'appartenance, une sortie
    * y porte « Rejoindre la sortie » et un événement « Voir l'événement ».</p>
    */
-  const activity = kind === 'EVENT' ? activityActionFor(input.activityKind) : null;
-  const action = activity && activity.kind === 'OUTING' ? activity.label : refined.action;
+  const activity = kind === 'EVENT' ? activityActionFor(input.activityKind, undefined, language) : null;
+  const action = activity?.label ?? translateIn(language, `reference.${refined.route}.action`);
   const title = typeof input.referenceTitle === 'string' && input.referenceTitle.trim()
     ? input.referenceTitle.trim()
     : null;
@@ -181,11 +181,11 @@ export function postReferenceCard(input: PostReferenceInput): PostReferenceCardM
     kind,
     icon: refined.icon,
     action,
-    typeLabel: refined.typeLabel,
+    typeLabel: translateIn(language, `reference.${refined.route}.type`),
     title,
     href: cancelled ? null : route.href,
     unavailable: cancelled || !route.href,
-    unavailableLabel: cancelled ? CANCELLED_EVENT_LABEL : UNAVAILABLE_LABEL,
+    unavailableLabel: translateIn(language, cancelled ? 'reference.cancelled' : 'reference.unavailable'),
     cancelled,
   };
 }

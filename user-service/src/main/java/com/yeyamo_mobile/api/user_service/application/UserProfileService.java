@@ -424,4 +424,10 @@ public class UserProfileService {
         payload.put("preferredCurrencyCode", p.getPreferredCurrencyCode());
         outbox.append(type, p.getId(), actor, correlationId, payload);
     }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<String> interfaceLanguage(String authUserId) {
+        return repository.findByAuthUserId(authUserId).map(UserProfile::getLanguage)
+                .map(language -> language == Language.ENGLISH ? "en" : "fr");
+    }
 }

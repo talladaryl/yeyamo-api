@@ -520,7 +520,12 @@
     "reply2": "réponse",
     "couldntReact": "Réaction impossible",
     "weCouldntSaveYourReaction": "Votre réaction n’a pas pu être enregistrée.",
-    "replyToV0": "Répondre à {v0}"
+    "replyToV0": "Répondre à {v0}",
+    "noneVisible": "Aucun commentaire",
+    "visibleCount": {
+      "one": "{count} commentaire",
+      "other": "{count} commentaires"
+    }
   },
   "common": {
     "confirm": "Confirmer",
@@ -1600,7 +1605,7 @@
     },
     "leave": "Se désinscrire",
     "joinOuting": "Rejoindre la sortie",
-    "viewEvent": "Voir l'événement",
+    "viewEvent": "Voir l’événement",
     "attendeeCount": "Participants ({total})"
   },
   "experiences": {
@@ -4432,5 +4437,45 @@
     "invalidSecurityResponse": "Réponse de sécurité invalide.",
     "challengeUnavailable": "Challenge indisponible.",
     "botCheckReturnedAnInvalidResponse": "La vérification anti-robot a retourné une réponse invalide."
+  },
+  "reference": {
+    "cancelled": "Événement annulé",
+    "unavailable": "Contenu indisponible",
+    "place": {
+      "type": "Lieu",
+      "action": "Voir le lieu"
+    },
+    "event": {
+      "type": "Événement",
+      "action": "Voir l’événement"
+    },
+    "artwork": {
+      "type": "Œuvre",
+      "action": "Voir l’œuvre"
+    },
+    "artisan": {
+      "type": "Artisan",
+      "action": "Voir l’artisan"
+    },
+    "challenge": {
+      "type": "Défi culturel",
+      "action": "Voir le défi"
+    },
+    "language_lesson": {
+      "type": "Leçon de langue",
+      "action": "Voir la leçon"
+    },
+    "culture": {
+      "type": "Contenu culturel",
+      "action": "Voir le contenu"
+    },
+    "proverb": {
+      "type": "Proverbe",
+      "action": "Voir le proverbe"
+    },
+    "recipe": {
+      "type": "Recette",
+      "action": "Voir la recette"
+    }
   }
 }

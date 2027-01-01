@@ -29,7 +29,7 @@ import { traceInteractionRuntime } from '@/features/social/social.runtime-trace'
 import { useThemeStore } from '@/features/theme/theme.store';
 import { useAndroidKeyboardHeight } from '@/hooks/useAndroidKeyboardHeight';
 import { getUserMessage } from '@/services/api/errors';
-import { useT } from '@/features/language/useT';
+import { useAppLanguage, useT } from '@/features/language/useT';
 import { SheetTextInput, sheetKeyboardProps, useSheetKeyboardHeight } from './sheetKeyboard';
 
 /** `CommentRequest` in interaction-service: `@NotBlank @Size(max=2000)`. */
@@ -108,6 +108,7 @@ function CommentsSheetBody({
   onDismiss: () => void;
 }) {
   const t = useT();
+  const language = useAppLanguage();
   const colors = useThemeStore((state) => state.colors);
   const insets = useSafeAreaInsets();
   const keyboardHeight = useSheetKeyboardHeight();
@@ -278,7 +279,7 @@ function CommentsSheetBody({
         <View className="flex-row items-center border-b px-3 py-2" style={{ borderColor: colors.border }}>
           <View className="w-11" />
           <Text className="flex-1 text-center text-[16px] font-extrabold" style={{ color: colors.text }}>
-            {commentCountLabel(count)}
+            {commentCountLabel(count, language)}
           </Text>
           <TouchableOpacity onPress={() => sheetRef.current?.dismiss()} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel={t('comments.close')}>
             <Icon library="feather" name="x" size={22} color={colors.text} />

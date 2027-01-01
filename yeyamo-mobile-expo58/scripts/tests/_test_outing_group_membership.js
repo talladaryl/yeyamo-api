@@ -83,7 +83,7 @@ scenario('Un événement n\'a jamais de groupe, quelle que soit l\'appartenance'
 scenario('Le fil n\'ouvre plus un groupe qu\'il ne connaît pas', (check) => {
   const item = code('src/components/feed/VerticalFeedItem.tsx');
   check('le fil déclare ne pas connaître l\'appartenance',
-    /activityActionFor\(post\.reference_subtype, undefined\)/.test(item));
+    /activityActionFor\(post\.reference_subtype, undefined, language\)/.test(item));
   check('le bouton de groupe suit l\'action', /const isOuting = isActivity && activityAction\.opensGroup;/.test(item));
   check('et tout le reste mène à une page',
     /const opensActivityPage = isActivity && !activityAction\.opensGroup;/.test(item));
@@ -94,7 +94,7 @@ scenario('La page de l\'événement, elle, connaît l\'appartenance', (check) =>
   const screen = read('src/app/(events)/[id].tsx');
   check('le bouton de groupe y est conditionné',
     /activityKind === 'OUTING' && event\.is_participating/.test(screen));
-  check('un 403 y dit la vraie raison', /Rejoignez la sortie pour accéder au groupe\./.test(screen));
+  check('un 403 y dit la vraie raison', require('./_i18n_phrase').emploieLaPhrase(screen, 'events.joinToOpenGroup'));
   check('une sortie terminée garde son bouton, désactivé', /disabled=\{closed\}/.test(screen));
 });
 

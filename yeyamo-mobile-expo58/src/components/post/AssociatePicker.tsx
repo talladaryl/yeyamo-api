@@ -1,4 +1,4 @@
-import { useTypedT } from '@/features/language/useT';
+import { useT, useTypedT } from '@/features/language/useT';
 import { useState } from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -43,7 +43,7 @@ export interface AssociatePickerProps {
 }
 
 export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
-  const translate = useTypedT();
+  const translate = useT();
   const colors = useThemeStore((state) => state.colors);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<string | null>(null);
@@ -97,6 +97,7 @@ export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
           <View className="flex-row flex-wrap gap-2">
             {ASSOCIABLE_KINDS.filter((entry) => entry.key !== 'LANGUAGE_LESSON').map((entry) => {
               const active = kind === entry.key;
+              const typeLabel = translate(`reference.${entry.route}.type`);
               return (
                 <TouchableOpacity
                   key={entry.key}
@@ -105,11 +106,11 @@ export function AssociatePicker({ selection, onChange }: AssociatePickerProps) {
                   style={{ backgroundColor: active ? colors.primary : colors.surface }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  accessibilityLabel={entry.typeLabel}
+                  accessibilityLabel={typeLabel}
                 >
                   <Feather name={entry.icon as never} size={15} color={active ? '#FFFFFF' : colors.text} />
                   <Text className="text-sm font-semibold" style={{ color: active ? '#FFFFFF' : colors.text }}>
-                    {entry.typeLabel}
+                    {typeLabel}
                   </Text>
                 </TouchableOpacity>
               );

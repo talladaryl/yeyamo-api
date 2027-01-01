@@ -115,7 +115,7 @@ scenario('Dans le fil, aucun bouton d\'action ne prend toute la largeur', (check
 });
 
 scenario('La pleine largeur reste à l\'action principale d\'une page de détail', (check) => {
-  const event = code('src/app/(events)/[id].tsx');
+  const event = require('./_i18n_phrase').sourceFr(code('src/app/(events)/[id].tsx').replace(/\bt\('/g, "translate('"));
   check('« Acheter un billet » garde sa pleine largeur',
     /label="Acheter un billet"[\s\S]{0,200}fullWidth|fullWidth[\s\S]{0,200}label="Acheter un billet"/.test(event));
   check('« Accéder au groupe » ne l\'a pas',
@@ -166,7 +166,7 @@ scenario('Chaque parent laisse la place que le debord exige (Android)', (check) 
     'VerticalFeedItem.tsx');
 
   // 2. La page d'un evenement : le bouton du groupe est SEUL dans son conteneur.
-  const event = code('src/app/(events)/[id].tsx');
+  const event = require('./_i18n_phrase').sourceFr(code('src/app/(events)/[id].tsx').replace(/\bt\('/g, "translate('"));
   check('événement : le bouton du groupe porte `my-1`',
     /className="my-1"[\s\S]{0,200}label="Accéder au groupe"/.test(event),
     '(events)/[id].tsx');
@@ -189,7 +189,7 @@ scenario('Chaque parent laisse la place que le debord exige (Android)', (check) 
 });
 
 scenario('Les contrôles sans libellé ont aussi une cible de 44', (check) => {
-  const card = code('src/components/events/EventCard.tsx');
+  const card = require('./_i18n_phrase').sourceFr(code('src/components/events/EventCard.tsx'));
   check('le signet d\'une carte d\'événement a un hitSlop', card.includes('hitSlop={{ top: 4, bottom: 4'));
   check('et un libellé d\'accessibilité', card.includes("accessibilityLabel={isSaved ? 'Retirer des favoris'"));
   // Posé à 12 points des bords de son conteneur : les 4 du debord y tiennent.

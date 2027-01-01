@@ -140,9 +140,14 @@ public final class YeyamoEmail {
      * message, pas une page vide.</p>
      */
     public static String html(Content content) {
+        return html(content, "fr");
+    }
+
+    public static String html(Content content, String language) {
+        boolean english = "en".equals(language);
         StringBuilder out = new StringBuilder(2048);
         out.append("<!doctype html>")
-           .append("<html lang=\"fr\"><head>")
+           .append("<html lang=\"").append(english ? "en" : "fr").append("\"><head>")
            .append("<meta charset=\"utf-8\">")
            .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
            .append("<title>").append(escape(content.title())).append("</title>")
@@ -211,8 +216,8 @@ public final class YeyamoEmail {
         if (content.footerNote() != null && !content.footerNote().isBlank()) {
             out.append(escape(content.footerNote())).append("<br><br>");
         }
-        out.append(escape(FOOTER_LINE_1)).append("<br>")
-           .append(escape(FOOTER_LINE_2))
+        out.append(escape(english ? "YeYamo — discover Cameroon." : FOOTER_LINE_1)).append("<br>")
+           .append(escape(english ? "To manage your messages, open YeYamo and go to Settings > Notifications." : FOOTER_LINE_2))
            .append("</td></tr>");
 
         out.append("</table></td></tr></table></body></html>");
@@ -231,6 +236,11 @@ public final class YeyamoEmail {
      * pour etre lue telle quelle, l'adresse du bouton en toutes lettres.</p>
      */
     public static String text(Content content) {
+        return text(content, "fr");
+    }
+
+    public static String text(Content content, String language) {
+        boolean english = "en".equals(language);
         StringBuilder out = new StringBuilder(512);
         out.append("YeYamo\n\n").append(content.title()).append("\n\n");
         for (String paragraph : content.paragraphs()) {
@@ -250,7 +260,7 @@ public final class YeyamoEmail {
         if (content.footerNote() != null && !content.footerNote().isBlank()) {
             out.append(content.footerNote()).append("\n");
         }
-        out.append(FOOTER_LINE_1).append("\n").append(FOOTER_LINE_2).append("\n");
+        out.append(english ? "YeYamo — discover Cameroon." : FOOTER_LINE_1).append("\n").append(english ? "To manage your messages, open YeYamo and go to Settings > Notifications." : FOOTER_LINE_2).append("\n");
         return out.toString();
     }
 

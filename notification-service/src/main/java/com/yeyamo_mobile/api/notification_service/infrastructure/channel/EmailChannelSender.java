@@ -63,9 +63,11 @@ public class EmailChannelSender implements ChannelSender {
             throw new IllegalArgumentException("Email destination is missing");
         }
         if (!properties.deliveryEnabled()) {
-            log.info("Email delivery disabled. recipient={}", mask(destination));
+            log.info("Email delivery disabled");
             return;
         }
+        var rendered = notification.deliveryText();
+        String language = rendered == null ? "fr" : rendered.language();
         YeyamoEmail.Content content = content(notification);
         try {
             var message = mail.createMimeMessage();
@@ -73,15 +75,14 @@ public class EmailChannelSender implements ChannelSender {
             var helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(new InternetAddress(properties.fromAddress(), properties.fromName()));
             helper.setTo(destination);
-            helper.setSubject(notification.title());
+            helper.setSubject(content.title());
             // L'ordre compte : le texte d'abord, le HTML ensuite. C'est celui que
             // MimeMessageHelper attend, et le dernier est celui que les clients
             // capables preferent.
-            helper.setText(YeyamoEmail.text(content), YeyamoEmail.html(content));
+            helper.setText(YeyamoEmail.text(content, language), YeyamoEmail.html(content, language));
             mail.send(message);
         } catch (MailException | MessagingException e) {
-            log.error("Email delivery failed. recipient={} errorType={}", mask(destination),
-                    e.getClass().getSimpleName());
+            log.error("Email delivery failed. errorType={}", e.getClass().getSimpleName());
             throw new IllegalStateException("EMAIL_DELIVERY_FAILED", e);
         } catch (java.io.UnsupportedEncodingException e) {
             throw new IllegalStateException("Invalid email sender name encoding", e);
@@ -91,13 +92,15 @@ public class EmailChannelSender implements ChannelSender {
     /**
      * Le contenu du gabarit, a partir de la notification.
      *
-     * <p>Le titre et le corps sont ceux que le modele a deja rendus : ce canal ne
+     * <p>Le titre et le corps viennent du modèle dédié au courriel, ou du texte historique : ce canal ne
      * reecrit rien. Pas de bouton -- une adresse web vers l'application mobile
      * n'existe pas encore, et un bouton qui ne mene nulle part est pire que pas de
      * bouton du tout.</p>
      */
     static YeyamoEmail.Content content(Notification notification) {
-        return new YeyamoEmail.Content(notification.title(), List.of(notification.body()),
+        var email = notification.deliveryText() == null ? null : notification.deliveryText().email();
+        return new YeyamoEmail.Content(email == null ? notification.title() : email.subject(),
+                List.of(email == null ? notification.body() : email.body()),
                 null, List.of(), null, null);
     }
 

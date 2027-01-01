@@ -10,6 +10,12 @@ import com.yeyamo_mobile.api.user_service.application.UserProfileService;
 public class InternalUserActivityController {
     private final UserProfileService service;
     public InternalUserActivityController(UserProfileService service) { this.service = service; }
+    @GetMapping(value = "/interface-language", produces = "text/plain")
+    public org.springframework.http.ResponseEntity<String> interfaceLanguage(
+            @org.springframework.web.bind.annotation.RequestHeader("X-Recipient-Id") String id) {
+        return org.springframework.http.ResponseEntity.of(service.interfaceLanguage(id));
+    }
+
     @GetMapping("/inactive")
     public List<String> inactive(@RequestParam Instant before, @RequestParam(defaultValue = "500") int limit) {
         return service.inactiveBefore(before, limit);

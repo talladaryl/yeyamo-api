@@ -61,7 +61,7 @@ scenario('La feuille utilise la définition partagée, plus `roots.length`', (ch
   check('le compteur vient de la définition partagée',
     /const count = visibleCommentCount\(comments\);/.test(sheet));
   check('plus aucun comptage des seules racines', !/const count = roots\.length/.test(sheet));
-  check('le libellé vient de la définition partagée', /commentCountLabel\(count\)/.test(sheet));
+  check('le libellé vient de la définition partagée', /commentCountLabel\(count, language\)/.test(sheet));
   // La carte du fil et le detail etaient deja synchronises : ils incrementent le
   // cache a la creation d'un commentaire. Ce garde empeche de le perdre.
   check('le cache du fil est toujours mis à jour', /incrementFeedCommentCount\(queryClient, postId, 1\)/.test(sheet));
@@ -79,4 +79,14 @@ scenario('La définition du mobile est celle du serveur', (check) => {
     !/select count\(c\)[\s\S]{0,400}parentId is null/.test(repository));
 });
 
+scenario('Feed et commentaires suivent la langue active', check => {
+  const { activityActionFor } = require(PROJECT_ROOT + '/src/features/events/activity-action.ts');
+  const { postReferenceCard } = require(PROJECT_ROOT + '/src/features/post/post-reference.ts');
+  const source = file => fs.readFileSync(path.join(PROJECT_ROOT, 'src/components', file), 'utf8');
+  check('compteur anglais', [0,1,5].map(n => commentCountLabel(n, 'en')).join('|') === 'No comments|1 comment|5 comments');
+  check('bouton anglais', activityActionFor('EVENT', undefined, 'en').label === 'View event');
+  check('carte anglaise', postReferenceCard({referenceType:'EVENT', referenceId:'1'}, 'en').action === 'View event');
+  check('abonnement du fil', source('feed/VerticalFeedItem.tsx').includes('activityActionFor(post.reference_subtype, undefined, language)'));
+  check('abonnement de la carte', source('post/PostReferenceCard.tsx').includes('postReferenceCard(reference, language)'));
+});
 runAll();

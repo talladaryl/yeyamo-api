@@ -132,7 +132,7 @@ scenario('Deux entrées distinctes dans l\'onglet Créer', (check) => {
 
 scenario('Le fil distingue la sortie de l\'événement', (check) => {
   check('la règle est écrite une fois', feedActionLabel('OUTING') === 'Accéder au groupe');
-  check('et pour l\'événement', feedActionLabel('EVENT') === "Voir l'événement");
+  check('et pour l\'événement', feedActionLabel('EVENT') === "Voir l’événement");
 
   /*
    * MISE A JOUR AP 2.3. La carte ne connaît pas l'appartenance, et le groupe se

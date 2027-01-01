@@ -1,4 +1,4 @@
-import { useTypedT } from '@/features/language/useT';
+import { useAppLanguage, useTypedT } from '@/features/language/useT';
 import { forwardRef, memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -124,6 +124,7 @@ function VerticalFeedItemComponent({
   actionRefs,
 }: VerticalFeedItemProps) {
   const translate = useTypedT();
+  const language = useAppLanguage();
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   // Height of the caption panel, measured so the pagination dots can sit just
   // above it instead of behind the text.
@@ -253,7 +254,7 @@ function VerticalFeedItemComponent({
    * PAGE, sous le libelle « Rejoindre la sortie », au lieu d'ouvrir un groupe
    * dont messaging-service refuserait l'acces en 403.</p>
    */
-  const activityAction = activityActionFor(post.reference_subtype, undefined);
+  const activityAction = activityActionFor(post.reference_subtype, undefined, language);
   const isOuting = isActivity && activityAction.opensGroup;
   /** Tout ce qui mene a une PAGE : un evenement, et une sortie qu'on n'a pas rejointe. */
   const opensActivityPage = isActivity && !activityAction.opensGroup;
@@ -284,7 +285,7 @@ function VerticalFeedItemComponent({
    */
   const showReferenceCard = !isActivity && !hasLinkedChip;
   const hasInformationPanel = Boolean(description || linkedRoute || post.place_tag || isActivity
-    || (showReferenceCard && postReferenceCard({ referenceType: post.reference_type, referenceId: post.reference_id, activityKind: post.reference_subtype })));
+    || (showReferenceCard && postReferenceCard({ referenceType: post.reference_type, referenceId: post.reference_id, activityKind: post.reference_subtype }, language)));
   // Compte supprime ou indisponible (X5) : il n'y a plus de profil a ouvrir ni
   // personne a suivre. L'avatar passe en silhouette grise et le nom cesse
   // d'etre un lien, plutot que de mener a un ecran « profil introuvable ».
